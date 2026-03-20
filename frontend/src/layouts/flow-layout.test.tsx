@@ -5,7 +5,7 @@ import { FlowLayout } from './flow-layout'
 const mocks = vi.hoisted(() => ({
   isDirty: false,
   isConsoleOpen: false,
-  consolePanelSize: 38,
+  consolePanelSize: 33,
   setConsolePanelSize: vi.fn(),
   setBottomTab: vi.fn(),
 }))
@@ -54,7 +54,7 @@ describe('FlowLayout beforeunload guard', () => {
   beforeEach(() => {
     mocks.isDirty = false
     mocks.isConsoleOpen = false
-    mocks.consolePanelSize = 38
+    mocks.consolePanelSize = 33
     mocks.setConsolePanelSize.mockReset()
     mocks.setBottomTab.mockReset()
   })
