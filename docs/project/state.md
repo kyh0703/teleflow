@@ -1,10 +1,10 @@
 # SIPFLOW Project State
 
 ## 현재 상태
-- **마일스톤**: v1.4 — 기본 콜 기능 안정화
-- **페이즈**: v1.4 Close-Ready — Performance-Ready Baseline 완료
-- **상태**: `v1_4_close_ready`
-- **최근 활동**: 2026-03-19 — Phase 19 baseline 시나리오/로그 판독 기준 문서화 완료
+- **마일스톤**: v1.4 — 기본 콜 기능 안정화 (완료)
+- **페이즈**: Post-v1.4 Close Summary — 다음 마일스톤 planning 진입 준비
+- **상태**: `v1_4_complete_pending_v2_0_plan`
+- **최근 활동**: 2026-03-22 — v1.4 close summary 경계와 다음 planning target 고정
 
 ## 프로젝트 참조
 
@@ -14,14 +14,14 @@
 - **N개 SIP 인스턴스**: 다중 SIP UA를 동시에 생성하여 복잡한 시나리오 검증
 - **이중 모드**: 로컬 시뮬레이션 모드 + 실제 SIP 트래픽 생성 모드
 
-### 현재 초점 (v1.4)
-신규 기능 추가 없이 기존 콜 플로우를 시나리오 단위 회귀 검증으로 고정하고, 추후 성능 측정에 재사용할 baseline을 만든다. 현재 기준 문서는 `docs/design-docs/research/v1.4-core-call-stability/regression-matrix.md`, `docs/design-docs/research/v1.4-core-call-stability/verification-hardening.md`, `docs/design-docs/research/v1.4-core-call-stability/performance-ready-baseline.md`다.
+### 현재 초점
+`v1.4`는 close complete 상태이며, active spec archive는 successor milestone source-of-truth가 생긴 뒤 수행한다. 현재 초점은 `v2.0` discovery/spec planning을 시작해 고급 시나리오와 SIP 래더 범위를 실행 가능한 milestone으로 구체화하는 것이다.
 
 ## 현재 위치
 
 ### 마일스톤: v1.4 — 기본 콜 기능 안정화
 **목표:** 기존 MakeCall, Answer, Release, Hold, Retrieve, Transfer 흐름과 callID 기반 동작을 안정화한다
-**상태:** Phase 19 완료, v1.4 마일스톤 close-ready
+**상태:** close complete, archive pending successor spec
 
 ### 페이즈 진행
 
@@ -34,14 +34,14 @@ v1.4: Phase 18 자동 검증 보강          [ 완료 ]
 v1.4: Phase 19 성능 전환 기준 정리     [ 완료 ]
 ```
 
-**진행률:** v1.0~v1.3 마일스톤 완료, v1.4 close-ready
+**진행률:** v1.0~v1.4 마일스톤 완료, 다음 planning target만 남음
 
 ## 성능 지표
 
 ### 프로젝트 전체
-- **완료된 마일스톤**: 4 (v1.0, v1.1, v1.2, v1.3)
+- **완료된 마일스톤**: 5 (v1.0, v1.1, v1.2, v1.3, v1.4)
 - **진행 중 마일스톤**: 0
-- **다음 마일스톤**: 1 (v1.4)
+- **다음 마일스톤**: 1 (v2.0 discovery/spec)
 - **총 페이즈 (v1.0+v1.1+v1.2)**: 13 (모두 완료)
 - **v1.3 페이즈**: 3 (Phase 14~16)
 
@@ -95,13 +95,14 @@ v1.4: Phase 19 성능 전환 기준 정리     [ 완료 ]
 - **v1.1 — 미디어 + DTMF**: 미디어 재생, DTMF 송수신, 코덱 선택 (4 phases, 8 plans, 36 commits, 2026-02-19 완료)
 - **v1.2 — Transfer + UI 개선**: Hold/Retrieve, BlindTransfer, UI 리디자인 (4 phases, 7 plans, 32 commits, 2026-02-20 완료)
 - **v1.3 — MuteTransfer + callID UI**: 멀티 다이얼로그, Replaces REFER 전환, callID 기반 UI/하위 호환 (2026-03-09 완료)
+- **v1.4 — 기본 콜 기능 안정화**: 회귀 매트릭스, 검증 hardening, performance-ready baseline 문서화 완료. 이후 2026-03-20 settings UI polish는 post-close follow-up으로 분리 (2026-03-22 close summary 완료)
 
 ## 세션 연속성
-- **Last session:** 2026-03-19
-- **Stopped at:** Phase 19 baseline 시나리오/로그 판독 기준 문서화 완료
-- **Stopped at:** v1.4 close gate 준비
+- **Last session:** 2026-03-22
+- **Stopped at:** v1.4 close summary 경계 확정 및 archive defer 조건 문서화
+- **Stopped at:** 다음 planning target을 `v2.0 discovery/spec`로 고정
 - **Resume file:** None
-- **다음 단계:** v1.4 close summary와 다음 milestone 결정
+- **다음 단계:** `docs/exec-plans/active/2026-03-22-v2-0-discovery-and-spec.md`를 생성해 고급 시나리오 + SIP 래더 범위를 discovery/spec plan으로 정리
 
 ## 프로젝트 메모리
 
