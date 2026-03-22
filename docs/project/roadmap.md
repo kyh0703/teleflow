@@ -104,7 +104,7 @@
 
 ---
 
-## v1.4: 기본 콜 기능 안정화
+## v1.4: 기본 콜 기능 안정화 ✅
 
 **목표:** 신규 미디어 기능을 추가하지 않고 기존 기본 콜 기능의 안정성, 하위 호환성, 검증 품질을 우선 강화한다. 이 결과는 추후 성능 측정의 기준 시나리오로 재사용할 수 있어야 한다.
 
@@ -191,7 +191,9 @@
 
 **커버리지:** 16/16 요구사항 매핑됨
 
-**마일스톤 상태:** v1.4 close-ready
+**마일스톤 상태:** close complete, archive pending successor spec
+
+**다음 planning target:** `docs/exec-plans/active/2026-03-22-v2-0-discovery-and-spec.md`에서 v2.0 discovery/spec 범위를 고정
 
 ---
 
