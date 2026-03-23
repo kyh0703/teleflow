@@ -218,6 +218,10 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 		}
 	}
 
+	if err := propagateInstanceIDs(graph); err != nil {
+		return nil, err
+	}
+
 	// 4. 검증: 모든 command/event 노드는 최종적으로 인스턴스가 결정되어야 함
 	for _, node := range graph.Nodes {
 		if node.InstanceID == "" {
@@ -234,6 +238,60 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 	}
 
 	return graph, nil
+}
+
+func propagateInstanceIDs(graph *ExecutionGraph) error {
+	type queueItem struct {
+		node       *GraphNode
+		instanceID string
+	}
+
+	queue := make([]queueItem, 0)
+	for instanceID, chain := range graph.Instances {
+		for _, startNode := range chain.StartNodes {
+			queue = append(queue, queueItem{
+				node:       startNode,
+				instanceID: instanceID,
+			})
+		}
+	}
+
+	for len(queue) > 0 {
+		item := queue[0]
+		queue = queue[1:]
+
+		if item.node == nil {
+			continue
+		}
+
+		if item.node.InstanceID != "" && item.node.InstanceID != item.instanceID {
+			return fmt.Errorf(
+				"node %s belongs to multiple sip instances (%s, %s)",
+				item.node.ID,
+				item.node.InstanceID,
+				item.instanceID,
+			)
+		}
+
+		if item.node.InstanceID == "" {
+			item.node.InstanceID = item.instanceID
+		}
+
+		if item.node.SuccessNext != nil {
+			queue = append(queue, queueItem{
+				node:       item.node.SuccessNext,
+				instanceID: item.instanceID,
+			})
+		}
+		if item.node.FailureNext != nil {
+			queue = append(queue, queueItem{
+				node:       item.node.FailureNext,
+				instanceID: item.instanceID,
+			})
+		}
+	}
+
+	return nil
 }
 
 // getStringField는 map[string]interface{}에서 안전하게 string 값을 추출한다

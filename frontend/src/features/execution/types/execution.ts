@@ -14,6 +14,8 @@ export const EXECUTION_EVENTS = {
   STOPPED: 'scenario:stopped',
 } as const;
 
+export type ActionLogSource = 'action' | 'backend' | 'library';
+
 // SIP 메시지 상세 정보
 export interface SIPMessageDetail {
   direction: 'sent' | 'received';
@@ -49,6 +51,7 @@ export interface ActionLogEvent {
   callId?: string;
   message: string;
   level: 'info' | 'warning' | 'error';
+  source?: ActionLogSource;
   sipMessage?: SIPMessageDetail;
 }
 
@@ -58,6 +61,7 @@ export interface ScenarioStartedEvent {
 }
 
 export interface ScenarioCompletedEvent {
+  scenarioId: string;
   timestamp: number;
 }
 
@@ -87,5 +91,6 @@ export interface ActionLog {
   callId?: string;
   message: string;
   level: 'info' | 'warning' | 'error';
+  source: ActionLogSource;
   sipMessage?: SIPMessageDetail;
 }

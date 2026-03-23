@@ -7,6 +7,7 @@ import type {
   ActionLog,
   NodeStateEvent,
   ActionLogEvent,
+  ActionLogSource,
   ScenarioStartedEvent,
   ScenarioCompletedEvent,
   ScenarioFailedEvent,
@@ -17,6 +18,7 @@ import { EXECUTION_EVENTS } from '../types/execution';
 
 interface ExecutionStoreState {
   status: ScenarioExecutionStatus;
+  activeScenarioId: string | null;
   nodeStates: Record<string, NodeExecutionState>;
   actionLogs: ActionLog[];
   sipMessages: ActionLog[];
@@ -42,9 +44,22 @@ type ExecutionStore = ExecutionStoreState & {
 
 const MAX_ACTION_LOGS = 500;
 
+function resolveLogSource(event: ActionLogEvent): ActionLogSource {
+  if (event.source) {
+    return event.source;
+  }
+
+  if (event.nodeId || event.sipMessage) {
+    return 'action';
+  }
+
+  return 'backend';
+}
+
 export const useExecutionStore = createStore<ExecutionStore>(
   (set, get) => ({
     status: 'idle',
+    activeScenarioId: null,
     nodeStates: {},
     actionLogs: [],
     sipMessages: [],
@@ -60,9 +75,10 @@ export const useExecutionStore = createStore<ExecutionStore>(
           get().actions.addActionLog(event);
         });
 
-        EventsOn(EXECUTION_EVENTS.STARTED, (_event: ScenarioStartedEvent) => {
+        EventsOn(EXECUTION_EVENTS.STARTED, (event: ScenarioStartedEvent) => {
           set((state) => {
             state.status = 'running';
+            state.activeScenarioId = event.scenarioId;
             state.scenarioError = null;
           });
         });
@@ -70,12 +86,14 @@ export const useExecutionStore = createStore<ExecutionStore>(
         EventsOn(EXECUTION_EVENTS.COMPLETED, (_event: ScenarioCompletedEvent) => {
           set((state) => {
             state.status = 'completed';
+            state.activeScenarioId = null;
           });
         });
 
         EventsOn(EXECUTION_EVENTS.FAILED, (event: ScenarioFailedEvent) => {
           set((state) => {
             state.status = 'failed';
+            state.activeScenarioId = null;
             state.scenarioError = event.error;
           });
         });
@@ -83,6 +101,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
         EventsOn(EXECUTION_EVENTS.STOPPED, (_event: ScenarioStoppedEvent) => {
           set((state) => {
             state.status = 'stopped';
+            state.activeScenarioId = null;
           });
         });
       },
@@ -129,6 +148,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
             callId: event.callId,
             message: event.message,
             level: event.level,
+            source: resolveLogSource(event),
             sipMessage,
           };
 
@@ -160,6 +180,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
       reset: () => {
         set((state) => {
           state.status = 'idle';
+          state.activeScenarioId = null;
           state.nodeStates = {};
           state.actionLogs = [];
           state.sipMessages = [];
@@ -178,6 +199,9 @@ export const useExecutionStore = createStore<ExecutionStore>(
 
 export const useExecutionStatus = () =>
   useExecutionStore((state) => state.status);
+
+export const useExecutionActiveScenarioId = () =>
+  useExecutionStore((state) => state.activeScenarioId);
 
 export const useExecutionActionLogs = () =>
   useExecutionStore((state) => state.actionLogs);

@@ -48,6 +48,7 @@ func NewEngine(repo *scenario.Repository) *Engine {
 func (e *Engine) SetContext(ctx context.Context) {
 	e.ctx = ctx
 	e.emitter = &WailsEventEmitter{ctx: ctx}
+	e.im.SetContext(ctx)
 }
 
 // SetEventEmitter는 테스트 등에서 커스텀 EventEmitter를 주입할 수 있도록 한다

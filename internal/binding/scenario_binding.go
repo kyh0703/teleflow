@@ -4,9 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"sipflow/internal/logbridge"
 	"sipflow/internal/scenario"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // ScenarioBinding provides frontend bindings for scenario persistence operations
@@ -29,57 +28,64 @@ func (s *ScenarioBinding) SetContext(ctx context.Context) {
 
 // CreateScenario creates a new scenario with the given name
 func (s *ScenarioBinding) CreateScenario(name string) (*ScenarioDTO, error) {
-	runtime.LogInfo(s.ctx, fmt.Sprintf("Creating scenario: %s", name))
+	message := fmt.Sprintf("Creating scenario: %s", name)
+	logbridge.RuntimeInfo(s.ctx, message)
 
 	sc, err := s.repo.CreateScenario("default", name)
 	if err != nil {
-		runtime.LogError(s.ctx, fmt.Sprintf("Failed to create scenario: %v", err))
+		logbridge.RuntimeError(s.ctx, "Failed to create scenario", err)
 		return nil, err
 	}
 
-	runtime.LogInfo(s.ctx, fmt.Sprintf("Scenario created: %s (ID: %s)", name, sc.ID))
+	successMessage := fmt.Sprintf("Scenario created: %s (ID: %s)", name, sc.ID)
+	logbridge.RuntimeInfo(s.ctx, successMessage)
 	return newScenarioDTO(sc), nil
 }
 
 // SaveScenario saves the flow data for an existing scenario
 func (s *ScenarioBinding) SaveScenario(id, flowData string) error {
-	runtime.LogInfo(s.ctx, fmt.Sprintf("Saving scenario: %s", id))
+	message := fmt.Sprintf("Saving scenario: %s", id)
+	logbridge.RuntimeInfo(s.ctx, message)
 
 	err := s.repo.SaveScenario(id, flowData)
 	if err != nil {
-		runtime.LogError(s.ctx, fmt.Sprintf("Failed to save scenario: %v", err))
+		logbridge.RuntimeError(s.ctx, "Failed to save scenario", err)
 		return err
 	}
 
-	runtime.LogInfo(s.ctx, fmt.Sprintf("Scenario saved: %s", id))
+	successMessage := fmt.Sprintf("Scenario saved: %s", id)
+	logbridge.RuntimeInfo(s.ctx, successMessage)
 	return nil
 }
 
 // LoadScenario loads a scenario by ID
 func (s *ScenarioBinding) LoadScenario(id string) (*ScenarioDTO, error) {
-	runtime.LogInfo(s.ctx, fmt.Sprintf("Loading scenario: %s", id))
+	message := fmt.Sprintf("Loading scenario: %s", id)
+	logbridge.RuntimeInfo(s.ctx, message)
 
 	sc, err := s.repo.LoadScenario(id)
 	if err != nil {
-		runtime.LogError(s.ctx, fmt.Sprintf("Failed to load scenario: %v", err))
+		logbridge.RuntimeError(s.ctx, "Failed to load scenario", err)
 		return nil, err
 	}
 
-	runtime.LogInfo(s.ctx, fmt.Sprintf("Scenario loaded: %s", id))
+	successMessage := fmt.Sprintf("Scenario loaded: %s", id)
+	logbridge.RuntimeInfo(s.ctx, successMessage)
 	return newScenarioDTO(sc), nil
 }
 
 // ListScenarios lists all scenarios in the default project
 func (s *ScenarioBinding) ListScenarios() ([]ScenarioListItemDTO, error) {
-	runtime.LogInfo(s.ctx, "Listing scenarios")
+	logbridge.RuntimeInfo(s.ctx, "Listing scenarios")
 
 	scenarios, err := s.repo.ListScenarios("default")
 	if err != nil {
-		runtime.LogError(s.ctx, fmt.Sprintf("Failed to list scenarios: %v", err))
+		logbridge.RuntimeError(s.ctx, "Failed to list scenarios", err)
 		return nil, err
 	}
 
-	runtime.LogInfo(s.ctx, fmt.Sprintf("Found %d scenarios", len(scenarios)))
+	successMessage := fmt.Sprintf("Found %d scenarios", len(scenarios))
+	logbridge.RuntimeInfo(s.ctx, successMessage)
 	items := make([]ScenarioListItemDTO, 0, len(scenarios))
 	for _, scenarioItem := range scenarios {
 		items = append(items, newScenarioListItemDTO(scenarioItem))
@@ -90,28 +96,32 @@ func (s *ScenarioBinding) ListScenarios() ([]ScenarioListItemDTO, error) {
 
 // DeleteScenario deletes a scenario by ID
 func (s *ScenarioBinding) DeleteScenario(id string) error {
-	runtime.LogInfo(s.ctx, fmt.Sprintf("Deleting scenario: %s", id))
+	message := fmt.Sprintf("Deleting scenario: %s", id)
+	logbridge.RuntimeInfo(s.ctx, message)
 
 	err := s.repo.DeleteScenario(id)
 	if err != nil {
-		runtime.LogError(s.ctx, fmt.Sprintf("Failed to delete scenario: %v", err))
+		logbridge.RuntimeError(s.ctx, "Failed to delete scenario", err)
 		return err
 	}
 
-	runtime.LogInfo(s.ctx, fmt.Sprintf("Scenario deleted: %s", id))
+	successMessage := fmt.Sprintf("Scenario deleted: %s", id)
+	logbridge.RuntimeInfo(s.ctx, successMessage)
 	return nil
 }
 
 // RenameScenario renames a scenario
 func (s *ScenarioBinding) RenameScenario(id, newName string) error {
-	runtime.LogInfo(s.ctx, fmt.Sprintf("Renaming scenario %s to: %s", id, newName))
+	message := fmt.Sprintf("Renaming scenario %s to: %s", id, newName)
+	logbridge.RuntimeInfo(s.ctx, message)
 
 	err := s.repo.RenameScenario(id, newName)
 	if err != nil {
-		runtime.LogError(s.ctx, fmt.Sprintf("Failed to rename scenario: %v", err))
+		logbridge.RuntimeError(s.ctx, "Failed to rename scenario", err)
 		return err
 	}
 
-	runtime.LogInfo(s.ctx, fmt.Sprintf("Scenario renamed: %s -> %s", id, newName))
+	successMessage := fmt.Sprintf("Scenario renamed: %s -> %s", id, newName)
+	logbridge.RuntimeInfo(s.ctx, successMessage)
 	return nil
 }

@@ -1106,7 +1106,7 @@ func TestIntegration_V1_0_Compatibility(t *testing.T) {
       "data": {
         "label": "Instance A",
         "dn": "100",
-        "register": true
+        "register": false
       }
     }
   ],
@@ -1199,7 +1199,7 @@ func TestIntegration_V1_0_MakeCallAnswerRelease_Parse(t *testing.T) {
       "position": {"x": 100, "y": 550},
       "data": {
         "command": "Release",
-        "sipInstanceId": "inst-a"
+        "sipInstanceId": "inst-b"
       }
     }
   ],

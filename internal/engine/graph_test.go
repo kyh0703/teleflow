@@ -353,6 +353,160 @@ func TestParseScenario_MissingInstanceId(t *testing.T) {
 	}
 }
 
+func TestParseScenario_PropagatesInstanceIDThroughChain(t *testing.T) {
+	flowJSON := `{
+  "nodes": [
+    {
+      "id": "inst-a",
+      "type": "sipInstance",
+      "data": {
+        "label": "Instance A",
+        "dn": "100"
+      }
+    },
+    {
+      "id": "evt-1",
+      "type": "event",
+      "data": {
+        "event": "INCOMING",
+        "number": "100"
+      }
+    },
+    {
+      "id": "cmd-1",
+      "type": "command",
+      "data": {
+        "command": "Answer"
+      }
+    },
+    {
+      "id": "cmd-2",
+      "type": "command",
+      "data": {
+        "command": "PlayAudio",
+        "filePath": "/tmp/hello.wav"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-1",
+      "source": "inst-a",
+      "target": "evt-1",
+      "sourceHandle": "success"
+    },
+    {
+      "id": "edge-2",
+      "source": "evt-1",
+      "target": "cmd-1",
+      "sourceHandle": "success"
+    },
+    {
+      "id": "edge-3",
+      "source": "cmd-1",
+      "target": "cmd-2",
+      "sourceHandle": "success"
+    }
+  ]
+}`
+
+	graph, err := ParseScenario(flowJSON)
+	if err != nil {
+		t.Fatalf("expected instance propagation across chain, got error: %v", err)
+	}
+
+	for _, nodeID := range []string{"evt-1", "cmd-1", "cmd-2"} {
+		node := graph.Nodes[nodeID]
+		if node == nil {
+			t.Fatalf("expected node %s to exist", nodeID)
+		}
+		if node.InstanceID != "inst-a" {
+			t.Fatalf("expected %s instanceID inst-a, got %q", nodeID, node.InstanceID)
+		}
+	}
+}
+
+func TestParseScenario_RejectsCrossInstanceMerge(t *testing.T) {
+	flowJSON := `{
+  "nodes": [
+    {
+      "id": "inst-a",
+      "type": "sipInstance",
+      "data": {
+        "label": "Instance A",
+        "dn": "100"
+      }
+    },
+    {
+      "id": "inst-b",
+      "type": "sipInstance",
+      "data": {
+        "label": "Instance B",
+        "dn": "200"
+      }
+    },
+    {
+      "id": "cmd-a",
+      "type": "command",
+      "data": {
+        "command": "Answer"
+      }
+    },
+    {
+      "id": "cmd-b",
+      "type": "command",
+      "data": {
+        "command": "Release"
+      }
+    },
+    {
+      "id": "cmd-shared",
+      "type": "command",
+      "data": {
+        "command": "PlayAudio",
+        "filePath": "/tmp/hello.wav"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-1",
+      "source": "inst-a",
+      "target": "cmd-a",
+      "sourceHandle": "success"
+    },
+    {
+      "id": "edge-2",
+      "source": "inst-b",
+      "target": "cmd-b",
+      "sourceHandle": "success"
+    },
+    {
+      "id": "edge-3",
+      "source": "cmd-a",
+      "target": "cmd-shared",
+      "sourceHandle": "success"
+    },
+    {
+      "id": "edge-4",
+      "source": "cmd-b",
+      "target": "cmd-shared",
+      "sourceHandle": "success"
+    }
+  ]
+}`
+
+	_, err := ParseScenario(flowJSON)
+	if err == nil {
+		t.Fatal("expected cross-instance merge to fail")
+	}
+
+	if err.Error() != "node cmd-shared belongs to multiple sip instances (inst-a, inst-b)" &&
+		err.Error() != "node cmd-shared belongs to multiple sip instances (inst-b, inst-a)" {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
 // TestParseScenario_CodecsField tests codecs field parsing
 func TestParseScenario_CodecsField(t *testing.T) {
 	flowJSON := `{

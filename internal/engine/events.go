@@ -102,6 +102,7 @@ func (e *Engine) emitActionLog(nodeID, instanceID, message, level string, opts .
 			"instanceId": instanceID,
 			"message":    message,
 			"level":      level,
+			"source":     "action",
 			"timestamp":  time.Now().UnixMilli(),
 		}
 

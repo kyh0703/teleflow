@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Play, Square, ToggleLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import {
+  useExecutionActiveScenarioId,
   useExecutionActions,
   useExecutionStatus,
 } from '../store/execution-store';
@@ -18,6 +19,7 @@ const statusStyles: Record<string, string> = {
 
 export function ExecutionToolbar() {
   const status = useExecutionStatus();
+  const activeScenarioId = useExecutionActiveScenarioId();
   const { reset, startListening, stopListening } = useExecutionActions();
   const currentScenarioId = useScenarioCurrentScenarioId();
   const { startScenario, stopScenario } = useEngineApi();
@@ -55,6 +57,18 @@ export function ExecutionToolbar() {
     }
   };
 
+  const isCurrentScenarioRunning =
+    status === 'running' && activeScenarioId === currentScenarioId;
+
+  const handleToggle = async () => {
+    if (isCurrentScenarioRunning) {
+      await handleStop();
+      return;
+    }
+
+    await handleStart();
+  };
+
   return (
     <div className="flex items-center gap-2">
       {/* Mode indicator (Local only in Phase 03) */}
@@ -63,26 +77,19 @@ export function ExecutionToolbar() {
         <span>Local</span>
       </div>
 
-      {/* Run button */}
+      {/* Run / Stop toggle */}
       <button
-        onClick={handleStart}
-        disabled={status === 'running' || !currentScenarioId}
-        className="flex items-center gap-1 px-3 py-1 text-sm bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-        title="Run scenario"
+        onClick={handleToggle}
+        disabled={(!currentScenarioId && status !== 'running') || (status === 'running' && !isCurrentScenarioRunning)}
+        className={`flex items-center gap-1 px-3 py-1 text-sm text-white rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+          isCurrentScenarioRunning
+            ? 'bg-red-600 hover:bg-red-700'
+            : 'bg-green-600 hover:bg-green-700'
+        }`}
+        title={isCurrentScenarioRunning ? 'Stop current scenario' : 'Run current scenario'}
       >
-        <Play size={14} />
-        Run
-      </button>
-
-      {/* Stop button */}
-      <button
-        onClick={handleStop}
-        disabled={status !== 'running'}
-        className="flex items-center gap-1 px-3 py-1 text-sm bg-red-600 text-white rounded hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-        title="Stop scenario"
-      >
-        <Square size={14} />
-        Stop
+        {isCurrentScenarioRunning ? <Square size={14} /> : <Play size={14} />}
+        {isCurrentScenarioRunning ? 'Stop' : 'Run'}
       </button>
 
       {/* Status badge */}

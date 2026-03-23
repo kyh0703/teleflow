@@ -7,6 +7,8 @@ import (
 
 	"github.com/go-audio/wav"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
+
+	"sipflow/internal/logbridge"
 )
 
 // MediaBinding provides frontend bindings for media operations
@@ -84,17 +86,18 @@ func validateWAVFormat(filePath string) *WAVValidationResult {
 
 // ValidateWAVFile validates WAV file format for 8kHz mono PCM (Wails binding wrapper)
 func (m *MediaBinding) ValidateWAVFile(filePath string) (*WAVValidationResult, error) {
-	runtime.LogInfo(m.ctx, fmt.Sprintf("Validating WAV: %s", filePath))
+	message := fmt.Sprintf("Validating WAV: %s", filePath)
+	logbridge.RuntimeInfo(m.ctx, message)
 	result := validateWAVFormat(filePath)
 	if result.Valid {
-		runtime.LogInfo(m.ctx, "WAV validation passed")
+		logbridge.RuntimeInfo(m.ctx, "WAV validation passed")
 	}
 	return result, nil
 }
 
 // SelectWAVFile opens file dialog and validates selection
 func (m *MediaBinding) SelectWAVFile() (string, error) {
-	runtime.LogInfo(m.ctx, "Opening WAV file dialog")
+	logbridge.RuntimeInfo(m.ctx, "Opening WAV file dialog")
 
 	selected, err := runtime.OpenFileDialog(m.ctx, runtime.OpenDialogOptions{
 		Title: "Select WAV Audio File",
@@ -107,7 +110,7 @@ func (m *MediaBinding) SelectWAVFile() (string, error) {
 	})
 
 	if err != nil {
-		runtime.LogError(m.ctx, fmt.Sprintf("File dialog error: %v", err))
+		logbridge.RuntimeError(m.ctx, "File dialog error", err)
 		return "", err
 	}
 
@@ -123,10 +126,12 @@ func (m *MediaBinding) SelectWAVFile() (string, error) {
 	}
 
 	if !result.Valid {
-		runtime.LogWarning(m.ctx, fmt.Sprintf("WAV validation failed: %s", result.Error))
+		warnMessage := fmt.Sprintf("WAV validation failed: %s", result.Error)
+		logbridge.RuntimeWarning(m.ctx, warnMessage)
 		return "", fmt.Errorf("%s", result.Error)
 	}
 
-	runtime.LogInfo(m.ctx, fmt.Sprintf("Selected valid WAV: %s", selected))
+	successMessage := fmt.Sprintf("Selected valid WAV: %s", selected)
+	logbridge.RuntimeInfo(m.ctx, successMessage)
 	return selected, nil
 }
