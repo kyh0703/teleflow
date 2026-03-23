@@ -70,4 +70,15 @@ describe('AppSidebar unsaved changes route guard', () => {
       expect(mocks.navigate).toHaveBeenCalledWith({ to: '/settings/general' })
     })
   })
+
+  it('toggles the active flow nav item closed when clicked again', async () => {
+    mocks.pathname = '/flow/scenario'
+
+    render(<AppSidebar />)
+    fireEvent.click(screen.getByLabelText('Tree'))
+
+    await waitFor(() => {
+      expect(mocks.navigate).toHaveBeenCalledWith({ to: '/flow' })
+    })
+  })
 })

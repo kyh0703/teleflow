@@ -1,7 +1,6 @@
-import { createFileRoute, redirect } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
+import { ScenarioBuilder } from '@/features/scenario/builder/components/scenario-builder';
 
 export const Route = createFileRoute('/flow/')({
-  beforeLoad: () => {
-    throw redirect({ to: '/flow/scenario' });
-  },
+  component: () => <ScenarioBuilder activePanel={null} />,
 });

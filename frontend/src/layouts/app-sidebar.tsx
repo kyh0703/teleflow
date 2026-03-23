@@ -15,9 +15,9 @@ function AppNavLink({
 }: {
   label: string;
   icon: ComponentType<{ className?: string }>;
-  to: '/flow/scenario' | '/flow/palette' | '/settings/general';
+  to: '/flow' | '/flow/scenario' | '/flow/palette' | '/settings/general';
   exact?: boolean;
-  onNavigate: (to: '/flow/scenario' | '/flow/palette' | '/settings/general') => void;
+  onNavigate: (to: '/flow' | '/flow/scenario' | '/flow/palette' | '/settings/general') => void;
 }) {
   return (
     <Link
@@ -85,7 +85,7 @@ export function AppSidebar() {
   const { toggleConsole } = useWorkspacePanelActions();
 
   const handleNavigate = async (
-    to: '/flow/scenario' | '/flow/palette' | '/settings/general'
+    to: '/flow' | '/flow/scenario' | '/flow/palette' | '/settings/general'
   ) => {
     if (location.pathname === to) {
       return;
@@ -113,7 +113,7 @@ export function AppSidebar() {
           to="/flow/scenario"
           exact
           onNavigate={(to) => {
-            void handleNavigate(to);
+            void handleNavigate(location.pathname === to ? '/flow' : to);
           }}
         />
         <AppNavLink
@@ -122,7 +122,7 @@ export function AppSidebar() {
           to="/flow/palette"
           exact
           onNavigate={(to) => {
-            void handleNavigate(to);
+            void handleNavigate(location.pathname === to ? '/flow' : to);
           }}
         />
       </nav>

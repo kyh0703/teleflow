@@ -29,9 +29,11 @@ import {
 } from '../store/flow-editor-context';
 import {
   useExecutionActionLogs,
+  useExecutionActiveScenarioId,
   useExecutionActions,
   useExecutionStatus,
 } from '@/features/execution/store/execution-store';
+import { useEngineApi } from '@/features/execution/hooks/use-engine-api';
 import { useDelete } from '../hooks/use-delete';
 import { useKeyBinding } from '../hooks/use-key-binding';
 import { useSelect } from '../hooks/use-select';
@@ -60,11 +62,13 @@ export function Canvas() {
   const nodes = useFlowEditorNodes();
   const edges = useFlowEditorEdges();
   const currentScenarioId = useScenarioCurrentScenarioId();
+  const activeScenarioId = useExecutionActiveScenarioId();
   const horizontalLine = useFlowEditorHorizontalLine();
   const verticalLine = useFlowEditorVerticalLine();
   const canUndo = useFlowEditorCanUndo();
   const canRedo = useFlowEditorCanRedo();
   const {
+    saveNow,
     onNodesChange,
     onEdgesChange,
     onConnect,
@@ -77,7 +81,8 @@ export function Canvas() {
 
   const status = useExecutionStatus();
   const actionLogs = useExecutionActionLogs();
-  const { addEdgeAnimation } = useExecutionActions();
+  const { addEdgeAnimation, reset } = useExecutionActions();
+  const { startScenario, stopScenario } = useEngineApi();
   const lastLogCountRef = useRef(0);
 
   const onDrop = (event: React.DragEvent) => {
@@ -241,6 +246,50 @@ export function Canvas() {
     deleteSelected();
   };
 
+  const handleSave = async () => {
+    if (!currentScenarioId) {
+      toast.error('No scenario selected. Create or select a scenario first.');
+      return;
+    }
+
+    try {
+      await saveNow();
+      toast.success('Scenario saved successfully');
+    } catch (error) {
+      toast.error('Failed to save scenario: ' + error);
+    }
+  };
+
+  const isCurrentScenarioRunning =
+    status === 'running' && activeScenarioId === currentScenarioId;
+
+  const canRunCurrentScenario =
+    Boolean(currentScenarioId) &&
+    (status !== 'running' || activeScenarioId === currentScenarioId);
+
+  const handleRunToggle = async () => {
+    if (isCurrentScenarioRunning) {
+      try {
+        await stopScenario();
+      } catch (error) {
+        toast.error('Failed to stop scenario: ' + error);
+      }
+      return;
+    }
+
+    if (!currentScenarioId) {
+      toast.error('No scenario selected. Create or select a scenario first.');
+      return;
+    }
+
+    try {
+      reset();
+      await startScenario(currentScenarioId);
+    } catch (error) {
+      toast.error('Failed to start scenario: ' + error);
+    }
+  };
+
   const handleSelectionChange = ({ nodes: selectedNodes }: OnSelectionChangeParams<Node, Edge>) => {
     setSelectedNode(selectedNodes.length === 1 ? selectedNodes[0].id : null);
   };
@@ -277,9 +326,18 @@ export function Canvas() {
       >
         <Panel position="top-right">
           <CanvasToolbar
+            canSave={Boolean(currentScenarioId)}
+            canRun={canRunCurrentScenario}
+            isRunning={isCurrentScenarioRunning}
             canUndo={canUndo}
             canRedo={canRedo}
             canDelete={canDelete}
+            onSave={() => {
+              void handleSave();
+            }}
+            onRunToggle={() => {
+              void handleRunToggle();
+            }}
             onUndo={undo}
             onRedo={redo}
             onDelete={handleDeleteSelected}
