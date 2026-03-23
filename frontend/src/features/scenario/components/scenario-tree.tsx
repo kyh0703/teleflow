@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2 } from 'lucide-react';
+import { Loader2, Pencil, Play, Plus, Square, Trash2 } from 'lucide-react';
 import { showConfirmModal } from '@/components/modal/confirm-modal';
 import { useScenarioApi, type ScenarioListItem } from '../hooks/use-scenario-api';
+import { useEngineApi } from '@/features/execution/hooks/use-engine-api';
+import {
+  useExecutionActiveScenarioId,
+  useExecutionActions,
+  useExecutionStatus,
+} from '@/features/execution/store/execution-store';
 import {
   useScenarioActions,
   useScenarioCurrentScenarioId,
@@ -10,12 +16,16 @@ import {
 
 export function ScenarioTree() {
   const api = useScenarioApi();
+  const { startScenario, stopScenario } = useEngineApi();
   const [scenarios, setScenarios] = useState<ScenarioListItem[]>([]);
   const [loading, setLoading] = useState(false);
 
   const currentScenarioId = useScenarioCurrentScenarioId();
   const isDirty = useScenarioIsDirty();
   const { setCurrentScenario } = useScenarioActions();
+  const executionStatus = useExecutionStatus();
+  const activeExecutionScenarioId = useExecutionActiveScenarioId();
+  const { reset } = useExecutionActions();
 
   const loadScenarios = async () => {
     try {
@@ -109,6 +119,27 @@ export function ScenarioTree() {
     }
   };
 
+  const handleRunScenario = async (scenario: ScenarioListItem, event: React.MouseEvent) => {
+    event.stopPropagation();
+
+    const isRunningThisScenario =
+      executionStatus === 'running' && activeExecutionScenarioId === scenario.id;
+
+    try {
+      if (isRunningThisScenario) {
+        await stopScenario();
+        return;
+      }
+
+      reset();
+      await startScenario(scenario.id);
+    } catch (error) {
+      alert(
+        `${isRunningThisScenario ? 'Failed to stop scenario' : 'Failed to run scenario'}: ${String(error)}`
+      );
+    }
+  };
+
   return (
     <div className="flex flex-col h-full">
       {/* Header with New button */}
@@ -132,6 +163,10 @@ export function ScenarioTree() {
           <div className="flex flex-col">
             {scenarios.map((scenario) => {
               const isActive = currentScenarioId === scenario.id;
+              const isRunningThisScenario =
+                executionStatus === 'running' && activeExecutionScenarioId === scenario.id;
+              const isAnotherScenarioRunning =
+                executionStatus === 'running' && activeExecutionScenarioId !== scenario.id;
               return (
                 <div
                   key={scenario.id}
@@ -155,6 +190,20 @@ export function ScenarioTree() {
                   </div>
 
                   <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                    <button
+                      onClick={(e) => handleRunScenario(scenario, e)}
+                      className="rounded p-1 hover:bg-background disabled:cursor-not-allowed disabled:opacity-40"
+                      title={isRunningThisScenario ? 'Stop scenario' : 'Run scenario'}
+                      disabled={isAnotherScenarioRunning}
+                    >
+                      {isRunningThisScenario ? (
+                        <Square size={12} className="text-red-600" />
+                      ) : executionStatus === 'running' ? (
+                        <Loader2 size={12} className="animate-spin text-muted-foreground" />
+                      ) : (
+                        <Play size={12} className="text-emerald-600" />
+                      )}
+                    </button>
                     <button
                       onClick={(e) => handleRename(scenario, e)}
                       className="rounded p-1 hover:bg-background"

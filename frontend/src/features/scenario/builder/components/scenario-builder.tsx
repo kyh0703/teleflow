@@ -1,10 +1,8 @@
 import { ReactFlowProvider } from '@xyflow/react';
 import { Save, Check, Circle, Loader2 } from 'lucide-react';
-import { useEffect, useRef } from 'react';
-import type { PanelImperativeHandle } from 'react-resizable-panels';
+import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from '@/components/ui/resizable';
-import { ExecutionToolbar } from '@/features/execution/components/execution-toolbar';
 import { Canvas } from './canvas';
 import { NodePalette } from './node-palette';
 import { PropertiesPanel } from './properties-panel';
@@ -21,25 +19,17 @@ import {
 } from '../store/flow-editor-context';
 
 interface ScenarioBuilderProps {
-  activePanel: 'scenario' | 'palette';
+  activePanel: 'scenario' | 'palette' | null;
 }
 
 export function ScenarioBuilder({ activePanel }: ScenarioBuilderProps) {
+  const hasLeftSidebar = activePanel !== null;
   const currentScenarioId = useScenarioCurrentScenarioId();
   const currentScenarioName = useScenarioCurrentScenarioName();
   const saveStatus = useScenarioSaveStatus();
-  const propertiesRef = useRef<PanelImperativeHandle>(null);
   const selectedNodeId = useFlowEditorSelectedNodeId();
+  const hasPropertiesSidebar = selectedNodeId !== null;
   const { saveNow } = useFlowEditorActions();
-
-  // Properties panel: expand when a node is selected, collapse when deselected
-  useEffect(() => {
-    if (selectedNodeId) {
-      propertiesRef.current?.expand();
-    } else {
-      propertiesRef.current?.collapse();
-    }
-  }, [selectedNodeId]);
 
   useEffect(() => {
     if (!import.meta.env.DEV) {
@@ -86,96 +76,105 @@ export function ScenarioBuilder({ activePanel }: ScenarioBuilderProps) {
   return (
     <ReactFlowProvider>
       <div className="flex h-full min-h-0 w-full flex-col">
-          {/* Header Bar */}
-          <div className="flex h-9 items-center justify-between border-b border-border bg-background px-3">
-            <div className="flex items-center gap-2">
-              <span className="text-[13px] font-medium">
-                {currentScenarioName || 'No scenario selected'}
+        <div className="flex h-9 items-center justify-between border-b border-border bg-background px-3">
+          <div className="flex items-center gap-2">
+            <span className="text-[13px] font-medium">
+              {currentScenarioName || 'No scenario selected'}
+            </span>
+            {saveStatus === 'saved' && (
+              <span className="flex items-center gap-1 text-xs text-green-600 dark:text-green-500" title="All changes saved">
+                <Check size={12} />
+                Saved
               </span>
-              {/* Save Status Indicator */}
-              {saveStatus === 'saved' && (
-                <span className="flex items-center gap-1 text-xs text-green-600 dark:text-green-500" title="All changes saved">
-                  <Check size={12} />
-                  Saved
-                </span>
-              )}
-              {saveStatus === 'modified' && (
-                <span className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-500" title="Unsaved changes">
-                  <Circle size={8} fill="currentColor" />
-                  Modified
-                </span>
-              )}
-              {saveStatus === 'saving' && (
-                <span className="flex items-center gap-1 text-xs text-blue-600 dark:text-blue-500" title="Saving...">
-                  <Loader2 size={12} className="animate-spin" />
-                  Saving...
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-              <ExecutionToolbar />
-              <button
-                onClick={handleSave}
-                disabled={!currentScenarioId}
-                className="flex items-center gap-1.5 rounded-md bg-primary px-2.5 py-1 text-[13px] text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-                title="Save (Ctrl+S)"
-              >
-                <Save size={14} />
-                Save
-              </button>
-            </div>
+            )}
+            {saveStatus === 'modified' && (
+              <span className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-500" title="Unsaved changes">
+                <Circle size={8} fill="currentColor" />
+                Modified
+              </span>
+            )}
+            {saveStatus === 'saving' && (
+              <span className="flex items-center gap-1 text-xs text-blue-600 dark:text-blue-500" title="Saving...">
+                <Loader2 size={12} className="animate-spin" />
+                Saving...
+              </span>
+            )}
           </div>
-
-          {/* Main content */}
-          <div className="flex min-h-0 flex-1 overflow-hidden">
-            {/* Resizable layout */}
-            <ResizablePanelGroup
-              orientation="horizontal"
-              className="flex-1"
-              defaultLayout={{ sidebar: 18, canvas: 60, properties: 22 }}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleSave}
+              disabled={!currentScenarioId}
+              className="flex items-center gap-1.5 rounded-md bg-primary px-2.5 py-1 text-[13px] text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+              title="Save (Ctrl+S)"
             >
-              {/* Left Sidebar */}
-              <ResizablePanel
-                id="sidebar"
-                minSize="17%"
-                maxSize="30%"
-              >
-                <div className="h-full overflow-y-auto">
-                  {activePanel === 'scenario' && <ScenarioTree />}
-                  {activePanel === 'palette' && (
-                    <div className="p-2">
-                      <NodePalette />
-                    </div>
-                  )}
-                </div>
-              </ResizablePanel>
-
-              <ResizableHandle withHandle />
-
-              {/* Center: Canvas */}
-              <ResizablePanel id="canvas">
-                <div className="h-full min-h-0">
-                  <Canvas />
-                </div>
-              </ResizablePanel>
-
-              <ResizableHandle withHandle />
-
-              {/* Right Sidebar: Properties */}
-              <ResizablePanel
-                id="properties"
-                minSize="15%"
-                maxSize="30%"
-                collapsible
-                collapsedSize={0}
-                panelRef={propertiesRef}
-              >
-                <div className="h-full overflow-y-auto p-3">
-                  <PropertiesPanel />
-                </div>
-              </ResizablePanel>
-            </ResizablePanelGroup>
+              <Save size={14} />
+              Save
+            </button>
           </div>
+        </div>
+
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          <ResizablePanelGroup
+            orientation="horizontal"
+            className="flex-1"
+            defaultLayout={
+              hasLeftSidebar && hasPropertiesSidebar
+                ? { sidebar: 18, canvas: 60, properties: 22 }
+                : hasLeftSidebar
+                  ? { sidebar: 18, canvas: 82 }
+                  : hasPropertiesSidebar
+                    ? { canvas: 78, properties: 22 }
+                    : { canvas: 100 }
+            }
+          >
+            {hasLeftSidebar && (
+              <>
+                <ResizablePanel
+                  id="sidebar"
+                  minSize="17%"
+                  maxSize="30%"
+                  collapsible
+                  collapsedSize={0}
+                >
+                  <div className="h-full overflow-y-auto">
+                    {activePanel === 'scenario' && <ScenarioTree />}
+                    {activePanel === 'palette' && (
+                      <div className="p-2">
+                        <NodePalette />
+                      </div>
+                    )}
+                  </div>
+                </ResizablePanel>
+
+                <ResizableHandle withHandle />
+              </>
+            )}
+
+            <ResizablePanel id="canvas">
+              <div className="h-full min-h-0">
+                <Canvas />
+              </div>
+            </ResizablePanel>
+
+            {hasPropertiesSidebar && (
+              <>
+                <ResizableHandle withHandle />
+
+                <ResizablePanel
+                  id="properties"
+                  minSize="15%"
+                  maxSize="30%"
+                  collapsible
+                  collapsedSize={0}
+                >
+                  <div className="h-full overflow-y-auto p-3">
+                    <PropertiesPanel />
+                  </div>
+                </ResizablePanel>
+              </>
+            )}
+          </ResizablePanelGroup>
+        </div>
       </div>
     </ReactFlowProvider>
   );

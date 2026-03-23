@@ -1,10 +1,8 @@
-import { render, waitFor } from '@testing-library/react'
+import { render } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ScenarioBuilder } from './scenario-builder'
 
 const mocks = vi.hoisted(() => ({
-  collapse: vi.fn(),
-  expand: vi.fn(),
   selectedNodeId: null as string | null,
   saveNow: vi.fn(),
 }))
@@ -22,17 +20,8 @@ vi.mock('sonner', () => ({
 
 vi.mock('@/components/ui/resizable', () => ({
   ResizablePanelGroup: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  ResizablePanel: ({ children, panelRef }: { children: React.ReactNode; panelRef?: { current: unknown } }) => {
-    if (panelRef) {
-      panelRef.current = {
-        collapse: mocks.collapse,
-        expand: mocks.expand,
-      }
-    }
-
-    return <div>{children}</div>
-  },
-  ResizableHandle: () => <div />,
+  ResizablePanel: ({ children, id }: { children: React.ReactNode; id?: string }) => <div data-testid={id ? `panel-${id}` : undefined}>{children}</div>,
+  ResizableHandle: () => <div data-testid="resize-handle" />,
 }))
 
 vi.mock('@/components/ui/theme-toggle', () => ({
@@ -76,34 +65,38 @@ vi.mock('../store/flow-editor-context', () => ({
 
 describe('ScenarioBuilder properties panel', () => {
   beforeEach(() => {
-    mocks.collapse.mockReset()
-    mocks.expand.mockReset()
     mocks.selectedNodeId = null
     mocks.saveNow.mockReset()
   })
 
-  it('starts with the properties panel collapsed', async () => {
-    render(<ScenarioBuilder activePanel="scenario" />)
+  it('hides the properties panel when no node is selected', () => {
+    const { queryByText, queryByTestId, queryAllByTestId } = render(
+      <ScenarioBuilder activePanel="scenario" />,
+    )
 
-    await waitFor(() => {
-      expect(mocks.collapse).toHaveBeenCalledTimes(1)
-    })
-
-    expect(mocks.expand).not.toHaveBeenCalled()
+    expect(queryByText('Properties Panel')).not.toBeInTheDocument()
+    expect(queryByTestId('panel-properties')).not.toBeInTheDocument()
+    expect(queryAllByTestId('resize-handle')).toHaveLength(1)
   })
 
-  it('expands the properties panel when a node is selected after mount', async () => {
-    const { rerender } = render(<ScenarioBuilder activePanel="scenario" />)
-
-    await waitFor(() => {
-      expect(mocks.collapse).toHaveBeenCalledTimes(1)
-    })
-
+  it('renders the properties panel when a node is selected', () => {
     mocks.selectedNodeId = 'node-1'
-    rerender(<ScenarioBuilder activePanel="scenario" />)
 
-    await waitFor(() => {
-      expect(mocks.expand).toHaveBeenCalledTimes(1)
-    })
+    const { getByText, getByTestId, queryAllByTestId } = render(
+      <ScenarioBuilder activePanel="scenario" />,
+    )
+
+    expect(getByText('Properties Panel')).toBeInTheDocument()
+    expect(getByTestId('panel-properties')).toBeInTheDocument()
+    expect(queryAllByTestId('resize-handle')).toHaveLength(2)
+  })
+
+  it('removes the left sidebar layout when activePanel is null', () => {
+    const { queryByText, queryByTestId, queryAllByTestId } = render(<ScenarioBuilder activePanel={null} />)
+
+    expect(queryByText('Scenario Tree')).not.toBeInTheDocument()
+    expect(queryByText('Node Palette')).not.toBeInTheDocument()
+    expect(queryByTestId('panel-sidebar')).not.toBeInTheDocument()
+    expect(queryAllByTestId('resize-handle')).toHaveLength(0)
   })
 })
