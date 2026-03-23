@@ -3,12 +3,24 @@ import {
   useExecutionActionLogs,
   useExecutionStatus,
 } from '../store/execution-store';
-import type { ActionLog } from '../types/execution';
+import type { ActionLog, ActionLogSource } from '../types/execution';
 
 const logLevelStyles: Record<string, string> = {
   info: 'text-foreground',
   warning: 'text-yellow-600',
   error: 'text-red-600',
+};
+
+const sourceBadgeStyles: Record<ActionLogSource, string> = {
+  action: 'bg-emerald-500/15 text-emerald-700',
+  backend: 'bg-sky-500/15 text-sky-700',
+  library: 'bg-orange-500/15 text-orange-700',
+};
+
+const sourceBadgeLabels: Record<ActionLogSource, string> = {
+  action: 'ACTION',
+  backend: 'BACKEND',
+  library: 'LIB',
 };
 
 function formatTimestamp(timestamp: number): string {
@@ -128,16 +140,27 @@ export function ExecutionLog() {
       <div
         ref={scrollContainerRef}
         onScroll={checkIfAtBottom}
-        className="min-h-0 flex-1 overflow-y-auto p-2 font-mono text-xs"
+        className="min-h-0 flex-1 overflow-y-auto p-2 text-left font-mono text-xs"
       >
         {filteredLogs.length === 0 ? (
-          <div className="flex h-full min-h-[120px] items-center justify-center py-3 text-sm text-muted-foreground">
+          <div className="flex h-full min-h-[120px] items-center justify-center py-3 text-left text-sm text-muted-foreground">
             No execution logs yet.
           </div>
         ) : null}
         {filteredLogs.map((log) => (
-          <div key={log.id} className={`py-0.5 ${logLevelStyles[log.level] || logLevelStyles.info}`}>
+          <div
+            key={log.id}
+            className={`block w-full py-0.5 text-left ${logLevelStyles[log.level] || logLevelStyles.info}`}
+          >
             <span className="text-muted-foreground">{formatTimestamp(log.timestamp)}</span>
+            {' '}
+            <span
+              className={`inline-block rounded px-1 py-px text-[10px] font-semibold ${
+                sourceBadgeStyles[log.source]
+              }`}
+            >
+              {sourceBadgeLabels[log.source]}
+            </span>
             {' '}
             <span className="text-blue-600">[{log.instanceId || 'system'}]</span>
             {' '}

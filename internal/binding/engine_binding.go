@@ -5,9 +5,9 @@ import (
 	"fmt"
 
 	_ "github.com/emiago/diago" // SIP engine library - imported for dependency tracking
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"sipflow/internal/engine"
+	"sipflow/internal/logbridge"
 )
 
 // EngineBinding provides frontend bindings for SIP engine operations
@@ -30,7 +30,7 @@ func (e *EngineBinding) SetContext(ctx context.Context) {
 
 // Ping returns "pong" for connectivity testing
 func (e *EngineBinding) Ping() string {
-	runtime.LogInfo(e.ctx, "Ping called")
+	logbridge.RuntimeInfo(e.ctx, "Ping called")
 	return "pong"
 }
 
@@ -51,9 +51,10 @@ func (e *EngineBinding) GetSupportedEvents() []string {
 
 // StartScenario starts a scenario execution
 func (e *EngineBinding) StartScenario(scenarioID string) error {
-	runtime.LogInfo(e.ctx, fmt.Sprintf("Starting scenario: %s", scenarioID))
+	message := fmt.Sprintf("Starting scenario: %s", scenarioID)
+	logbridge.RuntimeInfo(e.ctx, message)
 	if err := e.engine.StartScenario(scenarioID); err != nil {
-		runtime.LogError(e.ctx, fmt.Sprintf("Failed to start scenario: %v", err))
+		logbridge.RuntimeError(e.ctx, "Failed to start scenario", err)
 		return err
 	}
 	return nil
@@ -61,9 +62,9 @@ func (e *EngineBinding) StartScenario(scenarioID string) error {
 
 // StopScenario stops the running scenario
 func (e *EngineBinding) StopScenario() error {
-	runtime.LogInfo(e.ctx, "Stopping scenario")
+	logbridge.RuntimeInfo(e.ctx, "Stopping scenario")
 	if err := e.engine.StopScenario(); err != nil {
-		runtime.LogError(e.ctx, fmt.Sprintf("Failed to stop scenario: %v", err))
+		logbridge.RuntimeError(e.ctx, "Failed to stop scenario", err)
 		return err
 	}
 	return nil

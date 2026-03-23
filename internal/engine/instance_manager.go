@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"strings"
@@ -15,6 +16,8 @@ import (
 	"github.com/emiago/diago/media"
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
+
+	"sipflow/internal/logbridge"
 )
 
 var listenPacket = net.ListenPacket
@@ -72,6 +75,7 @@ type InstanceManager struct {
 	basePort   int
 	nextPort   int
 	maxRetries int
+	ctx        context.Context
 }
 
 // NewInstanceManager는 새로운 InstanceManager를 생성한다
@@ -83,6 +87,12 @@ func NewInstanceManager() *InstanceManager {
 		nextPort:   15060,
 		maxRetries: 10,
 	}
+}
+
+func (im *InstanceManager) SetContext(ctx context.Context) {
+	im.mu.Lock()
+	defer im.mu.Unlock()
+	im.ctx = ctx
 }
 
 // stringToCodecs는 코덱 이름 문자열 배열을 media.Codec 배열로 변환한다
@@ -162,7 +172,12 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) error {
 		codecs := stringToCodecs(chain.Config.Codecs)
 
 		// diago 인스턴스 생성 (127.0.0.1에 바인딩)
-		dg := diago.NewDiago(ua,
+		var logger *slog.Logger
+		if im.ctx != nil {
+			logger = logbridge.NewSlogLogger(im.ctx, instanceID)
+		}
+
+		options := []diago.DiagoOption{
 			diago.WithTransport(diago.Transport{
 				Transport: transport,
 				BindHost:  bindHost,
@@ -171,7 +186,12 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) error {
 			diago.WithMediaConfig(diago.MediaConfig{
 				Codecs: codecs,
 			}),
-		)
+		}
+		if logger != nil {
+			options = append(options, diago.WithLogger(logger))
+		}
+
+		dg := diago.NewDiago(ua, options...)
 
 		// ManagedInstance 생성
 		managedInst := &ManagedInstance{
