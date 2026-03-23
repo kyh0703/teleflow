@@ -41,27 +41,32 @@ export function SipInstanceNode({ data, id, selected }: NodeProps<SipInstanceNod
     <NodeShell
       nodeId={id}
       category="SIP / Instance"
-      source={data.register ? 'Register On' : 'Register Off'}
       title={displayName}
       icon={<Smartphone className="h-4 w-4" />}
+      headerBadge={
+        <Badge
+          variant={data.register ? 'default' : 'secondary'}
+          className="rounded-md px-1.5 py-0.5 text-[10px]"
+        >
+          {data.register ? 'Register On' : 'Register Off'}
+        </Badge>
+      }
       selected={selected}
       status={hasError ? 'error' : isActive ? 'running' : null}
-      summary={sipLabel}
       showTargetHandle={false}
     >
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline" className="rounded-md px-1.5 py-0.5 text-[10px]">
-            {data.register ? 'Register On' : 'Register Off'}
-          </Badge>
-          <Badge variant="outline" className="rounded-md px-1.5 py-0.5 text-[10px]">
-            {sipLabel}
-          </Badge>
-        </div>
+        {selectedSipInstance ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="outline" className="rounded-md px-1.5 py-0.5 text-[10px]">
+              {sipLabel}
+            </Badge>
+          </div>
+        ) : null}
         <div className="flex items-center justify-between gap-3 text-xs">
           <span className="text-muted-foreground">SIP</span>
-          <span className="max-w-[148px] truncate font-medium text-card-foreground" title={sipEndpoint ?? sipLabel}>
-            {sipEndpoint ?? sipLabel}
+          <span className="max-w-[148px] truncate font-medium text-card-foreground" title={sipEndpoint ?? 'Not connected'}>
+            {sipEndpoint ?? 'Not connected'}
           </span>
         </div>
         <div className="flex items-center justify-between gap-3 text-xs">

@@ -1,8 +1,9 @@
+import { useMemo } from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { useFlowEditorNodes } from '../../store/flow-editor-context';
+import { useFlowEditorEdges, useFlowEditorNodes } from '../../store/flow-editor-context';
+import { getAssignedInstanceNode } from '../../lib/instance-assignment';
 import { type EventNode } from '../../types/scenario';
 import { getInstanceDisplayName } from '../../lib/instance-key';
 
@@ -14,9 +15,11 @@ interface EventPropertiesProps {
 export function EventProperties({ node, onUpdate }: EventPropertiesProps) {
   const { data } = node;
   const nodes = useFlowEditorNodes();
-
-  // Filter SIP Instance nodes for instance assignment
-  const sipInstanceNodes = nodes.filter((n) => n.type === 'sipInstance');
+  const edges = useFlowEditorEdges();
+  const assignedInstanceNode = useMemo(
+    () => getAssignedInstanceNode(node.id, nodes, edges),
+    [edges, node.id, nodes]
+  );
 
   return (
     <div className="space-y-4 nodrag">
@@ -32,23 +35,12 @@ export function EventProperties({ node, onUpdate }: EventPropertiesProps) {
         </div>
       ) : (
         <div className="space-y-2">
-          <Label htmlFor="sipInstance">SIP Number</Label>
-          <Select
-            value={data.sipInstanceId || 'none'}
-            onValueChange={(value) => onUpdate({ sipInstanceId: value === 'none' ? undefined : value })}
-          >
-            <SelectTrigger id="sipInstance">
-              <SelectValue placeholder="Select number..." />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">None</SelectItem>
-              {sipInstanceNodes.map((instance) => (
-                <SelectItem key={instance.id} value={instance.id}>
-                  {getInstanceDisplayName(instance)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Label>Assigned SIP Number</Label>
+          <div className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
+            {assignedInstanceNode
+              ? getInstanceDisplayName(assignedInstanceNode)
+              : 'Connect this node to a SIP Instance chain from the canvas.'}
+          </div>
         </div>
       )}
 

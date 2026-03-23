@@ -60,7 +60,6 @@ export type SipInstanceNode = Node<SipInstanceNodeData, 'sipInstance'>;
 export interface CommandNodeData extends Record<string, unknown> {
   label: string;
   command: (typeof COMMAND_TYPES)[number];
-  sipInstanceId?: string; // sipInstance node.id (내부 PK)
   callId?: string;
   targetUri?: string; // for MakeCall
   timeout?: number; // milliseconds
@@ -79,7 +78,6 @@ export type CommandNode = Node<CommandNodeData, 'command'>;
 export interface EventNodeData extends Record<string, unknown> {
   label: string;
   event: (typeof EVENT_TYPES)[number];
-  sipInstanceId?: string; // sipInstance node.id (내부 PK)
   number?: string; // for INCOMING: DN/number to wait for
   callId?: string;
   timeout?: number; // for TIMEOUT event

@@ -15,7 +15,7 @@ import {
   type Node,
   type Edge,
 } from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
+import '@xyflow/react/dist/base.css';
 import { useScenarioCurrentScenarioId } from '@/features/scenario/store/scenario-store';
 import {
   useFlowEditorActions,
@@ -50,6 +50,8 @@ import { formatEventLabel } from '../lib/event-label';
 function createNodeID(): string {
   return uuidv4();
 }
+
+const DEFAULT_NODE_DRAG_HANDLE = '.node-drag-handle';
 
 export function Canvas() {
   const { screenToFlowPosition } = useReactFlow();
@@ -139,6 +141,7 @@ export function Canvas() {
       id: createNodeID(),
       type: nodeType,
       position,
+      dragHandle: DEFAULT_NODE_DRAG_HANDLE,
       data: nodeData,
     };
 
@@ -319,8 +322,10 @@ export function Canvas() {
         isValidConnection={isValidConnection}
         connectionLineStyle={connectionLineStyle}
         connectionLineComponent={ConnectionLine}
-        connectOnClick
+        connectOnClick={false}
         connectionRadius={28}
+        nodesDraggable
+        nodesConnectable
         defaultEdgeOptions={defaultEdgeOptions}
         fitView
       >

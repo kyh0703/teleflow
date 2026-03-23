@@ -18,6 +18,7 @@ import {
 import { toast } from 'sonner';
 import { LoadScenario, SaveScenario } from '../../../../../wailsjs/go/binding/ScenarioBinding';
 import { useUndoRedo, type FlowSnapshot } from '../hooks/use-undo-redo';
+import { stripStoredSipInstanceIds } from '../lib/instance-assignment';
 import type { ValidationError } from '../lib/validation';
 import { getHelperLines } from '../lib/helper-line';
 import type { BranchEdgeData } from '../types/scenario';
@@ -61,9 +62,17 @@ export interface FlowEditorContextValue {
 }
 
 const AUTOSAVE_DEBOUNCE_MS = 2000;
+const DEFAULT_NODE_DRAG_HANDLE = '.node-drag-handle';
 
 function buildEdgeID(source: string, target: string): string {
   return `${source}-${target}`;
+}
+
+function normalizeNodeDragHandle<T extends Node>(nodes: T[]): T[] {
+  return nodes.map((node) => ({
+    ...node,
+    dragHandle: node.dragHandle ?? DEFAULT_NODE_DRAG_HANDLE,
+  }));
 }
 
 function parseFlowJSON(json: string): FlowSnapshot {
@@ -74,7 +83,9 @@ function parseFlowJSON(json: string): FlowSnapshot {
   const parsed = JSON.parse(json) as { nodes?: Node[]; edges?: Edge[] };
 
   return {
-    nodes: Array.isArray(parsed.nodes) ? parsed.nodes : [],
+    nodes: Array.isArray(parsed.nodes)
+      ? normalizeNodeDragHandle(stripStoredSipInstanceIds(parsed.nodes))
+      : [],
     edges: Array.isArray(parsed.edges)
       ? parsed.edges.map((edge) => ({
           ...edge,
@@ -147,7 +158,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
   );
 
   const toFlowJSON = useCallback(() => {
-    const nodesWithPbxSnapshot = nodesRef.current.map((node) => {
+    const nodesWithPbxSnapshot = stripStoredSipInstanceIds(nodesRef.current).map((node) => {
       if (node.type !== 'sipInstance') {
         return node;
       }
@@ -360,13 +371,12 @@ export function useFlowEditorController(): FlowEditorContextValue {
                   ...node,
                   data: {
                     ...node.data,
-                    sipInstanceId: connection.source,
                     number: sourceNumber || node.data.number,
                   },
                 };
               }
 
-              return { ...node, data: { ...node.data, sipInstanceId: connection.source } };
+              return node;
             })
           );
         }
