@@ -4,7 +4,6 @@ import { ThemeProvider } from 'next-themes'
 import { OverlayProvider } from 'overlay-kit'
 import { RouterProvider } from '@tanstack/react-router'
 import './index.css'
-import './style.css'
 import { router } from './router'
 
 const container = document.getElementById('root')

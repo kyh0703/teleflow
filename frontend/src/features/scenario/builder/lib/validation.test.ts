@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { validateRequiredFields } from './validation';
+import { validateInstanceAssignments, validateRequiredFields } from './validation';
 
 describe('validateRequiredFields', () => {
   it('requires both primaryCallId and consultCallId for MuteTransfer', () => {
@@ -11,7 +11,6 @@ describe('validateRequiredFields', () => {
         position: { x: 0, y: 0 },
         data: {
           command: 'MuteTransfer',
-          sipInstanceId: 'inst-a',
           consultCallId: 'consult',
         },
       },
@@ -35,7 +34,6 @@ describe('validateRequiredFields', () => {
         position: { x: 0, y: 0 },
         data: {
           command: 'MuteTransfer',
-          sipInstanceId: 'inst-a',
           primaryCallId: 'primary',
           consultCallId: 'consult',
         },
@@ -63,6 +61,91 @@ describe('validateRequiredFields', () => {
         expect.objectContaining({
           nodeId: 'sip-a',
           message: 'SIP Instance requires Number',
+        }),
+      ])
+    );
+  });
+});
+
+describe('validateInstanceAssignments', () => {
+  it('accepts nodes assigned through a connected sip instance chain', () => {
+    const errors = validateInstanceAssignments(
+      [
+        {
+          id: 'inst-a',
+          type: 'sipInstance',
+          position: { x: 0, y: 0 },
+          data: { label: 'A', dn: '100', register: false },
+        },
+        {
+          id: 'evt-1',
+          type: 'event',
+          position: { x: 0, y: 0 },
+          data: { event: 'INCOMING', number: '100' },
+        },
+        {
+          id: 'cmd-1',
+          type: 'command',
+          position: { x: 0, y: 0 },
+          data: { command: 'Answer' },
+        },
+      ],
+      [
+        { id: 'inst-a-evt-1', source: 'inst-a', target: 'evt-1' },
+        { id: 'evt-1-cmd-1', source: 'evt-1', target: 'cmd-1' },
+      ]
+    );
+
+    expect(errors).toEqual([]);
+  });
+
+  it('rejects nodes that merge multiple sip instance chains', () => {
+    const errors = validateInstanceAssignments(
+      [
+        {
+          id: 'inst-a',
+          type: 'sipInstance',
+          position: { x: 0, y: 0 },
+          data: { label: 'A', dn: '100', register: false },
+        },
+        {
+          id: 'inst-b',
+          type: 'sipInstance',
+          position: { x: 0, y: 0 },
+          data: { label: 'B', dn: '200', register: false },
+        },
+        {
+          id: 'cmd-a',
+          type: 'command',
+          position: { x: 0, y: 0 },
+          data: { command: 'Answer' },
+        },
+        {
+          id: 'cmd-b',
+          type: 'command',
+          position: { x: 0, y: 0 },
+          data: { command: 'Release' },
+        },
+        {
+          id: 'cmd-shared',
+          type: 'command',
+          position: { x: 0, y: 0 },
+          data: { command: 'PlayAudio' },
+        },
+      ],
+      [
+        { id: 'inst-a-cmd-a', source: 'inst-a', target: 'cmd-a' },
+        { id: 'inst-b-cmd-b', source: 'inst-b', target: 'cmd-b' },
+        { id: 'cmd-a-shared', source: 'cmd-a', target: 'cmd-shared' },
+        { id: 'cmd-b-shared', source: 'cmd-b', target: 'cmd-shared' },
+      ]
+    );
+
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          nodeId: 'cmd-shared',
+          message: 'Command node is assigned to multiple SIP Instances',
         }),
       ])
     );

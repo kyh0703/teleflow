@@ -12,6 +12,7 @@ interface NodeShellProps {
   source?: string;
   title: string;
   icon: ReactNode;
+  headerBadge?: ReactNode;
   selected?: boolean;
   status?: NodeStatus;
   summary?: ReactNode;
@@ -59,12 +60,16 @@ function getRingClassName(status: NodeStatus) {
   }
 }
 
+const invisibleHandleClassName =
+  '!pointer-events-auto !absolute !left-0 !top-0 !h-full !w-full !transform-none !rounded-none !border-none !bg-transparent !opacity-0';
+
 export function NodeShell({
   nodeId,
   category,
   source,
   title,
   icon,
+  headerBadge,
   selected = false,
   status = null,
   summary,
@@ -76,6 +81,7 @@ export function NodeShell({
   const isConnecting = Boolean(connectionNodeId);
   const isSourceNode = connectionNodeId === nodeId;
   const isTarget = Boolean(connectionNodeId) && connectionNodeId !== nodeId;
+  const showSourceHandle = !isConnecting || isSourceNode;
 
   return (
     <div
@@ -91,82 +97,79 @@ export function NodeShell({
       {showTargetHandle && (
         <LimitHandle
           type="target"
-          position={Position.Top}
+          position={Position.Left}
           id="target"
           connectionCount={1}
-          className={cn(
-            '!h-3 !w-3 !rounded-full !border-2 !border-background !shadow-sm transition-all',
-            isTarget ? '!bg-blue-500 scale-110' : '!bg-slate-300'
-          )}
+          className={invisibleHandleClassName}
           style={{
-            left: '50%',
-            transform: 'translateX(-50%)',
             zIndex: isTarget ? 3 : 1,
           }}
         />
       )}
-
-      <div className="px-4 pt-3 pb-3">
-        <div className="mb-3 flex items-center justify-between gap-3 text-[11px] text-muted-foreground">
-          <div className="flex min-w-0 items-center gap-2">
-            <span
-              className={cn(
-                'h-2 w-2 shrink-0 rounded-full bg-slate-400 transition-colors',
-                selected && 'bg-primary',
-                isTarget && 'bg-blue-500'
-              )}
-            />
-            <span className="truncate">{category}</span>
-          </div>
-          {source ? <span className="truncate">{source}</span> : null}
-        </div>
-
-        <div className="flex items-start gap-3">
-          <div
-            className={cn(
-              'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors',
-              selected && 'border-primary/30 bg-primary/10 text-primary'
-            )}
-          >
-            {icon}
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="truncate text-sm font-semibold text-card-foreground">{title}</div>
-              </div>
-              {statusBadge ? (
-                <Badge
-                  variant="outline"
-                  className={cn('shrink-0 rounded-md px-1.5 py-0.5 text-[10px]', statusBadge.className)}
-                >
-                  {statusBadge.label}
-                </Badge>
-              ) : null}
-            </div>
-
-            {summary ? <div className="mt-1 text-xs leading-5 text-muted-foreground">{summary}</div> : null}
-          </div>
-        </div>
-      </div>
-
-      {children ? <div className="border-t border-border/70 px-4 py-3">{children}</div> : null}
-
-      {(!isConnecting || isSourceNode) && (
+      {showSourceHandle && (
         <LimitHandle
           type="source"
-          position={Position.Bottom}
+          position={Position.Right}
           id="source"
           connectionCount={1}
-          className="!h-3 !w-3 !rounded-full !border-2 !border-background !shadow-sm"
+          className={invisibleHandleClassName}
           style={{
-            left: '50%',
-            transform: 'translateX(-50%)',
-            backgroundColor: '#cbd5e1',
+            zIndex: isSourceNode ? 2 : 1,
           }}
         />
       )}
+
+      <div className="node-drag-handle relative z-10 mx-3 my-2 cursor-grab rounded-[14px] active:cursor-grabbing">
+        <div className="px-4 pt-3 pb-3">
+          <div className="mb-3 flex items-center justify-between gap-3 text-[11px] text-muted-foreground">
+            <div className="flex min-w-0 items-center gap-2">
+              <span
+                className={cn(
+                  'h-2 w-2 shrink-0 rounded-full bg-slate-400 transition-colors',
+                  selected && 'bg-primary',
+                  isTarget && 'bg-blue-500'
+                )}
+              />
+              <span className="truncate">{category}</span>
+            </div>
+            {source ? <span className="truncate">{source}</span> : null}
+          </div>
+
+          <div className="flex items-start gap-3">
+            <div
+              className={cn(
+                'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors',
+                selected && 'border-primary/30 bg-primary/10 text-primary'
+              )}
+            >
+              {icon}
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-semibold text-card-foreground">{title}</div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {headerBadge}
+                  {statusBadge ? (
+                    <Badge
+                      variant="outline"
+                      className={cn('shrink-0 rounded-md px-1.5 py-0.5 text-[10px]', statusBadge.className)}
+                    >
+                      {statusBadge.label}
+                    </Badge>
+                  ) : null}
+                </div>
+              </div>
+
+              {summary ? <div className="mt-1 text-xs leading-5 text-muted-foreground">{summary}</div> : null}
+            </div>
+          </div>
+        </div>
+
+        {children ? <div className="border-t border-border/70 px-4 py-3">{children}</div> : null}
+      </div>
     </div>
   );
 }

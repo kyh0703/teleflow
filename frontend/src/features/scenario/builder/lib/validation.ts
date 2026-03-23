@@ -1,4 +1,5 @@
 import type { Node, Edge } from '@xyflow/react';
+import { resolveInstanceAssignments } from './instance-assignment';
 
 export interface ValidationError {
   type: 'cycle' | 'isolated' | 'required-field' | 'instance-assignment';
@@ -136,55 +137,16 @@ export function detectIsolatedNodes(nodes: Node[], edges: Edge[]): ValidationErr
       }));
   }
 
-  // Build adjacency list (both directions for reachability)
-  const adjacencyList = new Map<string, string[]>();
-  const reverseAdjacencyList = new Map<string, string[]>();
-
-  edges.forEach((edge) => {
-    if (!adjacencyList.has(edge.source)) {
-      adjacencyList.set(edge.source, []);
-    }
-    adjacencyList.get(edge.source)!.push(edge.target);
-
-    if (!reverseAdjacencyList.has(edge.target)) {
-      reverseAdjacencyList.set(edge.target, []);
-    }
-    reverseAdjacencyList.get(edge.target)!.push(edge.source);
-  });
-
-  // BFS from all SIP instances to find reachable nodes
-  const reachable = new Set<string>();
-  const queue = [...sipInstanceIds];
-
-  while (queue.length > 0) {
-    const current = queue.shift()!;
-
-    if (reachable.has(current)) {
-      continue;
-    }
-
-    reachable.add(current);
-
-    // Add forward neighbors
-    const forwardNeighbors = adjacencyList.get(current) || [];
-    for (const neighbor of forwardNeighbors) {
-      if (!reachable.has(neighbor)) {
-        queue.push(neighbor);
-      }
-    }
-
-    // Add backward neighbors (nodes that point to this one)
-    const backwardNeighbors = reverseAdjacencyList.get(current) || [];
-    for (const neighbor of backwardNeighbors) {
-      if (!reachable.has(neighbor)) {
-        queue.push(neighbor);
-      }
-    }
-  }
+  const { assignedInstanceIds, conflicts } = resolveInstanceAssignments(nodes, edges);
 
   // Return errors for all unreachable nodes
   return nodes
-    .filter((node) => !reachable.has(node.id))
+    .filter(
+      (node) =>
+        (node.type === 'command' || node.type === 'event') &&
+        !assignedInstanceIds.has(node.id) &&
+        !conflicts.has(node.id)
+    )
     .map((node) => ({
       type: 'isolated',
       nodeId: node.id,
@@ -197,43 +159,42 @@ export function detectIsolatedNodes(nodes: Node[], edges: Edge[]): ValidationErr
  */
 export function validateInstanceAssignments(nodes: Node[], edges: Edge[]): ValidationError[] {
   const errors: ValidationError[] = [];
+  const { assignedInstanceIds, conflicts } = resolveInstanceAssignments(nodes, edges);
 
   nodes.forEach((node) => {
     if (node.type === 'command' || node.type === 'event') {
       const data = node.data as any;
-      const hasDirectSipInstanceParent = edges.some(
-        (edge) =>
-          edge.target === node.id &&
-          nodes.some((candidate) => candidate.id === edge.source && candidate.type === 'sipInstance')
-      );
+      if (conflicts.has(node.id)) {
+        errors.push({
+          type: 'instance-assignment',
+          nodeId: node.id,
+          message: `${node.type === 'command' ? 'Command' : 'Event'} node is assigned to multiple SIP Instances`,
+        });
+        return;
+      }
+
+      if (assignedInstanceIds.has(node.id)) {
+        return;
+      }
 
       if (node.type === 'event' && data.event === 'INCOMING') {
         if (data.number && data.number.trim() !== '') {
           return;
         }
 
-        if (hasDirectSipInstanceParent) {
-          return;
-        }
-
         errors.push({
           type: 'instance-assignment',
           nodeId: node.id,
-          message: 'Incoming event must specify a Number or be connected to a SIP Instance',
+          message: 'Incoming event must specify a Number or connect to a SIP Instance chain',
         });
         return;
       }
 
-      if (!data.sipInstanceId) {
-        if (hasDirectSipInstanceParent) {
-          return;
-        }
-        errors.push({
-          type: 'instance-assignment',
-          nodeId: node.id,
-          message: `${node.type === 'command' ? 'Command' : 'Event'} node must be assigned to a SIP Instance`,
-        });
-      }
+      errors.push({
+        type: 'instance-assignment',
+        nodeId: node.id,
+        message: `${node.type === 'command' ? 'Command' : 'Event'} node must be connected to a SIP Instance chain`,
+      });
     }
   });
 

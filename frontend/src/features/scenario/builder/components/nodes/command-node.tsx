@@ -1,10 +1,14 @@
+import { useMemo } from 'react';
 import type { NodeProps } from '@xyflow/react';
 import { Phone, PhoneIncoming, PhoneOff, Volume2, Hash, Pause, Play, ArrowRightLeft } from 'lucide-react';
 import type { CommandNode as CommandNodeType } from '../../types/scenario';
 import {
+  useFlowEditorEdges,
   useFlowEditorNodes,
   useFlowEditorValidationErrors,
 } from '../../store/flow-editor-context';
+import { getAssignedInstanceNode } from '../../lib/instance-assignment';
+import { getInstanceDisplayName } from '../../lib/instance-key';
 import { useExecutionNodeState } from '@/features/execution/store/execution-store';
 import { NodeShell } from './node-shell';
 
@@ -56,19 +60,11 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
   const Icon = COMMAND_ICONS[data.command as keyof typeof COMMAND_ICONS] ?? Phone;
   const validationErrors = useFlowEditorValidationErrors();
   const nodes = useFlowEditorNodes();
+  const edges = useFlowEditorEdges();
   const hasError = validationErrors.some((error) => error.nodeId === id);
   const nodeExecState = useExecutionNodeState(id);
-  const instanceNode = data.sipInstanceId
-    ? nodes.find((node) => node.id === data.sipInstanceId)
-    : null;
-  const instanceLabel =
-    typeof instanceNode?.data?.dn === 'string' && instanceNode.data.dn.length > 0
-      ? instanceNode.data.dn
-      : typeof instanceNode?.data?.label === 'string' && instanceNode.data.label.length > 0
-      ? instanceNode.data.label
-      : data.sipInstanceId
-      ? 'Linked instance'
-      : 'No instance';
+  const instanceNode = useMemo(() => getAssignedInstanceNode(id, nodes, edges), [edges, id, nodes]);
+  const instanceLabel = instanceNode ? getInstanceDisplayName(instanceNode) : 'No instance';
   const details = [
     data.callId ? { label: 'Call ID', value: data.callId } : null,
     data.timeout ? { label: 'Timeout', value: `${data.timeout}ms` } : null,

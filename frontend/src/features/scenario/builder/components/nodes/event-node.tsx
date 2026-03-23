@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import type { NodeProps } from '@xyflow/react';
 import {
   Bell,
@@ -11,9 +12,12 @@ import {
 } from 'lucide-react';
 import type { EventNode as EventNodeType } from '../../types/scenario';
 import {
+  useFlowEditorEdges,
   useFlowEditorNodes,
   useFlowEditorValidationErrors,
 } from '../../store/flow-editor-context';
+import { getAssignedInstanceNode } from '../../lib/instance-assignment';
+import { getInstanceDisplayName } from '../../lib/instance-key';
 import { useExecutionNodeState } from '@/features/execution/store/execution-store';
 import { formatEventLabel } from '../../lib/event-label';
 import { NodeShell } from './node-shell';
@@ -59,20 +63,15 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
   const Icon = EVENT_ICONS[data.event as keyof typeof EVENT_ICONS] ?? Bell;
   const validationErrors = useFlowEditorValidationErrors();
   const nodes = useFlowEditorNodes();
+  const edges = useFlowEditorEdges();
   const hasError = validationErrors.some((error) => error.nodeId === id);
   const nodeExecState = useExecutionNodeState(id);
-  const instanceNode = data.sipInstanceId
-    ? nodes.find((node) => node.id === data.sipInstanceId)
-    : null;
+  const instanceNode = useMemo(() => getAssignedInstanceNode(id, nodes, edges), [edges, id, nodes]);
   const instanceLabel =
     data.event === 'INCOMING' && data.number
       ? data.number
-      : typeof instanceNode?.data?.dn === 'string' && instanceNode.data.dn.length > 0
-      ? instanceNode.data.dn
-      : typeof instanceNode?.data?.label === 'string' && instanceNode.data.label.length > 0
-      ? instanceNode.data.label
-      : data.sipInstanceId
-      ? 'Linked instance'
+      : instanceNode
+      ? getInstanceDisplayName(instanceNode)
       : 'No instance';
   const details = [data.callId ? { label: 'Call ID', value: data.callId } : null].filter(Boolean) as Array<{
     label: string;

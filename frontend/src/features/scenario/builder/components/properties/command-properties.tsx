@@ -1,12 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
-import { useFlowEditorNodes } from '../../store/flow-editor-context';
+import { useFlowEditorEdges, useFlowEditorNodes } from '../../store/flow-editor-context';
+import { getAssignedInstanceNode } from '../../lib/instance-assignment';
 import type { CommandNode } from '../../types/scenario';
 import { getInstanceDisplayName } from '../../lib/instance-key';
 import { SelectWAVFile } from '../../../../../../wailsjs/go/binding/MediaBinding';
@@ -19,10 +19,12 @@ interface CommandPropertiesProps {
 export function CommandProperties({ node, onUpdate }: CommandPropertiesProps) {
   const { data } = node;
   const nodes = useFlowEditorNodes();
+  const edges = useFlowEditorEdges();
   const [isSelecting, setIsSelecting] = useState(false);
-
-  // Filter SIP Instance nodes for instance assignment
-  const sipInstanceNodes = nodes.filter((n) => n.type === 'sipInstance');
+  const assignedInstanceNode = useMemo(
+    () => getAssignedInstanceNode(node.id, nodes, edges),
+    [edges, node.id, nodes]
+  );
 
   const handleSelectAudioFile = async () => {
     setIsSelecting(true);
@@ -42,25 +44,13 @@ export function CommandProperties({ node, onUpdate }: CommandPropertiesProps) {
     <div className="space-y-4 nodrag">
       {data.command !== 'MakeCall' && (
         <>
-          {/* SIP Instance Assignment */}
           <div className="space-y-2">
-            <Label htmlFor="sipInstance">SIP Number</Label>
-            <Select
-              value={data.sipInstanceId || 'none'}
-              onValueChange={(value) => onUpdate({ sipInstanceId: value === 'none' ? undefined : value })}
-            >
-              <SelectTrigger id="sipInstance">
-                <SelectValue placeholder="Select number..." />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">None</SelectItem>
-                {sipInstanceNodes.map((instance) => (
-                  <SelectItem key={instance.id} value={instance.id}>
-                    {getInstanceDisplayName(instance)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Label>Assigned SIP Number</Label>
+            <div className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
+              {assignedInstanceNode
+                ? getInstanceDisplayName(assignedInstanceNode)
+                : 'Connect this node to a SIP Instance chain from the canvas.'}
+            </div>
           </div>
 
           <Separator />

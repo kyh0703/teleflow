@@ -15,8 +15,7 @@ export function ConnectionLine({
 
   return (
     <g>
-      <path d={edgePath} fill="none" className="stroke-slate-400 stroke-[1.5]" />
-      <circle cx={toX} cy={toY} r={3} className="fill-slate-400 stroke-slate-500 stroke-1" />
+      <path d={edgePath} fill="none" className="stroke-slate-400 stroke-[1.5]" strokeLinecap="round" />
     </g>
   );
 }
