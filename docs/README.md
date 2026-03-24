@@ -7,7 +7,8 @@ SIPFLOW 문서는 역할별로 분리한다. 현재 기준 source of truth는 �
 - 프로젝트 개요: [project/overview.md](project/overview.md)
 - 현재 상태: [project/state.md](project/state.md)
 - 제품 로드맵: [project/roadmap.md](project/roadmap.md)
-- 활성 요구사항: [product-specs/active/v1.4-core-call-stability.md](product-specs/active/v1.4-core-call-stability.md)
+- 활성 요구사항: [product-specs/active/v1.6-command-number-first.md](product-specs/active/v1.6-command-number-first.md)
+- 현재 상세 설계: [design-docs/2026-03-24-v1-6-command-number-first.md](design-docs/2026-03-24-v1-6-command-number-first.md)
 - 설계/리서치: [design-docs/research/](design-docs/research/)
 - 실행 계획: [PLANS.md](PLANS.md), [exec-plans/](exec-plans/)
 

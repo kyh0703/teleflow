@@ -64,30 +64,39 @@ SIPFLOW는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는 
 
 ### Command 노드
 
-| Command | 설명 | diago 매핑 |
-|---------|------|-----------|
-| MakeCall | 발신 통화 | `Diago.Invite()` |
-| Answer | 수신 응답 | `Dialog.Answer()` |
-| Hold | 통화 보류 | `Dialog.ReInvite()` |
-| Retrieve | 보류 해제 | `Dialog.ReInvite()` |
-| BlindTransfer | 블라인드 전환 | `Dialog.Refer()` |
-| MuteTransfer | 상담 전환 | `Dialog.ReferOptions()` |
-| Release | 통화 종료 | `Dialog.Hangup()` |
-| Response | SIP 응답 코드 전송 | `Dialog.Respond()` |
-| Register | SIP 등록 | `Diago.Register()` |
+| Command | 공식 입력 계약 | 설명 | 구현 매핑 |
+|---------|------------------|------|-----------|
+| MakeCall | `number` | 번호 기반 대상에게 발신 | `Diago.Invite()` |
+| Answer | 없음 | 현재 수신 문맥의 dialog 응답 | `Dialog.AnswerOptions()` |
+| Release | 없음 | 현재 dialog 종료 | `Dialog.Hangup()` |
+| PlayAudio | `filePath` | 현재 dialog에 WAV 재생 | `dialog.Media().Play*` |
+| SendDTMF | `digits`, `intervalMs` | 현재 dialog에 DTMF 전송 | `dialog.Media().DTMF*` |
+| Hold | 없음 | 현재 dialog 보류 | `Dialog.ReInvite()` |
+| Retrieve | 없음 | 현재 dialog 보류 해제 | `Dialog.ReInvite()` |
+| BlindTransfer | `number` | 현재 dialog를 지정 번호로 블라인드 전환 | `Dialog.Refer()` |
+| MuteTransfer | `primaryCallId`, `consultCallId` | 두 dialog 문맥을 사용한 상담 전환 | `Dialog.ReferOptions()` |
 
 ### Event 노드
 
 | Event | 설명 | 트리거 조건 |
 |-------|------|-------------|
-| IncomingCall | 수신 통화 대기 | INVITE 수신 |
-| CallConnected | 통화 연결 완료 | 200 OK + ACK |
-| CallReleased | 통화 종료 | BYE 수신 |
-| HoldEvent | 보류 상태 변경 | Re-INVITE 수신 |
-| TransferEvent | 전환 요청 수신 | REFER 수신 |
+| INCOMING | 수신 통화 대기 | INVITE 수신 |
+| DISCONNECTED | 통화 종료 대기 | BYE/종료 감지 |
+| RINGING | 링잉 감지 | 180 Ringing |
+| TIMEOUT | 지정 시간 대기 | 설정 시간 초과 |
+| HELD | 보류 상태 변경 | Re-INVITE 미디어 변경 |
+| RETRIEVED | 보류 해제 감지 | Re-INVITE 미디어 복구 |
+| TRANSFERRED | 전환 이벤트 대기 | REFER 수신 |
 | DTMFReceived | DTMF 수신 | RTP DTMF |
-| Timeout | 타임아웃 | 설정 시간 초과 |
-| SIPResponse | 특정 SIP 응답 대기 | 100/180/200/4xx/5xx/6xx |
+
+### Command 계약 원칙
+
+- `v1.6` 기준 `MakeCall`과 `BlindTransfer`는 URI가 아니라 `number`를 공식 입력으로 사용한다.
+- 여기서 `number`는 숫자형이 아니라 string field name이며, `_`를 포함한 식별자도 허용한다.
+- `Answer`, `Release`, `Hold`, `Retrieve`는 개별 설정값이 없는 문맥 노드다.
+- 추천 DN 선택과 직접 입력 모두 최종 저장값은 동일한 `number` 문자열 하나로 수렴한다.
+- 외부 번호를 어떤 SIP URI로 변환하는지는 Command contract가 아니라 서비스 해석 계층 책임이다.
+- 상세 근거는 [design-docs/2026-03-24-v1-6-command-number-first.md](design-docs/2026-03-24-v1-6-command-number-first.md)에 둔다.
 
 ## 문서 아키텍처
 
@@ -109,7 +118,8 @@ SIPFLOW는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는 
 - 제품 방향: [project/overview.md](project/overview.md)
 - 현재 운영 상태: [project/state.md](project/state.md)
 - 릴리스/마일스톤 흐름: [project/roadmap.md](project/roadmap.md)
-- 현재 builder milestone 기준: [design-docs/2026-03-24-v1-5-node-edge-stability.md](design-docs/2026-03-24-v1-5-node-edge-stability.md)
+- 현재 active milestone 요구사항: [product-specs/active/v1.6-command-number-first.md](product-specs/active/v1.6-command-number-first.md)
+- 현재 Command milestone 기준: [design-docs/2026-03-24-v1-6-command-number-first.md](design-docs/2026-03-24-v1-6-command-number-first.md)
 - 설계 근거: [design-docs/research/](design-docs/research/)
 - 실행 계획 lifecycle: [PLANS.md](PLANS.md)
 

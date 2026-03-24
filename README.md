@@ -74,15 +74,20 @@ SIP 통화에서 능동적으로 수행하는 동작입니다.
 
 | Command | 설명 | 주요 속성 |
 |---------|------|----------|
-| **MakeCall** | 상대방에게 SIP INVITE 전송 | `targetUri`, `callId` |
-| **Answer** | 수신 통화 응답 (200 OK) | `callId` |
-| **Release** | 통화 종료 (BYE) | `callId` |
-| **Hold** | 특정 통화를 보류(sendonly) | `callId` |
-| **Retrieve** | 보류한 통화를 재개(sendrecv) | `callId` |
-| **BlindTransfer** | 현재 통화를 다른 대상에게 직접 전환 | `callId`, `targetUser`, `targetHost` |
+| **MakeCall** | 번호 기반 대상에게 SIP INVITE 전송 | `number`, `callId` |
+| **Answer** | 수신 통화 응답 (200 OK) | 문맥 기반 |
+| **Release** | 통화 종료 (BYE) | 문맥 기반 |
+| **Hold** | 특정 통화를 보류(sendonly) | 문맥 기반 |
+| **Retrieve** | 보류한 통화를 재개(sendrecv) | 문맥 기반 |
+| **BlindTransfer** | 현재 통화를 다른 번호로 직접 전환 | `number`, `callId` |
 | **MuteTransfer** | 상담 통화 leg를 기준으로 Replaces REFER 전송 | `primaryCallId`, `consultCallId` |
 | **PlayAudio** | WAV 파일 재생 | `callId`, `filePath` |
 | **SendDTMF** | DTMF tone 전송 | `callId`, `digits`, `intervalMs` |
+
+- `MakeCall`과 `BlindTransfer`의 입력 모델은 SIP URI가 아니라 `number: string` 기준입니다.
+- 여기서 `number`는 숫자형이 아니라 string field name이며, `4300`, `4300_1`처럼 `_`를 포함한 값도 허용합니다.
+- `Answer`, `Release`, `Hold`, `Retrieve`는 별도 입력 필드가 없는 문맥 노드이며, `Assigned SIP Number`와 그래프 위치가 실행 의미를 결정합니다.
+- 내부 SIP Instance DN 추천과 외부 번호 직접 입력은 같은 `number` 문자열 하나로 저장되는 것으로 정의합니다.
 
 ### 3. Event 노드 (노란색)
 
@@ -108,6 +113,7 @@ SIP 통화에서 특정 이벤트를 대기합니다.
 - `callId`를 비우면 기본값 **`call-1`** 이 자동 적용되어 기존 시나리오와 호환됩니다.
 - `MuteTransfer`는 `primaryCallId`(기존 통화)와 `consultCallId`(상담 통화)를 함께 사용합니다.
 - REFER 진행 상태는 별도 `NOTIFY` Event 노드 대신 실행 로그로 기록됩니다.
+- `Answer`, `Release`, `Hold`, `Retrieve`의 경우 향후 validation은 “어떤 그래프 문맥 뒤에 오는가”를 더 중요하게 다루며, 개별 Properties 입력은 최소화합니다.
 
 ## WAV 파일 요구사항
 

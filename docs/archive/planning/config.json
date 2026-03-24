@@ -15,7 +15,7 @@
   "paths": {
     "planning": ".planning",
     "project": "docs/project/overview.md",
-    "requirements": "docs/product-specs/active/v1.4-core-call-stability.md",
+    "requirements": "docs/product-specs/active/v1.6-command-number-first.md",
     "roadmap": "docs/project/roadmap.md",
     "state": "docs/project/state.md",
     "research": ".planning/research"

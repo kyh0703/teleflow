@@ -3,7 +3,7 @@
 ## 목적
 
 실행 계획은 요구사항 문서와 분리해서 관리한다. 현재 활성 요구사항은
-[product-specs/active/v1.4-core-call-stability.md](product-specs/active/v1.4-core-call-stability.md)에 있고,
+[product-specs/active/v1.6-command-number-first.md](product-specs/active/v1.6-command-number-first.md)에 있고,
 구체적인 실행 절차 문서는 `exec-plans/` 아래에 둔다.
 
 ## 구조
