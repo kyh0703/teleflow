@@ -43,13 +43,13 @@
 ## Task 1: Toggle Active Sidebar Item Closed
 **Parallelizable:** No
 **Owner:** main implementer
-**Status:** in-progress
+**Status:** done
 **Entry criteria:**
 - 현재 `/flow` index는 scenario route로 redirect한다.
 **Exit criteria:**
 - active flow nav item re-click closes the left panel via `/flow`.
 
-- [ ] Add a closed sidebar state route and make active nav clicks toggle to it.
+- [x] Add a closed sidebar state route and make active nav clicks toggle to it.
   - Files:
     - `frontend/src/layouts/app-sidebar.tsx`
     - `frontend/src/features/scenario/builder/components/scenario-builder.tsx`
@@ -61,6 +61,8 @@
     - `npm.cmd --prefix frontend run build`
   - Expected:
     - Re-clicking the active sidebar icon closes the left panel instead of no-op.
+  - Verification result:
+    - 완료. `/flow`를 좌측 패널 닫힘 상태 route로 사용하도록 맞췄고, active sidebar icon 재클릭 시 해당 route로 이동하면서 좌측 `ResizablePanel`과 handle이 함께 제거된다. finish 단계에서 `vitest` 2개 파일 6개 테스트와 frontend build를 다시 실행해 현재 상태도 재검증했다.
   - Commit plan:
     - Code commit draft: `feat: (step 1) toggle active flow sidebar item closed`
     - Docs commit draft: `docs: (step 1) record left sidebar toggle-close verification`
@@ -89,8 +91,8 @@
 
 ## Handoff to Finish
 - Verification evidence:
-  - `.\node_modules\.bin\vitest.cmd run src/layouts/app-sidebar-guard.test.tsx src/features/scenario/builder/components/scenario-builder.test.tsx`
-  - `npm.cmd --prefix frontend run build`
+  - `./node_modules/.bin/vitest run src/layouts/app-sidebar-guard.test.tsx src/features/scenario/builder/components/scenario-builder.test.tsx` -> `Test Files 2 passed`, `Tests 6 passed`
+  - `npm.cmd --prefix frontend run build` -> `tsc && vite build`, `✓ built in 3.88s`
 - Commit list:
   - none in this session
 - Docs updated:
