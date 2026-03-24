@@ -120,9 +120,9 @@
 - In-progress tasks:
   - none
 - Open blockers:
-  - `go test ./...` full suite는 기존 `TestIntegration_V1_0_Compatibility` failure (`register requires PBX host`) 때문에 green 상태가 아님
+  - none
 
-**Ready for finish:** no
+**Ready for finish:** yes
 
 ## Finish Entry Criteria
 - backend/binding logs are visible in Execution Log
@@ -135,7 +135,7 @@
   - `go test ./internal/binding ./internal/logbridge ./internal/scenario` -> success
   - `go test ./internal/engine -run TestInstanceManager -count=1` -> success
   - `npm.cmd --prefix frontend run build` -> `tsc && vite build`, `✓ built in 4.36s`
-  - `go test ./...` -> failed at `internal/engine/integration_test.go:1128`, `TestIntegration_V1_0_Compatibility`: `instance inst-a register failed: register requires PBX host`
+  - `go test ./...` -> success (`sipflow/internal/binding`, `sipflow/internal/engine`, `sipflow/internal/scenario` all passed on 2026-03-24 finish verification)
 - Commit list:
   - none in this session
 - Docs updated:
