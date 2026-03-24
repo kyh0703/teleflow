@@ -3,6 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Canvas } from './canvas';
 
+const modeState = {
+  interactionMode: 'drag' as 'drag' | 'connect',
+};
+
 vi.mock('@xyflow/react/dist/base.css', () => ({}));
 
 vi.mock('@xyflow/react', () => ({
@@ -49,6 +53,10 @@ vi.mock('./canvas-toolbar', () => ({
   CanvasToolbar: () => <div>Toolbar</div>,
 }));
 
+vi.mock('./mode-indicator', () => ({
+  ModeIndicator: ({ mode }: { mode: string }) => <div data-testid="mode-indicator">{mode}</div>,
+}));
+
 vi.mock('./helper-lines', () => ({
   HelperLines: () => <div />,
 }));
@@ -65,16 +73,17 @@ vi.mock('../store/flow-editor-context', () => ({
   useFlowEditorNodes: () => [],
   useFlowEditorEdges: () => [],
   useFlowEditorHorizontalLine: () => undefined,
+  useFlowEditorInteractionMode: () => modeState.interactionMode,
   useFlowEditorVerticalLine: () => undefined,
   useFlowEditorCanUndo: () => false,
   useFlowEditorCanRedo: () => false,
-  useFlowEditorSelectedNodeId: () => null,
   useFlowEditorActions: () => ({
     saveNow: vi.fn(),
     onNodesChange: vi.fn(),
     onEdgesChange: vi.fn(),
     onConnect: vi.fn(),
     addNode: vi.fn(),
+    setInteractionMode: vi.fn(),
     setSelectedNode: vi.fn(),
     setDirty: vi.fn(),
     undo: vi.fn(),
@@ -134,11 +143,25 @@ describe('Canvas connect modifier mode', () => {
     vi.clearAllMocks();
   });
 
-  it('keeps dragging and connecting enabled together', () => {
+  it('uses drag mode by default', () => {
+    modeState.interactionMode = 'drag';
+
     render(<Canvas />);
 
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-draggable', 'true');
-    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-connectable', 'true');
+    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-connectable', 'false');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connect-on-click', 'false');
+    expect(screen.getByTestId('mode-indicator')).toHaveTextContent('drag');
+  });
+
+  it('enables click connect in connect mode', () => {
+    modeState.interactionMode = 'connect';
+
+    render(<Canvas />);
+
+    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-draggable', 'false');
+    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-connectable', 'true');
+    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connect-on-click', 'true');
+    expect(screen.getByTestId('mode-indicator')).toHaveTextContent('connect');
   });
 });

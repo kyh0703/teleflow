@@ -29,12 +29,12 @@ export function CanvasToolbar({
   onDelete,
 }: CanvasToolbarProps) {
   return (
-    <div className="flex items-center gap-1.5 rounded-lg border border-border bg-background/95 p-1.5 shadow-sm backdrop-blur">
+    <div className="flex items-center gap-1 rounded-2xl border border-slate-300/80 bg-white/55 p-1 backdrop-blur-xl dark:border-slate-700/80 dark:bg-slate-950/40">
       <Button
         type="button"
         variant="ghost"
         size="icon"
-        className="h-8 w-8 rounded-md"
+        className="h-7 w-7 rounded-xl text-slate-700 hover:bg-white/65 hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-900/55 dark:hover:text-white"
         onClick={onRunToggle}
         disabled={!canRun}
         title={isRunning ? 'Stop current scenario' : 'Run current scenario'}
@@ -46,7 +46,7 @@ export function CanvasToolbar({
         type="button"
         variant="ghost"
         size="icon"
-        className="h-8 w-8 rounded-md"
+        className="h-7 w-7 rounded-xl text-slate-700 hover:bg-white/65 hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-900/55 dark:hover:text-white"
         onClick={onSave}
         disabled={!canSave}
         title="Save scenario (Ctrl+S)"
@@ -58,7 +58,7 @@ export function CanvasToolbar({
         type="button"
         variant="ghost"
         size="icon"
-        className="h-8 w-8 rounded-md"
+        className="h-7 w-7 rounded-xl text-slate-700 hover:bg-white/65 hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-900/55 dark:hover:text-white"
         onClick={onUndo}
         disabled={!canUndo}
         title="Undo (Ctrl/Cmd+Z)"
@@ -70,7 +70,7 @@ export function CanvasToolbar({
         type="button"
         variant="ghost"
         size="icon"
-        className="h-8 w-8 rounded-md"
+        className="h-7 w-7 rounded-xl text-slate-700 hover:bg-white/65 hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-900/55 dark:hover:text-white"
         onClick={onRedo}
         disabled={!canRedo}
         title="Redo (Ctrl/Cmd+Shift+Z)"
@@ -82,7 +82,7 @@ export function CanvasToolbar({
         type="button"
         variant="ghost"
         size="icon"
-        className="h-8 w-8 rounded-md text-destructive hover:bg-destructive/10 hover:text-destructive"
+        className="h-7 w-7 rounded-xl text-destructive hover:bg-destructive/12 hover:text-destructive"
         onClick={onDelete}
         disabled={!canDelete}
         title="Delete selection (Delete/Backspace)"

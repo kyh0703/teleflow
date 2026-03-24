@@ -1,8 +1,13 @@
-import type { ReactNode } from 'react';
-import { Position, useStore, type ReactFlowState } from '@xyflow/react';
+import { useEffect, type ReactNode } from 'react';
+import {
+  Position,
+  useConnection,
+  useUpdateNodeInternals,
+} from '@xyflow/react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { LimitHandle } from '../limit-handle';
+import { useFlowEditorInteractionMode } from '../../store/flow-editor-context';
 
 type NodeStatus = 'running' | 'completed' | 'failed' | 'error' | null;
 
@@ -19,9 +24,6 @@ interface NodeShellProps {
   children?: ReactNode;
   showTargetHandle?: boolean;
 }
-
-const connectionNodeIdSelector = (state: ReactFlowState) =>
-  state.connection.fromHandle?.nodeId;
 
 function getStatusBadge(status: NodeStatus) {
   switch (status) {
@@ -61,7 +63,17 @@ function getRingClassName(status: NodeStatus) {
 }
 
 const invisibleHandleClassName =
-  '!pointer-events-auto !absolute !left-0 !top-0 !h-full !w-full !transform-none !rounded-none !border-none !bg-transparent !opacity-0';
+  '!absolute !left-0 !right-0 !top-0 !bottom-0 !h-full !w-full !transform-none !rounded-none !border-none !bg-transparent !opacity-0';
+
+const fullOverlayHandleStyle = {
+  left: 0,
+  top: 0,
+  right: 0,
+  bottom: 0,
+  width: '100%',
+  height: '100%',
+  transform: 'none',
+};
 
 export function NodeShell({
   nodeId,
@@ -77,11 +89,23 @@ export function NodeShell({
   showTargetHandle = true,
 }: NodeShellProps) {
   const statusBadge = getStatusBadge(status);
-  const connectionNodeId = useStore(connectionNodeIdSelector);
-  const isConnecting = Boolean(connectionNodeId);
+  const interactionMode = useFlowEditorInteractionMode();
+  const connection = useConnection();
+  const updateNodeInternals = useUpdateNodeInternals();
+  const connectionNodeId = connection.fromNode?.id ?? null;
+  const isConnecting = connection.inProgress;
   const isSourceNode = connectionNodeId === nodeId;
-  const isTarget = Boolean(connectionNodeId) && connectionNodeId !== nodeId;
+  const isTarget = isConnecting && connectionNodeId !== nodeId;
+  const isConnectMode = interactionMode === 'connect';
   const showSourceHandle = !isConnecting || isSourceNode;
+  const overlayHandleClassName = cn(
+    invisibleHandleClassName,
+    isConnectMode ? '!pointer-events-auto' : '!pointer-events-none'
+  );
+
+  useEffect(() => {
+    updateNodeInternals(nodeId);
+  }, [isConnectMode, nodeId, updateNodeInternals]);
 
   return (
     <div
@@ -100,10 +124,13 @@ export function NodeShell({
           position={Position.Left}
           id="target"
           connectionCount={1}
-          className={invisibleHandleClassName}
+          className={overlayHandleClassName}
+          isConnectable={isConnectMode && (!isConnecting || isTarget)}
           style={{
-            zIndex: isTarget ? 3 : 1,
+            ...fullOverlayHandleStyle,
+            zIndex: isConnectMode ? (isTarget ? 32 : 30) : 0,
           }}
+          isConnectableStart={false}
         />
       )}
       {showSourceHandle && (
@@ -112,14 +139,22 @@ export function NodeShell({
           position={Position.Right}
           id="source"
           connectionCount={1}
-          className={invisibleHandleClassName}
+          className={overlayHandleClassName}
+          isConnectable={isConnectMode && (!isConnecting || isSourceNode)}
           style={{
-            zIndex: isSourceNode ? 2 : 1,
+            ...fullOverlayHandleStyle,
+            zIndex: isConnectMode ? (isSourceNode ? 31 : 30) : 0,
           }}
+          isConnectableEnd={false}
         />
       )}
 
-      <div className="node-drag-handle relative z-10 mx-3 my-2 cursor-grab rounded-[14px] active:cursor-grabbing">
+      <div
+        className={cn(
+          'relative z-10 mx-3 my-2 rounded-[14px]',
+          isConnectMode && 'pointer-events-none'
+        )}
+      >
         <div className="px-4 pt-3 pb-3">
           <div className="mb-3 flex items-center justify-between gap-3 text-[11px] text-muted-foreground">
             <div className="flex min-w-0 items-center gap-2">

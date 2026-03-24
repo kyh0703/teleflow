@@ -21,6 +21,7 @@ import { useUndoRedo, type FlowSnapshot } from '../hooks/use-undo-redo';
 import { stripStoredSipInstanceIds } from '../lib/instance-assignment';
 import type { ValidationError } from '../lib/validation';
 import { getHelperLines } from '../lib/helper-line';
+import { buildFlowEdgeID } from '../lib/flow-ids';
 import type { BranchEdgeData } from '../types/scenario';
 import {
   useScenarioActions,
@@ -47,13 +48,17 @@ export interface FlowEditorActions {
   clearCanvas: () => void;
   undo: () => void;
   redo: () => void;
+  setInteractionMode: (mode: FlowInteractionMode) => void;
 }
+
+export type FlowInteractionMode = 'drag' | 'connect';
 
 export interface FlowEditorContextValue {
   nodes: Node[];
   edges: Edge[];
   selectedNodeId: string | null;
   validationErrors: ValidationError[];
+  interactionMode: FlowInteractionMode;
   horizontalLine?: number;
   verticalLine?: number;
   canUndo: boolean;
@@ -62,16 +67,11 @@ export interface FlowEditorContextValue {
 }
 
 const AUTOSAVE_DEBOUNCE_MS = 2000;
-const DEFAULT_NODE_DRAG_HANDLE = '.node-drag-handle';
 
-function buildEdgeID(source: string, target: string): string {
-  return `${source}-${target}`;
-}
-
-function normalizeNodeDragHandle<T extends Node>(nodes: T[]): T[] {
+function stripNodeDragHandle<T extends Node>(nodes: T[]): T[] {
   return nodes.map((node) => ({
     ...node,
-    dragHandle: node.dragHandle ?? DEFAULT_NODE_DRAG_HANDLE,
+    dragHandle: undefined,
   }));
 }
 
@@ -84,12 +84,12 @@ function parseFlowJSON(json: string): FlowSnapshot {
 
   return {
     nodes: Array.isArray(parsed.nodes)
-      ? normalizeNodeDragHandle(stripStoredSipInstanceIds(parsed.nodes))
+      ? stripNodeDragHandle(stripStoredSipInstanceIds(parsed.nodes))
       : [],
     edges: Array.isArray(parsed.edges)
       ? parsed.edges.map((edge) => ({
           ...edge,
-          id: buildEdgeID(edge.source, edge.target),
+          id: buildFlowEdgeID(edge.source, edge.target),
         }))
       : [],
   };
@@ -105,6 +105,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
   const [edges, setEdges, onEdgesStateChange] = useEdgesState<Edge>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<ValidationError[]>([]);
+  const [interactionMode, setInteractionMode] = useState<FlowInteractionMode>('drag');
   const [horizontalLine, setHorizontalLine] = useState<number | undefined>(undefined);
   const [verticalLine, setVerticalLine] = useState<number | undefined>(undefined);
 
@@ -196,7 +197,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
     });
 
     return JSON.stringify({
-      nodes: nodesWithPbxSnapshot,
+      nodes: stripNodeDragHandle(nodesWithPbxSnapshot),
       edges: edgesRef.current,
     });
   }, [pbxInstances]);
@@ -339,7 +340,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
         const newEdge = {
           ...connection,
           sourceHandle: 'source',
-          id: buildEdgeID(connection.source, connection.target),
+          id: buildFlowEdgeID(connection.source, connection.target),
           type: 'branch',
           data: { branchType: 'success' } as BranchEdgeData,
         };
@@ -465,6 +466,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
       clearCanvas,
       undo,
       redo,
+      setInteractionMode,
     }),
     [
       clearCanvas,
@@ -477,6 +479,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
       setDirty,
       setEdges,
       setNodes,
+      setInteractionMode,
       toFlowJSON,
       undo,
     ]
@@ -488,6 +491,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
       edges,
       selectedNodeId,
       validationErrors,
+      interactionMode,
       horizontalLine,
       verticalLine,
       canUndo,
@@ -500,6 +504,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
       canUndo,
       edges,
       horizontalLine,
+      interactionMode,
       nodes,
       selectedNodeId,
       validationErrors,

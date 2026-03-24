@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import {
   useFlowEditorController,
+  type FlowInteractionMode,
   type FlowEditorContextValue,
 } from '../hooks/use-flow-editor-controller';
 
@@ -36,6 +37,10 @@ export function useFlowEditorSelectedNodeId() {
 
 export function useFlowEditorValidationErrors() {
   return useFlowEditorContext().validationErrors;
+}
+
+export function useFlowEditorInteractionMode(): FlowInteractionMode {
+  return useFlowEditorContext().interactionMode;
 }
 
 export function useFlowEditorCanUndo() {
