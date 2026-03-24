@@ -1,10 +1,10 @@
 # SIPFLOW Project State
 
 ## 현재 상태
-- **마일스톤**: v1.5 — Link Mode Stabilization (구현 완료)
-- **페이즈**: v1.5 close 정리
-- **상태**: `v1_5_complete_no_successor_defined`
-- **최근 활동**: 2026-03-24 — v1.5 범위를 link mode stabilization까지로 확정하고 그 이후 builder 범위는 문서에서 제거
+- **마일스톤**: v1.6 — Command 기능 강화 (설계/요구사항 정의 완료)
+- **페이즈**: v1.6 spec/design ready
+- **상태**: `v1_6_spec_active`
+- **최근 활동**: 2026-03-24 — number-first Command contract와 무입력 Command Properties 제거 기준을 `v1.6` source of truth로 문서화
 
 ## 프로젝트 참조
 
@@ -15,13 +15,13 @@
 - **이중 모드**: 로컬 시뮬레이션 모드 + 실제 SIP 트래픽 생성 모드
 
 ### 현재 초점
-현재 문서 초점은 `v1.5` link mode stabilization을 close 상태로 정리하는 것이다. successor milestone은 아직 정의하지 않으며, 남은 builder consistency work도 현재 source of truth에서 제외한다.
+현재 문서 초점은 `v1.6` Command 기능 강화의 source of truth를 고정하는 것이다. 핵심은 `MakeCall`/`BlindTransfer`를 number-first 입력 모델로 재정의하고, `Answer`/`Release`/`Hold`/`Retrieve`처럼 입력 없는 Command의 Properties를 제거하는 경계를 명확히 남기는 것이다.
 
 ## 현재 위치
 
-### 마일스톤: v1.5 — Link Mode Stabilization
-**목표:** scenario builder에서 `drag` / `link` 모드를 분리하고 full-node easy-connect UX를 안정화한다
-**상태:** 구현 완료, successor milestone 미정
+### 마일스톤: v1.6 — Command 기능 강화
+**목표:** 번호 기반 서비스 모델에 맞게 Command 입력/Properties/계약을 재정의한다
+**상태:** 요구사항 + 상세 설계 문서 완료, 실행 계획 대기
 
 ### 페이즈 진행
 
@@ -33,16 +33,17 @@ v1.4: Phase 17 회귀 시나리오 정의      [ 완료 ]
 v1.4: Phase 18 자동 검증 보강          [ 완료 ]
 v1.4: Phase 19 성능 전환 기준 정리     [ 완료 ]
 v1.5: Phase 20 링크 모드 안정화        [ 완료 ]
+v1.6: Command number-first 설계       [ 진행 중 ]
 ```
 
-**진행률:** v1.0~v1.5까지 문서화된 범위 완료. 다음 successor는 의도적으로 비워 둠
+**진행률:** v1.0~v1.5 완료, `v1.6`는 spec/design source of truth 확정 상태
 
 ## 성능 지표
 
 ### 프로젝트 전체
 - **완료된 마일스톤**: 6 (v1.0, v1.1, v1.2, v1.3, v1.4, v1.5)
-- **진행 중 마일스톤**: 0
-- **다음 마일스톤**: 미정
+- **진행 중 마일스톤**: 1 (v1.6)
+- **다음 마일스톤**: v1.6
 - **총 페이즈 (v1.0+v1.1+v1.2)**: 13 (모두 완료)
 - **v1.3 페이즈**: 3 (Phase 14~16)
 
@@ -101,10 +102,9 @@ v1.5: Phase 20 링크 모드 안정화        [ 완료 ]
 
 ## 세션 연속성
 - **Last session:** 2026-03-22
-- **Stopped at:** v1.4 close summary 경계 확정 및 archive defer 조건 문서화
-- **Stopped at:** `v1.5` 범위를 broader node/edge stability가 아니라 link mode stabilization으로 축소 확정
+- **Stopped at:** `v1.6` source of truth 정의 전 단계
 - **Resume file:** None
-- **다음 단계:** successor milestone은 아직 정의하지 않음. 현재 close 기준은 [`docs/design-docs/2026-03-24-v1-5-node-edge-stability.md`](../design-docs/2026-03-24-v1-5-node-edge-stability.md)
+- **다음 단계:** [`docs/product-specs/active/v1.6-command-number-first.md`](../product-specs/active/v1.6-command-number-first.md)를 구현용 exec plan으로 내리고, number-first schema 전환과 Properties 정리를 단계별로 분해한다
 
 ## 프로젝트 메모리
 
@@ -224,6 +224,9 @@ v1.5: Phase 20 링크 모드 안정화        [ 완료 ]
 - [2026-02-20] Composable 노드 접근 채택 (Hold + MakeCall + AttendedTransfer 조합)
 - [2026-02-20] callID 명명 확정 (sessionKey 대신, 콜센터 도메인 친화적)
 - [2026-02-20] Replaces 헤더 수동 구성 결정 (sipgo.Dialog.Replaces 미지원)
+- [2026-03-24] v1.6 범위 확정: Command 기능 강화
+- [2026-03-24] MakeCall/BlindTransfer 공식 입력을 `number: string`으로 고정
+- [2026-03-24] Answer/Release/Hold/Retrieve를 무입력 문맥 노드로 재정의
 
 ## 결정사항 누적
 

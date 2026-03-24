@@ -191,9 +191,9 @@
 
 **커버리지:** 16/16 요구사항 매핑됨
 
-**마일스톤 상태:** close complete, archive pending successor spec
+**마일스톤 상태:** close complete, archived after `v1.6` successor spec
 
-**다음 planning target:** 없음. 현재 문서 범위는 `v1.5` close까지다.
+**다음 planning target:** `v1.6` Command 기능 강화
 
 ---
 
@@ -232,3 +232,53 @@
 **커버리지:** 1/1 요구사항 매핑됨
 
 **마일스톤 상태:** 구현 완료
+
+---
+
+## v1.6: Command 기능 강화
+
+**목표:** 번호 기반 서비스 모델에 맞게 기존 Command 입력 계약과 Properties 노출 기준을 다시 정의한다. 핵심은 신규 Command 추가가 아니라 `MakeCall`/`BlindTransfer`의 number-first 전환과 입력 없는 Command의 UX 단순화다.
+
+**요구사항:** 11개 (CMD-NUMBER: 4, CMD-UX: 4, CMD-CONTRACT: 3)
+**페이즈:** 2 (Phase 21 → 22)
+
+### Phase 21: Number-First Command Input
+
+**목표:** `MakeCall`과 `BlindTransfer`의 공식 입력 필드를 `number: string`으로 통일하고, 추천 DN + 직접 입력 combobox 모델을 고정한다.
+
+**의존성:** 없음 (`v1.5` builder interaction 안정화 완료 상태에서 진행)
+
+**요구사항:** CMD-NUMBER-01, CMD-NUMBER-02, CMD-NUMBER-03, CMD-NUMBER-04, CMD-CONTRACT-01, CMD-CONTRACT-02
+
+**산출물:** [v1.6 number-first design](../design-docs/2026-03-24-v1-6-command-number-first.md)
+
+**성공 기준:**
+1. `MakeCall` 문서 계약이 `targetUri`가 아니라 `number` 기준으로 고정된다
+2. `BlindTransfer` 문서 계약이 `targetUser`/`targetHost`가 아니라 `number` 기준으로 고정된다
+3. 추천 DN 선택과 직접 입력이 동일한 `number` 저장 모델로 설명된다
+4. 외부 번호는 번호 문자열까지만 정의되고 URI 변환 규칙은 별도 책임으로 남는다
+
+### Phase 22: Command UX / Contract Alignment
+
+**목표:** 입력 없는 Command의 Properties 노출 기준을 정리하고, 문서/팔레트/Properties/validation/백엔드 계약의 차이를 구현 가능한 수준으로 정렬한다.
+
+**의존성:** Phase 21 완료
+
+**요구사항:** CMD-UX-01, CMD-UX-02, CMD-UX-03, CMD-UX-04, CMD-CONTRACT-03
+
+**성공 기준:**
+1. `Answer`, `Release`, `Hold`, `Retrieve`가 “설정 노드”가 아니라 “문맥 노드”로 문서화된다
+2. 입력이 필요한 Command와 필요 없는 Command의 Properties 노출 기준이 고정된다
+3. README, ARCHITECTURE, active spec, design doc이 같은 Command 집합과 입력 모델을 설명한다
+4. `Answer after Incoming` 같은 그래프 의미 validation은 후속 제약으로 분리돼 implementer가 혼동하지 않는다
+
+### v1.6 진행 현황
+
+| Phase | 제목 | 요구사항 | 상태 |
+|-------|------|----------|------|
+| 21 | Number-First Command Input | CMD-NUMBER-01~04, CMD-CONTRACT-01~02 | 준비 완료 |
+| 22 | Command UX / Contract Alignment | CMD-UX-01~04, CMD-CONTRACT-03 | 준비 완료 |
+
+**커버리지:** 11/11 요구사항 정의됨
+
+**마일스톤 상태:** spec/design active
