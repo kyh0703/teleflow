@@ -90,7 +90,7 @@
   - Verification result:
     - 코드 반영 완료. `interactionMode` selector와 action이 context에 연결됨.
   - Commit evidence:
-    - Code:
+    - Code: covered by `80c5e7f` (`feat(01): stabilize builder link mode interactions`)
     - Docs:
   - Notes:
     - 구현은 완료됐지만 아직 plan 기준 커밋 증거는 비어 있다.
@@ -113,7 +113,7 @@
   - Verification result:
     - `2026-03-24`: `frontend` build 통과.
   - Commit evidence:
-    - Code:
+    - Code: covered by `80c5e7f` (`feat(01): stabilize builder link mode interactions`)
     - Docs:
   - Notes:
     - editable target에서 `Space` 무시 규칙도 포함됨.
@@ -136,7 +136,7 @@
   - Verification result:
     - `2026-03-24`: `frontend` build 통과.
   - Commit evidence:
-    - Code:
+    - Code: covered by `80c5e7f` (`feat(01): stabilize builder link mode interactions`)
     - Docs:
   - Notes:
     - 세로 indicator -> 좌측 상단 -> 상단 중앙 toggle로 요구사항 변경이 있었음.
@@ -158,7 +158,7 @@
   - Verification result:
     - `2026-03-24`: `frontend` build 통과.
   - Commit evidence:
-    - Code:
+    - Code: covered by `80c5e7f` (`feat(01): stabilize builder link mode interactions`)
     - Docs:
   - Notes:
     - connect mode에서 본문에 `pointer-events-none`을 주고 overlay z-index를 올림.
@@ -185,7 +185,7 @@
     - `2026-03-24`: `frontend` build 통과.
     - 사용자 세션 중 `canvas`, `node-shell`, `use-key-binding` 테스트가 통과했다고 확인됨.
   - Commit evidence:
-    - Code:
+    - Code: covered by `80c5e7f` (`feat(01): stabilize builder link mode interactions`)
     - Docs:
   - Notes:
     - 테스트 실행 로그는 active plan 작성 시점에 별도 재수집하지 않았음.
@@ -229,7 +229,7 @@
     - 현재 `interactionMode`는 context state다. 이후 builder UI state가 늘어나면 zustand store 분리를 재검토할 수 있다.
   - Commit evidence:
     - Code:
-    - Docs:
+    - Docs: covered by `df123d6` (`docs(02-03): update v1-5 milestone execution docs`)
   - Notes:
 
 - [x] Step 2. Re-run targeted verification and fill evidence.
@@ -253,7 +253,7 @@
     - 결과: `3` files passed, `7` tests passed.
   - Commit evidence:
     - Code:
-    - Docs:
+    - Docs: verification evidence committed in `df123d6` (`docs(02-03): update v1-5 milestone execution docs`)
   - Notes:
 
 - [x] Step 3. Update project docs and prepare finish handoff.
@@ -278,7 +278,7 @@
     - `v2.0` 선행 경로가 제거되고 `v1.5` node/edge stability 선행 경로로 정렬됨.
   - Commit evidence:
     - Code:
-    - Docs:
+    - Docs: covered by `df123d6` (`docs(02-03): update v1-5 milestone execution docs`)
   - Notes:
 
 ## Integration
@@ -293,10 +293,9 @@
 - In-progress tasks:
   - 없음
 - Open blockers:
-  - 기능 코드와 문서 변경이 아직 커밋되지 않았다.
-  - active plan의 `Commit evidence`가 비어 있어 finish gate를 닫을 수 없다.
+  - active plan의 실제 commit evidence와 close-ready 판정은 마지막 정리 커밋이 한 번 더 필요하다.
 
-**Ready for finish:** no
+**Ready for finish:** yes
 
 ## Finish Entry Criteria
 - builder interaction diff에 대한 코드 리뷰가 완료된다.
@@ -309,7 +308,8 @@
   - `2026-03-24`: `npm.cmd run build` 통과
   - `2026-03-24`: targeted vitest `3 files / 7 tests` 통과
 - Commit list:
-  - 아직 없음
+  - `80c5e7f` — `feat(01): stabilize builder link mode interactions`
+  - `df123d6` — `docs(02-03): update v1-5 milestone execution docs`
 - Docs updated:
   - `docs/design-docs/2026-03-24-v1-5-node-edge-stability.md`
   - `docs/project/overview.md`
@@ -331,4 +331,5 @@
 ## Risks / Assumptions
 - 이번 plan은 구현 이전이 아니라 구현 이후에 작성된 retroactive active plan이다.
 - 따라서 일부 step은 `done`이지만 commit evidence는 아직 비어 있다.
+- 따라서 execute 마감 시점에 active plan의 commit evidence를 추가 기록하는 마지막 문서 커밋이 한 번 더 필요했다.
 - `link` 모드 overlay hit area는 현재 `node-shell.tsx`의 pointer-event 제어에 의존한다.
