@@ -317,8 +317,7 @@
   - `docs/project/roadmap.md`
   - `docs/product-specs/active/v1.4-core-call-stability.md`
 - Follow-up candidates:
-  - builder interaction state의 zustand store 분리 여부 검토
-  - edge property inspector work for later `v1.5` phases
+  - 없음. 현재 close 범위는 `v1.5` link mode stabilization까지로 고정한다.
 
 ## Verification
 - `2026-03-24`: `npm.cmd run build`

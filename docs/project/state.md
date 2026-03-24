@@ -1,10 +1,10 @@
 # SIPFLOW Project State
 
 ## 현재 상태
-- **마일스톤**: v1.4 — 기본 콜 기능 안정화 (완료)
-- **페이즈**: Post-v1.4 Close Summary — v1.5 설계 진입 준비
-- **상태**: `v1_4_complete_pending_v1_5_design`
-- **최근 활동**: 2026-03-24 — v2.0 선행을 보류하고 v1.5 node/edge stability 설계로 전환
+- **마일스톤**: v1.5 — Link Mode Stabilization (구현 완료)
+- **페이즈**: v1.5 close 정리
+- **상태**: `v1_5_complete_no_successor_defined`
+- **최근 활동**: 2026-03-24 — v1.5 범위를 link mode stabilization까지로 확정하고 그 이후 builder 범위는 문서에서 제거
 
 ## 프로젝트 참조
 
@@ -15,13 +15,13 @@
 - **이중 모드**: 로컬 시뮬레이션 모드 + 실제 SIP 트래픽 생성 모드
 
 ### 현재 초점
-`v1.4`는 close complete 상태이며, active spec archive는 successor milestone source-of-truth가 생긴 뒤 수행한다. 현재 초점은 `v1.5`에서 노드/엣지 속성 상태를 먼저 안정화해 graph editor 기반을 정리하는 것이다. `v2.0`의 고급 시나리오와 SIP 래더 범위는 이 기반 안정화 이후로 미룬다.
+현재 문서 초점은 `v1.5` link mode stabilization을 close 상태로 정리하는 것이다. successor milestone은 아직 정의하지 않으며, 남은 builder consistency work도 현재 source of truth에서 제외한다.
 
 ## 현재 위치
 
-### 마일스톤: v1.4 — 기본 콜 기능 안정화
-**목표:** 기존 MakeCall, Answer, Release, Hold, Retrieve, Transfer 흐름과 callID 기반 동작을 안정화한다
-**상태:** close complete, archive pending successor spec
+### 마일스톤: v1.5 — Link Mode Stabilization
+**목표:** scenario builder에서 `drag` / `link` 모드를 분리하고 full-node easy-connect UX를 안정화한다
+**상태:** 구현 완료, successor milestone 미정
 
 ### 페이즈 진행
 
@@ -32,16 +32,17 @@ v1.3: callID UI + MuteTransfer UI       [ 완료 ]
 v1.4: Phase 17 회귀 시나리오 정의      [ 완료 ]
 v1.4: Phase 18 자동 검증 보강          [ 완료 ]
 v1.4: Phase 19 성능 전환 기준 정리     [ 완료 ]
+v1.5: Phase 20 링크 모드 안정화        [ 완료 ]
 ```
 
-**진행률:** v1.0~v1.4 마일스톤 완료, 다음 successor 설계/스펙 준비만 남음
+**진행률:** v1.0~v1.5까지 문서화된 범위 완료. 다음 successor는 의도적으로 비워 둠
 
 ## 성능 지표
 
 ### 프로젝트 전체
-- **완료된 마일스톤**: 5 (v1.0, v1.1, v1.2, v1.3, v1.4)
+- **완료된 마일스톤**: 6 (v1.0, v1.1, v1.2, v1.3, v1.4, v1.5)
 - **진행 중 마일스톤**: 0
-- **다음 마일스톤**: 1 (v1.5 node/edge stability)
+- **다음 마일스톤**: 미정
 - **총 페이즈 (v1.0+v1.1+v1.2)**: 13 (모두 완료)
 - **v1.3 페이즈**: 3 (Phase 14~16)
 
@@ -96,13 +97,14 @@ v1.4: Phase 19 성능 전환 기준 정리     [ 완료 ]
 - **v1.2 — Transfer + UI 개선**: Hold/Retrieve, BlindTransfer, UI 리디자인 (4 phases, 7 plans, 32 commits, 2026-02-20 완료)
 - **v1.3 — MuteTransfer + callID UI**: 멀티 다이얼로그, Replaces REFER 전환, callID 기반 UI/하위 호환 (2026-03-09 완료)
 - **v1.4 — 기본 콜 기능 안정화**: 회귀 매트릭스, 검증 hardening, performance-ready baseline 문서화 완료. 이후 2026-03-20 settings UI polish는 post-close follow-up으로 분리 (2026-03-22 close summary 완료)
+- **v1.5 — Link Mode Stabilization**: `drag` / `link` interaction mode, full-node easy-connect hit area, mode indicator, 관련 builder interaction 테스트 정렬 완료 (2026-03-24 구현 완료)
 
 ## 세션 연속성
 - **Last session:** 2026-03-22
 - **Stopped at:** v1.4 close summary 경계 확정 및 archive defer 조건 문서화
-- **Stopped at:** `v2.0` 선행 대신 `v1.5 node/edge stability`를 먼저 설계하기로 결정
+- **Stopped at:** `v1.5` 범위를 broader node/edge stability가 아니라 link mode stabilization으로 축소 확정
 - **Resume file:** None
-- **다음 단계:** [`docs/design-docs/2026-03-24-v1-5-node-edge-stability.md`](../design-docs/2026-03-24-v1-5-node-edge-stability.md)를 기준으로 `v1.5` successor spec과 active exec plan을 작성
+- **다음 단계:** successor milestone은 아직 정의하지 않음. 현재 close 기준은 [`docs/design-docs/2026-03-24-v1-5-node-edge-stability.md`](../design-docs/2026-03-24-v1-5-node-edge-stability.md)
 
 ## 프로젝트 메모리
 
