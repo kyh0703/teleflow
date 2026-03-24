@@ -8,7 +8,7 @@ SIPFLOW는 SIP(Session Initiation Protocol) 콜플로우를 시각적으로 구�
 
 - 현재 상태: [state.md](state.md)
 - 장기 로드맵: [roadmap.md](roadmap.md)
-- 현재 milestone spec: [../product-specs/active/v1.4-core-call-stability.md](../product-specs/active/v1.4-core-call-stability.md)
+- 현재 milestone 기준 문서: [../design-docs/2026-03-24-v1-5-node-edge-stability.md](../design-docs/2026-03-24-v1-5-node-edge-stability.md)
 - 설계 리서치: [../design-docs/research/](../design-docs/research/)
 - v1.4 회귀 매트릭스: [../design-docs/research/v1.4-core-call-stability/regression-matrix.md](../design-docs/research/v1.4-core-call-stability/regression-matrix.md)
 - v1.4 검증 hardening: [../design-docs/research/v1.4-core-call-stability/verification-hardening.md](../design-docs/research/v1.4-core-call-stability/verification-hardening.md)
@@ -29,8 +29,8 @@ SIPFLOW는 SIP(Session Initiation Protocol) 콜플로우를 시각적으로 구�
 ## 현재 릴리스
 
 - **Latest Release**: v1.3 — MuteTransfer + callID UI (2026-03-09)
-- **Current Milestone**: v1.4 — 기본 콜 기능 안정화 (close complete)
-- **Next Step**: `v1.5` 노드/엣지 상태 안정화 설계를 기준으로 successor spec과 plan을 준비
+- **Current Milestone**: v1.5 — Link Mode Stabilization (구현 완료)
+- **Next Step**: successor milestone은 아직 정의하지 않는다. 현재 문서 기준은 `v1.5` close 상태까지다.
 
 ## 최근 마일스톤 요약
 
@@ -45,11 +45,11 @@ SIPFLOW는 SIP(Session Initiation Protocol) 콜플로우를 시각적으로 구�
 - 시스템 구조와 노드 모델: [../ARCHITECTURE.md](../ARCHITECTURE.md)
 - 현재 상태와 누적 결정: [state.md](state.md)
 - 장기 로드맵과 마일스톤 흐름: [roadmap.md](roadmap.md)
-- 현재 milestone spec: [../product-specs/active/v1.4-core-call-stability.md](../product-specs/active/v1.4-core-call-stability.md)
+- 현재 milestone 기준 문서: [../design-docs/2026-03-24-v1-5-node-edge-stability.md](../design-docs/2026-03-24-v1-5-node-edge-stability.md)
 - 현재 회귀 baseline: [../design-docs/research/v1.4-core-call-stability/regression-matrix.md](../design-docs/research/v1.4-core-call-stability/regression-matrix.md)
 - 현재 검증 proof map: [../design-docs/research/v1.4-core-call-stability/verification-hardening.md](../design-docs/research/v1.4-core-call-stability/verification-hardening.md)
 - 현재 성능 준비 baseline: [../design-docs/research/v1.4-core-call-stability/performance-ready-baseline.md](../design-docs/research/v1.4-core-call-stability/performance-ready-baseline.md)
-- 다음 설계 기준: [../design-docs/2026-03-24-v1-5-node-edge-stability.md](../design-docs/2026-03-24-v1-5-node-edge-stability.md)
+- 현재 builder interaction 설계 기준: [../design-docs/2026-03-24-v1-5-node-edge-stability.md](../design-docs/2026-03-24-v1-5-node-edge-stability.md)
 
 ## Current State
 
@@ -57,7 +57,7 @@ SIPFLOW는 SIP(Session Initiation Protocol) 콜플로우를 시각적으로 구�
 
 - 제품 개요와 목표: 이 문서
 - 현재 운영 상태와 다음 액션: [state.md](state.md)
-- 현재 milestone 요구사항과 검증 기준: [../product-specs/active/v1.4-core-call-stability.md](../product-specs/active/v1.4-core-call-stability.md)
+- 현재 builder milestone 기준: [../design-docs/2026-03-24-v1-5-node-edge-stability.md](../design-docs/2026-03-24-v1-5-node-edge-stability.md)
 - 구조와 기술적 제약: [../ARCHITECTURE.md](../ARCHITECTURE.md)
 - Phase 17 시나리오 baseline: [../design-docs/research/v1.4-core-call-stability/regression-matrix.md](../design-docs/research/v1.4-core-call-stability/regression-matrix.md)
 - Phase 18 exact proof map: [../design-docs/research/v1.4-core-call-stability/verification-hardening.md](../design-docs/research/v1.4-core-call-stability/verification-hardening.md)

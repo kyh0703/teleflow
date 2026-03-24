@@ -109,7 +109,7 @@ SIPFLOW는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는 
 - 제품 방향: [project/overview.md](project/overview.md)
 - 현재 운영 상태: [project/state.md](project/state.md)
 - 릴리스/마일스톤 흐름: [project/roadmap.md](project/roadmap.md)
-- 활성 마일스톤 요구사항: [product-specs/active/v1.4-core-call-stability.md](product-specs/active/v1.4-core-call-stability.md)
+- 현재 builder milestone 기준: [design-docs/2026-03-24-v1-5-node-edge-stability.md](design-docs/2026-03-24-v1-5-node-edge-stability.md)
 - 설계 근거: [design-docs/research/](design-docs/research/)
 - 실행 계획 lifecycle: [PLANS.md](PLANS.md)
 

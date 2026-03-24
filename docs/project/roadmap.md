@@ -193,24 +193,42 @@
 
 **마일스톤 상태:** close complete, archive pending successor spec
 
-**다음 planning target:** `v1.5`에서 node/edge stability 범위를 먼저 고정
+**다음 planning target:** 없음. 현재 문서 범위는 `v1.5` close까지다.
 
 ---
 
-## 향후 마일스톤 (예정)
+## v1.5: Link Mode Stabilization ✅
 
-### 마일스톤 v1.5: Node/Edge 상태 안정화
-- graph inspector selection을 node/edge 공통 모델로 정리
-- branch edge 속성 편집 경로 추가
-- properties 패널과 validation/실행 상태 표시 규칙 정렬
+**목표:** scenario builder의 node interaction을 `drag` / `link` 모드로 분리하고, `link` 모드에서 노드 전체를 easy-connect hit area로 사용하는 연결 UX를 안정화한다.
 
-### 마일스톤 v2.0: 고급 시나리오 + SIP 래더
-- SIP 래더 다이어그램 시각화
-- 조건 분기 노드 (IF/SWITCH)
-- 반복 노드 (LOOP)
-- 시나리오 템플릿 라이브러리
+**요구사항:** 1개 (LM: 1)
+**페이즈:** 1 (Phase 20)
 
-### 마일스톤 v3.0: 멀티플랫폼 + 배포
-- Windows/macOS 빌드
-- 자동 업데이트
-- 시나리오 내보내기/공유
+### Phase 20: Link Mode Stabilization
+
+**목표:** accidental connect를 줄이고, 연결 작업을 full-node hit area와 keyboard mode toggle로 일관되게 만든다.
+
+**요구사항:** LM-01
+
+**성공 기준:**
+1. `drag` 모드에서는 기존처럼 노드 선택/이동이 동작한다
+2. `link` 모드에서는 노드 전체를 눌러 source/target 연결을 시작하고 완료할 수 있다
+3. `Space`로 `drag` / `link` 전환이 가능하다
+4. mode indicator가 현재 builder interaction mode를 표시한다
+5. 관련 canvas / node shell / key binding 테스트와 frontend build가 통과한다
+
+**진행 추적:**
+
+| Plan | 제목 | 상태 |
+|------|------|------|
+| 20-01 | link mode stabilization | 완료 |
+
+### v1.5 진행 현황
+
+| Phase | 제목 | 요구사항 | 상태 |
+|-------|------|----------|------|
+| 20 | Link Mode Stabilization | LM-01 | 완료 |
+
+**커버리지:** 1/1 요구사항 매핑됨
+
+**마일스톤 상태:** 구현 완료
