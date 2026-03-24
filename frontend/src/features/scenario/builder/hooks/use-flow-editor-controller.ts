@@ -105,7 +105,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
   const [edges, setEdges, onEdgesStateChange] = useEdgesState<Edge>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<ValidationError[]>([]);
-  const [interactionMode, setInteractionMode] = useState<FlowInteractionMode>('drag');
+  const [interactionMode, setInteractionModeState] = useState<FlowInteractionMode>('drag');
   const [horizontalLine, setHorizontalLine] = useState<number | undefined>(undefined);
   const [verticalLine, setVerticalLine] = useState<number | undefined>(undefined);
 
@@ -146,6 +146,14 @@ export function useFlowEditorController(): FlowEditorContextValue {
     setEdges([]);
     resetTransientState();
   }, [resetTransientState, setEdges, setNodes]);
+
+  const setInteractionMode = useCallback((mode: FlowInteractionMode) => {
+    setInteractionModeState(mode);
+
+    if (mode === 'connect') {
+      setSelectedNodeId(null);
+    }
+  }, []);
 
   const loadFlowSnapshot = useCallback(
     (snapshot: FlowSnapshot) => {
