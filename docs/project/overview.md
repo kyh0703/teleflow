@@ -30,7 +30,7 @@ SIPFLOW는 SIP(Session Initiation Protocol) 콜플로우를 시각적으로 구�
 
 - **Latest Release**: v1.3 — MuteTransfer + callID UI (2026-03-09)
 - **Current Milestone**: v1.4 — 기본 콜 기능 안정화 (close complete)
-- **Next Step**: `docs/exec-plans/active/2026-03-22-v2-0-discovery-and-spec.md` 기준으로 v2.0 discovery/spec planning 시작
+- **Next Step**: `v1.5` 노드/엣지 상태 안정화 설계를 기준으로 successor spec과 plan을 준비
 
 ## 최근 마일스톤 요약
 
@@ -49,7 +49,7 @@ SIPFLOW는 SIP(Session Initiation Protocol) 콜플로우를 시각적으로 구�
 - 현재 회귀 baseline: [../design-docs/research/v1.4-core-call-stability/regression-matrix.md](../design-docs/research/v1.4-core-call-stability/regression-matrix.md)
 - 현재 검증 proof map: [../design-docs/research/v1.4-core-call-stability/verification-hardening.md](../design-docs/research/v1.4-core-call-stability/verification-hardening.md)
 - 현재 성능 준비 baseline: [../design-docs/research/v1.4-core-call-stability/performance-ready-baseline.md](../design-docs/research/v1.4-core-call-stability/performance-ready-baseline.md)
-- 다음 planning target: `docs/exec-plans/active/2026-03-22-v2-0-discovery-and-spec.md` (예정)
+- 다음 설계 기준: [../design-docs/2026-03-24-v1-5-node-edge-stability.md](../design-docs/2026-03-24-v1-5-node-edge-stability.md)
 
 ## Current State
 

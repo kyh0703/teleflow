@@ -193,11 +193,16 @@
 
 **마일스톤 상태:** close complete, archive pending successor spec
 
-**다음 planning target:** `docs/exec-plans/active/2026-03-22-v2-0-discovery-and-spec.md`에서 v2.0 discovery/spec 범위를 고정
+**다음 planning target:** `v1.5`에서 node/edge stability 범위를 먼저 고정
 
 ---
 
 ## 향후 마일스톤 (예정)
+
+### 마일스톤 v1.5: Node/Edge 상태 안정화
+- graph inspector selection을 node/edge 공통 모델로 정리
+- branch edge 속성 편집 경로 추가
+- properties 패널과 validation/실행 상태 표시 규칙 정렬
 
 ### 마일스톤 v2.0: 고급 시나리오 + SIP 래더
 - SIP 래더 다이어그램 시각화

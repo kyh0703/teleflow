@@ -2,9 +2,9 @@
 
 ## 현재 상태
 - **마일스톤**: v1.4 — 기본 콜 기능 안정화 (완료)
-- **페이즈**: Post-v1.4 Close Summary — 다음 마일스톤 planning 진입 준비
-- **상태**: `v1_4_complete_pending_v2_0_plan`
-- **최근 활동**: 2026-03-22 — v1.4 close summary 경계와 다음 planning target 고정
+- **페이즈**: Post-v1.4 Close Summary — v1.5 설계 진입 준비
+- **상태**: `v1_4_complete_pending_v1_5_design`
+- **최근 활동**: 2026-03-24 — v2.0 선행을 보류하고 v1.5 node/edge stability 설계로 전환
 
 ## 프로젝트 참조
 
@@ -15,7 +15,7 @@
 - **이중 모드**: 로컬 시뮬레이션 모드 + 실제 SIP 트래픽 생성 모드
 
 ### 현재 초점
-`v1.4`는 close complete 상태이며, active spec archive는 successor milestone source-of-truth가 생긴 뒤 수행한다. 현재 초점은 `v2.0` discovery/spec planning을 시작해 고급 시나리오와 SIP 래더 범위를 실행 가능한 milestone으로 구체화하는 것이다.
+`v1.4`는 close complete 상태이며, active spec archive는 successor milestone source-of-truth가 생긴 뒤 수행한다. 현재 초점은 `v1.5`에서 노드/엣지 속성 상태를 먼저 안정화해 graph editor 기반을 정리하는 것이다. `v2.0`의 고급 시나리오와 SIP 래더 범위는 이 기반 안정화 이후로 미룬다.
 
 ## 현재 위치
 
@@ -34,14 +34,14 @@ v1.4: Phase 18 자동 검증 보강          [ 완료 ]
 v1.4: Phase 19 성능 전환 기준 정리     [ 완료 ]
 ```
 
-**진행률:** v1.0~v1.4 마일스톤 완료, 다음 planning target만 남음
+**진행률:** v1.0~v1.4 마일스톤 완료, 다음 successor 설계/스펙 준비만 남음
 
 ## 성능 지표
 
 ### 프로젝트 전체
 - **완료된 마일스톤**: 5 (v1.0, v1.1, v1.2, v1.3, v1.4)
 - **진행 중 마일스톤**: 0
-- **다음 마일스톤**: 1 (v2.0 discovery/spec)
+- **다음 마일스톤**: 1 (v1.5 node/edge stability)
 - **총 페이즈 (v1.0+v1.1+v1.2)**: 13 (모두 완료)
 - **v1.3 페이즈**: 3 (Phase 14~16)
 
@@ -100,9 +100,9 @@ v1.4: Phase 19 성능 전환 기준 정리     [ 완료 ]
 ## 세션 연속성
 - **Last session:** 2026-03-22
 - **Stopped at:** v1.4 close summary 경계 확정 및 archive defer 조건 문서화
-- **Stopped at:** 다음 planning target을 `v2.0 discovery/spec`로 고정
+- **Stopped at:** `v2.0` 선행 대신 `v1.5 node/edge stability`를 먼저 설계하기로 결정
 - **Resume file:** None
-- **다음 단계:** `docs/exec-plans/active/2026-03-22-v2-0-discovery-and-spec.md`를 생성해 고급 시나리오 + SIP 래더 범위를 discovery/spec plan으로 정리
+- **다음 단계:** [`docs/design-docs/2026-03-24-v1-5-node-edge-stability.md`](../design-docs/2026-03-24-v1-5-node-edge-stability.md)를 기준으로 `v1.5` successor spec과 active exec plan을 작성
 
 ## 프로젝트 메모리
 
