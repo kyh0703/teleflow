@@ -1,7 +1,7 @@
 import { useCallback, useRef } from 'react';
-import { v4 as uuidv4 } from 'uuid';
 import { type Edge, type Node, useReactFlow } from '@xyflow/react';
 import { useFlowEditorActions } from '../store/flow-editor-context';
+import { buildFlowEdgeID, createFlowNodeID } from '../lib/flow-ids';
 import { useNodes } from './use-nodes';
 
 const PASTE_OFFSET = 40;
@@ -33,10 +33,6 @@ function cloneEdge(edge: Edge): Edge {
     ...edge,
     data: edge.data ? cloneValue(edge.data) : edge.data,
   };
-}
-
-function buildEdgeID(source: string, target: string): string {
-  return `${source}-${target}`;
 }
 
 function getReferencePosition(nodes: Node[]) {
@@ -108,7 +104,7 @@ export function useCopyPaste() {
     const offset = snapshot.pasteCount * PASTE_OFFSET;
 
     const nextNodes = snapshot.nodes.map((node) => {
-      const nextId = uuidv4();
+      const nextId = createFlowNodeID();
       idMap.set(node.id, nextId);
 
       return {
@@ -132,7 +128,7 @@ export function useCopyPaste() {
 
         acc.push({
           ...cloneEdge(edge),
-          id: buildEdgeID(source, target),
+          id: buildFlowEdgeID(source, target),
           source,
           target,
           selected: true,

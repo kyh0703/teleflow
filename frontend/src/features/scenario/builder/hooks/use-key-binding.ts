@@ -1,6 +1,9 @@
 import { useEffect } from 'react';
 import { toast } from 'sonner';
-import { useFlowEditorActions } from '../store/flow-editor-context';
+import {
+  useFlowEditorActions,
+  useFlowEditorInteractionMode,
+} from '../store/flow-editor-context';
 import { useScenarioCurrentScenarioId } from '@/features/scenario/store/scenario-store';
 import { useCopyPaste } from './use-copy-paste';
 import { useDelete } from './use-delete';
@@ -18,7 +21,8 @@ function isEditableTarget(target: EventTarget | null): boolean {
 
 export function useKeyBinding() {
   const currentScenarioId = useScenarioCurrentScenarioId();
-  const { saveNow, undo, redo, setSelectedNode } = useFlowEditorActions();
+  const interactionMode = useFlowEditorInteractionMode();
+  const { saveNow, undo, redo, setSelectedNode, setInteractionMode } = useFlowEditorActions();
   const { validateAndNotify } = useValidation();
   const { selectAll } = useSelect();
   const { copy, cut, paste } = useCopyPaste();
@@ -37,6 +41,16 @@ export function useKeyBinding() {
       const key = event.key.toLowerCase();
       const hasModifier = event.ctrlKey || event.metaKey;
       const isEditable = isEditableTarget(event.target);
+
+      if (!hasModifier && key === ' ') {
+        if (isEditable) {
+          return;
+        }
+
+        event.preventDefault();
+        setInteractionMode(interactionMode === 'drag' ? 'connect' : 'drag');
+        return;
+      }
 
       if (hasModifier && key === 's') {
         event.preventDefault();
@@ -89,8 +103,10 @@ export function useKeyBinding() {
     canDelete,
     currentScenarioId,
     deleteSelected,
+    interactionMode,
     redo,
     saveNow,
+    setInteractionMode,
     undo,
     validateAndNotify,
   ]);

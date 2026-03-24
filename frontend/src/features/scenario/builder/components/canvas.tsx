@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useTheme } from 'next-themes';
 import { toast } from 'sonner';
-import { v4 as uuidv4 } from 'uuid';
 import {
   ReactFlow,
   Background,
@@ -23,8 +22,8 @@ import {
   useFlowEditorCanUndo,
   useFlowEditorEdges,
   useFlowEditorHorizontalLine,
+  useFlowEditorInteractionMode,
   useFlowEditorNodes,
-  useFlowEditorSelectedNodeId,
   useFlowEditorVerticalLine,
 } from '../store/flow-editor-context';
 import {
@@ -43,16 +42,11 @@ import { nodeTypes } from './nodes';
 import { CanvasToolbar } from './canvas-toolbar';
 import { HelperLines } from './helper-lines';
 import { ConnectionLine } from './connection-line';
+import { ModeIndicator } from './mode-indicator';
 import { INSTANCE_COLORS, DEFAULT_CODECS } from '../types/scenario';
 import type { EdgeAnimationMessage } from '@/features/execution/types/execution';
 import { formatEventLabel } from '../lib/event-label';
-
-function createNodeID(): string {
-  return uuidv4();
-}
-
-const DEFAULT_NODE_DRAG_HANDLE = '.node-drag-handle';
-
+import { createFlowNodeID } from '../lib/flow-ids';
 export function Canvas() {
   const { screenToFlowPosition } = useReactFlow();
   const { resolvedTheme } = useTheme();
@@ -63,6 +57,7 @@ export function Canvas() {
 
   const nodes = useFlowEditorNodes();
   const edges = useFlowEditorEdges();
+  const interactionMode = useFlowEditorInteractionMode();
   const currentScenarioId = useScenarioCurrentScenarioId();
   const activeScenarioId = useExecutionActiveScenarioId();
   const horizontalLine = useFlowEditorHorizontalLine();
@@ -75,6 +70,7 @@ export function Canvas() {
     onEdgesChange,
     onConnect,
     addNode,
+    setInteractionMode,
     setSelectedNode,
     setDirty,
     undo,
@@ -138,10 +134,9 @@ export function Canvas() {
     }
 
     const newNode: Node = {
-      id: createNodeID(),
+      id: createFlowNodeID(),
       type: nodeType,
       position,
-      dragHandle: DEFAULT_NODE_DRAG_HANDLE,
       data: nodeData,
     };
 
@@ -154,10 +149,18 @@ export function Canvas() {
   };
 
   const onNodeClick = (_event: React.MouseEvent, node: Node) => {
+    if (interactionMode !== 'drag') {
+      return;
+    }
+
     selectNode(node.id);
   };
 
   const onPaneClick = () => {
+    if (interactionMode !== 'drag') {
+      return;
+    }
+
     setSelectedNode(null);
   };
 
@@ -294,6 +297,10 @@ export function Canvas() {
   };
 
   const handleSelectionChange = ({ nodes: selectedNodes }: OnSelectionChangeParams<Node, Edge>) => {
+    if (interactionMode !== 'drag') {
+      return;
+    }
+
     setSelectedNode(selectedNodes.length === 1 ? selectedNodes[0].id : null);
   };
 
@@ -302,7 +309,7 @@ export function Canvas() {
       id="xyflow"
       ref={shortcutTargetRef}
       tabIndex={0}
-      className="h-full outline-none"
+      className="relative h-full outline-none"
       onMouseDownCapture={() => shortcutTargetRef.current?.focus()}
     >
       <ReactFlow
@@ -322,10 +329,10 @@ export function Canvas() {
         isValidConnection={isValidConnection}
         connectionLineStyle={connectionLineStyle}
         connectionLineComponent={ConnectionLine}
-        connectOnClick={false}
+        connectOnClick={interactionMode === 'connect'}
         connectionRadius={28}
-        nodesDraggable
-        nodesConnectable
+        nodesDraggable={interactionMode === 'drag'}
+        nodesConnectable={interactionMode === 'connect'}
         defaultEdgeOptions={defaultEdgeOptions}
         fitView
       >
@@ -354,6 +361,16 @@ export function Canvas() {
         <Controls />
         <MiniMap />
       </ReactFlow>
+      <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2">
+        <div className="pointer-events-auto">
+          <ModeIndicator
+            mode={interactionMode}
+            onToggle={() =>
+              setInteractionMode(interactionMode === 'drag' ? 'connect' : 'drag')
+            }
+          />
+        </div>
+      </div>
     </div>
   );
 }
