@@ -4,6 +4,7 @@ import { ScenarioBuilder } from './scenario-builder'
 
 const mocks = vi.hoisted(() => ({
   selectedNodeId: null as string | null,
+  nodes: [] as any[],
   saveNow: vi.fn(),
 }))
 
@@ -60,12 +61,14 @@ vi.mock('@/features/scenario/store/scenario-store', () => ({
 
 vi.mock('../store/flow-editor-context', () => ({
   useFlowEditorActions: () => ({ saveNow: mocks.saveNow }),
+  useFlowEditorNodes: () => mocks.nodes,
   useFlowEditorSelectedNodeId: () => mocks.selectedNodeId,
 }))
 
 describe('ScenarioBuilder properties panel', () => {
   beforeEach(() => {
     mocks.selectedNodeId = null
+    mocks.nodes = []
     mocks.saveNow.mockReset()
   })
 
@@ -81,6 +84,14 @@ describe('ScenarioBuilder properties panel', () => {
 
   it('renders the properties panel when a node is selected', () => {
     mocks.selectedNodeId = 'node-1'
+    mocks.nodes = [
+      {
+        id: 'node-1',
+        type: 'sipInstance',
+        position: { x: 0, y: 0 },
+        data: { label: '4300', register: true, color: '#3b82f6' },
+      },
+    ]
 
     const { getByText, getByTestId, queryAllByTestId } = render(
       <ScenarioBuilder activePanel="scenario" />,
@@ -89,6 +100,26 @@ describe('ScenarioBuilder properties panel', () => {
     expect(getByText('Properties Panel')).toBeInTheDocument()
     expect(getByTestId('panel-properties')).toBeInTheDocument()
     expect(queryAllByTestId('resize-handle')).toHaveLength(2)
+  })
+
+  it('hides the properties panel for context-only command nodes', () => {
+    mocks.selectedNodeId = 'cmd-1'
+    mocks.nodes = [
+      {
+        id: 'cmd-1',
+        type: 'command',
+        position: { x: 0, y: 0 },
+        data: { label: 'Answer', command: 'Answer' },
+      },
+    ]
+
+    const { queryByText, queryByTestId, queryAllByTestId } = render(
+      <ScenarioBuilder activePanel="scenario" />,
+    )
+
+    expect(queryByText('Properties Panel')).not.toBeInTheDocument()
+    expect(queryByTestId('panel-properties')).not.toBeInTheDocument()
+    expect(queryAllByTestId('resize-handle')).toHaveLength(1)
   })
 
   it('removes the left sidebar layout when activePanel is null', () => {

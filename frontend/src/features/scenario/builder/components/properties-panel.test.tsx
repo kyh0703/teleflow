@@ -40,7 +40,7 @@ describe('PropertiesPanel', () => {
     state.edges = [];
   });
 
-  it('shows read-only state for context-only commands', () => {
+  it('renders no properties content for context-only commands', () => {
     state.nodes = [
       {
         id: 'inst-a',
@@ -59,8 +59,8 @@ describe('PropertiesPanel', () => {
 
     render(<PropertiesPanel />);
 
-    expect(screen.getByText('No editable properties. This command uses the current call context.')).toBeInTheDocument();
-    expect(screen.getByText('4300')).toBeInTheDocument();
+    expect(screen.queryByText('No editable properties. This command uses the current call context.')).not.toBeInTheDocument();
+    expect(screen.queryByText('4300')).not.toBeInTheDocument();
     expect(screen.queryByText('Command Properties Form')).not.toBeInTheDocument();
   });
 

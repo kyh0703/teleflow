@@ -1,6 +1,12 @@
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Button } from '@/components/ui/button';
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from '@/components/ui/combobox';
 
 interface NumberComboboxProps {
   id: string;
@@ -21,40 +27,30 @@ export function NumberCombobox({
   placeholder,
   description,
 }: NumberComboboxProps) {
-  const listId = `${id}-suggestions`;
-
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
-      <Input
-        id={id}
-        list={suggestions.length > 0 ? listId : undefined}
+      <Combobox
+        items={suggestions}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-      />
-      {suggestions.length > 0 ? (
-        <>
-          <datalist id={listId}>
-            {suggestions.map((suggestion) => (
-              <option key={suggestion} value={suggestion} />
-            ))}
-          </datalist>
-          <div className="flex flex-wrap gap-2">
-            {suggestions.map((suggestion) => (
-              <Button
-                key={suggestion}
-                type="button"
-                variant={suggestion === value ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => onChange(suggestion)}
-              >
-                {suggestion}
-              </Button>
-            ))}
-          </div>
-        </>
-      ) : null}
+        onValueChange={(nextValue) => onChange(nextValue ?? '')}
+        openOnInputClick
+      >
+        <ComboboxInput
+          id={id}
+          placeholder={placeholder}
+        />
+        <ComboboxContent>
+          <ComboboxEmpty>No numbers found.</ComboboxEmpty>
+          <ComboboxList>
+            {(item: string) => (
+              <ComboboxItem key={item} value={item}>
+                {item}
+              </ComboboxItem>
+            )}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>
       {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
     </div>
   );

@@ -61,9 +61,9 @@ describe('CommandProperties', () => {
       />
     );
 
-    expect(screen.getByLabelText('Number')).toHaveValue('200');
-    expect(screen.getByRole('button', { name: '4300' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '4300_1' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Number' })).toHaveValue('200');
+    expect(screen.queryByRole('button', { name: '4300' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '4300_1' })).not.toBeInTheDocument();
   });
 
   it('writes through normalized number updates and clears legacy target fields', () => {
@@ -86,7 +86,10 @@ describe('CommandProperties', () => {
       />
     );
 
-    fireEvent.change(screen.getByLabelText('Number'), { target: { value: '4300_1' } });
+    const trigger = screen.getAllByRole('combobox')[1];
+
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByText('4300_1'));
 
     expect(onUpdate).toHaveBeenLastCalledWith({
       number: '4300_1',
