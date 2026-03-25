@@ -9,6 +9,7 @@ import {
 } from '../../store/flow-editor-context';
 import { getAssignedInstanceNode } from '../../lib/instance-assignment';
 import { getInstanceDisplayName } from '../../lib/instance-key';
+import { getCommandDisplayNumber } from '../../lib/command-number';
 import { useExecutionNodeState } from '@/features/execution/store/execution-store';
 import { NodeShell } from './node-shell';
 
@@ -40,15 +41,13 @@ function getExecutionState(status?: string): 'running' | 'completed' | 'failed' 
 function getCommandSummary(data: CommandNodeType['data']): string | null {
   switch (data.command) {
     case 'MakeCall':
-      return data.targetUri ?? null;
+      return getCommandDisplayNumber(data);
     case 'PlayAudio':
       return data.filePath?.split(/[\\/]/).pop() ?? null;
     case 'SendDTMF':
       return data.digits ? `Digits ${data.digits}` : null;
     case 'BlindTransfer':
-      return data.targetUser
-        ? `${data.targetUser}${data.targetHost ? `@${data.targetHost}` : ''}`
-        : null;
+      return getCommandDisplayNumber(data);
     case 'MuteTransfer':
       return 'Consult transfer';
     default:

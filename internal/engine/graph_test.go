@@ -947,6 +947,7 @@ func TestParseScenario_BlindTransferFields(t *testing.T) {
         "command": "BlindTransfer",
         "sipInstanceId": "inst-a",
         "callId": "primary",
+        "number": "4300_1",
         "targetUser": "carol",
         "targetHost": "192.168.1.100:5060"
       }
@@ -977,6 +978,10 @@ func TestParseScenario_BlindTransferFields(t *testing.T) {
 		t.Errorf("expected command 'BlindTransfer', got '%s'", cmd1.Command)
 	}
 
+	if cmd1.Number != "4300_1" {
+		t.Errorf("expected number '4300_1', got '%s'", cmd1.Number)
+	}
+
 	// 검증: TargetUser 파싱됨
 	if cmd1.TargetUser != "carol" {
 		t.Errorf("expected targetUser 'carol', got '%s'", cmd1.TargetUser)
@@ -988,6 +993,48 @@ func TestParseScenario_BlindTransferFields(t *testing.T) {
 	}
 	if cmd1.CallID != "primary" {
 		t.Errorf("expected callID 'primary', got '%s'", cmd1.CallID)
+	}
+}
+
+func TestParseScenario_MakeCallNumberFirstWithLegacyFallback(t *testing.T) {
+	flowJSON := `{
+  "nodes": [
+    {
+      "id": "inst-a",
+      "type": "sipInstance",
+      "data": {
+        "label": "Instance A",
+        "dn": "100"
+      }
+    },
+    {
+      "id": "cmd-1",
+      "type": "command",
+      "data": {
+        "command": "MakeCall",
+        "sipInstanceId": "inst-a",
+        "number": "4300_1",
+        "targetUri": "sip:200@127.0.0.1:5062"
+      }
+    }
+  ],
+  "edges": []
+}`
+
+	graph, err := ParseScenario(flowJSON)
+	if err != nil {
+		t.Fatalf("ParseScenario failed: %v", err)
+	}
+
+	cmd := graph.Nodes["cmd-1"]
+	if cmd == nil {
+		t.Fatal("cmd-1 not found")
+	}
+	if cmd.Number != "4300_1" {
+		t.Fatalf("expected number 4300_1, got %q", cmd.Number)
+	}
+	if cmd.TargetURI != "sip:200@127.0.0.1:5062" {
+		t.Fatalf("expected legacy targetUri fallback preserved, got %q", cmd.TargetURI)
 	}
 }
 

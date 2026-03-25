@@ -834,27 +834,25 @@ func TestExecuteWaitSIPEvent_Timeout(t *testing.T) {
 	}
 }
 
-// TestExecuteBlindTransfer_EmptyTargetUser는 targetUser가 비어 있을 때 에러를 반환하는지 테스트한다
-func TestExecuteBlindTransfer_EmptyTargetUser(t *testing.T) {
+// TestExecuteBlindTransfer_EmptyNumber는 number가 비어 있을 때 에러를 반환하는지 테스트한다
+func TestExecuteBlindTransfer_EmptyNumber(t *testing.T) {
 	ex, _ := newTestExecutor(t)
 	node := &GraphNode{
-		ID:         "test-node",
-		Type:       "command",
-		Command:    "BlindTransfer",
-		TargetUser: "",
-		TargetHost: "192.168.1.100:5060",
+		ID:      "test-node",
+		Type:    "command",
+		Command: "BlindTransfer",
 	}
 	err := ex.executeBlindTransfer(context.Background(), "inst-1", node)
 	if err == nil {
-		t.Fatal("expected error for empty targetUser")
+		t.Fatal("expected error for empty number")
 	}
-	if !strings.Contains(err.Error(), "targetUser is required") {
-		t.Errorf("expected 'targetUser is required' error, got: %v", err)
+	if !strings.Contains(err.Error(), "number is required") {
+		t.Errorf("expected 'number is required' error, got: %v", err)
 	}
 }
 
-// TestExecuteBlindTransfer_EmptyTargetHost는 targetHost가 비어 있을 때 에러를 반환하는지 테스트한다
-func TestExecuteBlindTransfer_EmptyTargetHost(t *testing.T) {
+// TestExecuteBlindTransfer_LegacyTargetHostRequired는 legacy fallback에서 targetHost 누락을 검증한다
+func TestExecuteBlindTransfer_LegacyTargetHostRequired(t *testing.T) {
 	ex, _ := newTestExecutor(t)
 	node := &GraphNode{
 		ID:         "test-node",
@@ -867,20 +865,26 @@ func TestExecuteBlindTransfer_EmptyTargetHost(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for empty targetHost")
 	}
-	if !strings.Contains(err.Error(), "targetHost is required") {
-		t.Errorf("expected 'targetHost is required' error, got: %v", err)
+	if !strings.Contains(err.Error(), "legacy targetHost is required") {
+		t.Errorf("expected 'legacy targetHost is required' error, got: %v", err)
 	}
 }
 
 // TestExecuteBlindTransfer_NoDialog는 dialog가 없을 때 executeBlindTransfer가 에러를 반환하는지 테스트한다
 func TestExecuteBlindTransfer_NoDialog(t *testing.T) {
 	ex, _ := newTestExecutor(t)
+	ex.im.instances["inst-1"] = &ManagedInstance{
+		Config: SipInstanceConfig{
+			ID:      "inst-1",
+			DN:      "100",
+			PBXHost: "pbx.example.com",
+		},
+	}
 	node := &GraphNode{
-		ID:         "test-node",
-		Type:       "command",
-		Command:    "BlindTransfer",
-		TargetUser: "carol",
-		TargetHost: "192.168.1.100:5060",
+		ID:      "test-node",
+		Type:    "command",
+		Command: "BlindTransfer",
+		Number:  "4300",
 	}
 	err := ex.executeBlindTransfer(context.Background(), "inst-1", node)
 	if err == nil {
@@ -1398,13 +1402,19 @@ func TestExecuteRelease_UsesCallID(t *testing.T) {
 // TestExecuteCommand_BlindTransferSwitch는 executeCommand switch가 BlindTransfer를 executeBlindTransfer로 라우팅하는지 테스트한다
 func TestExecuteCommand_BlindTransferSwitch(t *testing.T) {
 	ex, _ := newTestExecutor(t)
+	ex.im.instances["inst-1"] = &ManagedInstance{
+		Config: SipInstanceConfig{
+			ID:      "inst-1",
+			DN:      "100",
+			PBXHost: "pbx.example.com",
+		},
+	}
 	node := &GraphNode{
 		ID:         "test-node",
 		Type:       "command",
 		Command:    "BlindTransfer",
 		InstanceID: "inst-1",
-		TargetUser: "carol",
-		TargetHost: "192.168.1.100:5060",
+		Number:     "4300",
 	}
 	err := ex.executeCommand(context.Background(), "inst-1", node)
 	// dialog 없으므로 에러는 예상되지만, BlindTransfer 핸들러까지 도달 확인

@@ -1,0 +1,81 @@
+// @vitest-environment jsdom
+
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+
+import { PropertiesPanel } from './properties-panel';
+
+const state = {
+  selectedNodeId: 'cmd-1',
+  nodes: [] as any[],
+  edges: [] as any[],
+  updateNodeData: vi.fn(),
+};
+
+vi.mock('../store/flow-editor-context', () => ({
+  useFlowEditorSelectedNodeId: () => state.selectedNodeId,
+  useFlowEditorNodes: () => state.nodes,
+  useFlowEditorEdges: () => state.edges,
+  useFlowEditorActions: () => ({
+    updateNodeData: state.updateNodeData,
+  }),
+}));
+
+vi.mock('./properties/sip-instance-properties', () => ({
+  SipInstanceProperties: () => <div>SIP Instance Properties</div>,
+}));
+
+vi.mock('./properties/command-properties', () => ({
+  CommandProperties: () => <div>Command Properties Form</div>,
+}));
+
+vi.mock('./properties/event-properties', () => ({
+  EventProperties: () => <div>Event Properties</div>,
+}));
+
+describe('PropertiesPanel', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.selectedNodeId = 'cmd-1';
+    state.edges = [];
+  });
+
+  it('shows read-only state for context-only commands', () => {
+    state.nodes = [
+      {
+        id: 'inst-a',
+        type: 'sipInstance',
+        position: { x: 0, y: 0 },
+        data: { label: 'Instance A', dn: '4300' },
+      },
+      {
+        id: 'cmd-1',
+        type: 'command',
+        position: { x: 0, y: 0 },
+        data: { label: 'Answer', command: 'Answer' },
+      },
+    ];
+    state.edges = [{ id: 'e1', source: 'inst-a', target: 'cmd-1' }];
+
+    render(<PropertiesPanel />);
+
+    expect(screen.getByText('No editable properties. This command uses the current call context.')).toBeInTheDocument();
+    expect(screen.getByText('4300')).toBeInTheDocument();
+    expect(screen.queryByText('Command Properties Form')).not.toBeInTheDocument();
+  });
+
+  it('renders command properties form for editable commands', () => {
+    state.nodes = [
+      {
+        id: 'cmd-1',
+        type: 'command',
+        position: { x: 0, y: 0 },
+        data: { label: 'MakeCall', command: 'MakeCall' },
+      },
+    ];
+
+    render(<PropertiesPanel />);
+
+    expect(screen.getByText('Command Properties Form')).toBeInTheDocument();
+  });
+});
