@@ -168,13 +168,15 @@ Media Command는 입력 필드가 계속 필요하므로 Properties를 유지한
 1. 사용자가 combobox에서 추천 DN을 고르거나 외부 번호를 직접 입력한다.
 2. UI는 최종 값을 `number` 하나로 저장한다.
 3. backend는 해당 `number`를 서비스 해석 계층에서 실제 target으로 풀어 실행한다.
-4. 문서는 여기서 번호 문자열까지만 책임지고, URI 조립 규칙은 별도 책임으로 둔다.
-5. `number` 값은 숫자형으로 변환하지 않고 string 그대로 전달한다.
+4. 구현 기준 해석 우선순위는 `managed local DN -> source SIP Instance PBX config` 로 고정한다.
+5. local DN이면 기존 loopback local URI를 사용하고, 외부 번호면 source SIP Instance의 `PBXHost` / `PBXPort` / `PBXTransport`로 outbound SIP URI를 만든다.
+6. 문서는 여기서 번호 문자열까지만 책임지고, URI 조립 규칙은 별도 책임으로 둔다.
+7. `number` 값은 숫자형으로 변환하지 않고 string 그대로 전달한다.
 
 ### BlindTransfer Flow
 1. 사용자가 동일한 number combobox로 전환 대상을 선택하거나 입력한다.
 2. 저장값은 `number` 하나다.
-3. backend는 현재 dialog와 `number`를 사용해 REFER 대상을 구성한다.
+3. backend는 현재 dialog와 `number`를 사용해 MakeCall과 같은 outbound number resolution 규칙으로 REFER 대상을 구성한다.
 
 ### Inputless Command Flow
 1. 사용자가 `Answer`, `Release`, `Hold`, `Retrieve` 노드를 배치한다.
@@ -198,7 +200,11 @@ Media Command는 입력 필드가 계속 필요하므로 Properties를 유지한
 
 - `targetUri`, `targetUser`, `targetHost`는 `v1.6` active contract에서 제거한다.
 - 현재 구현이 이 필드를 사용하고 있다는 사실은 migration 대상으로 기록한다.
-- 하위 호환을 위해 레거시 필드가 코드에 잠시 남더라도, 새 문서에서는 공식 입력으로 설명하지 않는다.
+- 하위 호환을 위해 레거시 필드가 코드에 남더라도, 새 문서에서는 공식 입력으로 설명하지 않는다.
+- 구현 기준 legacy fallback은 아래처럼 제한한다.
+  - `MakeCall`: `number`가 없을 때만 `targetUri`를 읽는다.
+  - `BlindTransfer`: `number`가 없을 때만 `targetUser` / `targetHost`를 읽는다.
+  - 새 저장/편집 경로는 legacy 필드를 다시 쓰지 않는다.
 
 ## Verification
 

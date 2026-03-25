@@ -104,7 +104,7 @@
 ## Task 1: Convert builder schema and properties UX to number-first
 **Parallelizable:** No
 **Owner:** main implementer
-**Status:** not-started
+**Status:** done
 **Entry criteria:**
 - `v1.6` active spec와 design doc이 `number` 계약을 source of truth로 고정했다.
 - no-new-dependency rule을 지키면서 combobox-style UI를 구현해야 한다.
@@ -113,7 +113,7 @@
 - `MakeCall` / `BlindTransfer` 편집 UI가 `number`로 통일된다.
 - `Answer` / `Release` / `Hold` / `Retrieve`는 editable Properties form을 렌더링하지 않는다.
 
-- [ ] Step 1. Add a frontend normalization helper for number-first command data.
+- [x] Step 1. Add a frontend normalization helper for number-first command data.
   - Files:
     - `frontend/src/features/scenario/builder/types/scenario.ts`
     - `frontend/src/features/scenario/builder/lib/command-number.ts`
@@ -133,14 +133,14 @@
   - Commit plan:
     - Code commit draft: `Adopt a single number-first view model for command targets`
     - Docs commit draft: `Record the normalized command target contract in execution evidence`
-  - Verification result:
+  - Verification result: `npm exec vitest run -- src/features/scenario/builder/lib/command-number.test.ts` 통과
   - Commit evidence:
     - Code:
     - Docs:
   - Notes:
     - 실제 커밋 메시지는 Lore trailer format을 따른다.
 
-- [ ] Step 2. Implement a no-new-dependency number combobox and wire MakeCall / BlindTransfer to it.
+- [x] Step 2. Implement a no-new-dependency number combobox and wire MakeCall / BlindTransfer to it.
   - Files:
     - `frontend/src/features/scenario/builder/components/properties/number-combobox.tsx`
     - `frontend/src/features/scenario/builder/components/properties/command-properties.tsx`
@@ -157,14 +157,14 @@
   - Commit plan:
     - Code commit draft: `Replace URI-based command target editors with number-first inputs`
     - Docs commit draft: `Capture number-combobox implementation constraints`
-  - Verification result:
+  - Verification result: `npm exec vitest run -- src/features/scenario/builder/components/properties/command-properties.test.tsx` 통과
   - Commit evidence:
     - Code:
     - Docs:
   - Notes:
     - exact shadcn combobox dependency 추가 대신, combobox-style interaction만 구현한다.
 
-- [ ] Step 3. Remove editable Properties forms from inputless commands and align summaries.
+- [x] Step 3. Remove editable Properties forms from inputless commands and align summaries.
   - Files:
     - `frontend/src/features/scenario/builder/components/properties-panel.tsx`
     - `frontend/src/features/scenario/builder/components/nodes/command-node.tsx`
@@ -180,7 +180,7 @@
   - Commit plan:
     - Code commit draft: `Hide editable properties for context-only command nodes`
     - Docs commit draft: `Record no-properties command behavior in plan evidence`
-  - Verification result:
+  - Verification result: `npm exec vitest run -- src/features/scenario/builder/components/properties-panel.test.tsx` 통과
   - Commit evidence:
     - Code:
     - Docs:
@@ -190,7 +190,7 @@
 ## Task 2: Refactor backend parsing and target resolution around `number`
 **Parallelizable:** No
 **Owner:** main implementer
-**Status:** not-started
+**Status:** done
 **Entry criteria:**
 - Task 1에서 frontend의 공식 입력 모델이 `number`로 정리됐다.
 - backend는 old scenario를 즉시 깨지 않도록 fallback 경로를 유지해야 한다.
@@ -199,7 +199,7 @@
 - `MakeCall` / `BlindTransfer`가 source instance 기준 number resolution을 사용한다.
 - legacy `targetUri` / `targetUser` / `targetHost` scenario도 fallback으로 계속 실행 가능하다.
 
-- [ ] Step 1. Add `number` to the graph model and preserve legacy parse fallback.
+- [x] Step 1. Add `number` to the graph model and preserve legacy parse fallback.
   - Files:
     - `internal/engine/graph.go`
     - `internal/engine/graph_test.go`
@@ -217,14 +217,14 @@
   - Commit plan:
     - Code commit draft: `Parse number-first command targets with explicit legacy fallback`
     - Docs commit draft: `Document parser fallback decisions for v1.6`
-  - Verification result:
+  - Verification result: `go test ./internal/engine/... -run "TestParseScenario|TestIntegration_V1_0_MakeCallAnswerRelease_Parse"` 통과
   - Commit evidence:
     - Code:
     - Docs:
   - Notes:
     - untouched legacy scenario가 저장만으로 자동 rewrite되지는 않는다.
 
-- [ ] Step 2. Introduce source-instance outbound number resolution.
+- [x] Step 2. Introduce source-instance outbound number resolution.
   - Files:
     - `internal/engine/instance_manager.go`
     - `internal/engine/instance_manager_test.go`
@@ -243,14 +243,14 @@
   - Commit plan:
     - Code commit draft: `Resolve outbound command targets from numbers and source PBX config`
     - Docs commit draft: `Record outbound number resolution precedence`
-  - Verification result:
+  - Verification result: `go test ./internal/engine/... -run "TestResolveTarget|TestResolveOutboundNumber"` 통과
   - Commit evidence:
     - Code:
     - Docs:
   - Notes:
     - user-facing 입력은 여전히 번호 문자열이고 URI 규칙은 내부 구현으로 숨긴다.
 
-- [ ] Step 3. Move MakeCall and BlindTransfer execution to the number-first path.
+- [x] Step 3. Move MakeCall and BlindTransfer execution to the number-first path.
   - Files:
     - `internal/engine/executor.go`
     - `internal/engine/executor_test.go`
@@ -267,7 +267,7 @@
   - Commit plan:
     - Code commit draft: `Execute MakeCall and BlindTransfer from number-first targets`
     - Docs commit draft: `Capture executor migration and fallback evidence`
-  - Verification result:
+  - Verification result: `go test ./internal/engine/... -run "TestExecuteBlindTransfer|TestExecuteCommand_BlindTransferSwitch"` 통과
   - Commit evidence:
     - Code:
     - Docs:
@@ -277,7 +277,7 @@
 ## Task 3: Lock regression coverage and reconcile docs with implemented behavior
 **Parallelizable:** No
 **Owner:** main implementer
-**Status:** not-started
+**Status:** done
 **Entry criteria:**
 - Task 1과 Task 2가 code-complete 상태다.
 - 구현된 resolution precedence와 fallback 규칙이 분명하다.
@@ -286,7 +286,7 @@
 - docs가 실제 구현 규칙과 일치한다.
 - active plan에 verification result와 close-ready 판단 근거가 채워진다.
 
-- [ ] Step 1. Update frontend validation to require `number` without pulling in future graph-semantic rules.
+- [x] Step 1. Update frontend validation to require `number` without pulling in future graph-semantic rules.
   - Files:
     - `frontend/src/features/scenario/builder/lib/validation.ts`
     - `frontend/src/features/scenario/builder/lib/validation.test.ts`
@@ -302,14 +302,14 @@
   - Commit plan:
     - Code commit draft: `Align builder validation with the number-first command contract`
     - Docs commit draft: `Record explicit validation deferments for v1.6`
-  - Verification result:
+  - Verification result: `npm exec vitest run -- src/features/scenario/builder/lib/validation.test.ts` 통과
   - Commit evidence:
     - Code:
     - Docs:
   - Notes:
     - 후속 semantic validation은 별도 active plan 후보로 남긴다.
 
-- [ ] Step 2. Reconcile docs with the implemented fallback and PBX routing rules.
+- [x] Step 2. Reconcile docs with the implemented fallback and PBX routing rules.
   - Files:
     - `docs/design-docs/2026-03-24-v1-6-command-number-first.md`
     - `docs/ARCHITECTURE.md`
@@ -328,14 +328,14 @@
   - Commit plan:
     - Code commit draft: `Keep docs aligned with the implemented number-first command path`
     - Docs commit draft: `Update v1.6 docs after number-first implementation`
-  - Verification result:
+  - Verification result: design doc / ARCHITECTURE / README / state / roadmap / active plan을 구현 결과 기준으로 갱신
   - Commit evidence:
     - Code:
     - Docs:
   - Notes:
     - state/roadmap는 implementation progress와 next step만 최소 수정한다.
 
-- [ ] Step 3. Run the final verification set and fill close-ready evidence.
+- [x] Step 3. Run the final verification set and fill close-ready evidence.
   - Files:
     - `docs/exec-plans/active/2026-03-24-v1-6-command-number-first.md`
   - Run:
@@ -355,6 +355,10 @@
     - Code commit draft: `Prove the v1.6 number-first command path with regression checks`
     - Docs commit draft: `Record final verification evidence for v1.6`
   - Verification result:
+    - `npm exec vitest run -- src/features/scenario/builder/lib/command-number.test.ts src/features/scenario/builder/components/properties/command-properties.test.tsx src/features/scenario/builder/components/properties-panel.test.tsx src/features/scenario/builder/lib/validation.test.ts` 통과
+    - `npm run build` 통과
+    - `go test ./internal/engine/...` 통과
+    - `go test ./internal/binding/... ./internal/pkg/eventhandler/...` 통과
   - Commit evidence:
     - Code:
     - Docs:
@@ -369,13 +373,16 @@
 
 ## Execution Progress Summary
 - Completed tasks:
-  - none
+  - Task 1: builder schema / number combobox / context-only command properties 정리 완료
+  - Task 2: graph parser / outbound number resolution / executor number-first 경로 전환 완료
+  - Task 3: validation / docs / regression verification evidence 정리 완료
 - In-progress tasks:
   - none
 - Open blockers:
   - none
 
-**Ready for finish:** no
+**Ready for verify:** yes
+**Ready for finish:** yes
 
 ## Finish Entry Criteria
 - `MakeCall` / `BlindTransfer`가 `number` 공식 입력을 사용한다.
@@ -384,15 +391,14 @@
 - final verification 4종이 모두 통과한다.
 - docs와 active plan의 evidence 필드가 채워진다.
 
-## Handoff to Finish
+## Handoff to Verify
 - Verification evidence:
-  - frontend targeted vitest 결과
-  - `npm --prefix frontend run build`
-  - `go test ./internal/engine/...`
-  - `go test ./internal/binding/... ./internal/pkg/eventhandler/...`
+  - frontend targeted vitest: pass
+  - `npm run build` in `frontend/`: pass
+  - `go test ./internal/engine/...`: pass
+  - `go test ./internal/binding/... ./internal/pkg/eventhandler/...`: pass
 - Commit list:
-  - code commits with Lore trailers
-  - docs commits with Lore trailers
+  - verify 단계에서 code/docs commit split 정리 예정
 - Docs updated:
   - `docs/design-docs/2026-03-24-v1-6-command-number-first.md`
   - `docs/ARCHITECTURE.md`

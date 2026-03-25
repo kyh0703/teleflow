@@ -88,6 +88,8 @@ SIP 통화에서 능동적으로 수행하는 동작입니다.
 - 여기서 `number`는 숫자형이 아니라 string field name이며, `4300`, `4300_1`처럼 `_`를 포함한 값도 허용합니다.
 - `Answer`, `Release`, `Hold`, `Retrieve`는 별도 입력 필드가 없는 문맥 노드이며, `Assigned SIP Number`와 그래프 위치가 실행 의미를 결정합니다.
 - 내부 SIP Instance DN 추천과 외부 번호 직접 입력은 같은 `number` 문자열 하나로 저장되는 것으로 정의합니다.
+- 실행 시 `number`가 local DN과 일치하면 loopback local URI를 사용하고, 외부 번호면 source SIP Instance의 PBX 설정으로 outbound SIP URI를 구성합니다.
+- old scenario의 `targetUri` / `targetUser` / `targetHost`는 실행 호환성 fallback으로만 유지됩니다.
 
 ### 3. Event 노드 (노란색)
 

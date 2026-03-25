@@ -96,6 +96,8 @@ SIPFLOW는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는 
 - `Answer`, `Release`, `Hold`, `Retrieve`는 개별 설정값이 없는 문맥 노드다.
 - 추천 DN 선택과 직접 입력 모두 최종 저장값은 동일한 `number` 문자열 하나로 수렴한다.
 - 외부 번호를 어떤 SIP URI로 변환하는지는 Command contract가 아니라 서비스 해석 계층 책임이다.
+- 구현 기준 해석 우선순위는 `local DN -> source SIP Instance PBX config` 이다.
+- old scenario compatibility를 위해 `targetUri`, `targetUser`, `targetHost`는 parser/executor fallback으로만 유지한다.
 - 상세 근거는 [design-docs/2026-03-24-v1-6-command-number-first.md](design-docs/2026-03-24-v1-6-command-number-first.md)에 둔다.
 
 ## 문서 아키텍처
