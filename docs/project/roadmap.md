@@ -276,9 +276,9 @@
 
 | Phase | 제목 | 요구사항 | 상태 |
 |-------|------|----------|------|
-| 21 | Number-First Command Input | CMD-NUMBER-01~04, CMD-CONTRACT-01~02 | 준비 완료 |
-| 22 | Command UX / Contract Alignment | CMD-UX-01~04, CMD-CONTRACT-03 | 준비 완료 |
+| 21 | Number-First Command Input | CMD-NUMBER-01~04, CMD-CONTRACT-01~02 | 구현 완료 |
+| 22 | Command UX / Contract Alignment | CMD-UX-01~04, CMD-CONTRACT-03 | 구현 완료 |
 
 **커버리지:** 11/11 요구사항 정의됨
 
-**마일스톤 상태:** spec/design active
+**마일스톤 상태:** execute complete, verify ready
