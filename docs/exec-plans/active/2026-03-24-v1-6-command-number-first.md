@@ -135,8 +135,8 @@
     - Docs commit draft: `Record the normalized command target contract in execution evidence`
   - Verification result: `npm exec vitest run -- src/features/scenario/builder/lib/command-number.test.ts` 통과
   - Commit evidence:
-    - Code:
-    - Docs:
+    - Code: `fc3c0e9` (`feat: adopt number-first command targets`)
+    - Docs: `9378d14` (`docs: record v1.6 verify handoff`)
   - Notes:
     - 실제 커밋 메시지는 Lore trailer format을 따른다.
 
@@ -159,8 +159,8 @@
     - Docs commit draft: `Capture number-combobox implementation constraints`
   - Verification result: `npm exec vitest run -- src/features/scenario/builder/components/properties/command-properties.test.tsx` 통과
   - Commit evidence:
-    - Code:
-    - Docs:
+    - Code: `fc3c0e9` (`feat: adopt number-first command targets`)
+    - Docs: `9378d14` (`docs: record v1.6 verify handoff`)
   - Notes:
     - exact shadcn combobox dependency 추가 대신, combobox-style interaction만 구현한다.
 
@@ -182,8 +182,8 @@
     - Docs commit draft: `Record no-properties command behavior in plan evidence`
   - Verification result: `npm exec vitest run -- src/features/scenario/builder/components/properties-panel.test.tsx` 통과
   - Commit evidence:
-    - Code:
-    - Docs:
+    - Code: `fc3c0e9` (`feat: adopt number-first command targets`)
+    - Docs: `9378d14` (`docs: record v1.6 verify handoff`)
   - Notes:
     - `Answer after Incoming` validation은 여기서 구현하지 않는다.
 
@@ -219,8 +219,8 @@
     - Docs commit draft: `Document parser fallback decisions for v1.6`
   - Verification result: `go test ./internal/engine/... -run "TestParseScenario|TestIntegration_V1_0_MakeCallAnswerRelease_Parse"` 통과
   - Commit evidence:
-    - Code:
-    - Docs:
+    - Code: `fc3c0e9` (`feat: adopt number-first command targets`)
+    - Docs: `9378d14` (`docs: record v1.6 verify handoff`)
   - Notes:
     - untouched legacy scenario가 저장만으로 자동 rewrite되지는 않는다.
 
@@ -245,8 +245,8 @@
     - Docs commit draft: `Record outbound number resolution precedence`
   - Verification result: `go test ./internal/engine/... -run "TestResolveTarget|TestResolveOutboundNumber"` 통과
   - Commit evidence:
-    - Code:
-    - Docs:
+    - Code: `fc3c0e9` (`feat: adopt number-first command targets`)
+    - Docs: `9378d14` (`docs: record v1.6 verify handoff`)
   - Notes:
     - user-facing 입력은 여전히 번호 문자열이고 URI 규칙은 내부 구현으로 숨긴다.
 
@@ -269,8 +269,8 @@
     - Docs commit draft: `Capture executor migration and fallback evidence`
   - Verification result: `go test ./internal/engine/... -run "TestExecuteBlindTransfer|TestExecuteCommand_BlindTransferSwitch"` 통과
   - Commit evidence:
-    - Code:
-    - Docs:
+    - Code: `fc3c0e9` (`feat: adopt number-first command targets`)
+    - Docs: `9378d14` (`docs: record v1.6 verify handoff`)
   - Notes:
     - `MuteTransfer`는 이 단계에서 수정하지 않는다.
 
@@ -304,8 +304,8 @@
     - Docs commit draft: `Record explicit validation deferments for v1.6`
   - Verification result: `npm exec vitest run -- src/features/scenario/builder/lib/validation.test.ts` 통과
   - Commit evidence:
-    - Code:
-    - Docs:
+    - Code: `fc3c0e9` (`feat: adopt number-first command targets`)
+    - Docs: `9378d14` (`docs: record v1.6 verify handoff`)
   - Notes:
     - 후속 semantic validation은 별도 active plan 후보로 남긴다.
 
@@ -330,8 +330,8 @@
     - Docs commit draft: `Update v1.6 docs after number-first implementation`
   - Verification result: design doc / ARCHITECTURE / README / state / roadmap / active plan을 구현 결과 기준으로 갱신
   - Commit evidence:
-    - Code:
-    - Docs:
+    - Code: `fc3c0e9` (`feat: adopt number-first command targets`)
+    - Docs: `9378d14` (`docs: record v1.6 verify handoff`)
   - Notes:
     - state/roadmap는 implementation progress와 next step만 최소 수정한다.
 
@@ -360,8 +360,8 @@
     - `go test ./internal/engine/...` 통과
     - `go test ./internal/binding/... ./internal/pkg/eventhandler/...` 통과
   - Commit evidence:
-    - Code:
-    - Docs:
+    - Code: `fc3c0e9` (`feat: adopt number-first command targets`)
+    - Docs: `9378d14` (`docs: record v1.6 verify handoff`)
   - Notes:
     - 실패 시 finish로 넘기지 않고 execute 단계에서 원인 정리 후 재검증한다.
 
@@ -382,6 +382,7 @@
   - none
 
 **Ready for verify:** yes
+**Ready for finalize:** yes
 **Ready for finish:** yes
 
 ## Finish Entry Criteria
@@ -398,7 +399,8 @@
   - `go test ./internal/engine/...`: pass
   - `go test ./internal/binding/... ./internal/pkg/eventhandler/...`: pass
 - Commit list:
-  - verify 단계에서 code/docs commit split 정리 예정
+  - `fc3c0e9` `feat: adopt number-first command targets`
+  - `9378d14` `docs: record v1.6 verify handoff`
 - Docs updated:
   - `docs/design-docs/2026-03-24-v1-6-command-number-first.md`
   - `docs/ARCHITECTURE.md`
@@ -410,6 +412,25 @@
   - `Answer after Incoming` semantic validation
   - untouched legacy scenario auto-migration on save
   - `MuteTransfer` / transfer family semantics review after number-first rollout
+
+## Review Summary
+- Blocking 이슈 없음. number-first 입력 계약, context-only command UX, backend fallback 규칙이 plan success criteria와 일치한다.
+- 필수 검증 4종은 모두 통과했다: frontend targeted vitest, frontend build, `go test ./internal/engine/...`, `go test ./internal/binding/... ./internal/pkg/eventhandler/...`.
+- 저장소에는 `frontend/src/routeTree.gen.ts`, `frontend/wailsjs/...`, `go.mod` 등 이번 작업과 무관한 기존 dirty 파일이 남아 있다. 이번 verify 커밋에는 포함하지 않았다.
+- `docs/QUALITY_SCORE.md`와 `workflows/verify-work.md`는 저장소에 없었다. verify 판단은 active plan과 실제 검증 결과 기준으로 진행했다.
+
+## Handoff to Finalize
+- Close readiness: 현재 milestone 범위는 구현/검증/문서 정렬까지 완료되어 close 판단이 가능하다.
+- Recommended close path: close 완료 + follow-up milestone 필요
+- Reason:
+  - 현재 scope인 number-first 전환은 닫을 수 있다.
+  - follow-up candidate로 남긴 `Answer after Incoming` semantic validation, legacy auto-migration on save, transfer family review는 별도 milestone/plan이 더 적절하다.
+- Commit evidence:
+  - Code: `fc3c0e9` (`feat: adopt number-first command targets`)
+  - Docs: `9378d14` (`docs: record v1.6 verify handoff`)
+- Remaining non-blocking context:
+  - unrelated dirty worktree files remain outside this milestone
+  - verify helper docs (`docs/QUALITY_SCORE.md`, `workflows/verify-work.md`) are missing from repo
 
 ## Verification
 - contract grep:
