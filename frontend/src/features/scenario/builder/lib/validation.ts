@@ -203,7 +203,7 @@ export function validateInstanceAssignments(nodes: Node[], edges: Edge[]): Valid
 
 /**
  * Validate required fields for specific node types.
- * - MakeCall command: requires targetUri
+ * - MakeCall command: requires number
  * - TIMEOUT event: requires timeout
  * - SIP Instance: requires dn
  */
@@ -216,28 +216,21 @@ export function validateRequiredFields(nodes: Node[]): ValidationError[] {
 
     if (node.type === 'command') {
       if (data.command === 'MakeCall') {
-        if (!data.targetUri || data.targetUri.trim() === '') {
+        if (!data.number || data.number.trim() === '') {
           errors.push({
             type: 'required-field',
             nodeId: node.id,
-            message: 'MakeCall command requires targetUri',
+            message: 'MakeCall command requires number',
           });
         }
       }
 
       if (data.command === 'BlindTransfer') {
-        if (!data.targetUser || data.targetUser.trim() === '') {
+        if (!data.number || data.number.trim() === '') {
           errors.push({
             type: 'required-field',
             nodeId: node.id,
-            message: 'BlindTransfer command requires targetUser',
-          });
-        }
-        if (!data.targetHost || data.targetHost.trim() === '') {
-          errors.push({
-            type: 'required-field',
-            nodeId: node.id,
-            message: 'BlindTransfer command requires targetHost',
+            message: 'BlindTransfer command requires number',
           });
         }
       }

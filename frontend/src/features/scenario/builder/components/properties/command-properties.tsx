@@ -9,6 +9,13 @@ import { useFlowEditorEdges, useFlowEditorNodes } from '../../store/flow-editor-
 import { getAssignedInstanceNode } from '../../lib/instance-assignment';
 import type { CommandNode } from '../../types/scenario';
 import { getInstanceDisplayName } from '../../lib/instance-key';
+import {
+  getCommandDisplayNumber,
+  getSipInstanceNumberSuggestions,
+  normalizeCommandNumberUpdate,
+  isNumberFirstCommand,
+} from '../../lib/command-number';
+import { NumberCombobox } from './number-combobox';
 import { SelectWAVFile } from '../../../../../../wailsjs/go/binding/MediaBinding';
 
 interface CommandPropertiesProps {
@@ -25,6 +32,8 @@ export function CommandProperties({ node, onUpdate }: CommandPropertiesProps) {
     () => getAssignedInstanceNode(node.id, nodes, edges),
     [edges, node.id, nodes]
   );
+  const numberSuggestions = useMemo(() => getSipInstanceNumberSuggestions(nodes), [nodes]);
+  const displayNumber = getCommandDisplayNumber(data);
 
   const handleSelectAudioFile = async () => {
     setIsSelecting(true);
@@ -58,21 +67,16 @@ export function CommandProperties({ node, onUpdate }: CommandPropertiesProps) {
       )}
 
       {/* Command-specific fields */}
-      {data.command === 'MakeCall' && (
-        <>
-          <div className="space-y-2">
-            <Label htmlFor="targetUri">Target Number / URI</Label>
-            <Input
-              id="targetUri"
-              value={data.targetUri || ''}
-              onChange={(e) => onUpdate({ targetUri: e.target.value })}
-              placeholder="200 또는 sip:user@domain"
-            />
-            <p className="text-xs text-muted-foreground">
-              Enter another SIP instance number, or a full SIP URI for external targets.
-            </p>
-          </div>
-        </>
+      {isNumberFirstCommand(data.command) && (
+        <NumberCombobox
+          id="commandNumber"
+          label="Number"
+          value={displayNumber || ''}
+          suggestions={numberSuggestions}
+          onChange={(number) => onUpdate(normalizeCommandNumberUpdate(number))}
+          placeholder="4300 또는 4300_1"
+          description="Select a known SIP number or enter a direct target number."
+        />
       )}
 
       {data.command === 'PlayAudio' && (
@@ -132,33 +136,6 @@ export function CommandProperties({ node, onUpdate }: CommandPropertiesProps) {
             />
             <p className="text-xs text-muted-foreground">
               Delay between each digit (min: 50ms, default: 100ms)
-            </p>
-          </div>
-        </>
-      )}
-
-      {data.command === 'BlindTransfer' && (
-        <>
-          <div className="space-y-2">
-            <Label htmlFor="targetUser">Target User</Label>
-            <Input
-              id="targetUser"
-              value={data.targetUser || ''}
-              onChange={(e) => onUpdate({ targetUser: e.target.value })}
-              placeholder="carol"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="targetHost">Target Host</Label>
-            <Input
-              id="targetHost"
-              value={data.targetHost || ''}
-              onChange={(e) => onUpdate({ targetHost: e.target.value })}
-              placeholder="192.168.1.100:5060"
-            />
-            <p className="text-xs text-muted-foreground">
-              host:port (e.g. 192.168.1.100:5060)
             </p>
           </div>
         </>

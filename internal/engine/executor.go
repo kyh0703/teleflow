@@ -342,26 +342,39 @@ func (ex *Executor) executeCommand(ctx context.Context, instanceID string, node 
 
 // executeMakeCall은 MakeCall 커맨드를 실행한다
 func (ex *Executor) executeMakeCall(ctx context.Context, instanceID string, node *GraphNode) error {
-	// 액션 로그 발행
-	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("MakeCall to %s", node.TargetURI), "info")
-
-	// TargetURI / DN 검증
-	if node.TargetURI == "" {
-		return fmt.Errorf("MakeCall requires a targetUri")
+	targetLabel := node.Number
+	if strings.TrimSpace(targetLabel) == "" {
+		targetLabel = node.TargetURI
 	}
+	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("MakeCall to %s", targetLabel), "info")
 
-	resolvedTargetURI, err := ex.im.ResolveTarget(node.TargetURI)
-	if err != nil {
-		return fmt.Errorf("failed to resolve target %q: %w", node.TargetURI, err)
+	var (
+		resolvedTargetURI string
+		err               error
+	)
+	if strings.TrimSpace(node.Number) != "" {
+		resolvedTargetURI, err = ex.im.ResolveOutboundNumber(instanceID, node.Number)
+		if err != nil {
+			return fmt.Errorf("failed to resolve number %q: %w", node.Number, err)
+		}
+	} else {
+		if node.TargetURI == "" {
+			return fmt.Errorf("MakeCall requires a number")
+		}
+
+		resolvedTargetURI, err = ex.im.ResolveTarget(node.TargetURI)
+		if err != nil {
+			return fmt.Errorf("failed to resolve target %q: %w", node.TargetURI, err)
+		}
 	}
 	if !strings.HasPrefix(resolvedTargetURI, "sip:") {
-		return fmt.Errorf("resolved targetUri must start with sip: scheme")
+		return fmt.Errorf("resolved target must start with sip: scheme")
 	}
 
 	// URI 파싱
 	var recipient sip.Uri
 	if err := sip.ParseUri(resolvedTargetURI, &recipient); err != nil {
-		return fmt.Errorf("invalid targetUri %q: %w", resolvedTargetURI, err)
+		return fmt.Errorf("invalid target %q: %w", resolvedTargetURI, err)
 	}
 
 	// 인스턴스 조회
@@ -392,7 +405,9 @@ func (ex *Executor) executeMakeCall(ctx context.Context, instanceID string, node
 	fromURI := instance.Config.DN // 발신자는 인스턴스의 DN
 	toURI := recipient.User       // 수신자는 TargetURI의 User
 	successMessage := "MakeCall succeeded"
-	if node.TargetURI != resolvedTargetURI {
+	if strings.TrimSpace(node.Number) != "" {
+		successMessage = fmt.Sprintf("MakeCall succeeded (number %s -> %s)", node.Number, resolvedTargetURI)
+	} else if node.TargetURI != resolvedTargetURI {
 		successMessage = fmt.Sprintf("MakeCall succeeded (%s -> %s)", node.TargetURI, resolvedTargetURI)
 	}
 	ex.emitNodeActionLog(node, instanceID, successMessage, "info",
@@ -984,12 +999,22 @@ func (ex *Executor) executeRetrieve(ctx context.Context, instanceID string, node
 
 // executeBlindTransfer는 BlindTransfer 커맨드를 실행한다 — REFER를 전송하고 즉시 BYE로 통화를 종료한다
 func (ex *Executor) executeBlindTransfer(ctx context.Context, instanceID string, node *GraphNode) error {
-	// 1. targetUser/targetHost 검증
-	if node.TargetUser == "" {
-		return fmt.Errorf("BlindTransfer: targetUser is required")
-	}
-	if node.TargetHost == "" {
-		return fmt.Errorf("BlindTransfer: targetHost is required")
+	// 1. number-first 또는 legacy fallback 해석
+	rawURI := ""
+	if strings.TrimSpace(node.Number) != "" {
+		resolvedURI, err := ex.im.ResolveOutboundNumber(instanceID, node.Number)
+		if err != nil {
+			return fmt.Errorf("BlindTransfer: failed to resolve number %q: %w", node.Number, err)
+		}
+		rawURI = resolvedURI
+	} else {
+		if node.TargetUser == "" {
+			return fmt.Errorf("BlindTransfer: number is required")
+		}
+		if node.TargetHost == "" {
+			return fmt.Errorf("BlindTransfer: legacy targetHost is required")
+		}
+		rawURI = fmt.Sprintf("sip:%s@%s", node.TargetUser, node.TargetHost)
 	}
 
 	// 2. Dialog 조회
@@ -998,16 +1023,13 @@ func (ex *Executor) executeBlindTransfer(ctx context.Context, instanceID string,
 		return fmt.Errorf("BlindTransfer: no active dialog for instance %s", instanceID)
 	}
 
-	// 3. SIP URI 조합
-	rawURI := fmt.Sprintf("sip:%s@%s", node.TargetUser, node.TargetHost)
-
-	// 4. sip.ParseUri()로 URI 검증
+	// 3. sip.ParseUri()로 URI 검증
 	var referTo sip.Uri
 	if err := sip.ParseUri(rawURI, &referTo); err != nil {
 		return fmt.Errorf("BlindTransfer: invalid target URI %q: %w", rawURI, err)
 	}
 
-	// 5. referrer 인터페이스 어서션 (Phase 10 reInviter 패턴과 동일)
+	// 4. referrer 인터페이스 어서션 (Phase 10 reInviter 패턴과 동일)
 	type referrer interface {
 		Refer(ctx context.Context, referTo sip.Uri, headers ...sip.Header) error
 	}
@@ -1016,21 +1038,29 @@ func (ex *Executor) executeBlindTransfer(ctx context.Context, instanceID string,
 		return fmt.Errorf("BlindTransfer: dialog type %T does not support Refer", dialog)
 	}
 
-	// 6. 액션 로그 (Refer 호출 전에 발행하여 실패 시에도 시도 기록이 남음)
-	ex.emitNodeActionLog(node, instanceID,
-		fmt.Sprintf("BlindTransfer: sending REFER to %s", rawURI), "info")
+	// 5. 액션 로그 (Refer 호출 전에 발행하여 실패 시에도 시도 기록이 남음)
+	if strings.TrimSpace(node.Number) != "" {
+		ex.emitNodeActionLog(node, instanceID,
+			fmt.Sprintf("BlindTransfer: sending REFER for number %s", node.Number), "info")
+	} else {
+		ex.emitNodeActionLog(node, instanceID,
+			fmt.Sprintf("BlindTransfer: sending REFER to %s", rawURI), "info")
+	}
 
-	// 7. Refer 호출
+	// 6. Refer 호출
 	if err := r.Refer(ctx, referTo); err != nil {
 		return fmt.Errorf("BlindTransfer: REFER failed: %w", err)
 	}
 
-	// 8. 성공 로그
-	ex.emitNodeActionLog(node, instanceID,
-		fmt.Sprintf("BlindTransfer succeeded (Refer-To: %s)", rawURI), "info",
+	// 7. 성공 로그
+	successMessage := fmt.Sprintf("BlindTransfer succeeded (Refer-To: %s)", rawURI)
+	if strings.TrimSpace(node.Number) != "" {
+		successMessage = fmt.Sprintf("BlindTransfer succeeded (number %s -> %s)", node.Number, rawURI)
+	}
+	ex.emitNodeActionLog(node, instanceID, successMessage, "info",
 		WithSIPMessage("sent", "REFER", 202, "", "", rawURI))
 
-	// 9. 즉시 BYE 전송 (5초 타임아웃)
+	// 8. 즉시 BYE 전송 (5초 타임아웃)
 	hangupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 

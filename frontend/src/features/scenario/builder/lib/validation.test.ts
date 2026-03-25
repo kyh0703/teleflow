@@ -3,6 +3,40 @@ import { describe, expect, it } from 'vitest';
 import { validateInstanceAssignments, validateRequiredFields } from './validation';
 
 describe('validateRequiredFields', () => {
+  it('requires number for MakeCall and BlindTransfer', () => {
+    const errors = validateRequiredFields([
+      {
+        id: 'make-call',
+        type: 'command',
+        position: { x: 0, y: 0 },
+        data: {
+          command: 'MakeCall',
+        },
+      },
+      {
+        id: 'blind-transfer',
+        type: 'command',
+        position: { x: 0, y: 0 },
+        data: {
+          command: 'BlindTransfer',
+        },
+      },
+    ]);
+
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          nodeId: 'make-call',
+          message: 'MakeCall command requires number',
+        }),
+        expect.objectContaining({
+          nodeId: 'blind-transfer',
+          message: 'BlindTransfer command requires number',
+        }),
+      ])
+    );
+  });
+
   it('requires both primaryCallId and consultCallId for MuteTransfer', () => {
     const errors = validateRequiredFields([
       {

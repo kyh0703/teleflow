@@ -61,6 +61,7 @@ export interface CommandNodeData extends Record<string, unknown> {
   label: string;
   command: (typeof COMMAND_TYPES)[number];
   callId?: string;
+  number?: string; // for MakeCall / BlindTransfer: number-first target identifier
   targetUri?: string; // for MakeCall
   timeout?: number; // milliseconds
   filePath?: string; // for PlayAudio WAV file absolute path
