@@ -447,3 +447,16 @@
 - new dependency를 추가하지 않으므로 combobox는 shadcn exact implementation이 아니라 local combobox-style component가 된다.
 - old scenario 자동 rewrite는 이번 단계에서 하지 않는다. 대신 parser/executor fallback과 editor write-through normalization으로 전환한다.
 - `Answer after Incoming` 같은 semantic validation은 이번 plan에서 구현하지 않는다.
+## Finalize Summary
+- Finalized on: 2026-03-25
+- Close path: close complete + follow-up milestone required
+- Outcome:
+  - `MakeCall` / `BlindTransfer` number-first contract, backend fallback, context-only command property hiding, and the current shadcn/Base UI combobox-based number picker are closed within this milestone.
+  - verify and finalize handoff evidence are sufficient for lifecycle closure.
+- Follow-up scope:
+  - `Answer after Incoming` semantic validation
+  - untouched legacy scenario auto-migration on save
+  - transfer family semantics review including `MuteTransfer`
+- Lifecycle notes:
+  - move this plan from `docs/exec-plans/active/` to `docs/exec-plans/completed/`
+  - no dedicated `docs/exec-plans/tech-debt-tracker.md` exists in the repo, so follow-up items remain recorded here as milestone candidates

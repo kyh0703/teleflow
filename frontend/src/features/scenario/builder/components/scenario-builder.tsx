@@ -8,6 +8,7 @@ import { NodePalette } from './node-palette';
 import { PropertiesPanel } from './properties-panel';
 import { ScenarioTree } from '@/features/scenario/components/scenario-tree';
 import { validateBackendContract } from '../lib/backend-contract';
+import { nodeHasPropertiesPanel } from '../lib/command-number';
 import {
   useScenarioCurrentScenarioId,
   useScenarioCurrentScenarioName,
@@ -15,6 +16,7 @@ import {
 } from '@/features/scenario/store/scenario-store';
 import {
   useFlowEditorActions,
+  useFlowEditorNodes,
   useFlowEditorSelectedNodeId,
 } from '../store/flow-editor-context';
 
@@ -28,7 +30,9 @@ export function ScenarioBuilder({ activePanel }: ScenarioBuilderProps) {
   const currentScenarioName = useScenarioCurrentScenarioName();
   const saveStatus = useScenarioSaveStatus();
   const selectedNodeId = useFlowEditorSelectedNodeId();
-  const hasPropertiesSidebar = selectedNodeId !== null;
+  const nodes = useFlowEditorNodes();
+  const selectedNode = nodes.find((node) => node.id === selectedNodeId);
+  const hasPropertiesSidebar = nodeHasPropertiesPanel(selectedNode);
   const { saveNow } = useFlowEditorActions();
 
   useEffect(() => {

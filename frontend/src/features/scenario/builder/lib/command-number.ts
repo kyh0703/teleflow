@@ -50,6 +50,19 @@ export function isContextOnlyCommand(command: string): boolean {
   return command === 'Answer' || command === 'Release' || command === 'Hold' || command === 'Retrieve';
 }
 
+export function nodeHasPropertiesPanel(node: Node | undefined): boolean {
+  if (!node) {
+    return false;
+  }
+
+  if (node.type !== 'command') {
+    return true;
+  }
+
+  const command = typeof node.data?.command === 'string' ? node.data.command : '';
+  return !isContextOnlyCommand(command);
+}
+
 export function normalizeCommandNumberUpdate(number: string): Pick<CommandNodeData, 'number' | 'targetUri' | 'targetUser' | 'targetHost'> {
   return {
     number,
