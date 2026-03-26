@@ -60,6 +60,14 @@ SIPFLOW는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는 
 - **Execution Monitor**: 실시간 메시지 애니메이션 + 로그/타임라인 패널
 - **Node Palette**: Command/Event 노드를 사이드바에서 캔버스로 드래그
 
+### Frontend Route / Workspace 계약
+
+- `/flow`는 시나리오를 선택하지 않은 workspace shell이다. 이 경로에서는 builder/canvas를 mount하지 않는다.
+- `/flow/:id`는 실제 편집 경로다. 현재 시나리오 식별자는 route param에서 읽는다.
+- flow 좌측 패널 상태와 마지막 열린 시나리오 정보는 `workspace-layout-store`가 소유한다.
+- `scenario-store`는 현재 시나리오 identity를 소유하지 않고 dirty/save 같은 편집 세션 상태만 유지한다.
+- settings route는 `/settings/general`, `/settings/sip`, `/settings/media`를 기준 경로로 사용한다.
+
 ## Command/Event 노드 모델
 
 ### Command 노드
