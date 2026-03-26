@@ -83,6 +83,21 @@
 3. MuteTransfer Properties 패널에서 primaryCallID와 consultCallID 값을 설정하면 시나리오 실행 시 해당 값이 엔진에 전달된다
 4. callID 필드를 비워두고 v1.2 시나리오를 실행하면 기본값이 자동 적용되어 기존 시나리오가 오류 없이 동작한다
 
+---
+
+## v1.7: Flow Route And Settings SIP
+
+**목표:** Flow workspace를 시나리오 선택 상태와 분리하고, `/flow`, `/flow/:id`, `/settings/general`, `/settings/sip`, `/settings/media` 기준으로 route 구조를 단순화한다.
+
+**상태:** execute complete, verify pending
+
+**성공 기준:**
+1. `/flow`에서는 builder/canvas가 mount되지 않고 workspace shell만 렌더링된다
+2. `/flow/:id`에서는 기존 scenario builder 편집 기능이 정상 동작한다
+3. 좌측 패널 상태와 마지막 열린 시나리오 정보가 `workspace-layout-store`에 저장된다
+4. `scenario-store`는 dirty/save 같은 편집 세션 상태만 유지한다
+5. `/settings/pbx` 대신 `/settings/sip`가 settings navigation과 route tree의 기준 경로가 된다
+
 **진행 추적:**
 
 | Plan | 제목 | 상태 |
@@ -193,7 +208,7 @@
 
 **마일스톤 상태:** close complete, archived after `v1.6` successor spec
 
-**다음 planning target:** `v1.6` Command 기능 강화
+**다음 planning target:** `v1.6` 후속 범위 분리
 
 ---
 
@@ -231,7 +246,7 @@
 
 **커버리지:** 1/1 요구사항 매핑됨
 
-**마일스톤 상태:** 구현 완료
+**마일스톤 상태:** close complete
 
 ---
 
@@ -281,4 +296,4 @@
 
 **커버리지:** 11/11 요구사항 정의됨
 
-**마일스톤 상태:** execute complete, verify ready
+**마일스톤 상태:** close complete, follow-up milestone 필요
