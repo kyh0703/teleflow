@@ -270,7 +270,7 @@
 - Code:
   - none
 - Docs:
-  - pending
+  - `50303e3` `docs(v1.7.1): record flow main page patch verify state`
 
 **Ready for finalize:** yes
 
@@ -285,7 +285,7 @@
   - `/flow` 메인 페이지는 사용자가 만든 current hero 방향을 유지한 상태로 shell 계약만 검증했다
   - dedicated UI test는 없지만 frontend build와 코드 계약 점검은 통과했다
 - Commit list:
-  - pending
+  - `50303e3` `docs(v1.7.1): record flow main page patch verify state`
 - Docs updated:
   - `docs/design-docs/2026-03-26-v1-7-1-flow-main-page-ui-ux.md`
   - `docs/project/state.md`
