@@ -1,14 +1,12 @@
 import { createStore } from '@/lib/store';
 
 interface ScenarioStoreState {
-  currentScenarioId: string | null;
-  currentScenarioName: string | null;
   isDirty: boolean;
   saveStatus: 'saved' | 'modified' | 'saving';
 }
 
 interface ScenarioStoreActions {
-  setCurrentScenario: (id: string | null, name: string | null) => void;
+  resetScenarioSession: () => void;
   setDirty: (dirty: boolean) => void;
   setSaveStatus: (status: 'saved' | 'modified' | 'saving') => void;
 }
@@ -19,15 +17,11 @@ type ScenarioStore = ScenarioStoreState & {
 
 export const useScenarioStore = createStore<ScenarioStore>(
   (set) => ({
-    currentScenarioId: null,
-    currentScenarioName: null,
     isDirty: false,
     saveStatus: 'saved',
     actions: {
-      setCurrentScenario: (id, name) => {
+      resetScenarioSession: () => {
         set((state) => {
-          state.currentScenarioId = id;
-          state.currentScenarioName = name;
           state.isDirty = false;
           state.saveStatus = 'saved';
         });
@@ -49,12 +43,6 @@ export const useScenarioStore = createStore<ScenarioStore>(
     name: 'scenario-store',
   }
 );
-
-export const useScenarioCurrentScenarioId = () =>
-  useScenarioStore((state) => state.currentScenarioId);
-
-export const useScenarioCurrentScenarioName = () =>
-  useScenarioStore((state) => state.currentScenarioName);
 
 export const useScenarioIsDirty = () =>
   useScenarioStore((state) => state.isDirty);

@@ -25,10 +25,10 @@ import { buildFlowEdgeID } from '../lib/flow-ids';
 import type { BranchEdgeData } from '../types/scenario';
 import {
   useScenarioActions,
-  useScenarioCurrentScenarioId,
   useScenarioIsDirty,
 } from '@/features/scenario/store/scenario-store';
 import { usePbxInstances } from '@/features/settings/store/app-settings-store';
+import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
 
 export interface FlowEditorActions {
   onNodesChange: OnNodesChange;
@@ -96,10 +96,10 @@ function parseFlowJSON(json: string): FlowSnapshot {
 }
 
 export function useFlowEditorController(): FlowEditorContextValue {
-  const currentScenarioId = useScenarioCurrentScenarioId();
+  const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
   const isDirty = useScenarioIsDirty();
   const pbxInstances = usePbxInstances();
-  const { setDirty, setSaveStatus } = useScenarioActions();
+  const { resetScenarioSession, setDirty, setSaveStatus } = useScenarioActions();
 
   const [nodes, setNodes, onNodesStateChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesStateChange] = useEdgesState<Edge>([]);
@@ -245,8 +245,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
 
     if (!currentScenarioId) {
       clearCanvas();
-      setDirty(false);
-      setSaveStatus('saved');
+      resetScenarioSession();
       return () => {
         cancelled = true;
       };
@@ -276,7 +275,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
     return () => {
       cancelled = true;
     };
-  }, [clearCanvas, currentScenarioId, loadFlowSnapshot, setDirty, setSaveStatus]);
+  }, [clearCanvas, currentScenarioId, loadFlowSnapshot, resetScenarioSession]);
 
   useEffect(() => {
     if (!currentScenarioId || !isDirty) {

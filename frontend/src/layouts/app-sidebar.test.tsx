@@ -3,24 +3,36 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppSidebar } from './app-sidebar'
 
 const mocks = vi.hoisted(() => ({
-  pathname: '/flow/scenario',
+  pathname: '/flow/scenario-1',
   toggleConsole: vi.fn(),
+  toggleLeftPanel: vi.fn(),
   navigate: vi.fn(),
+  leftPanel: 'scenario' as 'scenario' | 'palette' | 'closed',
 }))
 
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children, to, title, 'aria-label': ariaLabel, className }: any) => (
-    <a href={to} title={title} aria-label={ariaLabel} className={className}>
-      {children}
-    </a>
-  ),
   useLocation: () => ({ pathname: mocks.pathname }),
   useNavigate: () => mocks.navigate,
 }))
 
 vi.mock('./store/workspace-panel-store', () => ({
   useWorkspaceConsoleOpen: () => false,
-  useWorkspacePanelActions: () => ({ toggleConsole: mocks.toggleConsole }),
+  useWorkspaceLeftPanel: () => mocks.leftPanel,
+  useWorkspaceLastOpenedScenarioId: () => 'scenario-1',
+  useWorkspaceLastOpenedScenarioName: () => 'Scenario 1',
+  useWorkspacePanelActions: () => ({
+    toggleConsole: mocks.toggleConsole,
+    toggleLeftPanel: mocks.toggleLeftPanel,
+  }),
+}))
+
+vi.mock('@/features/scenario/hooks/use-current-flow-scenario', () => ({
+  useCurrentFlowScenario: () => ({
+    scenarioId: mocks.pathname.startsWith('/flow/') ? 'scenario-1' : null,
+    scenarioName: 'Scenario 1',
+    isFlowRoot: mocks.pathname === '/flow',
+    isFlowScenarioRoute: mocks.pathname.startsWith('/flow/'),
+  }),
 }))
 
 vi.mock('@/features/scenario/store/scenario-store', () => ({
@@ -37,8 +49,10 @@ afterEach(() => {
 
 describe('AppSidebar', () => {
   beforeEach(() => {
-    mocks.pathname = '/flow/scenario'
+    mocks.pathname = '/flow/scenario-1'
+    mocks.leftPanel = 'scenario'
     mocks.toggleConsole.mockReset()
+    mocks.toggleLeftPanel.mockReset()
     mocks.navigate.mockReset()
   })
 
@@ -66,5 +80,15 @@ describe('AppSidebar', () => {
     expect(footerGroup.childElementCount).toBe(2)
     expect(footerGroup.firstElementChild).toBe(screen.getByLabelText('Console'))
     expect(footerGroup.lastElementChild).toBe(screen.getByLabelText('Settings'))
+  })
+
+  it('treats /flow root as an active workspace for the left panel buttons', () => {
+    mocks.pathname = '/flow'
+    mocks.leftPanel = 'palette'
+
+    render(<AppSidebar />)
+
+    expect(screen.getByLabelText('Components').className).toContain('bg-primary')
+    expect(screen.getByLabelText('Tree').className).not.toContain('bg-primary')
   })
 })

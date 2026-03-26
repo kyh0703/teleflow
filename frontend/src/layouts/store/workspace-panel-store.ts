@@ -1,11 +1,15 @@
-import { createStore } from '@/lib/store';
+import { createPersistStore } from '@/lib/store';
 
 type WorkspaceConsoleTab = 'log' | 'timeline';
+export type WorkspaceLeftPanel = 'scenario' | 'palette' | 'closed';
 
 interface WorkspacePanelStoreState {
   isConsoleOpen: boolean;
   consolePanelSize: number;
   consoleTab: WorkspaceConsoleTab;
+  leftPanel: WorkspaceLeftPanel;
+  lastOpenedScenarioId: string | null;
+  lastOpenedScenarioName: string | null;
 }
 
 interface WorkspacePanelStoreActions {
@@ -13,17 +17,23 @@ interface WorkspacePanelStoreActions {
   setConsoleOpen: (open: boolean) => void;
   setConsolePanelSize: (size: number) => void;
   setBottomTab: (tab: WorkspaceConsoleTab) => void;
+  toggleLeftPanel: (panel: Exclude<WorkspaceLeftPanel, 'closed'>) => void;
+  setLeftPanel: (panel: WorkspaceLeftPanel) => void;
+  setLastOpenedScenario: (id: string | null, name: string | null) => void;
 }
 
 type WorkspacePanelStore = WorkspacePanelStoreState & {
   actions: WorkspacePanelStoreActions;
 };
 
-export const useWorkspacePanelStore = createStore<WorkspacePanelStore>(
+export const useWorkspacePanelStore = createPersistStore<WorkspacePanelStore>(
   (set) => ({
     isConsoleOpen: false,
     consolePanelSize: 33,
     consoleTab: 'log',
+    leftPanel: 'scenario',
+    lastOpenedScenarioId: null,
+    lastOpenedScenarioName: null,
     actions: {
       toggleConsole: () => {
         set((state) => {
@@ -45,10 +55,34 @@ export const useWorkspacePanelStore = createStore<WorkspacePanelStore>(
           state.consoleTab = tab;
         });
       },
+      toggleLeftPanel: (panel) => {
+        set((state) => {
+          state.leftPanel = state.leftPanel === panel ? 'closed' : panel;
+        });
+      },
+      setLeftPanel: (panel) => {
+        set((state) => {
+          state.leftPanel = panel;
+        });
+      },
+      setLastOpenedScenario: (id, name) => {
+        set((state) => {
+          state.lastOpenedScenarioId = id;
+          state.lastOpenedScenarioName = name;
+        });
+      },
     },
   }),
   {
     name: 'workspace-layout-store',
+    partialize: (state) => ({
+      isConsoleOpen: state.isConsoleOpen,
+      consolePanelSize: state.consolePanelSize,
+      consoleTab: state.consoleTab,
+      leftPanel: state.leftPanel,
+      lastOpenedScenarioId: state.lastOpenedScenarioId,
+      lastOpenedScenarioName: state.lastOpenedScenarioName,
+    }),
   }
 );
 
@@ -60,6 +94,15 @@ export const useWorkspaceConsolePanelSize = () =>
 
 export const useWorkspaceConsoleTab = () =>
   useWorkspacePanelStore((state) => state.consoleTab);
+
+export const useWorkspaceLeftPanel = () =>
+  useWorkspacePanelStore((state) => state.leftPanel);
+
+export const useWorkspaceLastOpenedScenarioId = () =>
+  useWorkspacePanelStore((state) => state.lastOpenedScenarioId);
+
+export const useWorkspaceLastOpenedScenarioName = () =>
+  useWorkspacePanelStore((state) => state.lastOpenedScenarioName);
 
 export const useWorkspacePanelActions = () =>
   useWorkspacePanelStore((state) => state.actions);

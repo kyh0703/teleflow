@@ -1,2 +1,2 @@
 export type AppNavView = 'scenario' | 'palette' | 'settings';
-export type SettingsTab = 'pbx' | 'general' | 'media' | null;
+export type SettingsTab = 'sip' | 'general' | 'media' | null;

@@ -15,7 +15,7 @@ function SettingsTabLink({
 }: {
   label: string;
   icon: ComponentType<{ className?: string }>;
-  to: '/settings/pbx' | '/settings/general' | '/settings/media';
+  to: '/settings/sip' | '/settings/general' | '/settings/media';
 }) {
   return (
     <Link
@@ -47,7 +47,7 @@ interface SettingsWorkspaceProps {
 }
 
 const SETTINGS_META: Record<Exclude<SettingsTab, null>, { title: string }> = {
-  pbx: {
+  sip: {
     title: 'SIP',
   },
   general: {
@@ -72,7 +72,7 @@ function SettingsWorkspace({ activeTab, children }: SettingsWorkspaceProps) {
         <aside className="flex w-44 shrink-0 flex-col bg-muted/20 p-2.5">
           <div className="space-y-1">
             <SettingsTabLink label="General" icon={Server} to="/settings/general" />
-            <SettingsTabLink label="SIP" icon={Server} to="/settings/pbx" />
+            <SettingsTabLink label="SIP" icon={Server} to="/settings/sip" />
             <SettingsTabLink label="Media" icon={Server} to="/settings/media" />
           </div>
         </aside>

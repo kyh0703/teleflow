@@ -3,26 +3,38 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppSidebar } from './app-sidebar'
 
 const mocks = vi.hoisted(() => ({
-  pathname: '/flow/scenario',
+  pathname: '/flow/scenario-1',
   toggleConsole: vi.fn(),
+  toggleLeftPanel: vi.fn(),
   navigate: vi.fn(),
   isDirty: false,
+  leftPanel: 'scenario' as 'scenario' | 'palette' | 'closed',
   showConfirmModal: vi.fn<(...args: any[]) => Promise<boolean>>(),
 }))
 
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children, to, onClick, title, 'aria-label': ariaLabel, className }: any) => (
-    <a href={to} onClick={onClick} title={title} aria-label={ariaLabel} className={className}>
-      {children}
-    </a>
-  ),
   useLocation: () => ({ pathname: mocks.pathname }),
   useNavigate: () => mocks.navigate,
 }))
 
 vi.mock('./store/workspace-panel-store', () => ({
   useWorkspaceConsoleOpen: () => false,
-  useWorkspacePanelActions: () => ({ toggleConsole: mocks.toggleConsole }),
+  useWorkspaceLeftPanel: () => mocks.leftPanel,
+  useWorkspaceLastOpenedScenarioId: () => 'scenario-1',
+  useWorkspaceLastOpenedScenarioName: () => 'Scenario 1',
+  useWorkspacePanelActions: () => ({
+    toggleConsole: mocks.toggleConsole,
+    toggleLeftPanel: mocks.toggleLeftPanel,
+  }),
+}))
+
+vi.mock('@/features/scenario/hooks/use-current-flow-scenario', () => ({
+  useCurrentFlowScenario: () => ({
+    scenarioId: mocks.pathname.startsWith('/flow/') ? 'scenario-1' : null,
+    scenarioName: 'Scenario 1',
+    isFlowRoot: mocks.pathname === '/flow',
+    isFlowScenarioRoute: mocks.pathname.startsWith('/flow/'),
+  }),
 }))
 
 vi.mock('@/features/scenario/store/scenario-store', () => ({
@@ -39,9 +51,11 @@ describe('AppSidebar unsaved changes route guard', () => {
   })
 
   beforeEach(() => {
-    mocks.pathname = '/flow/scenario'
+    mocks.pathname = '/flow/scenario-1'
     mocks.isDirty = false
+    mocks.leftPanel = 'scenario'
     mocks.toggleConsole.mockReset()
+    mocks.toggleLeftPanel.mockReset()
     mocks.navigate.mockReset()
     mocks.showConfirmModal.mockReset()
   })
@@ -72,13 +86,14 @@ describe('AppSidebar unsaved changes route guard', () => {
   })
 
   it('toggles the active flow nav item closed when clicked again', async () => {
-    mocks.pathname = '/flow/scenario'
+    mocks.pathname = '/flow/scenario-1'
 
     render(<AppSidebar />)
     fireEvent.click(screen.getByLabelText('Tree'))
 
     await waitFor(() => {
-      expect(mocks.navigate).toHaveBeenCalledWith({ to: '/flow' })
+      expect(mocks.toggleLeftPanel).toHaveBeenCalledWith('scenario')
     })
+    expect(mocks.navigate).not.toHaveBeenCalled()
   })
 })

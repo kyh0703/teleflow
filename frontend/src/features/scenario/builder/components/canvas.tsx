@@ -15,7 +15,7 @@ import {
   type Edge,
 } from '@xyflow/react';
 import '@xyflow/react/dist/base.css';
-import { useScenarioCurrentScenarioId } from '@/features/scenario/store/scenario-store';
+import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
 import {
   useFlowEditorActions,
   useFlowEditorCanRedo,
@@ -58,7 +58,7 @@ export function Canvas() {
   const nodes = useFlowEditorNodes();
   const edges = useFlowEditorEdges();
   const interactionMode = useFlowEditorInteractionMode();
-  const currentScenarioId = useScenarioCurrentScenarioId();
+  const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
   const activeScenarioId = useExecutionActiveScenarioId();
   const horizontalLine = useFlowEditorHorizontalLine();
   const verticalLine = useFlowEditorVerticalLine();

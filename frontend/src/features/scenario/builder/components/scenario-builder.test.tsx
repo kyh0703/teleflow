@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   selectedNodeId: null as string | null,
   nodes: [] as any[],
   saveNow: vi.fn(),
+  leftPanel: 'scenario' as 'scenario' | 'palette' | 'closed',
 }))
 
 vi.mock('@xyflow/react', () => ({
@@ -25,10 +26,6 @@ vi.mock('@/components/ui/resizable', () => ({
   ResizableHandle: () => <div data-testid="resize-handle" />,
 }))
 
-vi.mock('@/components/ui/theme-toggle', () => ({
-  ThemeToggle: () => <div>Theme Toggle</div>,
-}))
-
 vi.mock('./canvas', () => ({
   Canvas: () => <div>Canvas</div>,
 }))
@@ -45,18 +42,25 @@ vi.mock('@/features/scenario/components/scenario-tree', () => ({
   ScenarioTree: () => <div>Scenario Tree</div>,
 }))
 
-vi.mock('@/features/execution/components/execution-toolbar', () => ({
-  ExecutionToolbar: () => <div>Execution Toolbar</div>,
-}))
-
 vi.mock('../lib/backend-contract', () => ({
   validateBackendContract: vi.fn().mockResolvedValue([]),
 }))
 
+vi.mock('@/features/scenario/hooks/use-current-flow-scenario', () => ({
+  useCurrentFlowScenario: () => ({
+    scenarioId: 'scenario-1',
+    scenarioName: 'Scenario 1',
+    isFlowRoot: false,
+    isFlowScenarioRoute: true,
+  }),
+}))
+
 vi.mock('@/features/scenario/store/scenario-store', () => ({
-  useScenarioCurrentScenarioId: () => 'scenario-1',
-  useScenarioCurrentScenarioName: () => 'Scenario 1',
   useScenarioSaveStatus: () => 'saved',
+}))
+
+vi.mock('@/layouts/store/workspace-panel-store', () => ({
+  useWorkspaceLeftPanel: () => mocks.leftPanel,
 }))
 
 vi.mock('../store/flow-editor-context', () => ({
@@ -69,13 +73,12 @@ describe('ScenarioBuilder properties panel', () => {
   beforeEach(() => {
     mocks.selectedNodeId = null
     mocks.nodes = []
+    mocks.leftPanel = 'scenario'
     mocks.saveNow.mockReset()
   })
 
   it('hides the properties panel when no node is selected', () => {
-    const { queryByText, queryByTestId, queryAllByTestId } = render(
-      <ScenarioBuilder activePanel="scenario" />,
-    )
+    const { queryByText, queryByTestId, queryAllByTestId } = render(<ScenarioBuilder />)
 
     expect(queryByText('Properties Panel')).not.toBeInTheDocument()
     expect(queryByTestId('panel-properties')).not.toBeInTheDocument()
@@ -93,9 +96,7 @@ describe('ScenarioBuilder properties panel', () => {
       },
     ]
 
-    const { getByText, getByTestId, queryAllByTestId } = render(
-      <ScenarioBuilder activePanel="scenario" />,
-    )
+    const { getByText, getByTestId, queryAllByTestId } = render(<ScenarioBuilder />)
 
     expect(getByText('Properties Panel')).toBeInTheDocument()
     expect(getByTestId('panel-properties')).toBeInTheDocument()
@@ -113,17 +114,17 @@ describe('ScenarioBuilder properties panel', () => {
       },
     ]
 
-    const { queryByText, queryByTestId, queryAllByTestId } = render(
-      <ScenarioBuilder activePanel="scenario" />,
-    )
+    const { queryByText, queryByTestId, queryAllByTestId } = render(<ScenarioBuilder />)
 
     expect(queryByText('Properties Panel')).not.toBeInTheDocument()
     expect(queryByTestId('panel-properties')).not.toBeInTheDocument()
     expect(queryAllByTestId('resize-handle')).toHaveLength(1)
   })
 
-  it('removes the left sidebar layout when activePanel is null', () => {
-    const { queryByText, queryByTestId, queryAllByTestId } = render(<ScenarioBuilder activePanel={null} />)
+  it('removes the left sidebar layout when the workspace panel is closed', () => {
+    mocks.leftPanel = 'closed'
+
+    const { queryByText, queryByTestId, queryAllByTestId } = render(<ScenarioBuilder />)
 
     expect(queryByText('Scenario Tree')).not.toBeInTheDocument()
     expect(queryByText('Node Palette')).not.toBeInTheDocument()
