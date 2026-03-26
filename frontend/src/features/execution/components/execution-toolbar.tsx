@@ -6,7 +6,7 @@ import {
   useExecutionActions,
   useExecutionStatus,
 } from '../store/execution-store';
-import { useScenarioCurrentScenarioId } from '@/features/scenario/store/scenario-store';
+import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
 import { useEngineApi } from '../hooks/use-engine-api';
 
 const statusStyles: Record<string, string> = {
@@ -21,7 +21,7 @@ export function ExecutionToolbar() {
   const status = useExecutionStatus();
   const activeScenarioId = useExecutionActiveScenarioId();
   const { reset, startListening, stopListening } = useExecutionActions();
-  const currentScenarioId = useScenarioCurrentScenarioId();
+  const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
   const { startScenario, stopScenario } = useEngineApi();
 
   useEffect(() => {
