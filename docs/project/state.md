@@ -1,10 +1,10 @@
 # SIPFLOW Project State
 
 ## 현재 상태
-- **마일스톤**: `v1.7.1` active
-- **페이즈**: flow main page UI/UX patch 구현 완료, verify 대기
-- **상태**: `v1_7_1_execute_complete_verify_pending`
-- **최근 활동**: 2026-03-26 — `/flow` 메인 페이지 UI/UX patch 구현 상태를 검증했고, route shell 계약 유지와 frontend build 통과를 확인함
+- **마일스톤**: 현재 active milestone 없음
+- **페이즈**: v1.7.1 close complete
+- **상태**: `post_v1_7_1_finalize`
+- **최근 활동**: 2026-03-26 — v1.7.1 finalize 완료, `/flow` 메인 페이지 UI/UX patch close 완료
 
 ## 프로젝트 참조
 
@@ -15,13 +15,13 @@
 - **이중 모드**: 로컬 시뮬레이션 모드 + 실제 SIP 트래픽 생성 모드
 
 ### 현재 초점
-현재 문서 초점은 `v1.7.1` `/flow` 메인 페이지 UI/UX patch를 verify-ready 상태로 넘기는 것이다. 핵심은 사용자가 조정한 current hero 방향을 유지한 채, `/flow` shell 계약이 깨지지 않았음을 검증 evidence와 함께 정리하는 것이다.
+현재 문서 초점은 닫힌 `v1.7.1` patch 이후 다음 follow-up이 필요한지 판단하는 것이다. 현재 branch/worktree는 유지하되, 추가 polish를 별도 patch로 올릴지 선택하면 된다.
 
 ## 현재 위치
 
-### 현재 마일스톤: v1.7.1 — Flow Main Page UI UX
+### 최근 종료 마일스톤: v1.7.1 — Flow Main Page UI UX
 **목표:** `/flow` 메인 페이지의 visual hierarchy와 empty-state UX를 patch 수준으로 다듬는다
-**상태:** execute complete, verify pending
+**상태:** close complete
 
 ### 페이즈 진행
 
@@ -36,14 +36,14 @@ v1.5: Phase 20 링크 모드 안정화        [ 완료 ]
 v1.6: Command number-first 구현       [ 완료 ]
 ```
 
-**진행률:** v1.0~v1.7 완료, `v1.7.1` patch는 구현 완료 후 verify 대기
+**진행률:** v1.0~v1.7.1 완료
 
 ## 성능 지표
 
 ### 프로젝트 전체
 - **완료된 마일스톤**: 8 (v1.0, v1.1, v1.2, v1.3, v1.4, v1.5, v1.6, v1.7)
-- **진행 중 마일스톤**: 1 (`v1.7.1`)
-- **다음 마일스톤**: `v1.7.1` verify / finalize
+- **진행 중 마일스톤**: 0
+- **다음 마일스톤**: 미정
 - **총 페이즈 (v1.0+v1.1+v1.2)**: 13 (모두 완료)
 - **v1.3 페이즈**: 3 (Phase 14~16)
 
@@ -102,9 +102,9 @@ v1.6: Command number-first 구현       [ 완료 ]
 
 ## 세션 연속성
 - **Last session:** 2026-03-26
-- **Stopped at:** `v1.7.1` execute complete, verify pending
-- **Resume file:** `docs/exec-plans/active/2026-03-26-v1-7-1-flow-main-page-ui-ux.md`
-- **다음 단계:** `verify`로 `/flow` main page patch의 build 결과와 shell 계약 유지 여부를 검토한다
+- **Stopped at:** `v1.7.1` finalize complete
+- **Resume file:** None
+- **다음 단계:** `/flow` main page copy/localization 추가 조정이나 density polish가 필요하면 새 patch를 연다
 
 ## 프로젝트 메모리
 
