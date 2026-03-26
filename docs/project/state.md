@@ -1,10 +1,10 @@
 # SIPFLOW Project State
 
 ## 현재 상태
-- **마일스톤**: `v1.7` active
-- **페이즈**: flow route / settings sip 정리 실행 완료, verify 대기
-- **상태**: `v1_7_execute_complete_verify_pending`
-- **최근 활동**: 2026-03-26 — `/flow` vs `/flow/:id` route 분리, workspace layout state 승격, `/settings/sip` 정리 구현 및 frontend 검증 완료
+- **마일스톤**: 현재 active milestone 없음
+- **페이즈**: v1.7 close complete / follow-up planning needed
+- **상태**: `post_v1_7_finalize`
+- **최근 활동**: 2026-03-26 — v1.7 finalize 완료, flow route / settings sip 정리 close 완료, follow-up 후보만 남음
 
 ## 프로젝트 참조
 
@@ -15,13 +15,13 @@
 - **이중 모드**: 로컬 시뮬레이션 모드 + 실제 SIP 트래픽 생성 모드
 
 ### 현재 초점
-현재 문서 초점은 `v1.7` flow workspace route 정리와 settings SIP IA 정리를 verify-ready 상태로 마감하는 것이다. `/flow`의 시각적 empty shell은 커스텀 구현을 유지하되, route/store 책임 분리와 settings 경로 정합성을 우선한다.
+현재 문서 초점은 `v1.7`에서 남긴 follow-up 후보를 다음 milestone 범위로 분리할 준비를 하는 것이다. 핵심은 닫힌 flow route/settings sip 정리 범위와 아직 별도 판단이 필요한 후속 항목을 구분해 유지하는 것이다.
 
 ## 현재 위치
 
-### 현재 마일스톤: v1.7 — Flow Route And Settings SIP
+### 최근 종료 마일스톤: v1.7 — Flow Route And Settings SIP
 **목표:** flow workspace를 시나리오 선택 상태와 분리하고 `/settings/sip` 중심의 route 구조로 정리한다
-**상태:** execute complete, verify pending
+**상태:** close complete, follow-up milestone 필요
 
 ### 페이즈 진행
 
@@ -36,14 +36,14 @@ v1.5: Phase 20 링크 모드 안정화        [ 완료 ]
 v1.6: Command number-first 구현       [ 완료 ]
 ```
 
-**진행률:** v1.0~v1.6 완료, v1.7 구현 완료 후 verify 대기
+**진행률:** v1.0~v1.7 완료, 다음 계획은 follow-up 범위 정의 단계
 
 ## 성능 지표
 
 ### 프로젝트 전체
-- **완료된 마일스톤**: 7 (v1.0, v1.1, v1.2, v1.3, v1.4, v1.5, v1.6)
+- **완료된 마일스톤**: 8 (v1.0, v1.1, v1.2, v1.3, v1.4, v1.5, v1.6, v1.7)
 - **진행 중 마일스톤**: 0
-- **다음 마일스톤**: `v1.7` verify / finalize
+- **다음 마일스톤**: 미정 (`v1.7` follow-up 분리 필요)
 - **총 페이즈 (v1.0+v1.1+v1.2)**: 13 (모두 완료)
 - **v1.3 페이즈**: 3 (Phase 14~16)
 
@@ -102,9 +102,9 @@ v1.6: Command number-first 구현       [ 완료 ]
 
 ## 세션 연속성
 - **Last session:** 2026-03-26
-- **Stopped at:** `v1.7` execute complete, verify pending
-- **Resume file:** `docs/exec-plans/active/2026-03-26-v1-7-flow-route-and-settings-sip.md`
-- **다음 단계:** `verify`로 frontend route/store 회귀와 docs alignment를 검토한다
+- **Stopped at:** `v1.7` finalize complete
+- **Resume file:** None
+- **다음 단계:** `/flow/:id` query의 `name` 제거 여부와 `/settings/pbx` deep-link 하위 호환 중 어떤 범위를 다음 milestone으로 올릴지 결정한다
 
 ## 프로젝트 메모리
 

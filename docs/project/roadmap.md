@@ -89,7 +89,7 @@
 
 **목표:** Flow workspace를 시나리오 선택 상태와 분리하고, `/flow`, `/flow/:id`, `/settings/general`, `/settings/sip`, `/settings/media` 기준으로 route 구조를 단순화한다.
 
-**상태:** execute complete, verify pending
+**상태:** close complete, follow-up milestone 필요
 
 **성공 기준:**
 1. `/flow`에서는 builder/canvas가 mount되지 않고 workspace shell만 렌더링된다
@@ -97,6 +97,10 @@
 3. 좌측 패널 상태와 마지막 열린 시나리오 정보가 `workspace-layout-store`에 저장된다
 4. `scenario-store`는 dirty/save 같은 편집 세션 상태만 유지한다
 5. `/settings/pbx` 대신 `/settings/sip`가 settings navigation과 route tree의 기준 경로가 된다
+
+**후속 후보:**
+1. `/flow/:id` query의 `name` 제거와 metadata 복원 전략 정리
+2. `/settings/pbx` legacy deep-link redirect 필요 여부 판단
 
 **진행 추적:**
 
