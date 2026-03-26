@@ -295,6 +295,15 @@
   - `/flow` main page copy/localization 세부 조정
   - hero와 side panel의 density/tone 추가 polish 필요 여부
 
+## Finalize Summary
+- Close path: `2. close 완료 + 현재 상태 유지`
+- Active lifecycle: `docs/exec-plans/active/`에서 `docs/exec-plans/completed/`로 이동 완료
+- Close decision:
+  - `v1.7.1` 범위는 patch 수준에서 close complete로 본다.
+  - 현재 branch/worktree는 그대로 유지하고, 이후 사용자가 merge/PR 여부를 판단할 수 있도록 close summary만 남긴다.
+- Tech debt:
+  - 즉시 `tech-debt-tracker`에 올릴 blocker는 없다.
+
 ## Verification
 - Pending during execute.
 

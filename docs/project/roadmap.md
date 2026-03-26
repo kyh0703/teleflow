@@ -108,13 +108,17 @@
 
 **목표:** `/flow` 메인 페이지의 visual hierarchy와 empty-state UX를 patch 수준으로 다듬되, 사용자가 만든 현재 hero 방향과 `v1.7` route/store 계약은 유지한다.
 
-**상태:** execute complete, verify pending
+**상태:** close complete
 
 **성공 기준:**
 1. `/flow`가 여전히 builder/canvas를 mount하지 않는 workspace shell로 동작한다
 2. 현재 custom hero 톤은 유지되지만, 빈 workspace 상태와 다음 행동 유도가 더 분명해진다
 3. left panel이 열려 있을 때와 닫혀 있을 때 모두 레이아웃이 어색하지 않다
 4. frontend build가 통과한다
+
+**후속 후보:**
+1. `/flow` main page copy/localization 세부 조정
+2. hero와 side panel의 density/tone 추가 polish 필요 여부 판단
 
 **진행 추적:**
 
