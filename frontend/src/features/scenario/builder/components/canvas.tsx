@@ -8,7 +8,6 @@ import {
   Controls,
   MarkerType,
   MiniMap,
-  Panel,
   useReactFlow,
   type OnSelectionChangeParams,
   type Node,
@@ -18,8 +17,6 @@ import '@xyflow/react/dist/base.css';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
 import {
   useFlowEditorActions,
-  useFlowEditorCanRedo,
-  useFlowEditorCanUndo,
   useFlowEditorEdges,
   useFlowEditorHorizontalLine,
   useFlowEditorInteractionMode,
@@ -33,7 +30,6 @@ import {
   useExecutionStatus,
 } from '@/features/execution/store/execution-store';
 import { useEngineApi } from '@/features/execution/hooks/use-engine-api';
-import { useDelete } from '../hooks/use-delete';
 import { useKeyBinding } from '../hooks/use-key-binding';
 import { useSelect } from '../hooks/use-select';
 import { wouldCreateCycle } from '../lib/validation';
@@ -42,7 +38,6 @@ import { nodeTypes } from './nodes';
 import { CanvasToolbar } from './canvas-toolbar';
 import { HelperLines } from './helper-lines';
 import { ConnectionLine } from './connection-line';
-import { ModeIndicator } from './mode-indicator';
 import { INSTANCE_COLORS, DEFAULT_CODECS } from '../types/scenario';
 import type { EdgeAnimationMessage } from '@/features/execution/types/execution';
 import { formatEventLabel } from '../lib/event-label';
@@ -51,7 +46,6 @@ export function Canvas() {
   const { screenToFlowPosition } = useReactFlow();
   const { resolvedTheme } = useTheme();
   const shortcutTargetRef = useRef<HTMLDivElement>(null);
-  const { canDelete, deleteSelected } = useDelete();
   const { selectNode } = useSelect();
   useKeyBinding();
 
@@ -62,8 +56,6 @@ export function Canvas() {
   const activeScenarioId = useExecutionActiveScenarioId();
   const horizontalLine = useFlowEditorHorizontalLine();
   const verticalLine = useFlowEditorVerticalLine();
-  const canUndo = useFlowEditorCanUndo();
-  const canRedo = useFlowEditorCanRedo();
   const {
     saveNow,
     onNodesChange,
@@ -73,8 +65,6 @@ export function Canvas() {
     setInteractionMode,
     setSelectedNode,
     setDirty,
-    undo,
-    redo,
   } = useFlowEditorActions();
 
   const status = useExecutionStatus();
@@ -244,14 +234,6 @@ export function Canvas() {
   // Keep the canvas visually quiet so nodes stand out.
   const backgroundColor = resolvedTheme === 'dark' ? '#334155' : '#e5e7eb';
 
-  const handleDeleteSelected = () => {
-    if (!canDelete) {
-      return;
-    }
-
-    deleteSelected();
-  };
-
   const handleSave = async () => {
     if (!currentScenarioId) {
       toast.error('No scenario selected. Create or select a scenario first.');
@@ -336,38 +318,25 @@ export function Canvas() {
         defaultEdgeOptions={defaultEdgeOptions}
         fitView
       >
-        <Panel position="top-right">
+        <HelperLines horizontal={horizontalLine} vertical={verticalLine} />
+        <Background variant={BackgroundVariant.Dots} gap={28} size={1} color={backgroundColor} />
+        <Controls />
+        <MiniMap />
+      </ReactFlow>
+      <div className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2">
+        <div className="pointer-events-auto">
           <CanvasToolbar
             canSave={Boolean(currentScenarioId)}
             canRun={canRunCurrentScenario}
             isRunning={isCurrentScenarioRunning}
-            canUndo={canUndo}
-            canRedo={canRedo}
-            canDelete={canDelete}
+            mode={interactionMode}
+            onModeChange={setInteractionMode}
             onSave={() => {
               void handleSave();
             }}
             onRunToggle={() => {
               void handleRunToggle();
             }}
-            onUndo={undo}
-            onRedo={redo}
-            onDelete={handleDeleteSelected}
-          />
-        </Panel>
-
-        <HelperLines horizontal={horizontalLine} vertical={verticalLine} />
-        <Background variant={BackgroundVariant.Dots} gap={28} size={1} color={backgroundColor} />
-        <Controls />
-        <MiniMap />
-      </ReactFlow>
-      <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2">
-        <div className="pointer-events-auto">
-          <ModeIndicator
-            mode={interactionMode}
-            onToggle={() =>
-              setInteractionMode(interactionMode === 'drag' ? 'connect' : 'drag')
-            }
           />
         </div>
       </div>

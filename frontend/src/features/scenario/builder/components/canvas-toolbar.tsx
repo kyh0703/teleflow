@@ -1,94 +1,95 @@
-import { Play, Redo2, Save, Square, Trash2, Undo2 } from 'lucide-react';
+import { GitBranch, Hand, Play, Save, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import type { FlowInteractionMode } from '../hooks/use-flow-editor-controller';
 
 interface CanvasToolbarProps {
+  mode: FlowInteractionMode;
   canSave: boolean;
   canRun: boolean;
   isRunning: boolean;
-  canUndo: boolean;
-  canRedo: boolean;
-  canDelete: boolean;
+  onModeChange: (mode: FlowInteractionMode) => void;
   onSave: () => void;
   onRunToggle: () => void;
-  onUndo: () => void;
-  onRedo: () => void;
-  onDelete: () => void;
 }
 
 export function CanvasToolbar({
+  mode,
   canSave,
   canRun,
   isRunning,
-  canUndo,
-  canRedo,
-  canDelete,
+  onModeChange,
   onSave,
   onRunToggle,
-  onUndo,
-  onRedo,
-  onDelete,
 }: CanvasToolbarProps) {
   return (
-    <div className="flex items-center gap-1 rounded-2xl border border-slate-300/80 bg-white/55 p-1 backdrop-blur-xl dark:border-slate-700/80 dark:bg-slate-950/40">
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="h-7 w-7 rounded-xl text-slate-700 hover:bg-white/65 hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-900/55 dark:hover:text-white"
-        onClick={onRunToggle}
-        disabled={!canRun}
-        title={isRunning ? 'Stop current scenario' : 'Run current scenario'}
-        aria-label={isRunning ? 'Stop current scenario' : 'Run current scenario'}
+    <div className="flex items-center gap-2 rounded-2xl border border-slate-300/80 bg-white/70 p-1.5 shadow-sm backdrop-blur-xl dark:border-slate-700/80 dark:bg-slate-950/55">
+      <div
+        className="flex items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-100/80 p-1 dark:border-slate-800/80 dark:bg-slate-900/80"
+        role="group"
+        aria-label="Interaction mode"
       >
-        {isRunning ? <Square /> : <Play />}
-      </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className={cn(
+            'rounded-lg text-slate-600 hover:bg-white/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white',
+            mode === 'drag' && 'bg-white text-slate-950 shadow-xs dark:bg-slate-800 dark:text-white'
+          )}
+          onClick={() => onModeChange('drag')}
+          title="Drag mode (Space)"
+          aria-label="Drag mode"
+          aria-pressed={mode === 'drag'}
+        >
+          <Hand />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className={cn(
+            'rounded-lg text-slate-600 hover:bg-white/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white',
+            mode === 'connect' && 'bg-white text-slate-950 shadow-xs dark:bg-slate-800 dark:text-white'
+          )}
+          onClick={() => onModeChange('connect')}
+          title="Link mode (Space)"
+          aria-label="Link mode"
+          aria-pressed={mode === 'connect'}
+        >
+          <GitBranch />
+        </Button>
+      </div>
       <Button
         type="button"
-        variant="ghost"
-        size="icon"
-        className="h-7 w-7 rounded-xl text-slate-700 hover:bg-white/65 hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-900/55 dark:hover:text-white"
+        variant="outline"
+        size="sm"
+        className="rounded-xl border-slate-300/80 bg-white/80 text-slate-800 shadow-none hover:bg-white dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-100 dark:hover:bg-slate-900"
         onClick={onSave}
         disabled={!canSave}
         title="Save scenario (Ctrl+S)"
         aria-label="Save scenario"
       >
         <Save />
+        Save
       </Button>
       <Button
         type="button"
-        variant="ghost"
-        size="icon"
-        className="h-7 w-7 rounded-xl text-slate-700 hover:bg-white/65 hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-900/55 dark:hover:text-white"
-        onClick={onUndo}
-        disabled={!canUndo}
-        title="Undo (Ctrl/Cmd+Z)"
-        aria-label="Undo"
+        variant={isRunning ? 'secondary' : 'default'}
+        size="sm"
+        className={cn(
+          'rounded-xl',
+          isRunning
+            ? 'bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-slate-200'
+            : ''
+        )}
+        onClick={onRunToggle}
+        disabled={!canRun}
+        title={isRunning ? 'Stop current scenario' : 'Run current scenario'}
+        aria-label={isRunning ? 'Stop current scenario' : 'Run current scenario'}
       >
-        <Undo2 />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="h-7 w-7 rounded-xl text-slate-700 hover:bg-white/65 hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-900/55 dark:hover:text-white"
-        onClick={onRedo}
-        disabled={!canRedo}
-        title="Redo (Ctrl/Cmd+Shift+Z)"
-        aria-label="Redo"
-      >
-        <Redo2 />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="h-7 w-7 rounded-xl text-destructive hover:bg-destructive/12 hover:text-destructive"
-        onClick={onDelete}
-        disabled={!canDelete}
-        title="Delete selection (Delete/Backspace)"
-        aria-label="Delete selection"
-      >
-        <Trash2 />
+        {isRunning ? <Square /> : <Play />}
+        {isRunning ? 'Stop' : 'Run'}
       </Button>
     </div>
   );

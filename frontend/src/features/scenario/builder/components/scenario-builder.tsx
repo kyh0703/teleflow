@@ -1,5 +1,4 @@
 import { ReactFlowProvider } from '@xyflow/react';
-import { Save, Check, Circle, Loader2 } from 'lucide-react';
 import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from '@/components/ui/resizable';
@@ -9,11 +8,8 @@ import { PropertiesPanel } from './properties-panel';
 import { ScenarioTree } from '@/features/scenario/components/scenario-tree';
 import { validateBackendContract } from '../lib/backend-contract';
 import { nodeHasPropertiesPanel } from '../lib/command-number';
-import { useScenarioSaveStatus } from '@/features/scenario/store/scenario-store';
-import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
 import { useWorkspaceLeftPanel } from '@/layouts/store/workspace-panel-store';
 import {
-  useFlowEditorActions,
   useFlowEditorNodes,
   useFlowEditorSelectedNodeId,
 } from '../store/flow-editor-context';
@@ -21,14 +17,10 @@ import {
 export function ScenarioBuilder() {
   const leftPanel = useWorkspaceLeftPanel();
   const hasLeftSidebar = leftPanel !== 'closed';
-  const { scenarioId: currentScenarioId, scenarioName: currentScenarioName } =
-    useCurrentFlowScenario();
-  const saveStatus = useScenarioSaveStatus();
   const selectedNodeId = useFlowEditorSelectedNodeId();
   const nodes = useFlowEditorNodes();
   const selectedNode = nodes.find((node) => node.id === selectedNodeId);
   const hasPropertiesSidebar = nodeHasPropertiesPanel(selectedNode);
-  const { saveNow } = useFlowEditorActions();
 
   useEffect(() => {
     if (!import.meta.env.DEV) {
@@ -58,62 +50,9 @@ export function ScenarioBuilder() {
     };
   }, []);
 
-  const handleSave = async () => {
-    if (!currentScenarioId) {
-      toast.error('No scenario selected. Create or select a scenario first.');
-      return;
-    }
-
-    try {
-      await saveNow();
-      toast.success('Scenario saved successfully');
-    } catch (error) {
-      toast.error('Failed to save scenario: ' + error);
-    }
-  };
-
   return (
     <ReactFlowProvider>
       <div className="flex h-full min-h-0 w-full flex-col">
-        <div className="flex h-9 items-center justify-between border-b border-border bg-background px-3">
-          <div className="flex items-center gap-2">
-            <span className="text-[13px] font-medium">
-              {currentScenarioName || 'Scenario'}
-            </span>
-            {saveStatus === 'saved' && (
-              <span className="flex items-center gap-1 text-xs text-green-600 dark:text-green-500" title="All changes saved">
-                <Check size={12} />
-                Saved
-              </span>
-            )}
-            {saveStatus === 'modified' && (
-              <span className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-500" title="Unsaved changes">
-                <Circle size={8} fill="currentColor" />
-                Modified
-              </span>
-            )}
-            {saveStatus === 'saving' && (
-              <span className="flex items-center gap-1 text-xs text-blue-600 dark:text-blue-500" title="Saving...">
-                <Loader2 size={12} className="animate-spin" />
-                Saving...
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => {
-                void handleSave();
-              }}
-              disabled={!currentScenarioId}
-              className="flex items-center gap-1.5 rounded-md bg-primary px-2.5 py-1 text-[13px] text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-              title="Save (Ctrl+S)"
-            >
-              <Save size={14} />
-              Save
-            </button>
-          </div>
-        </div>
-
         <div className="flex min-h-0 flex-1 overflow-hidden">
           <ResizablePanelGroup
             orientation="horizontal"
