@@ -33,7 +33,6 @@ vi.mock('@xyflow/react', () => ({
   Background: () => <div />,
   Controls: () => <div />,
   MiniMap: () => <div />,
-  Panel: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   BackgroundVariant: { Dots: 'dots' },
   MarkerType: { ArrowClosed: 'arrowclosed' },
   useReactFlow: () => ({
@@ -50,11 +49,7 @@ vi.mock('../edges/branch-edge', () => ({
 }));
 
 vi.mock('./canvas-toolbar', () => ({
-  CanvasToolbar: () => <div>Toolbar</div>,
-}));
-
-vi.mock('./mode-indicator', () => ({
-  ModeIndicator: ({ mode }: { mode: string }) => <div data-testid="mode-indicator">{mode}</div>,
+  CanvasToolbar: ({ mode }: { mode: string }) => <div data-testid="canvas-toolbar">{mode}</div>,
 }));
 
 vi.mock('./helper-lines', () => ({
@@ -156,7 +151,7 @@ describe('Canvas connect modifier mode', () => {
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-draggable', 'true');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-connectable', 'false');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connect-on-click', 'false');
-    expect(screen.getByTestId('mode-indicator')).toHaveTextContent('drag');
+    expect(screen.getByTestId('canvas-toolbar')).toHaveTextContent('drag');
   });
 
   it('enables click connect in connect mode', () => {
@@ -167,6 +162,6 @@ describe('Canvas connect modifier mode', () => {
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-draggable', 'false');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-connectable', 'true');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connect-on-click', 'true');
-    expect(screen.getByTestId('mode-indicator')).toHaveTextContent('connect');
+    expect(screen.getByTestId('canvas-toolbar')).toHaveTextContent('connect');
   });
 });
