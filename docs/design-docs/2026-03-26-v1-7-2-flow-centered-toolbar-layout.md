@@ -63,3 +63,13 @@
    검증: 저장 버튼과 실행 버튼이 기존 액션 핸들러에 그대로 연결된다.
 4. 최소 검증과 문서 상태를 갱신한다.
    검증: 관련 build 또는 targeted test가 통과하고, 이후 `plan`이 바로 구현 task로 분해 가능하다.
+
+## Execute Delta (2026-03-26)
+- `ScenarioBuilder`의 기존 상단 텍스트 헤더를 제거했고, left sidebar / canvas / properties panel 레이아웃은 유지했다.
+- `Canvas` 안에서 중앙 상단 overlay 위치에 `CanvasToolbar`를 배치해 drag/link mode, 저장, 실행/중지만 노출하도록 재구성했다.
+- 기존 중앙 `ModeIndicator` 단독 렌더와 우측 상단 floating toolbar는 제거했다.
+- `undo/redo/delete`는 이번 patch 범위에서 상단 툴바에서 제외했고, 별도 대체 진입점은 추가하지 않았다.
+
+## Verification Snapshot
+- `frontend/` workdir에서 `npm exec -- vitest run --environment jsdom src/features/scenario/builder/components/canvas.test.tsx src/features/scenario/builder/components/scenario-builder.test.tsx` pass (`2` files, `6` tests).
+- `frontend/` workdir에서 `npm run build` pass.

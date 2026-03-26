@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { RoutePending } from '@/components/route-pending';
 import { ScenarioBuilder } from '@/features/scenario/builder/components/scenario-builder';
 
-function FlowScenarioPage() {
+export function FlowScenarioPage() {
   return <ScenarioBuilder />;
 }
 
