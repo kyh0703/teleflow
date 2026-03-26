@@ -6,10 +6,14 @@ import { ScenarioTree } from './scenario-tree'
 const mocks = vi.hoisted(() => ({
   isDirty: false,
   currentScenarioId: 'scenario-1',
+  lastOpenedScenarioId: null as string | null,
   executionStatus: 'idle',
   activeExecutionScenarioId: null as string | null,
-  setCurrentScenario: vi.fn(),
+  resetScenarioSession: vi.fn(),
   resetExecution: vi.fn(),
+  setLastOpenedScenario: vi.fn(),
+  setLeftPanel: vi.fn(),
+  navigate: vi.fn(),
   showConfirmModal: vi.fn<(...args: any[]) => Promise<boolean>>(),
   listScenarios: vi.fn<(...args: any[]) => Promise<any[]>>(),
   createScenario: vi.fn(),
@@ -17,6 +21,10 @@ const mocks = vi.hoisted(() => ({
   deleteScenario: vi.fn(),
   startScenario: vi.fn(),
   stopScenario: vi.fn(),
+}))
+
+vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => mocks.navigate,
 }))
 
 vi.mock('../hooks/use-scenario-api', () => ({
@@ -29,11 +37,27 @@ vi.mock('../hooks/use-scenario-api', () => ({
 }))
 
 vi.mock('../store/scenario-store', () => ({
-  useScenarioCurrentScenarioId: () => mocks.currentScenarioId,
   useScenarioIsDirty: () => mocks.isDirty,
   useScenarioActions: () => ({
-    setCurrentScenario: mocks.setCurrentScenario,
+    resetScenarioSession: mocks.resetScenarioSession,
   }),
+}))
+
+vi.mock('../hooks/use-current-flow-scenario', () => ({
+  useCurrentFlowScenario: () => ({
+    scenarioId: mocks.currentScenarioId,
+    scenarioName: 'Scenario 1',
+    isFlowRoot: false,
+    isFlowScenarioRoute: true,
+  }),
+}))
+
+vi.mock('@/layouts/store/workspace-panel-store', () => ({
+  useWorkspacePanelActions: () => ({
+    setLastOpenedScenario: mocks.setLastOpenedScenario,
+    setLeftPanel: mocks.setLeftPanel,
+  }),
+  useWorkspaceLastOpenedScenarioId: () => mocks.lastOpenedScenarioId,
 }))
 
 vi.mock('@/features/execution/store/execution-store', () => ({
@@ -51,7 +75,6 @@ vi.mock('@/features/execution/hooks/use-engine-api', () => ({
   }),
 }))
 
-
 vi.mock('@/components/modal/confirm-modal', () => ({
   showConfirmModal: mocks.showConfirmModal,
 }))
@@ -64,10 +87,14 @@ describe('ScenarioTree unsaved changes guard', () => {
   beforeEach(() => {
     mocks.isDirty = false
     mocks.currentScenarioId = 'scenario-1'
+    mocks.lastOpenedScenarioId = null
     mocks.executionStatus = 'idle'
     mocks.activeExecutionScenarioId = null
-    mocks.setCurrentScenario.mockReset()
+    mocks.resetScenarioSession.mockReset()
     mocks.resetExecution.mockReset()
+    mocks.setLastOpenedScenario.mockReset()
+    mocks.setLeftPanel.mockReset()
+    mocks.navigate.mockReset()
     mocks.showConfirmModal.mockReset()
     mocks.listScenarios.mockReset()
     mocks.createScenario.mockReset()
@@ -94,9 +121,8 @@ describe('ScenarioTree unsaved changes guard', () => {
     await waitFor(() => {
       expect(mocks.showConfirmModal).toHaveBeenCalled()
     })
-    expect(mocks.setCurrentScenario).not.toHaveBeenCalledWith('scenario-2', 'Scenario 2')
+    expect(mocks.navigate).not.toHaveBeenCalled()
   })
-
 
   it('does not delete when user cancels the delete confirmation', async () => {
     mocks.showConfirmModal.mockResolvedValue(false)
@@ -135,7 +161,12 @@ describe('ScenarioTree unsaved changes guard', () => {
     fireEvent.click(screen.getAllByText('Scenario 2')[0])
 
     await waitFor(() => {
-      expect(mocks.setCurrentScenario).toHaveBeenCalledWith('scenario-2', 'Scenario 2')
+      expect(mocks.setLastOpenedScenario).toHaveBeenCalledWith('scenario-2', 'Scenario 2')
+      expect(mocks.navigate).toHaveBeenCalledWith({
+        to: '/flow/$id',
+        params: { id: 'scenario-2' },
+        search: { name: 'Scenario 2' },
+      })
     })
   })
 
@@ -149,7 +180,7 @@ describe('ScenarioTree unsaved changes guard', () => {
       expect(mocks.resetExecution).toHaveBeenCalled()
       expect(mocks.startScenario).toHaveBeenCalledWith('scenario-2')
     })
-    expect(mocks.setCurrentScenario).not.toHaveBeenCalledWith('scenario-2', 'Scenario 2')
+    expect(mocks.navigate).not.toHaveBeenCalled()
   })
 
   it('stops the running scenario from the matching row action', async () => {

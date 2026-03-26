@@ -65,8 +65,13 @@ vi.mock('./connection-line', () => ({
   ConnectionLine: () => null,
 }));
 
-vi.mock('@/features/scenario/store/scenario-store', () => ({
-  useScenarioCurrentScenarioId: () => 'scenario-1',
+vi.mock('@/features/scenario/hooks/use-current-flow-scenario', () => ({
+  useCurrentFlowScenario: () => ({
+    scenarioId: 'scenario-1',
+    scenarioName: 'Scenario 1',
+    isFlowRoot: false,
+    isFlowScenarioRoute: true,
+  }),
 }));
 
 vi.mock('../store/flow-editor-context', () => ({

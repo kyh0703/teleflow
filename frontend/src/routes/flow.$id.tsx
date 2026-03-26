@@ -3,15 +3,18 @@ import { RoutePending } from '@/components/route-pending';
 import { ScenarioBuilder } from '@/features/scenario/builder/components/scenario-builder';
 
 function FlowScenarioPage() {
-  return <ScenarioBuilder activePanel="scenario" />;
+  return <ScenarioBuilder />;
 }
 
-export const Route = createFileRoute('/flow/scenario')({
+export const Route = createFileRoute('/flow/$id')({
+  validateSearch: (search: Record<string, unknown>) => ({
+    name: typeof search.name === 'string' ? search.name : undefined,
+  }),
   component: FlowScenarioPage,
   pendingComponent: () => (
     <RoutePending
       title="Loading scenario workspace..."
-      description="시나리오 빌더를 불러오는 중입니다."
+      description="시나리오 편집 화면을 준비하고 있습니다."
     />
   ),
 });

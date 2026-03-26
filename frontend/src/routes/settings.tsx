@@ -7,8 +7,8 @@ function SettingsRouteComponent() {
     ? 'general'
     : location.pathname.endsWith('/media')
       ? 'media'
-      : location.pathname.endsWith('/pbx')
-        ? 'pbx'
+      : location.pathname.endsWith('/sip')
+        ? 'sip'
         : null;
 
   return (

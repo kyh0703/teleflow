@@ -29,8 +29,13 @@ vi.mock('../store/flow-editor-context', () => ({
   }),
 }));
 
-vi.mock('@/features/scenario/store/scenario-store', () => ({
-  useScenarioCurrentScenarioId: () => 'scenario-1',
+vi.mock('@/features/scenario/hooks/use-current-flow-scenario', () => ({
+  useCurrentFlowScenario: () => ({
+    scenarioId: 'scenario-1',
+    scenarioName: 'Scenario 1',
+    isFlowRoot: false,
+    isFlowScenarioRoute: true,
+  }),
 }));
 
 vi.mock('./use-copy-paste', () => ({

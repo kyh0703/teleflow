@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from '@tanstack/react-router';
 import { Loader2, Pencil, Play, Plus, Square, Trash2 } from 'lucide-react';
 import { showConfirmModal } from '@/components/modal/confirm-modal';
 import { useScenarioApi, type ScenarioListItem } from '../hooks/use-scenario-api';
@@ -8,21 +9,22 @@ import {
   useExecutionActions,
   useExecutionStatus,
 } from '@/features/execution/store/execution-store';
-import {
-  useScenarioActions,
-  useScenarioCurrentScenarioId,
-  useScenarioIsDirty,
-} from '../store/scenario-store';
+import { useScenarioActions, useScenarioIsDirty } from '../store/scenario-store';
+import { useCurrentFlowScenario } from '../hooks/use-current-flow-scenario';
+import { useWorkspacePanelActions, useWorkspaceLastOpenedScenarioId } from '@/layouts/store/workspace-panel-store';
 
 export function ScenarioTree() {
   const api = useScenarioApi();
+  const navigate = useNavigate();
   const { startScenario, stopScenario } = useEngineApi();
   const [scenarios, setScenarios] = useState<ScenarioListItem[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const currentScenarioId = useScenarioCurrentScenarioId();
+  const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
   const isDirty = useScenarioIsDirty();
-  const { setCurrentScenario } = useScenarioActions();
+  const lastOpenedScenarioId = useWorkspaceLastOpenedScenarioId();
+  const { resetScenarioSession } = useScenarioActions();
+  const { setLastOpenedScenario, setLeftPanel } = useWorkspacePanelActions();
   const executionStatus = useExecutionStatus();
   const activeExecutionScenarioId = useExecutionActiveScenarioId();
   const { reset } = useExecutionActions();
@@ -40,8 +42,19 @@ export function ScenarioTree() {
   };
 
   useEffect(() => {
-    loadScenarios();
+    void loadScenarios();
   }, []);
+
+  const navigateToScenario = async (scenario: Pick<ScenarioListItem, 'id' | 'name'>) => {
+    resetScenarioSession();
+    setLastOpenedScenario(scenario.id, scenario.name);
+    setLeftPanel('scenario');
+    await navigate({
+      to: '/flow/$id',
+      params: { id: scenario.id },
+      search: { name: scenario.name },
+    });
+  };
 
   const handleNewScenario = async () => {
     const name = window.prompt('Enter scenario name:');
@@ -51,15 +64,14 @@ export function ScenarioTree() {
 
     try {
       const newScenario = await api.createScenario(name.trim());
-      setCurrentScenario(newScenario.id, newScenario.name);
       await loadScenarios();
+      await navigateToScenario(newScenario);
     } catch (error) {
       alert('Failed to create scenario: ' + error);
     }
   };
 
   const handleLoadScenario = async (scenario: ScenarioListItem) => {
-    // Check for unsaved changes
     if (isDirty) {
       const shouldDiscard = await showConfirmModal(
         '저장되지 않은 변경사항이 있습니다.\n변경사항을 저장하지 않고 이동하면 현재 작업이 사라집니다.'
@@ -70,7 +82,7 @@ export function ScenarioTree() {
     }
 
     try {
-      setCurrentScenario(scenario.id, scenario.name);
+      await navigateToScenario(scenario);
     } catch (error) {
       alert('Failed to load scenario: ' + error);
     }
@@ -83,13 +95,22 @@ export function ScenarioTree() {
       return;
     }
 
+    const trimmedName = newName.trim();
+
     try {
-      await api.renameScenario(scenario.id, newName.trim());
+      await api.renameScenario(scenario.id, trimmedName);
       await loadScenarios();
 
-      // Update current scenario name if this is the active one
       if (currentScenarioId === scenario.id) {
-        setCurrentScenario(scenario.id, newName.trim());
+        setLastOpenedScenario(scenario.id, trimmedName);
+        await navigate({
+          to: '/flow/$id',
+          params: { id: scenario.id },
+          search: { name: trimmedName },
+          replace: true,
+        });
+      } else if (lastOpenedScenarioId === scenario.id) {
+        setLastOpenedScenario(scenario.id, trimmedName);
       }
     } catch (error) {
       alert('Failed to rename scenario: ' + error);
@@ -108,9 +129,14 @@ export function ScenarioTree() {
     try {
       await api.deleteScenario(scenario.id);
 
-      // If deleted scenario was the current one, clear canvas
       if (currentScenarioId === scenario.id) {
-        setCurrentScenario(null, null);
+        resetScenarioSession();
+        if (lastOpenedScenarioId === scenario.id) {
+          setLastOpenedScenario(null, null);
+        }
+        await navigate({ to: '/flow' });
+      } else if (lastOpenedScenarioId === scenario.id) {
+        setLastOpenedScenario(null, null);
       }
 
       await loadScenarios();
@@ -141,8 +167,7 @@ export function ScenarioTree() {
   };
 
   return (
-    <div className="flex flex-col h-full">
-      {/* Header with New button */}
+    <div className="flex h-full flex-col">
       <div className="border-b border-border p-2">
         <button
           onClick={handleNewScenario}
@@ -153,7 +178,6 @@ export function ScenarioTree() {
         </button>
       </div>
 
-      {/* Scenario list */}
       <div className="flex-1 overflow-y-auto">
         {loading ? (
           <div className="p-2 text-xs text-muted-foreground">Loading...</div>
@@ -167,22 +191,20 @@ export function ScenarioTree() {
                 executionStatus === 'running' && activeExecutionScenarioId === scenario.id;
               const isAnotherScenarioRunning =
                 executionStatus === 'running' && activeExecutionScenarioId !== scenario.id;
+
               return (
                 <div
                   key={scenario.id}
-                  onClick={() => handleLoadScenario(scenario)}
-                  className={`
-                    group flex cursor-pointer items-center justify-between px-2 py-1.5
-                    border-b border-border last:border-b-0
-                    hover:bg-accent transition-colors
-                    ${isActive ? 'bg-accent' : ''}
-                  `}
+                  onClick={() => {
+                    void handleLoadScenario(scenario);
+                  }}
+                  className={cnScenarioRow(isActive)}
                 >
-                  <div className="flex-1 min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                      {isActive && (
+                      {isActive ? (
                         <div className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-primary" />
-                      )}
+                      ) : null}
                       <span className="truncate text-[13px]" title={scenario.name}>
                         {scenario.name}
                       </span>
@@ -191,7 +213,9 @@ export function ScenarioTree() {
 
                   <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
                     <button
-                      onClick={(e) => handleRunScenario(scenario, e)}
+                      onClick={(e) => {
+                        void handleRunScenario(scenario, e);
+                      }}
                       className="rounded p-1 hover:bg-background disabled:cursor-not-allowed disabled:opacity-40"
                       title={isRunningThisScenario ? 'Stop scenario' : 'Run scenario'}
                       disabled={isAnotherScenarioRunning}
@@ -205,14 +229,18 @@ export function ScenarioTree() {
                       )}
                     </button>
                     <button
-                      onClick={(e) => handleRename(scenario, e)}
+                      onClick={(e) => {
+                        void handleRename(scenario, e);
+                      }}
                       className="rounded p-1 hover:bg-background"
                       title="Rename"
                     >
                       <Pencil size={12} className="text-muted-foreground" />
                     </button>
                     <button
-                      onClick={(e) => handleDelete(scenario, e)}
+                      onClick={(e) => {
+                        void handleDelete(scenario, e);
+                      }}
                       className="rounded p-1 hover:bg-background"
                       title="Delete"
                     >
@@ -227,4 +255,13 @@ export function ScenarioTree() {
       </div>
     </div>
   );
+}
+
+function cnScenarioRow(isActive: boolean) {
+  return [
+    'group flex cursor-pointer items-center justify-between px-2 py-1.5',
+    'border-b border-border last:border-b-0',
+    'hover:bg-accent transition-colors',
+    isActive ? 'bg-accent' : '',
+  ].join(' ');
 }

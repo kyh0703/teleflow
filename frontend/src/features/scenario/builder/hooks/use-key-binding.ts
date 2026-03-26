@@ -4,7 +4,7 @@ import {
   useFlowEditorActions,
   useFlowEditorInteractionMode,
 } from '../store/flow-editor-context';
-import { useScenarioCurrentScenarioId } from '@/features/scenario/store/scenario-store';
+import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
 import { useCopyPaste } from './use-copy-paste';
 import { useDelete } from './use-delete';
 import { useSelect } from './use-select';
@@ -20,7 +20,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 export function useKeyBinding() {
-  const currentScenarioId = useScenarioCurrentScenarioId();
+  const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
   const interactionMode = useFlowEditorInteractionMode();
   const { saveNow, undo, redo, setSelectedNode, setInteractionMode } = useFlowEditorActions();
   const { validateAndNotify } = useValidation();

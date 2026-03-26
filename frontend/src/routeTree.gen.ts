@@ -14,11 +14,10 @@ import { Route as FlowRouteImport } from './routes/flow'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SettingsIndexRouteImport } from './routes/settings.index'
 import { Route as FlowIndexRouteImport } from './routes/flow.index'
-import { Route as SettingsPbxRouteImport } from './routes/settings.pbx'
+import { Route as SettingsSipRouteImport } from './routes/settings.sip'
 import { Route as SettingsMediaRouteImport } from './routes/settings.media'
 import { Route as SettingsGeneralRouteImport } from './routes/settings.general'
-import { Route as FlowScenarioRouteImport } from './routes/flow.scenario'
-import { Route as FlowPaletteRouteImport } from './routes/flow.palette'
+import { Route as FlowIdRouteImport } from './routes/flow.$id'
 
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
@@ -45,9 +44,9 @@ const FlowIndexRoute = FlowIndexRouteImport.update({
   path: '/',
   getParentRoute: () => FlowRoute,
 } as any)
-const SettingsPbxRoute = SettingsPbxRouteImport.update({
-  id: '/pbx',
-  path: '/pbx',
+const SettingsSipRoute = SettingsSipRouteImport.update({
+  id: '/sip',
+  path: '/sip',
   getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsMediaRoute = SettingsMediaRouteImport.update({
@@ -60,14 +59,9 @@ const SettingsGeneralRoute = SettingsGeneralRouteImport.update({
   path: '/general',
   getParentRoute: () => SettingsRoute,
 } as any)
-const FlowScenarioRoute = FlowScenarioRouteImport.update({
-  id: '/scenario',
-  path: '/scenario',
-  getParentRoute: () => FlowRoute,
-} as any)
-const FlowPaletteRoute = FlowPaletteRouteImport.update({
-  id: '/palette',
-  path: '/palette',
+const FlowIdRoute = FlowIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
   getParentRoute: () => FlowRoute,
 } as any)
 
@@ -75,21 +69,19 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/flow': typeof FlowRouteWithChildren
   '/settings': typeof SettingsRouteWithChildren
-  '/flow/palette': typeof FlowPaletteRoute
-  '/flow/scenario': typeof FlowScenarioRoute
+  '/flow/$id': typeof FlowIdRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/media': typeof SettingsMediaRoute
-  '/settings/pbx': typeof SettingsPbxRoute
+  '/settings/sip': typeof SettingsSipRoute
   '/flow/': typeof FlowIndexRoute
   '/settings/': typeof SettingsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/flow/palette': typeof FlowPaletteRoute
-  '/flow/scenario': typeof FlowScenarioRoute
+  '/flow/$id': typeof FlowIdRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/media': typeof SettingsMediaRoute
-  '/settings/pbx': typeof SettingsPbxRoute
+  '/settings/sip': typeof SettingsSipRoute
   '/flow': typeof FlowIndexRoute
   '/settings': typeof SettingsIndexRoute
 }
@@ -98,11 +90,10 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/flow': typeof FlowRouteWithChildren
   '/settings': typeof SettingsRouteWithChildren
-  '/flow/palette': typeof FlowPaletteRoute
-  '/flow/scenario': typeof FlowScenarioRoute
+  '/flow/$id': typeof FlowIdRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/media': typeof SettingsMediaRoute
-  '/settings/pbx': typeof SettingsPbxRoute
+  '/settings/sip': typeof SettingsSipRoute
   '/flow/': typeof FlowIndexRoute
   '/settings/': typeof SettingsIndexRoute
 }
@@ -112,21 +103,19 @@ export interface FileRouteTypes {
     | '/'
     | '/flow'
     | '/settings'
-    | '/flow/palette'
-    | '/flow/scenario'
+    | '/flow/$id'
     | '/settings/general'
     | '/settings/media'
-    | '/settings/pbx'
+    | '/settings/sip'
     | '/flow/'
     | '/settings/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/flow/palette'
-    | '/flow/scenario'
+    | '/flow/$id'
     | '/settings/general'
     | '/settings/media'
-    | '/settings/pbx'
+    | '/settings/sip'
     | '/flow'
     | '/settings'
   id:
@@ -134,11 +123,10 @@ export interface FileRouteTypes {
     | '/'
     | '/flow'
     | '/settings'
-    | '/flow/palette'
-    | '/flow/scenario'
+    | '/flow/$id'
     | '/settings/general'
     | '/settings/media'
-    | '/settings/pbx'
+    | '/settings/sip'
     | '/flow/'
     | '/settings/'
   fileRoutesById: FileRoutesById
@@ -186,11 +174,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FlowIndexRouteImport
       parentRoute: typeof FlowRoute
     }
-    '/settings/pbx': {
-      id: '/settings/pbx'
-      path: '/pbx'
-      fullPath: '/settings/pbx'
-      preLoaderRoute: typeof SettingsPbxRouteImport
+    '/settings/sip': {
+      id: '/settings/sip'
+      path: '/sip'
+      fullPath: '/settings/sip'
+      preLoaderRoute: typeof SettingsSipRouteImport
       parentRoute: typeof SettingsRoute
     }
     '/settings/media': {
@@ -207,32 +195,23 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsGeneralRouteImport
       parentRoute: typeof SettingsRoute
     }
-    '/flow/scenario': {
-      id: '/flow/scenario'
-      path: '/scenario'
-      fullPath: '/flow/scenario'
-      preLoaderRoute: typeof FlowScenarioRouteImport
-      parentRoute: typeof FlowRoute
-    }
-    '/flow/palette': {
-      id: '/flow/palette'
-      path: '/palette'
-      fullPath: '/flow/palette'
-      preLoaderRoute: typeof FlowPaletteRouteImport
+    '/flow/$id': {
+      id: '/flow/$id'
+      path: '/$id'
+      fullPath: '/flow/$id'
+      preLoaderRoute: typeof FlowIdRouteImport
       parentRoute: typeof FlowRoute
     }
   }
 }
 
 interface FlowRouteChildren {
-  FlowPaletteRoute: typeof FlowPaletteRoute
-  FlowScenarioRoute: typeof FlowScenarioRoute
+  FlowIdRoute: typeof FlowIdRoute
   FlowIndexRoute: typeof FlowIndexRoute
 }
 
 const FlowRouteChildren: FlowRouteChildren = {
-  FlowPaletteRoute: FlowPaletteRoute,
-  FlowScenarioRoute: FlowScenarioRoute,
+  FlowIdRoute: FlowIdRoute,
   FlowIndexRoute: FlowIndexRoute,
 }
 
@@ -241,14 +220,14 @@ const FlowRouteWithChildren = FlowRoute._addFileChildren(FlowRouteChildren)
 interface SettingsRouteChildren {
   SettingsGeneralRoute: typeof SettingsGeneralRoute
   SettingsMediaRoute: typeof SettingsMediaRoute
-  SettingsPbxRoute: typeof SettingsPbxRoute
+  SettingsSipRoute: typeof SettingsSipRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
 }
 
 const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsGeneralRoute: SettingsGeneralRoute,
   SettingsMediaRoute: SettingsMediaRoute,
-  SettingsPbxRoute: SettingsPbxRoute,
+  SettingsSipRoute: SettingsSipRoute,
   SettingsIndexRoute: SettingsIndexRoute,
 }
 

@@ -9,25 +9,20 @@ import { PropertiesPanel } from './properties-panel';
 import { ScenarioTree } from '@/features/scenario/components/scenario-tree';
 import { validateBackendContract } from '../lib/backend-contract';
 import { nodeHasPropertiesPanel } from '../lib/command-number';
-import {
-  useScenarioCurrentScenarioId,
-  useScenarioCurrentScenarioName,
-  useScenarioSaveStatus,
-} from '@/features/scenario/store/scenario-store';
+import { useScenarioSaveStatus } from '@/features/scenario/store/scenario-store';
+import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
+import { useWorkspaceLeftPanel } from '@/layouts/store/workspace-panel-store';
 import {
   useFlowEditorActions,
   useFlowEditorNodes,
   useFlowEditorSelectedNodeId,
 } from '../store/flow-editor-context';
 
-interface ScenarioBuilderProps {
-  activePanel: 'scenario' | 'palette' | null;
-}
-
-export function ScenarioBuilder({ activePanel }: ScenarioBuilderProps) {
-  const hasLeftSidebar = activePanel !== null;
-  const currentScenarioId = useScenarioCurrentScenarioId();
-  const currentScenarioName = useScenarioCurrentScenarioName();
+export function ScenarioBuilder() {
+  const leftPanel = useWorkspaceLeftPanel();
+  const hasLeftSidebar = leftPanel !== 'closed';
+  const { scenarioId: currentScenarioId, scenarioName: currentScenarioName } =
+    useCurrentFlowScenario();
   const saveStatus = useScenarioSaveStatus();
   const selectedNodeId = useFlowEditorSelectedNodeId();
   const nodes = useFlowEditorNodes();
@@ -83,7 +78,7 @@ export function ScenarioBuilder({ activePanel }: ScenarioBuilderProps) {
         <div className="flex h-9 items-center justify-between border-b border-border bg-background px-3">
           <div className="flex items-center gap-2">
             <span className="text-[13px] font-medium">
-              {currentScenarioName || 'No scenario selected'}
+              {currentScenarioName || 'Scenario'}
             </span>
             {saveStatus === 'saved' && (
               <span className="flex items-center gap-1 text-xs text-green-600 dark:text-green-500" title="All changes saved">
@@ -106,7 +101,9 @@ export function ScenarioBuilder({ activePanel }: ScenarioBuilderProps) {
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={handleSave}
+              onClick={() => {
+                void handleSave();
+              }}
               disabled={!currentScenarioId}
               className="flex items-center gap-1.5 rounded-md bg-primary px-2.5 py-1 text-[13px] text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
               title="Save (Ctrl+S)"
@@ -131,7 +128,7 @@ export function ScenarioBuilder({ activePanel }: ScenarioBuilderProps) {
                     : { canvas: 100 }
             }
           >
-            {hasLeftSidebar && (
+            {hasLeftSidebar ? (
               <>
                 <ResizablePanel
                   id="sidebar"
@@ -141,18 +138,18 @@ export function ScenarioBuilder({ activePanel }: ScenarioBuilderProps) {
                   collapsedSize={0}
                 >
                   <div className="h-full overflow-y-auto">
-                    {activePanel === 'scenario' && <ScenarioTree />}
-                    {activePanel === 'palette' && (
+                    {leftPanel === 'scenario' ? <ScenarioTree /> : null}
+                    {leftPanel === 'palette' ? (
                       <div className="p-2">
                         <NodePalette />
                       </div>
-                    )}
+                    ) : null}
                   </div>
                 </ResizablePanel>
 
                 <ResizableHandle withHandle />
               </>
-            )}
+            ) : null}
 
             <ResizablePanel id="canvas">
               <div className="h-full min-h-0">
@@ -160,7 +157,7 @@ export function ScenarioBuilder({ activePanel }: ScenarioBuilderProps) {
               </div>
             </ResizablePanel>
 
-            {hasPropertiesSidebar && (
+            {hasPropertiesSidebar ? (
               <>
                 <ResizableHandle withHandle />
 
@@ -176,7 +173,7 @@ export function ScenarioBuilder({ activePanel }: ScenarioBuilderProps) {
                   </div>
                 </ResizablePanel>
               </>
-            )}
+            ) : null}
           </ResizablePanelGroup>
         </div>
       </div>
