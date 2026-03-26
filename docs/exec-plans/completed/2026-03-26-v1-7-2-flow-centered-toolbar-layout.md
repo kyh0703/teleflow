@@ -49,7 +49,17 @@
 - direct
 
 **Worktree Strategy**
-- none
+- global isolated worktree for execute closure
+
+**Worktree path used**
+- `/Users/kyh0703/.config/worktrees/sipflow/execute-v1-7-2-verify`
+
+**Baseline result**
+- PASS — clean worktree created from `e5589c5` (`chore(repo): save pending docs and generated bindings`)
+- Setup: `npm --prefix frontend install --no-fund --no-audit` in the isolated worktree, then restored generated `frontend/package-lock.json` drift before docs edits
+- Verification baseline from `frontend/` workdir:
+  - `npm exec -- vitest run --environment jsdom src/features/scenario/builder/components/canvas.test.tsx src/features/scenario/builder/components/scenario-builder.test.tsx`
+  - `npm run build`
 
 ## Planned Files
 - Create:
@@ -144,7 +154,7 @@
 **Owner:** main implementer
 **Write Scope:** 테스트 파일 또는 최소한의 관련 컴포넌트 보정 범위
 **Read Scope:** `frontend/src/features/scenario/builder/components/canvas.tsx`, `frontend/src/features/scenario/builder/components/scenario-builder.tsx`, 관련 테스트 파일
-**Status:** in-progress
+**Status:** done
 **Entry criteria:**
 - Task 1의 레이아웃 통합이 반영되어 있다.
 **Exit criteria:**
@@ -176,7 +186,7 @@
   - Notes:
     - 기존 테스트가 위치 대신 버튼 존재/호출 계약만 본다면 최소 수정으로 끝낸다.
 
-- [ ] Step 2. Run build-level verification for the patch.
+- [x] Step 2. Run build-level verification for the patch.
   - Files:
     - `frontend/src/features/scenario/builder/components/scenario-builder.tsx`
     - `frontend/src/features/scenario/builder/components/canvas.tsx`
@@ -188,11 +198,11 @@
   - Commit intent:
     - review-ready 상태의 patch evidence를 남긴다.
   - Verification result:
-    - `npm.cmd --prefix frontend run build` pass
-    - `vitest`는 처음에 PowerShell `npm.ps1` execution policy에 막혔고, 이후 sandbox child-process 제한 때문에 escalation이 필요했다.
-    - `frontend` workdir 기준 `vitest --environment jsdom` 재실행까지 진행 중이었지만 사용자 중단으로 최종 결과를 아직 확정하지 못했다.
+    - `frontend/` workdir에서 `npm exec -- vitest run --environment jsdom src/features/scenario/builder/components/canvas.test.tsx src/features/scenario/builder/components/scenario-builder.test.tsx` pass (`2` files, `6` tests).
+    - `frontend/` workdir에서 `npm run build` pass.
+    - 초기 `npm --prefix frontend exec -- vitest ...` 시도는 repo root 기준으로 실행되어 Vite alias resolution이 깨졌고, `frontend/` workdir 재실행으로 환경 이슈를 분리했다.
   - Review notes:
-    - XYFlow `Panel` 제거 후 import 정리가 필요할 수 있다.
+    - 별도 lint/static-analysis script는 `frontend/package.json`에 없다. 이번 plan 범위에서는 targeted vitest + build를 verification evidence로 사용한다.
   - Notes:
     - targeted vitest와 build 둘 다 남겨야 verify 진입이 쉽다.
 
@@ -201,7 +211,7 @@
 **Owner:** main implementer
 **Write Scope:** `docs/design-docs/2026-03-26-v1-7-2-flow-centered-toolbar-layout.md`, `docs/project/state.md`, `docs/project/roadmap.md`, active plan 문서
 **Read Scope:** 구현 결과와 위 문서들
-**Status:** not-started
+**Status:** done
 **Entry criteria:**
 - Task 1~2의 코드 변경과 검증 evidence가 확보되어 있다.
 **Exit criteria:**
@@ -212,7 +222,7 @@
 **Verification:**
 - 문서가 `v1.7.2 active / execute complete / verify pending` 상태를 반영한다.
 
-- [ ] Step 1. Update the patch design doc with any implementation delta.
+- [x] Step 1. Update the patch design doc with any implementation delta.
   - Files:
     - `docs/design-docs/2026-03-26-v1-7-2-flow-centered-toolbar-layout.md`
   - Run:
@@ -222,13 +232,13 @@
   - Commit intent:
     - 설계와 실제 구현의 간극을 줄인다.
   - Verification result:
-    - pending
+    - design doc에 `Execute Delta`와 `Verification Snapshot`을 추가해 실제 구현과 검증 결과를 반영했다.
   - Review notes:
     - `undo/redo/delete` 처리 방침이 바뀌면 반드시 문서에 남긴다.
   - Notes:
     - 차이가 없으면 최소 상태 문구만 보강한다.
 
-- [ ] Step 2. Update project state docs and fill verify handoff fields.
+- [x] Step 2. Update project state docs and fill verify handoff fields.
   - Files:
     - `docs/project/state.md`
     - `docs/project/roadmap.md`
@@ -241,7 +251,7 @@
   - Commit intent:
     - verify/finalize가 바로 이어질 수 있는 상태 문서를 만든다.
   - Verification result:
-    - pending
+    - `docs/project/state.md`, `docs/project/roadmap.md`, active plan 문서를 `v1.7.2 verify complete / finalize pending` 상태와 실제 verification evidence 기준으로 갱신했다.
   - Review notes:
     - `v1.7.1 close complete` 상태를 덮어쓰는 대신 `v1.7.2 active`로 자연스럽게 전이해야 한다.
   - Notes:
@@ -255,14 +265,14 @@
 ## Execution Progress Summary
 - Completed tasks:
   - Task 1: scenario workspace 상단 헤더 제거 + 중앙 상단 툴바 통합 구현 완료
+  - Task 2: targeted vitest + frontend build verification 완료
+  - Task 3: design/state/roadmap/active plan execute evidence 정리 완료
 - In-progress tasks:
-  - Task 2: build 통과, targeted vitest 재실행 필요
+  - none
 - Open blockers:
-  - `undo/redo/delete`의 새 진입점은 이번 patch 범위 밖이며, 기본 방향은 상단에서 제거다.
-  - 별도 product spec이 없어 source of truth는 patch design doc과 현행 builder/canvas 코드다.
-  - `vitest`는 `frontend` 작업 디렉터리 + `--environment jsdom`으로 다시 실행해야 최종 결과를 확정할 수 있다.
+  - none
 
-**Ready for verify:** no
+**Ready for verify:** yes
 
 ## Verify Entry Criteria
 - Task 1~3이 모두 `done` 상태다.
@@ -272,19 +282,25 @@
 
 ## Handoff to Verify
 - Verification evidence:
-  - `npm.cmd --prefix frontend run build` passing
-  - `scenario-builder.tsx`, `canvas.tsx`, `canvas-toolbar.tsx`, `canvas.test.tsx` 변경 완료
+  - Worktree path used: `/Users/kyh0703/.config/worktrees/sipflow/execute-v1-7-2-verify`
+  - Clean baseline branch point: `e5589c5` (`chore(repo): save pending docs and generated bindings`)
+  - `frontend/` workdir: `npm exec -- vitest run --environment jsdom src/features/scenario/builder/components/canvas.test.tsx src/features/scenario/builder/components/scenario-builder.test.tsx` pass (`2` files, `6` tests)
+  - `frontend/` workdir: `npm run build` pass
+  - Existing implementation commit on current history: `c0517ec` (`feat(flow): center scenario workspace toolbar`)
 - Commit candidates:
-  - centered toolbar layout code patch
-  - active plan progress checkpoint
+  - existing code patch: `c0517ec` (`feat(flow): center scenario workspace toolbar`)
+  - verify docs alignment commit
 - Docs updated:
+  - `docs/design-docs/2026-03-26-v1-7-2-flow-centered-toolbar-layout.md`
+  - `docs/project/state.md`
+  - `docs/project/roadmap.md`
   - `docs/exec-plans/active/2026-03-26-v1-7-2-flow-centered-toolbar-layout.md`
 - Open review questions:
   - `undo/redo/delete`를 상단에서 제거한 결정이 UX상 허용 가능한지
   - 중앙 상단 툴바가 dark/light theme 모두에서 충분한 대비를 가지는지
-  - targeted vitest가 `frontend` workdir + jsdom 환경에서 clean pass 하는지
+  - 전용 lint/static-analysis script 부재를 이 patch 범위에서 수용 가능한지
 
-**Ready for finalize:** no
+**Ready for finalize:** yes
 
 ## Finalize Entry Criteria
 - verify에서 blocker가 없거나 triage가 끝났다.
@@ -293,24 +309,60 @@
 
 ## Handoff to Finalize
 - Review summary:
-  - pending
+  - `Blocking` 이슈 없음. 중앙 상단 툴바 레이아웃은 코드와 테스트/빌드 결과가 plan 성공 기준을 충족한다.
+  - 구현 commit `c0517ec`은 상단 헤더 제거, 우측 상단 toolbar 제거, centered `CanvasToolbar` 도입, 관련 테스트 정렬을 포함한다.
+  - verify 단계에서 stale docs를 현재 workspace 기준으로 동기화했고, finalize는 completed 이동과 close summary 작성에 집중하면 된다.
 - Commit list:
-  - pending
+  - `c0517ec` — `feat(flow): center scenario workspace toolbar`
+  - verify docs alignment commit — pending current commit
 - Docs updated:
-  - pending
+  - `docs/design-docs/2026-03-26-v1-7-2-flow-centered-toolbar-layout.md`
+  - `docs/project/state.md`
+  - `docs/project/roadmap.md`
+  - `docs/exec-plans/active/2026-03-26-v1-7-2-flow-centered-toolbar-layout.md`
 - Follow-up candidates:
   - `undo/redo/delete`의 대체 진입점 필요 여부
   - 중앙 상단 툴바의 density/tone 추가 polish
 
+## Finalize Summary
+- Close path: `2. close 완료 + 현재 상태 유지`
+- Finalize result: `v1.7.2`는 close complete로 종료한다.
+- Closed scope:
+  - `/flow/:id` scenario workspace 상단 centered toolbar
+  - 기존 header 제거
+  - 기존 우측 상단 floating toolbar 제거
+  - mode/save/run 중심 상단 제어 통합
+  - `/flow` root hero 재구성
+  - scenario create/rename input modal
+  - centered toolbar icon-only / single-toggle polish
+- Branch/worktree note:
+  - 현재 `main` workspace는 유지한다.
+  - 현재 workspace 변경은 같은 close unit으로 유지하고, 추가 후속이 생기면 그때 새 patch로 분리한다.
+- Tech debt tracker:
+  - `docs/exec-plans/tech-debt-tracker.md` 파일이 현재 저장소에 없어 별도 반영은 생략한다.
+- Next step proposal:
+  - 필요하면 `undo/redo/delete` 대체 진입점이나 추가 density polish만 별도 patch로 분리한다.
+
+## Review Summary
+- `Blocking` 이슈 없음.
+- 구현은 success criteria를 충족한다: `ScenarioBuilder` 헤더 제거, `Canvas` 우측 상단 toolbar 제거, 중앙 상단 mode/save/run 통합, 기존 save/run 핸들러 연결 유지.
+- 검증 증거는 `frontend/` workdir 기준 targeted vitest (`2` files, `6` tests)와 production build pass다.
+
+## Commit Evidence
+- Existing implementation commit: `c0517ec` — `feat(flow): center scenario workspace toolbar`
+- Verify evidence gathered on current workspace before finalize handoff:
+  - `npm exec -- vitest run --environment jsdom src/features/scenario/builder/components/canvas.test.tsx src/features/scenario/builder/components/scenario-builder.test.tsx`
+  - `npm run build`
+
 ## Verification
-- Partial during execute.
+- Complete during verify.
 - Passed:
-  - `npm.cmd --prefix frontend run build`
+  - `frontend/`: `npm exec -- vitest run --environment jsdom src/features/scenario/builder/components/canvas.test.tsx src/features/scenario/builder/components/scenario-builder.test.tsx`
+  - `frontend/`: `npm run build`
 - Pending:
-  - `npm.cmd exec -- vitest run --environment jsdom src/features/scenario/builder/components/canvas.test.tsx src/features/scenario/builder/components/scenario-builder.test.tsx` in `D:/Project/sipflow/frontend`
+  - none
 
 ## Risks / Assumptions
-- `CanvasToolbar`와 `ModeIndicator`가 현재 별도 책임으로 분리돼 있어, execute에서 어느 쪽을 축소/통합할지 판단이 필요하다.
 - 상단 헤더 제거 후 시나리오 이름과 save status가 완전히 사라지면 정보 밀도가 너무 낮아질 수 있다. 이번 patch는 사용자 요청 우선으로 최소 정보 구조만 남긴다.
-- 현재 테스트가 버튼 개수나 위치에 민감하면 patch 후 expectation 갱신이 필요할 수 있다.
-- 이번 실행은 사용자 요청이 현재 워크스페이스 기준으로 이미 진행된 뒤라 별도 worktree로 옮기지 않았다. 재개 시점부터는 active plan 기준으로 남은 검증부터 이어가면 된다.
+- `undo/redo/delete`는 이번 patch에서 상단에서 제외됐고 대체 진입점은 추가하지 않았다. UX feedback이 생기면 follow-up patch로 분리해야 한다.
+- `docs/QUALITY_SCORE.md`와 `workflows/verify-work.md`는 현재 저장소에 없다. 이번 verify는 active plan과 실제 테스트/빌드 evidence를 기준으로 진행했다.

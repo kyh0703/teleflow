@@ -1,105 +1,76 @@
 import { createFileRoute } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
-import { Sparkles } from 'lucide-react';
-import { NodePalette } from '@/features/scenario/builder/components/node-palette';
+import { Sparkles, WandSparkles } from 'lucide-react';
 import { ScenarioTree } from '@/features/scenario/components/scenario-tree';
-import {
-  useWorkspaceLeftPanel,
-} from '@/layouts/store/workspace-panel-store';
 
-function KeywordCard({
-  children,
-  className = '',
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <span
-      className={`inline-flex items-center rounded-[0.26em] border border-black/6 bg-white px-[0.24em] pb-[0.09em] pt-[0.03em] shadow-[0_20px_60px_-34px_rgba(15,23,42,0.28)] dark:border-white/10 dark:bg-zinc-950 ${className}`}
-    >
-      <span className="bg-[linear-gradient(135deg,#4f46e5_0%,#8b5cf6_45%,#ec4899_100%)] bg-clip-text text-transparent">
-        {children}
-      </span>
-    </span>
-  );
-}
-
-function FlowEmptyShell() {
-  const leftPanel = useWorkspaceLeftPanel();
-  const hasLeftSidebar = leftPanel !== 'closed';
-
+export function FlowEmptyShell() {
   return (
     <div className="flex h-full min-h-0 bg-background">
-      {hasLeftSidebar ? (
-        <aside className="flex w-80 shrink-0 flex-col border-r border-border bg-muted/20">
-          {leftPanel === 'scenario' ? <ScenarioTree /> : null}
-          {leftPanel === 'palette' ? (
-            <div className="overflow-y-auto p-2">
-              <NodePalette />
-            </div>
-          ) : null}
-        </aside>
-      ) : null}
+      <aside className="flex w-80 shrink-0 flex-col border-r border-border bg-muted/20">
+        <ScenarioTree />
+      </aside>
 
       <section className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
         <div
           className="pointer-events-none absolute inset-0"
           style={{
             backgroundImage:
-              'linear-gradient(180deg, rgba(99,102,241,0.06) 0%, rgba(255,255,255,0) 28%), radial-gradient(circle, rgba(15,23,42,0.06) 1px, transparent 1px)',
+              'radial-gradient(circle, rgba(15,23,42,0.08) 1px, transparent 1px)',
             backgroundSize: '100% 100%, 24px 24px',
           }}
         />
-        <div className="pointer-events-none absolute left-[-10%] top-[10%] h-72 w-72 rounded-full bg-fuchsia-300/18 blur-[120px] dark:bg-fuchsia-500/10" />
-        <div className="pointer-events-none absolute bottom-[6%] right-[-6%] h-80 w-80 rounded-full bg-indigo-300/18 blur-[120px] dark:bg-indigo-500/10" />
+        <div className="pointer-events-none absolute left-[-8%] top-[8%] h-72 w-72 rounded-full bg-rose-200/20 blur-[120px] dark:bg-rose-500/10" />
+        <div className="pointer-events-none absolute bottom-[4%] right-[-6%] h-80 w-80 rounded-full bg-indigo-200/20 blur-[140px] dark:bg-indigo-500/10" />
 
-        <div className="relative mx-auto flex w-full max-w-6xl flex-col items-center px-6 py-14 text-center sm:px-10 lg:px-14">
-          <div className="mb-8 inline-flex w-fit items-center gap-2 rounded-full border border-black/8 bg-white/78 px-4 py-2 text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground shadow-[0_12px_32px_-24px_rgba(15,23,42,0.45)] backdrop-blur-md dark:border-white/12 dark:bg-white/8">
-            <Sparkles className="size-3.5 text-primary" />
-            SIP Scenario Builder
-          </div>
-
-          <div className="relative max-w-[min(100%,74rem)]">
-            <div className="pointer-events-none absolute inset-0 hidden lg:block">
-              <svg viewBox="0 0 1200 440" className="h-full w-full overflow-visible">
-                <path
-                  d="M 0 84 H 150"
-                  fill="none"
-                  stroke="url(#hero-connector)"
-                  strokeDasharray="4 5"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                />
-                <circle cx="150" cy="84" r="9" fill="white" stroke="#8b5cf6" strokeWidth="3" />
-                <path
-                  d="M 1040 144 L 1040 246 Q 1040 280 1002 280 H 920"
-                  fill="none"
-                  stroke="url(#hero-connector)"
-                  strokeDasharray="4 5"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                />
-                <circle cx="1040" cy="144" r="9" fill="white" stroke="#8b5cf6" strokeWidth="3" />
-                <circle cx="920" cy="280" r="9" fill="white" stroke="#8b5cf6" strokeWidth="3" />
-                <defs>
-                  <linearGradient id="hero-connector" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#6366f1" />
-                    <stop offset="100%" stopColor="#a855f7" />
-                  </linearGradient>
-                </defs>
-              </svg>
+        <div className="relative flex h-full w-full items-center justify-center px-6 py-8 sm:px-10 lg:px-14">
+          <div className="grid w-full max-w-6xl items-center gap-10 rounded-[34px] border border-black/6 bg-white/72 p-6 shadow-[0_36px_120px_-56px_rgba(15,23,42,0.38)] backdrop-blur-xl dark:border-white/10 dark:bg-slate-950/52 lg:grid-cols-[1.05fr_0.95fr] lg:p-8">
+            <div className="relative overflow-hidden rounded-[28px] border border-slate-200/80 bg-[#111215] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] dark:border-white/10">
+              <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(244,114,182,0.18),transparent_34%),linear-gradient(135deg,rgba(99,102,241,0.14),rgba(255,255,255,0))]" />
+              <div className="relative h-[260px] overflow-hidden rounded-[22px] border border-white/10 bg-[#15171b] sm:h-[320px]">
+                <div className="absolute inset-0 bg-[radial-gradient(circle,rgba(255,255,255,0.08)_1px,transparent_1px)] bg-[size:22px_22px] opacity-40" />
+                <div className="absolute left-8 top-8 flex items-center gap-2 rounded-full bg-white/8 px-3 py-1 text-[11px] font-medium uppercase tracking-[0.2em] text-white/70">
+                  <Sparkles className="size-3" />
+                  Flow workspace
+                </div>
+                <div className="absolute left-10 top-24 h-14 w-28 rounded-2xl bg-white/96 shadow-[0_18px_40px_-24px_rgba(15,23,42,0.65)]" />
+                <div className="absolute left-[9.5rem] top-[7.35rem] h-px w-28 bg-white/28" />
+                <div className="absolute right-12 top-16 h-16 w-32 rounded-2xl bg-violet-500/92 shadow-[0_18px_40px_-24px_rgba(139,92,246,0.65)]" />
+                <div className="absolute right-24 bottom-16 h-14 w-28 rounded-2xl bg-fuchsia-500/88 shadow-[0_18px_40px_-24px_rgba(217,70,239,0.7)]" />
+                <div className="absolute left-1/2 top-[9.5rem] h-20 w-px -translate-x-1/2 bg-white/18" />
+                <div className="absolute left-[calc(50%-2px)] top-[13.75rem] h-px w-28 bg-white/18" />
+                <div className="absolute left-[calc(50%-2px)] top-[13.75rem] h-px w-28 -translate-x-full bg-white/18" />
+                <div className="absolute left-1/2 top-[12.9rem] h-3 w-3 -translate-x-1/2 rounded-full border-2 border-white/70 bg-[#15171b]" />
+                <div className="absolute bottom-5 right-5 rounded-2xl border border-white/10 bg-white/6 px-4 py-3 text-left text-[11px] uppercase tracking-[0.18em] text-white/58">
+                  drag, link, run
+                </div>
+              </div>
             </div>
 
-            <div className="relative z-10">
-              <div className="flex flex-wrap items-end justify-center gap-x-4 gap-y-3 text-[clamp(2.8rem,7.2vw,6rem)] font-black leading-[0.9] tracking-[-0.065em] text-foreground">
-                <KeywordCard>Model</KeywordCard>
-                <span>SIP</span>
-                <KeywordCard>dialogs</KeywordCard>
+            <div className="flex min-h-[260px] flex-col justify-center text-left sm:min-h-[320px]">
+              <div className="inline-flex w-fit items-center gap-2 rounded-full border border-black/8 bg-white/82 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.22em] text-muted-foreground shadow-[0_12px_30px_-22px_rgba(15,23,42,0.35)] dark:border-white/12 dark:bg-white/6">
+                <WandSparkles className="size-3.5 text-primary" />
+                SIP scenario builder
               </div>
-              <div className="mt-2 flex flex-wrap items-end justify-center gap-x-4 gap-y-3 text-[clamp(2.8rem,7.2vw,6rem)] font-black leading-[0.9] tracking-[-0.065em] text-foreground">
-                <span>inside</span>
-                <KeywordCard>SipFlow</KeywordCard>
+
+              <div className="mt-6 max-w-xl">
+                <h1 className="text-balance text-[clamp(2.5rem,5vw,4.5rem)] font-black leading-[0.92] tracking-[-0.06em] text-foreground">
+                  Design the next SIP dialog without the noise.
+                </h1>
+                <p className="mt-5 max-w-lg text-[15px] leading-7 text-muted-foreground sm:text-base">
+                  Keep the canvas empty until you choose a scenario, then move straight into the editor.
+                  Build call flows visually, not by chasing scattered controls.
+                </p>
+              </div>
+
+              <div className="mt-8 flex flex-wrap gap-3 text-sm">
+                <div className="rounded-full border border-black/8 bg-white/78 px-4 py-2 text-foreground shadow-[0_10px_30px_-24px_rgba(15,23,42,0.32)] dark:border-white/10 dark:bg-white/6 dark:text-white/86">
+                  1. Create or pick a scenario
+                </div>
+                <div className="rounded-full border border-black/8 bg-white/78 px-4 py-2 text-foreground shadow-[0_10px_30px_-24px_rgba(15,23,42,0.32)] dark:border-white/10 dark:bg-white/6 dark:text-white/86">
+                  2. Open the flow editor
+                </div>
+                <div className="rounded-full border border-black/8 bg-white/78 px-4 py-2 text-foreground shadow-[0_10px_30px_-24px_rgba(15,23,42,0.32)] dark:border-white/10 dark:bg-white/6 dark:text-white/86">
+                  3. Run and inspect
+                </div>
               </div>
             </div>
           </div>

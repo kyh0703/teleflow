@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   deleteScenario: vi.fn(),
   startScenario: vi.fn(),
   stopScenario: vi.fn(),
+  showTextInputModal: vi.fn<(...args: any[]) => Promise<string | null>>(),
 }))
 
 vi.mock('@tanstack/react-router', () => ({
@@ -79,6 +80,10 @@ vi.mock('@/components/modal/confirm-modal', () => ({
   showConfirmModal: mocks.showConfirmModal,
 }))
 
+vi.mock('@/components/modal/text-input-modal', () => ({
+  showTextInputModal: mocks.showTextInputModal,
+}))
+
 describe('ScenarioTree unsaved changes guard', () => {
   afterEach(() => {
     cleanup()
@@ -102,11 +107,37 @@ describe('ScenarioTree unsaved changes guard', () => {
     mocks.deleteScenario.mockReset()
     mocks.startScenario.mockReset()
     mocks.stopScenario.mockReset()
+    mocks.showTextInputModal.mockReset()
 
     mocks.listScenarios.mockResolvedValue([
       { id: 'scenario-1', name: 'Scenario 1' },
       { id: 'scenario-2', name: 'Scenario 2' },
     ])
+  })
+
+  it('creates a new scenario from the modal input and opens the editor route', async () => {
+    mocks.showTextInputModal.mockResolvedValue('Scenario 3')
+    mocks.createScenario.mockResolvedValue({ id: 'scenario-3', name: 'Scenario 3' })
+
+    render(<ScenarioTree />)
+
+    await screen.findAllByText('Scenario 2')
+    fireEvent.click(screen.getByText('New Scenario'))
+
+    await waitFor(() => {
+      expect(mocks.showTextInputModal).toHaveBeenCalledWith({
+        title: 'Create Scenario',
+        description: '새 시나리오 이름을 입력하세요.',
+        placeholder: 'Scenario name',
+        confirmLabel: 'Create',
+      })
+      expect(mocks.createScenario).toHaveBeenCalledWith('Scenario 3')
+      expect(mocks.navigate).toHaveBeenCalledWith({
+        to: '/flow/$id',
+        params: { id: 'scenario-3' },
+        search: { name: 'Scenario 3' },
+      })
+    })
   })
 
   it('does not switch when user cancels the discard confirmation', async () => {

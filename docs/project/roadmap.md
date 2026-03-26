@@ -129,6 +129,35 @@
 
 ---
 
+## v1.7.2: Flow Centered Toolbar Layout
+
+**목표:** `/flow/:id` scenario workspace 상단 제어를 중앙 상단 단일 툴바로 재배치하고, 같은 close unit에서 `/flow` root shell polish와 scenario creation UX를 함께 정리한다.
+
+**상태:** close complete
+
+**성공 기준:**
+1. `ScenarioBuilder`의 기존 상단 텍스트 헤더가 더 이상 렌더되지 않는다
+2. `Canvas`의 우측 상단 floating toolbar가 제거된다
+3. 중앙 상단 툴바에서 drag/link mode 전환, 저장, 실행/중지를 모두 수행할 수 있다
+4. targeted vitest와 frontend build가 통과한다
+
+**진행 추적:**
+
+| Plan | 제목 | 상태 |
+|------|------|------|
+| 17-01 | scenario workspace centered toolbar layout | close complete |
+
+**Close delta:**
+1. `/flow` root shell hero를 더 절제된 centered banner layout으로 정리
+2. scenario create/rename UX를 browser prompt 대신 app modal 기반으로 정리
+3. centered toolbar를 icon-only + single-toggle interaction으로 정리
+
+**후속 후보:**
+1. `undo/redo/delete` 대체 진입점 필요 여부 판단
+2. centered toolbar density/tone 추가 polish 필요 여부 판단
+
+---
+
 ### v1.3 진행 현황
 
 | Phase | 제목 | 요구사항 | 상태 |

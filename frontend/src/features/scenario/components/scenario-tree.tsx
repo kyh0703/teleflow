@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Loader2, Pencil, Play, Plus, Square, Trash2 } from 'lucide-react';
 import { showConfirmModal } from '@/components/modal/confirm-modal';
+import { showTextInputModal } from '@/components/modal/text-input-modal';
 import { useScenarioApi, type ScenarioListItem } from '../hooks/use-scenario-api';
 import { useEngineApi } from '@/features/execution/hooks/use-engine-api';
 import {
@@ -12,6 +13,7 @@ import {
 import { useScenarioActions, useScenarioIsDirty } from '../store/scenario-store';
 import { useCurrentFlowScenario } from '../hooks/use-current-flow-scenario';
 import { useWorkspacePanelActions, useWorkspaceLastOpenedScenarioId } from '@/layouts/store/workspace-panel-store';
+import { toast } from 'sonner';
 
 export function ScenarioTree() {
   const api = useScenarioApi();
@@ -57,17 +59,22 @@ export function ScenarioTree() {
   };
 
   const handleNewScenario = async () => {
-    const name = window.prompt('Enter scenario name:');
-    if (!name || name.trim() === '') {
+    const name = await showTextInputModal({
+      title: 'Create Scenario',
+      description: '새 시나리오 이름을 입력하세요.',
+      placeholder: 'Scenario name',
+      confirmLabel: 'Create',
+    });
+    if (!name) {
       return;
     }
 
     try {
-      const newScenario = await api.createScenario(name.trim());
+      const newScenario = await api.createScenario(name);
       await loadScenarios();
       await navigateToScenario(newScenario);
     } catch (error) {
-      alert('Failed to create scenario: ' + error);
+      toast.error('Failed to create scenario: ' + String(error));
     }
   };
 
@@ -84,36 +91,39 @@ export function ScenarioTree() {
     try {
       await navigateToScenario(scenario);
     } catch (error) {
-      alert('Failed to load scenario: ' + error);
+      toast.error('Failed to load scenario: ' + String(error));
     }
   };
 
   const handleRename = async (scenario: ScenarioListItem, event: React.MouseEvent) => {
     event.stopPropagation();
-    const newName = window.prompt('Enter new name:', scenario.name);
-    if (!newName || newName.trim() === '') {
+    const newName = await showTextInputModal({
+      title: 'Rename Scenario',
+      description: '시나리오 이름을 수정하세요.',
+      defaultValue: scenario.name,
+      confirmLabel: 'Rename',
+    });
+    if (!newName) {
       return;
     }
 
-    const trimmedName = newName.trim();
-
     try {
-      await api.renameScenario(scenario.id, trimmedName);
+      await api.renameScenario(scenario.id, newName);
       await loadScenarios();
 
       if (currentScenarioId === scenario.id) {
-        setLastOpenedScenario(scenario.id, trimmedName);
+        setLastOpenedScenario(scenario.id, newName);
         await navigate({
           to: '/flow/$id',
           params: { id: scenario.id },
-          search: { name: trimmedName },
+          search: { name: newName },
           replace: true,
         });
       } else if (lastOpenedScenarioId === scenario.id) {
-        setLastOpenedScenario(scenario.id, trimmedName);
+        setLastOpenedScenario(scenario.id, newName);
       }
     } catch (error) {
-      alert('Failed to rename scenario: ' + error);
+      toast.error('Failed to rename scenario: ' + String(error));
     }
   };
 
@@ -141,7 +151,7 @@ export function ScenarioTree() {
 
       await loadScenarios();
     } catch (error) {
-      alert('Failed to delete scenario: ' + error);
+      toast.error('Failed to delete scenario: ' + String(error));
     }
   };
 
@@ -160,7 +170,7 @@ export function ScenarioTree() {
       reset();
       await startScenario(scenario.id);
     } catch (error) {
-      alert(
+      toast.error(
         `${isRunningThisScenario ? 'Failed to stop scenario' : 'Failed to run scenario'}: ${String(error)}`
       );
     }

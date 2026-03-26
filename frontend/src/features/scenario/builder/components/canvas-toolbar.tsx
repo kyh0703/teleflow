@@ -22,66 +22,49 @@ export function CanvasToolbar({
   onSave,
   onRunToggle,
 }: CanvasToolbarProps) {
+  const isConnectMode = mode === 'connect';
+  const handleModeToggle = () => {
+    onModeChange(isConnectMode ? 'drag' : 'connect');
+  };
+
   return (
-    <div className="flex items-center gap-2 rounded-2xl border border-slate-300/80 bg-white/70 p-1.5 shadow-sm backdrop-blur-xl dark:border-slate-700/80 dark:bg-slate-950/55">
-      <div
-        className="flex items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-100/80 p-1 dark:border-slate-800/80 dark:bg-slate-900/80"
-        role="group"
-        aria-label="Interaction mode"
-      >
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className={cn(
-            'rounded-lg text-slate-600 hover:bg-white/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white',
-            mode === 'drag' && 'bg-white text-slate-950 shadow-xs dark:bg-slate-800 dark:text-white'
-          )}
-          onClick={() => onModeChange('drag')}
-          title="Drag mode (Space)"
-          aria-label="Drag mode"
-          aria-pressed={mode === 'drag'}
-        >
-          <Hand />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className={cn(
-            'rounded-lg text-slate-600 hover:bg-white/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white',
-            mode === 'connect' && 'bg-white text-slate-950 shadow-xs dark:bg-slate-800 dark:text-white'
-          )}
-          onClick={() => onModeChange('connect')}
-          title="Link mode (Space)"
-          aria-label="Link mode"
-          aria-pressed={mode === 'connect'}
-        >
-          <GitBranch />
-        </Button>
-      </div>
+    <div className="flex items-center gap-1.5">
       <Button
         type="button"
-        variant="outline"
-        size="sm"
-        className="rounded-xl border-slate-300/80 bg-white/80 text-slate-800 shadow-none hover:bg-white dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-100 dark:hover:bg-slate-900"
+        variant="ghost"
+        size="icon-sm"
+        className={cn(
+          'rounded-xl bg-white/88 shadow-xs ring-1 ring-black/6 hover:bg-white dark:bg-slate-950/88 dark:ring-white/10 dark:hover:bg-slate-900',
+          'text-slate-950 dark:text-white'
+        )}
+        onClick={handleModeToggle}
+        title={isConnectMode ? 'Link mode active. Click to switch to Drag mode (Space)' : 'Drag mode active. Click to switch to Link mode (Space)'}
+        aria-label="Toggle interaction mode"
+        aria-pressed={isConnectMode}
+      >
+        {isConnectMode ? <GitBranch /> : <Hand />}
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className="rounded-lg bg-white/85 text-slate-700 shadow-xs hover:bg-white hover:text-slate-950 dark:bg-slate-950/85 dark:text-slate-200 dark:hover:bg-slate-900 dark:hover:text-white"
         onClick={onSave}
         disabled={!canSave}
         title="Save scenario (Ctrl+S)"
         aria-label="Save scenario"
       >
         <Save />
-        Save
       </Button>
       <Button
         type="button"
         variant={isRunning ? 'secondary' : 'default'}
-        size="sm"
+        size="icon-sm"
         className={cn(
-          'rounded-xl',
+          'rounded-lg shadow-xs',
           isRunning
             ? 'bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-slate-200'
-            : ''
+            : 'bg-slate-950 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-slate-200'
         )}
         onClick={onRunToggle}
         disabled={!canRun}
@@ -89,7 +72,6 @@ export function CanvasToolbar({
         aria-label={isRunning ? 'Stop current scenario' : 'Run current scenario'}
       >
         {isRunning ? <Square /> : <Play />}
-        {isRunning ? 'Stop' : 'Run'}
       </Button>
     </div>
   );
