@@ -1,10 +1,10 @@
 # SIPFLOW Project State
 
 ## 현재 상태
-- **마일스톤**: 현재 active milestone 없음
-- **페이즈**: v1.7 close complete / follow-up planning needed
-- **상태**: `post_v1_7_finalize`
-- **최근 활동**: 2026-03-26 — v1.7 finalize 완료, flow route / settings sip 정리 close 완료, follow-up 후보만 남음
+- **마일스톤**: `v1.7.1` active
+- **페이즈**: flow main page UI/UX patch 구현 완료, verify 대기
+- **상태**: `v1_7_1_execute_complete_verify_pending`
+- **최근 활동**: 2026-03-26 — `/flow` 메인 페이지 UI/UX patch 구현 상태를 검증했고, route shell 계약 유지와 frontend build 통과를 확인함
 
 ## 프로젝트 참조
 
@@ -15,13 +15,13 @@
 - **이중 모드**: 로컬 시뮬레이션 모드 + 실제 SIP 트래픽 생성 모드
 
 ### 현재 초점
-현재 문서 초점은 `v1.7`에서 남긴 follow-up 후보를 다음 milestone 범위로 분리할 준비를 하는 것이다. 핵심은 닫힌 flow route/settings sip 정리 범위와 아직 별도 판단이 필요한 후속 항목을 구분해 유지하는 것이다.
+현재 문서 초점은 `v1.7.1` `/flow` 메인 페이지 UI/UX patch를 verify-ready 상태로 넘기는 것이다. 핵심은 사용자가 조정한 current hero 방향을 유지한 채, `/flow` shell 계약이 깨지지 않았음을 검증 evidence와 함께 정리하는 것이다.
 
 ## 현재 위치
 
-### 최근 종료 마일스톤: v1.7 — Flow Route And Settings SIP
-**목표:** flow workspace를 시나리오 선택 상태와 분리하고 `/settings/sip` 중심의 route 구조로 정리한다
-**상태:** close complete, follow-up milestone 필요
+### 현재 마일스톤: v1.7.1 — Flow Main Page UI UX
+**목표:** `/flow` 메인 페이지의 visual hierarchy와 empty-state UX를 patch 수준으로 다듬는다
+**상태:** execute complete, verify pending
 
 ### 페이즈 진행
 
@@ -36,14 +36,14 @@ v1.5: Phase 20 링크 모드 안정화        [ 완료 ]
 v1.6: Command number-first 구현       [ 완료 ]
 ```
 
-**진행률:** v1.0~v1.7 완료, 다음 계획은 follow-up 범위 정의 단계
+**진행률:** v1.0~v1.7 완료, `v1.7.1` patch는 구현 완료 후 verify 대기
 
 ## 성능 지표
 
 ### 프로젝트 전체
 - **완료된 마일스톤**: 8 (v1.0, v1.1, v1.2, v1.3, v1.4, v1.5, v1.6, v1.7)
-- **진행 중 마일스톤**: 0
-- **다음 마일스톤**: 미정 (`v1.7` follow-up 분리 필요)
+- **진행 중 마일스톤**: 1 (`v1.7.1`)
+- **다음 마일스톤**: `v1.7.1` verify / finalize
 - **총 페이즈 (v1.0+v1.1+v1.2)**: 13 (모두 완료)
 - **v1.3 페이즈**: 3 (Phase 14~16)
 
@@ -102,9 +102,9 @@ v1.6: Command number-first 구현       [ 완료 ]
 
 ## 세션 연속성
 - **Last session:** 2026-03-26
-- **Stopped at:** `v1.7` finalize complete
-- **Resume file:** None
-- **다음 단계:** `/flow/:id` query의 `name` 제거 여부와 `/settings/pbx` deep-link 하위 호환 중 어떤 범위를 다음 milestone으로 올릴지 결정한다
+- **Stopped at:** `v1.7.1` execute complete, verify pending
+- **Resume file:** `docs/exec-plans/active/2026-03-26-v1-7-1-flow-main-page-ui-ux.md`
+- **다음 단계:** `verify`로 `/flow` main page patch의 build 결과와 shell 계약 유지 여부를 검토한다
 
 ## 프로젝트 메모리
 
