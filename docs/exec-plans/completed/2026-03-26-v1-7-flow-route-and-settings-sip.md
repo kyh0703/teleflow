@@ -449,6 +449,15 @@
   - `/flow/:id` query의 `name` 제거 여부와 metadata 복원 전략
   - `/settings/pbx` legacy deep link redirect 필요 여부
 
+## Finalize Summary
+- Close path: `3. close 완료 + follow-up milestone 필요`
+- Active lifecycle: `docs/exec-plans/active/`에서 `docs/exec-plans/completed/`로 이동 완료
+- Close decision:
+  - `v1.7` 범위 자체는 close complete로 본다.
+  - 다만 `name` query 제거와 `/settings/pbx` deep-link 하위 호환은 후속 milestone 또는 별도 patch 판단이 필요하다.
+- Tech debt:
+  - 이번 범위에서 즉시 `tech-debt-tracker`에 올릴 blocker는 없다.
+
 ## Verification
 - Pending during execute.
 
