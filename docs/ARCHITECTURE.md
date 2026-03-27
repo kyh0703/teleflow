@@ -106,39 +106,39 @@ SIPFLOW는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는 
 - 외부 번호를 어떤 SIP URI로 변환하는지는 Command contract가 아니라 서비스 해석 계층 책임이다.
 - 구현 기준 해석 우선순위는 `local DN -> source SIP Instance PBX config` 이다.
 - old scenario compatibility를 위해 `targetUri`, `targetUser`, `targetHost`는 parser/executor fallback으로만 유지한다.
-- 상세 근거는 [design-docs/2026-03-24-v1-6-command-number-first.md](design-docs/2026-03-24-v1-6-command-number-first.md)에 둔다.
+- 상세 근거는 [v1/designs/2026-03-24-v1-6-command-number-first.md](v1/designs/2026-03-24-v1-6-command-number-first.md)에 둔다.
 
 ## 문서 아키텍처
 
-문서는 변경 빈도와 책임에 따라 분리한다.
+문서는 루트 운영 문서와 version 문서로 분리한다.
 
-- `project/`
-  프로젝트 개요, 현재 상태, 장기 로드맵을 둔다.
-- `product-specs/`
-  마일스톤 요구사항의 source of truth다.
-- `design-docs/`
-  구조적 결정, 기술 리서치, 구현 전 설계 근거를 둔다.
-- `exec-plans/`
-  실행 가능한 작업 계획과 완료 이력을 둔다.
-- `archive/`
-  더 이상 운영 기준은 아니지만 추적용으로 보존할 자료를 둔다.
+- 루트 문서
+  - `STATE.md`: 현재 active version과 진행 상태
+  - `ROADMAP.md`: 버전 흐름과 다음 작업 방향
+  - `ARCHITECTURE.md`: 코드/도메인 구조와 공통 규칙
+- `vN/designs/`
+  특정 version의 설계 결정과 제품 변경 근거를 둔다.
+- `vN/research/`
+  기술 조사와 검증 근거를 둔다.
+- `vN/plans/`
+  해당 version의 진행 중이거나 다음에 실행할 plan을 둔다.
+- `vN/completed/`
+  종료된 plan과 historical execution record를 둔다.
 
 ## Source Of Truth
 
-- 제품 방향: [project/overview.md](project/overview.md)
-- 현재 운영 상태: [project/state.md](project/state.md)
-- 릴리스/마일스톤 흐름: [project/roadmap.md](project/roadmap.md)
-- 현재 active milestone 요구사항: [product-specs/active/v1.6-command-number-first.md](product-specs/active/v1.6-command-number-first.md)
-- 현재 Command milestone 기준: [design-docs/2026-03-24-v1-6-command-number-first.md](design-docs/2026-03-24-v1-6-command-number-first.md)
-- 설계 근거: [design-docs/research/](design-docs/research/)
-- 실행 계획 lifecycle: [PLANS.md](PLANS.md)
+- 현재 운영 상태: [STATE.md](STATE.md)
+- 릴리스/마일스톤 흐름: [ROADMAP.md](ROADMAP.md)
+- active version이 있으면 해당 `docs/vN/designs/`
+- active version이 있으면 해당 `docs/vN/research/`
+- active version이 있으면 해당 `docs/vN/plans/`, 종료 이력은 `docs/vN/completed/`
 
 ## 운영 원칙
 
-- 살아있는 문서와 보관 문서를 같은 디렉터리에 섞지 않는다.
-- 요구사항과 실행 계획을 분리한다.
-- 설계 근거는 구현 코드 옆이 아니라 `docs/design-docs/`에 둔다.
-- 과거 planning 체계 문서는 레거시 이력로만 남기고, 새 작업은 `docs/` 계층을 사용한다.
+- 루트 문서는 현재 version을 가리키는 얇은 운영 진입점으로 유지한다.
+- 설계, 조사, 실행 기록은 version 디렉터리 아래에서 관리한다.
+- 구현 근거는 코드 옆이 아니라 `docs/vN/` 문서 트리 안에 둔다.
+- legacy 문서는 유지하지 않고, 새 작업은 version 계약만 사용한다.
 
 ## 구현 컨벤션
 
