@@ -1,21 +1,33 @@
+---
+plan: v1-7-2-flow-centered-toolbar-layout
+revision: 1
+status: verified
+branch: feat/v1-7-2-flow-centered-toolbar-layout
+created_at: 2026-03-26T15:57:00+09:00
+---
+
 # v1.7.2 Flow Centered Toolbar Layout Execution Plan
+
+**Forced Close (2026-03-27)**
+- reset 목적의 문서 정리를 위해 verify/finalize 잔여 절차를 건너뛰고 completed로 강제 이동했다.
+- 미실행 검증과 남은 follow-up은 새 version에서 다시 판단한다.
 
 **Goal**
 `v1.7.2`의 목표는 scenario workspace 상단 제어를 단일 중앙 툴바로 재배치하는 것이다. 기존 `ScenarioBuilder` 상단 헤더는 제거하고, `Canvas` 우측 상단 floating toolbar도 제거한다. 중앙 상단에는 drag/link mode control, 저장 버튼, 실행 버튼만 남겨 사용자가 예시 이미지처럼 핵심 조작만 빠르게 인지하도록 만든다.
 
 **Planning Note (2026-03-26)**
 - 이번 plan은 새 기능 추가가 아니라 기존 상단 레이아웃 재구성 patch다.
-- source of truth는 [`2026-03-26-v1-7-2-flow-centered-toolbar-layout.md`](D:/Project/sipflow/docs/design-docs/2026-03-26-v1-7-2-flow-centered-toolbar-layout.md)이며, 별도 product spec은 없다.
+- source of truth는 [`2026-03-26-v1-7-2-flow-centered-toolbar-layout.md`](D:/Project/sipflow/docs/v1/designs/2026-03-26-v1-7-2-flow-centered-toolbar-layout.md)이며, 별도 product spec은 없다.
 - 현재 구현은 상단 헤더가 [`scenario-builder.tsx`](D:/Project/sipflow/frontend/src/features/scenario/builder/components/scenario-builder.tsx), 우측 상단 toolbar와 중앙 mode 표시가 [`canvas.tsx`](D:/Project/sipflow/frontend/src/features/scenario/builder/components/canvas.tsx)에 분산돼 있다.
 - 사용자 요청은 `/flow` 메인 페이지가 아니라 `/flow/:id` scenario workspace 상단 레이아웃 변경이다.
 
 **References**
 - `docs/AGENTS.md`
-- `docs/PLANS.md`
-- `docs/design-docs/2026-03-26-v1-7-2-flow-centered-toolbar-layout.md`
-- `docs/design-docs/2026-03-26-v1-7-flow-route-and-settings-sip.md`
-- `docs/project/state.md`
-- `docs/project/roadmap.md`
+- `docs/STATE.md`
+- `docs/ROADMAP.md`
+- `docs/ARCHITECTURE.md`
+- `docs/v1/designs/2026-03-26-v1-7-2-flow-centered-toolbar-layout.md`
+- `docs/v1/designs/2026-03-26-v1-7-flow-route-and-settings-sip.md`
 - `frontend/src/features/scenario/builder/components/scenario-builder.tsx`
 - `frontend/src/features/scenario/builder/components/canvas.tsx`
 - `frontend/src/features/scenario/builder/components/canvas-toolbar.tsx`
@@ -63,7 +75,7 @@
 
 ## Planned Files
 - Create:
-  - `docs/exec-plans/active/2026-03-26-v1-7-2-flow-centered-toolbar-layout.md`
+  - `docs/v1/plans/v1-7-2-flow-centered-toolbar-layout.md`
 - Modify:
   - `frontend/src/features/scenario/builder/components/scenario-builder.tsx`
   - `frontend/src/features/scenario/builder/components/canvas.tsx`
@@ -71,11 +83,11 @@
   - 필요 시 `frontend/src/features/scenario/builder/components/mode-indicator.tsx`
   - 필요 시 `frontend/src/features/scenario/builder/components/canvas.test.tsx`
   - 필요 시 `frontend/src/features/scenario/builder/components/scenario-builder.test.tsx`
-  - `docs/design-docs/2026-03-26-v1-7-2-flow-centered-toolbar-layout.md`
-  - `docs/project/state.md`
-  - `docs/project/roadmap.md`
+  - `docs/v1/designs/2026-03-26-v1-7-2-flow-centered-toolbar-layout.md`
+  - `docs/STATE.md`
+  - `docs/ROADMAP.md`
 - Read:
-  - `docs/design-docs/2026-03-26-v1-7-2-flow-centered-toolbar-layout.md`
+  - `docs/v1/designs/2026-03-26-v1-7-2-flow-centered-toolbar-layout.md`
   - `frontend/src/features/scenario/builder/components/scenario-builder.tsx`
   - `frontend/src/features/scenario/builder/components/canvas.tsx`
   - `frontend/src/features/scenario/builder/components/canvas-toolbar.tsx`
@@ -85,10 +97,10 @@
   - `frontend/src/features/scenario/builder/components/scenario-builder.test.tsx`
   - `npm --prefix frontend run build`
 - Docs to update:
-  - `docs/design-docs/2026-03-26-v1-7-2-flow-centered-toolbar-layout.md`
-  - `docs/project/state.md`
-  - `docs/project/roadmap.md`
-  - `docs/exec-plans/active/2026-03-26-v1-7-2-flow-centered-toolbar-layout.md`
+  - `docs/v1/designs/2026-03-26-v1-7-2-flow-centered-toolbar-layout.md`
+  - `docs/STATE.md`
+  - `docs/ROADMAP.md`
+  - `docs/v1/plans/v1-7-2-flow-centered-toolbar-layout.md`
 
 ## Task 1: Collapse the split header and floating toolbar into one centered control bar
 **Parallelizable:** No
@@ -309,6 +321,7 @@
 
 ## Handoff to Finalize
 - Review summary:
+<<<<<<<< HEAD:docs/v1/completed/2026-03-26-v1-7-2-flow-centered-toolbar-layout.md
   - `Blocking` 이슈 없음. 중앙 상단 툴바 레이아웃은 코드와 테스트/빌드 결과가 plan 성공 기준을 충족한다.
   - 구현 commit `c0517ec`은 상단 헤더 제거, 우측 상단 toolbar 제거, centered `CanvasToolbar` 도입, 관련 테스트 정렬을 포함한다.
   - verify 단계에서 stale docs를 현재 workspace 기준으로 동기화했고, finalize는 completed 이동과 close summary 작성에 집중하면 된다.
@@ -320,6 +333,13 @@
   - `docs/project/state.md`
   - `docs/project/roadmap.md`
   - `docs/exec-plans/active/2026-03-26-v1-7-2-flow-centered-toolbar-layout.md`
+========
+  - 2026-03-27 reset 정리 기준으로 강제 종료
+- Commit list:
+  - none
+- Docs updated:
+  - completed 이동 예정
+>>>>>>>> ff5612c (docs(workflow): reset docs tree for fresh start):docs/v1/completed/v1-7-2-flow-centered-toolbar-layout.md
 - Follow-up candidates:
   - `undo/redo/delete`의 대체 진입점 필요 여부
   - 중앙 상단 툴바의 density/tone 추가 polish
