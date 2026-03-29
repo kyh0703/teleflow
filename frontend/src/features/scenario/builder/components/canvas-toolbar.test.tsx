@@ -7,18 +7,15 @@ describe('CanvasToolbar', () => {
   it('renders icon-only controls with accessible labels', () => {
     render(
       <CanvasToolbar
-        mode="drag"
         canSave
         canRun
         isRunning={false}
-        onModeChange={vi.fn()}
         onSave={vi.fn()}
         onRunToggle={vi.fn()}
         saveStatus="saved"
       />,
     )
 
-    expect(screen.getByRole('button', { name: 'Toggle interaction mode' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save scenario' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Run current scenario' })).toBeInTheDocument()
     expect(screen.queryByText('Save')).not.toBeInTheDocument()
@@ -26,21 +23,19 @@ describe('CanvasToolbar', () => {
     expect(screen.queryByText('Stop')).not.toBeInTheDocument()
   })
 
-  it('marks link mode on the single toggle state', () => {
+  it('switches the run control label when a scenario is running', () => {
     render(
       <CanvasToolbar
-        mode="connect"
         canSave
         canRun
-        isRunning={false}
-        onModeChange={vi.fn()}
+        isRunning
         onSave={vi.fn()}
         onRunToggle={vi.fn()}
         saveStatus="saved"
       />,
     )
 
-    expect(screen.getByRole('button', { name: 'Toggle interaction mode' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Stop current scenario' })).toBeInTheDocument()
   })
 
   it('surfaces the current save status through tone metadata', () => {
