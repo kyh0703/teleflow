@@ -50,6 +50,10 @@ export function useFlowEditorActions() {
   return useFlowEditorContext().actions;
 }
 
+export function useOptionalFlowEditorActions() {
+  return useContext(FlowEditorContext)?.actions ?? null;
+}
+
 export function useFlowEditorHorizontalLine() {
   return useFlowEditorContext().horizontalLine;
 }

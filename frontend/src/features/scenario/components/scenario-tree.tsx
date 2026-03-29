@@ -4,6 +4,7 @@ import { Loader2, Pencil, Play, Plus, Square, Trash2 } from 'lucide-react';
 import { showConfirmModal } from '@/components/modal/confirm-modal';
 import { showTextInputModal } from '@/components/modal/text-input-modal';
 import { useScenarioApi, type ScenarioListItem } from '../hooks/use-scenario-api';
+import { usePersistFlowSession } from '../hooks/use-persist-flow-session';
 import { useEngineApi } from '@/features/execution/hooks/use-engine-api';
 import {
   useExecutionActiveScenarioId,
@@ -12,7 +13,6 @@ import {
 } from '@/features/execution/store/execution-store';
 import {
   useScenarioActions,
-  useScenarioIsDirty,
   useScenarioSaveStatusMap,
   type ScenarioSaveStatus,
 } from '../store/scenario-store';
@@ -23,15 +23,15 @@ import { toast } from 'sonner';
 export function ScenarioTree() {
   const api = useScenarioApi();
   const navigate = useNavigate();
+  const persistFlowSession = usePersistFlowSession();
   const { startScenario, stopScenario } = useEngineApi();
   const [scenarios, setScenarios] = useState<ScenarioListItem[]>([]);
   const [loading, setLoading] = useState(false);
 
   const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
-  const isDirty = useScenarioIsDirty();
   const saveStatusByScenarioId = useScenarioSaveStatusMap();
   const lastOpenedScenarioId = useWorkspaceLastOpenedScenarioId();
-  const { clearScenarioSession, resetScenarioSession } = useScenarioActions();
+  const { clearScenarioSession } = useScenarioActions();
   const { setLastOpenedScenario, setLeftPanel } = useWorkspacePanelActions();
   const executionStatus = useExecutionStatus();
   const activeExecutionScenarioId = useExecutionActiveScenarioId();
@@ -54,7 +54,6 @@ export function ScenarioTree() {
   }, []);
 
   const navigateToScenario = async (scenario: Pick<ScenarioListItem, 'id' | 'name'>) => {
-    resetScenarioSession(currentScenarioId);
     setLastOpenedScenario(scenario.id, scenario.name);
     setLeftPanel('scenario');
     await navigate({
@@ -76,6 +75,11 @@ export function ScenarioTree() {
     }
 
     try {
+      const didPersist = await persistFlowSession();
+      if (!didPersist) {
+        return;
+      }
+
       const newScenario = await api.createScenario(name);
       await loadScenarios();
       await navigateToScenario(newScenario);
@@ -85,16 +89,16 @@ export function ScenarioTree() {
   };
 
   const handleLoadScenario = async (scenario: ScenarioListItem) => {
-    if (isDirty) {
-      const shouldDiscard = await showConfirmModal(
-        '저장되지 않은 변경사항이 있습니다.\n변경사항을 저장하지 않고 이동하면 현재 작업이 사라집니다.'
-      );
-      if (!shouldDiscard) {
-        return;
-      }
+    if (scenario.id === currentScenarioId) {
+      return;
     }
 
     try {
+      const didPersist = await persistFlowSession();
+      if (!didPersist) {
+        return;
+      }
+
       await navigateToScenario(scenario);
     } catch (error) {
       toast.error('Failed to load scenario: ' + String(error));

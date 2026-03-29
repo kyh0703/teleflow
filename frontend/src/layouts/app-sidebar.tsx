@@ -1,9 +1,8 @@
 import { FolderTree, Puzzle, Settings, SquareTerminal } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
-import { showConfirmModal } from '@/components/modal/confirm-modal';
 import { cn } from '@/lib/utils';
-import { useScenarioActions, useScenarioIsDirty } from '@/features/scenario/store/scenario-store';
+import { usePersistFlowSession } from '@/features/scenario/hooks/use-persist-flow-session';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
 import {
   useWorkspaceConsoleOpen,
@@ -45,25 +44,14 @@ function AppActionButton({
 export function AppSidebar() {
   const location = useLocation();
   const navigate = useNavigate();
-  const isDirty = useScenarioIsDirty();
+  const persistFlowSession = usePersistFlowSession();
   const isConsoleOpen = useWorkspaceConsoleOpen();
   const leftPanel = useWorkspaceLeftPanel();
   const lastOpenedScenarioId = useWorkspaceLastOpenedScenarioId();
   const lastOpenedScenarioName = useWorkspaceLastOpenedScenarioName();
-  const { isFlowRoot, isFlowScenarioRoute, scenarioId: currentScenarioId } = useCurrentFlowScenario();
-  const { resetScenarioSession } = useScenarioActions();
+  const { isFlowRoot, isFlowScenarioRoute } = useCurrentFlowScenario();
   const { toggleConsole, toggleLeftPanel } = useWorkspacePanelActions();
   const isFlowWorkspace = isFlowRoot || isFlowScenarioRoute;
-
-  const confirmDiscard = async (): Promise<boolean> => {
-    if (!isDirty) {
-      return true;
-    }
-
-    return showConfirmModal(
-      '저장되지 않은 변경사항이 있습니다.\n변경사항을 저장하지 않고 이동하면 현재 작업이 사라집니다.'
-    );
-  };
 
   const handleNavigate = async (
     to: '/flow' | '/settings/general' | '/settings/sip' | '/settings/media'
@@ -72,12 +60,11 @@ export function AppSidebar() {
       return;
     }
 
-    const shouldDiscard = await confirmDiscard();
-    if (!shouldDiscard) {
+    const didPersist = await persistFlowSession();
+    if (!didPersist) {
       return;
     }
 
-    resetScenarioSession(currentScenarioId);
     await navigate({ to });
   };
 
@@ -87,8 +74,8 @@ export function AppSidebar() {
       return;
     }
 
-    const shouldDiscard = await confirmDiscard();
-    if (!shouldDiscard) {
+    const didPersist = await persistFlowSession();
+    if (!didPersist) {
       return;
     }
 
