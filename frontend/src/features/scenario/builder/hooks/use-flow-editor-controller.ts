@@ -48,17 +48,13 @@ export interface FlowEditorActions {
   clearCanvas: () => void;
   undo: () => void;
   redo: () => void;
-  setInteractionMode: (mode: FlowInteractionMode) => void;
 }
-
-export type FlowInteractionMode = 'drag' | 'connect';
 
 export interface FlowEditorContextValue {
   nodes: Node[];
   edges: Edge[];
   selectedNodeId: string | null;
   validationErrors: ValidationError[];
-  interactionMode: FlowInteractionMode;
   horizontalLine?: number;
   verticalLine?: number;
   canUndo: boolean;
@@ -105,7 +101,6 @@ export function useFlowEditorController(): FlowEditorContextValue {
   const [edges, setEdges, onEdgesStateChange] = useEdgesState<Edge>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<ValidationError[]>([]);
-  const [interactionMode, setInteractionModeState] = useState<FlowInteractionMode>('drag');
   const [horizontalLine, setHorizontalLine] = useState<number | undefined>(undefined);
   const [verticalLine, setVerticalLine] = useState<number | undefined>(undefined);
 
@@ -146,14 +141,6 @@ export function useFlowEditorController(): FlowEditorContextValue {
     setEdges([]);
     resetTransientState();
   }, [resetTransientState, setEdges, setNodes]);
-
-  const setInteractionMode = useCallback((mode: FlowInteractionMode) => {
-    setInteractionModeState(mode);
-
-    if (mode === 'connect') {
-      setSelectedNodeId(null);
-    }
-  }, []);
 
   const loadFlowSnapshot = useCallback(
     (snapshot: FlowSnapshot) => {
@@ -473,7 +460,6 @@ export function useFlowEditorController(): FlowEditorContextValue {
       clearCanvas,
       undo,
       redo,
-      setInteractionMode,
     }),
     [
       clearCanvas,
@@ -486,7 +472,6 @@ export function useFlowEditorController(): FlowEditorContextValue {
       setDirty,
       setEdges,
       setNodes,
-      setInteractionMode,
       toFlowJSON,
       undo,
     ]
@@ -498,7 +483,6 @@ export function useFlowEditorController(): FlowEditorContextValue {
       edges,
       selectedNodeId,
       validationErrors,
-      interactionMode,
       horizontalLine,
       verticalLine,
       canUndo,
@@ -511,7 +495,6 @@ export function useFlowEditorController(): FlowEditorContextValue {
       canUndo,
       edges,
       horizontalLine,
-      interactionMode,
       nodes,
       selectedNodeId,
       validationErrors,

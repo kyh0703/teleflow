@@ -1,49 +1,24 @@
-import { GitBranch, Hand, Play, Save, Square } from 'lucide-react';
+import { Play, Save, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import type { FlowInteractionMode } from '../hooks/use-flow-editor-controller';
 
 interface CanvasToolbarProps {
-  mode: FlowInteractionMode;
   canSave: boolean;
   canRun: boolean;
   isRunning: boolean;
-  onModeChange: (mode: FlowInteractionMode) => void;
   onSave: () => void;
   onRunToggle: () => void;
 }
 
 export function CanvasToolbar({
-  mode,
   canSave,
   canRun,
   isRunning,
-  onModeChange,
   onSave,
   onRunToggle,
 }: CanvasToolbarProps) {
-  const isConnectMode = mode === 'connect';
-  const handleModeToggle = () => {
-    onModeChange(isConnectMode ? 'drag' : 'connect');
-  };
-
   return (
     <div className="flex items-center gap-1.5">
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        className={cn(
-          'rounded-xl bg-white/88 shadow-xs ring-1 ring-black/6 hover:bg-white dark:bg-slate-950/88 dark:ring-white/10 dark:hover:bg-slate-900',
-          'text-slate-950 dark:text-white'
-        )}
-        onClick={handleModeToggle}
-        title={isConnectMode ? 'Link mode active. Click to switch to Drag mode (Space)' : 'Drag mode active. Click to switch to Link mode (Space)'}
-        aria-label="Toggle interaction mode"
-        aria-pressed={isConnectMode}
-      >
-        {isConnectMode ? <GitBranch /> : <Hand />}
-      </Button>
       <Button
         type="button"
         variant="ghost"

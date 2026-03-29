@@ -3,8 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { useKeyBinding } from './use-key-binding';
 
 const mocks = {
-  interactionMode: 'drag' as 'drag' | 'connect',
-  setInteractionMode: vi.fn(),
+  saveNow: vi.fn(),
+  undo: vi.fn(),
+  redo: vi.fn(),
 };
 
 function TestHarness() {
@@ -19,13 +20,11 @@ function TestHarness() {
 }
 
 vi.mock('../store/flow-editor-context', () => ({
-  useFlowEditorInteractionMode: () => mocks.interactionMode,
   useFlowEditorActions: () => ({
-    saveNow: vi.fn(),
-    undo: vi.fn(),
-    redo: vi.fn(),
+    saveNow: mocks.saveNow,
+    undo: mocks.undo,
+    redo: mocks.redo,
     setSelectedNode: vi.fn(),
-    setInteractionMode: mocks.setInteractionMode,
   }),
 }));
 
@@ -77,27 +76,30 @@ vi.mock('sonner', () => ({
 }));
 
 describe('useKeyBinding interaction mode', () => {
-  it('toggles connect mode with Space on non-editable targets', () => {
-    mocks.interactionMode = 'drag';
-    mocks.setInteractionMode.mockReset();
+  it('does not assign any action to Space', () => {
+    mocks.saveNow.mockReset();
+    mocks.undo.mockReset();
+    mocks.redo.mockReset();
 
     render(<TestHarness />);
 
     fireEvent.keyDown(window, { key: ' ' });
 
-    expect(mocks.setInteractionMode).toHaveBeenCalledWith('connect');
+    expect(mocks.saveNow).not.toHaveBeenCalled();
+    expect(mocks.undo).not.toHaveBeenCalled();
+    expect(mocks.redo).not.toHaveBeenCalled();
   });
 
-  it('ignores Space while an input is focused', () => {
-    mocks.interactionMode = 'drag';
-    mocks.setInteractionMode.mockReset();
+  it('runs save on ctrl+s', () => {
+    mocks.saveNow.mockReset();
 
     render(<TestHarness />);
 
     fireEvent.keyDown(screen.getByLabelText('editor-input'), {
-      key: ' ',
+      key: 's',
+      ctrlKey: true,
     });
 
-    expect(mocks.setInteractionMode).not.toHaveBeenCalled();
+    expect(mocks.saveNow).toHaveBeenCalledTimes(1);
   });
 });
