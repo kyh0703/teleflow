@@ -5,10 +5,12 @@ import { ScenarioTree } from './scenario-tree'
 
 const mocks = vi.hoisted(() => ({
   isDirty: false,
+  saveStatusByScenarioId: {} as Record<string, 'saved' | 'modified' | 'saving'>,
   currentScenarioId: 'scenario-1',
   lastOpenedScenarioId: null as string | null,
   executionStatus: 'idle',
   activeExecutionScenarioId: null as string | null,
+  clearScenarioSession: vi.fn(),
   resetScenarioSession: vi.fn(),
   resetExecution: vi.fn(),
   setLastOpenedScenario: vi.fn(),
@@ -39,7 +41,9 @@ vi.mock('../hooks/use-scenario-api', () => ({
 
 vi.mock('../store/scenario-store', () => ({
   useScenarioIsDirty: () => mocks.isDirty,
+  useScenarioSaveStatusMap: () => mocks.saveStatusByScenarioId,
   useScenarioActions: () => ({
+    clearScenarioSession: mocks.clearScenarioSession,
     resetScenarioSession: mocks.resetScenarioSession,
   }),
 }))
@@ -91,10 +95,12 @@ describe('ScenarioTree unsaved changes guard', () => {
 
   beforeEach(() => {
     mocks.isDirty = false
+    mocks.saveStatusByScenarioId = {}
     mocks.currentScenarioId = 'scenario-1'
     mocks.lastOpenedScenarioId = null
     mocks.executionStatus = 'idle'
     mocks.activeExecutionScenarioId = null
+    mocks.clearScenarioSession.mockReset()
     mocks.resetScenarioSession.mockReset()
     mocks.resetExecution.mockReset()
     mocks.setLastOpenedScenario.mockReset()
@@ -132,6 +138,7 @@ describe('ScenarioTree unsaved changes guard', () => {
         confirmLabel: 'Create',
       })
       expect(mocks.createScenario).toHaveBeenCalledWith('Scenario 3')
+      expect(mocks.resetScenarioSession).toHaveBeenCalledWith('scenario-1')
       expect(mocks.navigate).toHaveBeenCalledWith({
         to: '/flow/$id',
         params: { id: 'scenario-3' },
@@ -179,6 +186,7 @@ describe('ScenarioTree unsaved changes guard', () => {
 
     await waitFor(() => {
       expect(mocks.deleteScenario).toHaveBeenCalledWith('scenario-1')
+      expect(mocks.clearScenarioSession).toHaveBeenCalledWith('scenario-1')
     })
   })
 
@@ -192,6 +200,7 @@ describe('ScenarioTree unsaved changes guard', () => {
     fireEvent.click(screen.getAllByText('Scenario 2')[0])
 
     await waitFor(() => {
+      expect(mocks.resetScenarioSession).toHaveBeenCalledWith('scenario-1')
       expect(mocks.setLastOpenedScenario).toHaveBeenCalledWith('scenario-2', 'Scenario 2')
       expect(mocks.navigate).toHaveBeenCalledWith({
         to: '/flow/$id',
@@ -226,5 +235,19 @@ describe('ScenarioTree unsaved changes guard', () => {
     await waitFor(() => {
       expect(mocks.stopScenario).toHaveBeenCalled()
     })
+  })
+
+  it('renders per-scenario save status indicators from the store map', async () => {
+    mocks.saveStatusByScenarioId = {
+      'scenario-1': 'modified',
+      'scenario-2': 'saving',
+    }
+
+    render(<ScenarioTree />)
+
+    await screen.findAllByText('Scenario 2')
+
+    expect(screen.getByTitle('Save status: unsaved changes')).toBeInTheDocument()
+    expect(screen.getByTitle('Save status: saving')).toBeInTheDocument()
   })
 })

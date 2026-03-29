@@ -3,7 +3,7 @@ import type { ComponentType } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { showConfirmModal } from '@/components/modal/confirm-modal';
 import { cn } from '@/lib/utils';
-import { useScenarioIsDirty } from '@/features/scenario/store/scenario-store';
+import { useScenarioActions, useScenarioIsDirty } from '@/features/scenario/store/scenario-store';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
 import {
   useWorkspaceConsoleOpen,
@@ -50,7 +50,8 @@ export function AppSidebar() {
   const leftPanel = useWorkspaceLeftPanel();
   const lastOpenedScenarioId = useWorkspaceLastOpenedScenarioId();
   const lastOpenedScenarioName = useWorkspaceLastOpenedScenarioName();
-  const { isFlowRoot, isFlowScenarioRoute } = useCurrentFlowScenario();
+  const { isFlowRoot, isFlowScenarioRoute, scenarioId: currentScenarioId } = useCurrentFlowScenario();
+  const { resetScenarioSession } = useScenarioActions();
   const { toggleConsole, toggleLeftPanel } = useWorkspacePanelActions();
   const isFlowWorkspace = isFlowRoot || isFlowScenarioRoute;
 
@@ -76,6 +77,7 @@ export function AppSidebar() {
       return;
     }
 
+    resetScenarioSession(currentScenarioId);
     await navigate({ to });
   };
 
