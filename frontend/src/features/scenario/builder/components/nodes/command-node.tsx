@@ -1,14 +1,7 @@
-import { useMemo } from 'react';
 import type { NodeProps } from '@xyflow/react';
 import { Phone, PhoneIncoming, PhoneOff, Volume2, Hash, Pause, Play, ArrowRightLeft } from 'lucide-react';
 import type { CommandNode as CommandNodeType } from '../../types/scenario';
-import {
-  useFlowEditorEdges,
-  useFlowEditorNodes,
-  useFlowEditorValidationErrors,
-} from '../../store/flow-editor-context';
-import { getAssignedInstanceNode } from '../../lib/instance-assignment';
-import { getInstanceDisplayName } from '../../lib/instance-key';
+import { useFlowEditorValidationErrors } from '../../store/flow-editor-context';
 import { getCommandDisplayNumber } from '../../lib/command-number';
 import { useExecutionNodeState } from '@/features/execution/store/execution-store';
 import { NodeShell } from './node-shell';
@@ -58,12 +51,8 @@ function getCommandSummary(data: CommandNodeType['data']): string | null {
 export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) {
   const Icon = COMMAND_ICONS[data.command as keyof typeof COMMAND_ICONS] ?? Phone;
   const validationErrors = useFlowEditorValidationErrors();
-  const nodes = useFlowEditorNodes();
-  const edges = useFlowEditorEdges();
   const hasError = validationErrors.some((error) => error.nodeId === id);
   const nodeExecState = useExecutionNodeState(id);
-  const instanceNode = useMemo(() => getAssignedInstanceNode(id, nodes, edges), [edges, id, nodes]);
-  const instanceLabel = instanceNode ? getInstanceDisplayName(instanceNode) : 'No instance';
   const details = [
     data.callId ? { label: 'Call ID', value: data.callId } : null,
     data.timeout ? { label: 'Timeout', value: `${data.timeout}ms` } : null,
@@ -74,8 +63,6 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
   return (
     <NodeShell
       nodeId={id}
-      category="Action / Command"
-      source={instanceLabel}
       title={data.label}
       icon={<Icon className="h-4 w-4" />}
       selected={selected}
