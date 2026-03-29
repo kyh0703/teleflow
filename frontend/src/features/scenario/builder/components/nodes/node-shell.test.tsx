@@ -51,7 +51,6 @@ describe('NodeShell side handles', () => {
     render(
       <NodeShell
         nodeId="node-1"
-        category="Action / Command"
         title="Answer"
         icon={<span>icon</span>}
       />
@@ -61,6 +60,7 @@ describe('NodeShell side handles', () => {
     expect(screen.getByTestId('target-target')).toHaveAttribute('data-connectable', 'true');
     expect(screen.getByTestId('source-source')).toHaveAttribute('data-position', 'right');
     expect(screen.getByTestId('source-source')).toHaveAttribute('data-connectable', 'true');
+    expect(screen.queryByText('Action / Command')).not.toBeInTheDocument();
   });
 
   it('renders only the source handle when target is disabled', () => {
@@ -70,7 +70,6 @@ describe('NodeShell side handles', () => {
     render(
       <NodeShell
         nodeId="node-1"
-        category="SIP / Instance"
         title="Instance"
         icon={<span>icon</span>}
         showTargetHandle={false}
@@ -89,7 +88,6 @@ describe('NodeShell side handles', () => {
     render(
       <NodeShell
         nodeId="node-1"
-        category="Action / Command"
         title="Answer"
         icon={<span>icon</span>}
       />

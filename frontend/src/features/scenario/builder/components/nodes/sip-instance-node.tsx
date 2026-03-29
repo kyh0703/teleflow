@@ -40,7 +40,6 @@ export function SipInstanceNode({ data, id, selected }: NodeProps<SipInstanceNod
   return (
     <NodeShell
       nodeId={id}
-      category="SIP / Instance"
       title={displayName}
       icon={<Smartphone className="h-4 w-4" />}
       headerBadge={
