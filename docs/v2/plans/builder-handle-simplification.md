@@ -4,6 +4,9 @@ revision: 1
 status: verified
 branch: feat/v2-builder-handle-simplification
 created_at: 2026-03-29T19:13:43+09:00
+pr_number: 7
+pr_url: https://github.com/kyh0703/sipflow/pull/7
+published_at: 2026-03-29T20:26:24+09:00
 ---
 
 # Builder Handle Simplification
