@@ -2,7 +2,7 @@
 
 ## Active Version
 - 현재 active version은 `v2`다.
-- 진행 중인 plan은 `scenario-save-state-visibility`다.
+- 현재 active plan은 `scenario-save-state-visibility`이며 상태는 `verified`다.
 
 ## Completed Versions
 - `v1`: 2026-03-27 기준 강제 close 처리됐다.
