@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   toggleConsole: vi.fn(),
   toggleLeftPanel: vi.fn(),
   navigate: vi.fn(),
+  toastError: vi.fn(),
   isDirty: false,
   saveNow: vi.fn<(...args: any[]) => Promise<void>>(),
   leftPanel: 'scenario' as 'scenario' | 'palette' | 'closed',
@@ -47,6 +48,12 @@ vi.mock('@/features/scenario/builder/store/flow-editor-context', () => ({
   }),
 }))
 
+vi.mock('sonner', () => ({
+  toast: {
+    error: mocks.toastError,
+  },
+}))
+
 describe('AppSidebar flow persistence guard', () => {
   afterEach(() => {
     document.body.innerHTML = ''
@@ -61,6 +68,7 @@ describe('AppSidebar flow persistence guard', () => {
     mocks.toggleConsole.mockReset()
     mocks.toggleLeftPanel.mockReset()
     mocks.navigate.mockReset()
+    mocks.toastError.mockReset()
   })
 
   it('saves the current scenario before navigating away from the flow route', async () => {
@@ -86,6 +94,18 @@ describe('AppSidebar flow persistence guard', () => {
       expect(mocks.saveNow).toHaveBeenCalledTimes(1)
     })
     expect(mocks.navigate).not.toHaveBeenCalled()
+  })
+
+  it('shows a toast when route navigation throws', async () => {
+    mocks.navigate.mockRejectedValue(new Error('router failed'))
+
+    render(<AppSidebar />)
+    fireEvent.click(screen.getByLabelText('Settings'))
+
+    await waitFor(() => {
+      expect(mocks.navigate).toHaveBeenCalledWith({ to: '/settings/general' })
+      expect(mocks.toastError).toHaveBeenCalledWith('Failed to navigate: Error: router failed')
+    })
   })
 
   it('toggles the active flow nav item closed when clicked again', async () => {
