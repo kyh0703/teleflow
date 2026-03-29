@@ -4,6 +4,9 @@ revision: 1
 status: verified
 branch: fix/v2-flow-edit-persistence
 created_at: 2026-03-29T22:56:00+09:00
+pr_number: 9
+pr_url: https://github.com/kyh0703/sipflow/pull/9
+published_at: 2026-03-29T23:57:22+09:00
 ---
 
 # Flow Edit Persistence
@@ -150,4 +153,5 @@ created_at: 2026-03-29T22:56:00+09:00
   - `2026-03-29`: `cd frontend && npm run build` -> `✓ built in 1.92s`.
 - Open issues:
   - 앱 종료/OS 강제 종료 시점의 pending autosave flush는 이번 범위 밖이다.
+  - PR `#9` is open and waiting for review/merge.
 - Ready for finish: yes
