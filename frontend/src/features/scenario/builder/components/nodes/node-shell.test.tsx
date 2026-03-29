@@ -10,10 +10,6 @@ const storeState = {
   }
 };
 
-const modeState = {
-  interactionMode: 'drag' as 'drag' | 'connect',
-};
-
 vi.mock('@xyflow/react', () => ({
   Position: {
     Left: 'left',
@@ -22,11 +18,6 @@ vi.mock('@xyflow/react', () => ({
     Bottom: 'bottom',
   },
   useConnection: () => storeState.connection,
-  useUpdateNodeInternals: () => vi.fn(),
-}));
-
-vi.mock('../../store/flow-editor-context', () => ({
-  useFlowEditorInteractionMode: () => modeState.interactionMode,
 }));
 
 vi.mock('../limit-handle', () => ({
@@ -52,11 +43,10 @@ vi.mock('../limit-handle', () => ({
   ),
 }));
 
-describe('NodeShell easy-connect handles', () => {
-  it('keeps overlay handles mounted but disabled in drag mode', () => {
+describe('NodeShell side handles', () => {
+  it('renders target and source handles by default', () => {
     storeState.connection.inProgress = false;
     storeState.connection.fromNode = null;
-    modeState.interactionMode = 'drag';
 
     render(
       <NodeShell
@@ -67,14 +57,15 @@ describe('NodeShell easy-connect handles', () => {
       />
     );
 
-    expect(screen.getByTestId('target-target')).toHaveAttribute('data-connectable', 'false');
-    expect(screen.getByTestId('source-source')).toHaveAttribute('data-connectable', 'false');
+    expect(screen.getByTestId('target-target')).toHaveAttribute('data-position', 'left');
+    expect(screen.getByTestId('target-target')).toHaveAttribute('data-connectable', 'true');
+    expect(screen.getByTestId('source-source')).toHaveAttribute('data-position', 'right');
+    expect(screen.getByTestId('source-source')).toHaveAttribute('data-connectable', 'true');
   });
 
-  it('renders only the source handle in connect mode when target is disabled', () => {
+  it('renders only the source handle when target is disabled', () => {
     storeState.connection.inProgress = false;
     storeState.connection.fromNode = null;
-    modeState.interactionMode = 'connect';
 
     render(
       <NodeShell
@@ -91,10 +82,9 @@ describe('NodeShell easy-connect handles', () => {
     expect(screen.getByTestId('source-source')).toHaveAttribute('data-connectable', 'true');
   });
 
-  it('hides the source handle while another node is starting a connection in connect mode', () => {
+  it('disables non-source start handles while another node is connecting', () => {
     storeState.connection.inProgress = true;
     storeState.connection.fromNode = { id: 'other-node' };
-    modeState.interactionMode = 'connect';
 
     render(
       <NodeShell
@@ -107,6 +97,6 @@ describe('NodeShell easy-connect handles', () => {
 
     expect(screen.getByTestId('target-target')).toHaveAttribute('data-position', 'left');
     expect(screen.getByTestId('target-target')).toHaveAttribute('data-connectable', 'true');
-    expect(screen.queryByTestId('source-source')).not.toBeInTheDocument();
+    expect(screen.getByTestId('source-source')).toHaveAttribute('data-connectable', 'false');
   });
 });

@@ -1,11 +1,5 @@
-import { useEffect, useMemo } from 'react';
-import {
-  BaseEdge,
-  EdgeLabelRenderer,
-  useInternalNode,
-  type EdgeProps,
-} from '@xyflow/react';
-import { getEdgeParams, toPositionByInternalNode } from '../lib/easy-connection';
+import { useEffect } from 'react';
+import { BaseEdge, EdgeLabelRenderer, type EdgeProps } from '@xyflow/react';
 import {
   useExecutionActions,
   useExecutionEdgeAnimations,
@@ -41,22 +35,7 @@ export function BranchEdge({
 }: EdgeProps) {
   const edgeAnimations = useExecutionEdgeAnimations(id);
   const { removeEdgeAnimation } = useExecutionActions();
-  const sourceNode = useInternalNode(source);
-  const targetNode = useInternalNode(target);
-  const edgeGeometry = useMemo(() => {
-    const fallback = getStraightEdgePath(sourceX, sourceY, targetX, targetY);
-
-    if (!sourceNode || !targetNode) {
-      return fallback;
-    }
-
-    const { sx, sy, tx, ty } = getEdgeParams(
-      toPositionByInternalNode(sourceNode),
-      toPositionByInternalNode(targetNode)
-    );
-
-    return getStraightEdgePath(sx, sy, tx, ty);
-  }, [sourceNode, sourceX, sourceY, targetNode, targetX, targetY]);
+  const edgeGeometry = getStraightEdgePath(sourceX, sourceY, targetX, targetY);
 
   const edgeData = data as BranchEdgeData | undefined;
   const branchType = edgeData?.branchType;

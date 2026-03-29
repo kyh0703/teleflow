@@ -3,10 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Canvas } from './canvas';
 
-const modeState = {
-  interactionMode: 'drag' as 'drag' | 'connect',
-};
-
 vi.mock('@xyflow/react/dist/base.css', () => ({}));
 
 vi.mock('@xyflow/react', () => ({
@@ -49,7 +45,7 @@ vi.mock('../edges/branch-edge', () => ({
 }));
 
 vi.mock('./canvas-toolbar', () => ({
-  CanvasToolbar: ({ mode }: { mode: string }) => <div data-testid="canvas-toolbar">{mode}</div>,
+  CanvasToolbar: () => <div data-testid="canvas-toolbar" />,
 }));
 
 vi.mock('./helper-lines', () => ({
@@ -73,7 +69,6 @@ vi.mock('../store/flow-editor-context', () => ({
   useFlowEditorNodes: () => [],
   useFlowEditorEdges: () => [],
   useFlowEditorHorizontalLine: () => undefined,
-  useFlowEditorInteractionMode: () => modeState.interactionMode,
   useFlowEditorVerticalLine: () => undefined,
   useFlowEditorCanUndo: () => false,
   useFlowEditorCanRedo: () => false,
@@ -83,7 +78,6 @@ vi.mock('../store/flow-editor-context', () => ({
     onEdgesChange: vi.fn(),
     onConnect: vi.fn(),
     addNode: vi.fn(),
-    setInteractionMode: vi.fn(),
     setSelectedNode: vi.fn(),
     setDirty: vi.fn(),
     undo: vi.fn(),
@@ -138,30 +132,17 @@ vi.mock('sonner', () => ({
   },
 }));
 
-describe('Canvas connect modifier mode', () => {
+describe('Canvas default interaction', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('uses drag mode by default', () => {
-    modeState.interactionMode = 'drag';
-
+  it('keeps dragging and connecting enabled together', () => {
     render(<Canvas />);
 
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-draggable', 'true');
-    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-connectable', 'false');
-    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connect-on-click', 'false');
-    expect(screen.getByTestId('canvas-toolbar')).toHaveTextContent('drag');
-  });
-
-  it('enables click connect in connect mode', () => {
-    modeState.interactionMode = 'connect';
-
-    render(<Canvas />);
-
-    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-draggable', 'false');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-connectable', 'true');
-    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connect-on-click', 'true');
-    expect(screen.getByTestId('canvas-toolbar')).toHaveTextContent('connect');
+    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connect-on-click', 'false');
+    expect(screen.getByTestId('canvas-toolbar')).toBeInTheDocument();
   });
 });

@@ -1,15 +1,13 @@
-import { GitBranch, Hand, Play, Save, Square } from 'lucide-react';
+import { Play, Save, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { ScenarioSaveStatus } from '@/features/scenario/store/scenario-store';
 import type { FlowInteractionMode } from '../hooks/use-flow-editor-controller';
 
 interface CanvasToolbarProps {
-  mode: FlowInteractionMode;
   canSave: boolean;
   canRun: boolean;
   isRunning: boolean;
-  onModeChange: (mode: FlowInteractionMode) => void;
   onSave: () => void;
   onRunToggle: () => void;
   saveStatus: ScenarioSaveStatus;
@@ -44,11 +42,9 @@ function getSaveStatusLabel(saveStatus: ScenarioSaveStatus) {
 }
 
 export function CanvasToolbar({
-  mode,
   canSave,
   canRun,
   isRunning,
-  onModeChange,
   onSave,
   onRunToggle,
   saveStatus,
