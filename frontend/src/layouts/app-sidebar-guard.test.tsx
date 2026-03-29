@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   toggleLeftPanel: vi.fn(),
   navigate: vi.fn(),
   isDirty: false,
+  resetScenarioSession: vi.fn(),
   leftPanel: 'scenario' as 'scenario' | 'palette' | 'closed',
   showConfirmModal: vi.fn<(...args: any[]) => Promise<boolean>>(),
 }))
@@ -39,6 +40,9 @@ vi.mock('@/features/scenario/hooks/use-current-flow-scenario', () => ({
 
 vi.mock('@/features/scenario/store/scenario-store', () => ({
   useScenarioIsDirty: () => mocks.isDirty,
+  useScenarioActions: () => ({
+    resetScenarioSession: mocks.resetScenarioSession,
+  }),
 }))
 
 vi.mock('@/components/modal/confirm-modal', () => ({
@@ -53,6 +57,7 @@ describe('AppSidebar unsaved changes route guard', () => {
   beforeEach(() => {
     mocks.pathname = '/flow/scenario-1'
     mocks.isDirty = false
+    mocks.resetScenarioSession.mockReset()
     mocks.leftPanel = 'scenario'
     mocks.toggleConsole.mockReset()
     mocks.toggleLeftPanel.mockReset()
@@ -81,6 +86,7 @@ describe('AppSidebar unsaved changes route guard', () => {
     fireEvent.click(screen.getByLabelText('Settings'))
 
     await waitFor(() => {
+      expect(mocks.resetScenarioSession).toHaveBeenCalledWith('scenario-1')
       expect(mocks.navigate).toHaveBeenCalledWith({ to: '/settings/general' })
     })
   })

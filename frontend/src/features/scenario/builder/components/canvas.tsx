@@ -15,6 +15,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/base.css';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
+import { useScenarioSaveStatus } from '@/features/scenario/store/scenario-store';
 import {
   useFlowEditorActions,
   useFlowEditorEdges,
@@ -51,6 +52,7 @@ export function Canvas() {
   const nodes = useFlowEditorNodes();
   const edges = useFlowEditorEdges();
   const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
+  const saveStatus = useScenarioSaveStatus();
   const activeScenarioId = useExecutionActiveScenarioId();
   const horizontalLine = useFlowEditorHorizontalLine();
   const verticalLine = useFlowEditorVerticalLine();
@@ -320,6 +322,7 @@ export function Canvas() {
             onRunToggle={() => {
               void handleRunToggle();
             }}
+            saveStatus={saveStatus}
           />
         </div>
       </div>
