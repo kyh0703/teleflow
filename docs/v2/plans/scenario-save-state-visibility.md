@@ -4,6 +4,9 @@ revision: 1
 status: verified
 branch: feat/v2-scenario-save-state-visibility
 created_at: 2026-03-29T20:08:00+09:00
+pr_number: 6
+pr_url: https://github.com/kyh0703/sipflow/pull/6
+published_at: 2026-03-29T20:15:23+09:00
 ---
 
 # Scenario Save State Visibility
@@ -138,13 +141,20 @@ created_at: 2026-03-29T20:08:00+09:00
 - Open review questions:
   - whether the lockfile drift should be corrected in a separate dependency hygiene change
 
-**Ready for finalize:** no
+**Ready for finalize:** yes
 
 ## Finalize Entry Criteria
 - verify handoff is complete
 
 ## Handoff to Finalize
 - Review summary:
+  - save status is now visible in the toolbar and scenario tree with per-scenario state tracking
 - Commit list:
+  - `2a19a37 Make scenario save state visible where users edit and switch flows`
 - Docs updated:
+  - `docs/STATE.md`
+  - `docs/ROADMAP.md`
+  - `docs/v2/designs/2026-03-29-v2-scenario-save-state-visibility.md`
+  - `docs/v2/plans/scenario-save-state-visibility.md`
 - Follow-up candidates:
+  - sync `frontend/package-lock.json` with `package.json` so `npm ci` works again
