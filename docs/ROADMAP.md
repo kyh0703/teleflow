@@ -1,8 +1,8 @@
 # Roadmap
 
 ## Active Version
-- 현재 active version은 `none`이다.
-- 진행 중인 plan은 없다.
+- 현재 active version은 `v2`다.
+- 진행 중인 plan은 `scenario-save-state-visibility`다.
 
 ## Completed Versions
 - `v1`: 2026-03-27 기준 강제 close 처리됐다.
@@ -15,5 +15,5 @@
 - 더 오래된 이력은 [v1/completed/](v1/completed/)와 [v1/research/](v1/research/)에 보존했다.
 
 ## Next Workflow
-- 다음 작업은 새 `docs/vN/`을 여는 것이다.
-- 이후 설계, 리서치, plan은 새 version 디렉터리에서 다시 시작한다.
+- 다음 작업은 `v2` 안에서 UI/UX 개선 feature를 handoff 단위로 추가하는 것이다.
+- handoff가 준비되면 같은 `docs/v2/` 아래에서 planning, exec-plan, verify-plan으로 이어간다.

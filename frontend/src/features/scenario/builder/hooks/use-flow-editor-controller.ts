@@ -99,7 +99,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
   const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
   const isDirty = useScenarioIsDirty();
   const pbxInstances = usePbxInstances();
-  const { resetScenarioSession, setDirty, setSaveStatus } = useScenarioActions();
+  const { setDirty, setSaveStatus } = useScenarioActions();
 
   const [nodes, setNodes, onNodesStateChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesStateChange] = useEdgesState<Edge>([]);
@@ -112,13 +112,19 @@ export function useFlowEditorController(): FlowEditorContextValue {
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
   const selectedNodeIdRef = useRef(selectedNodeId);
+  const setCurrentScenarioDirty = useCallback(
+    (dirty: boolean) => {
+      setDirty(currentScenarioId, dirty);
+    },
+    [currentScenarioId, setDirty]
+  );
   const { canUndo, canRedo, pushHistory, resetHistory, undo, redo } = useUndoRedo({
     nodesRef,
     edgesRef,
     setNodes,
     setEdges,
     setSelectedNodeId,
-    setDirty,
+    setDirty: setCurrentScenarioDirty,
   });
 
   useEffect(() => {
@@ -160,10 +166,17 @@ export function useFlowEditorController(): FlowEditorContextValue {
       setNodes(snapshot.nodes);
       setEdges(snapshot.edges);
       resetTransientState();
-      setDirty(false);
-      setSaveStatus('saved');
+      setCurrentScenarioDirty(false);
+      setSaveStatus(currentScenarioId, 'saved');
     },
-    [resetTransientState, setDirty, setEdges, setNodes, setSaveStatus]
+    [
+      currentScenarioId,
+      resetTransientState,
+      setCurrentScenarioDirty,
+      setEdges,
+      setNodes,
+      setSaveStatus,
+    ]
   );
 
   const toFlowJSON = useCallback(() => {
@@ -228,24 +241,23 @@ export function useFlowEditorController(): FlowEditorContextValue {
     }
 
     try {
-      setSaveStatus('saving');
+      setSaveStatus(currentScenarioId, 'saving');
       await SaveScenario(currentScenarioId, toFlowJSON());
-      setDirty(false);
-      setSaveStatus('saved');
+      setCurrentScenarioDirty(false);
+      setSaveStatus(currentScenarioId, 'saved');
       console.log('[Manual Save] Saved scenario:', currentScenarioId);
     } catch (error) {
-      setSaveStatus('modified');
+      setSaveStatus(currentScenarioId, 'modified');
       console.error('[Manual Save] Failed:', error);
       throw error;
     }
-  }, [currentScenarioId, isDirty, setDirty, setSaveStatus, toFlowJSON]);
+  }, [currentScenarioId, isDirty, setCurrentScenarioDirty, setSaveStatus, toFlowJSON]);
 
   useEffect(() => {
     let cancelled = false;
 
     if (!currentScenarioId) {
       clearCanvas();
-      resetScenarioSession();
       return () => {
         cancelled = true;
       };
@@ -275,7 +287,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
     return () => {
       cancelled = true;
     };
-  }, [clearCanvas, currentScenarioId, loadFlowSnapshot, resetScenarioSession]);
+  }, [clearCanvas, currentScenarioId, loadFlowSnapshot]);
 
   useEffect(() => {
     if (!currentScenarioId || !isDirty) {
@@ -326,7 +338,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
         onNodesStateChange(changes);
 
         if (hasPersistentChange) {
-          setDirty(true);
+          setCurrentScenarioDirty(true);
         }
       },
       onEdgesChange: (changes) => {
@@ -340,7 +352,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
         onEdgesStateChange(changes);
 
         if (hasPersistentChange) {
-          setDirty(true);
+          setCurrentScenarioDirty(true);
         }
       },
       onConnect: (connection) => {
@@ -390,12 +402,12 @@ export function useFlowEditorController(): FlowEditorContextValue {
         }
 
         setEdges((currentEdges) => addEdge(newEdge, currentEdges));
-        setDirty(true);
+        setCurrentScenarioDirty(true);
       },
       addNode: (node) => {
         pushHistory();
         setNodes((currentNodes) => [...currentNodes, node]);
-        setDirty(true);
+        setCurrentScenarioDirty(true);
       },
       addElements: (nextNodes, nextEdges) => {
         if (nextNodes.length === 0 && nextEdges.length === 0) {
@@ -413,7 +425,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
           ...nextEdges,
         ]);
         setSelectedNodeId(nextNodes.length === 1 ? nextNodes[0].id : null);
-        setDirty(true);
+        setCurrentScenarioDirty(true);
       },
       removeSelectedElements: () => {
         const selectedNodeIds = new Set(
@@ -446,7 +458,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
           currentEdges.filter((edge) => !selectedEdgeIds.has(edge.id))
         );
         setSelectedNodeId(null);
-        setDirty(true);
+        setCurrentScenarioDirty(true);
       },
       updateNodeData: (nodeId, data) => {
         pushHistory();
@@ -455,12 +467,14 @@ export function useFlowEditorController(): FlowEditorContextValue {
             node.id === nodeId ? { ...node, data: { ...node.data, ...data } } : node
           )
         );
-        setDirty(true);
+        setCurrentScenarioDirty(true);
       },
       setSelectedNode: (nodeId) => {
         setSelectedNodeId(nodeId);
       },
-      setDirty,
+      setDirty: (dirty) => {
+        setCurrentScenarioDirty(dirty);
+      },
       saveNow,
       setValidationErrors: (errors) => {
         setValidationErrors(errors);
@@ -477,13 +491,14 @@ export function useFlowEditorController(): FlowEditorContextValue {
     }),
     [
       clearCanvas,
+      currentScenarioId,
       loadFromJSON,
       onEdgesStateChange,
       onNodesStateChange,
       pushHistory,
       redo,
       saveNow,
-      setDirty,
+      setCurrentScenarioDirty,
       setEdges,
       setNodes,
       setInteractionMode,

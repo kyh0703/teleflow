@@ -14,6 +14,7 @@ describe('CanvasToolbar', () => {
         onModeChange={vi.fn()}
         onSave={vi.fn()}
         onRunToggle={vi.fn()}
+        saveStatus="saved"
       />,
     )
 
@@ -35,9 +36,50 @@ describe('CanvasToolbar', () => {
         onModeChange={vi.fn()}
         onSave={vi.fn()}
         onRunToggle={vi.fn()}
+        saveStatus="saved"
       />,
     )
 
     expect(screen.getByRole('button', { name: 'Toggle interaction mode' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('surfaces the current save status through tone metadata', () => {
+    const { rerender } = render(
+      <CanvasToolbar
+        mode="drag"
+        canSave
+        canRun
+        isRunning={false}
+        onModeChange={vi.fn()}
+        onSave={vi.fn()}
+        onRunToggle={vi.fn()}
+        saveStatus="modified"
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'Save scenario' })).toHaveAttribute('data-save-status', 'modified')
+    expect(screen.getByRole('button', { name: 'Save scenario' })).toHaveAttribute(
+      'title',
+      'Save scenario (Ctrl+S) • unsaved changes',
+    )
+
+    rerender(
+      <CanvasToolbar
+        mode="drag"
+        canSave
+        canRun
+        isRunning={false}
+        onModeChange={vi.fn()}
+        onSave={vi.fn()}
+        onRunToggle={vi.fn()}
+        saveStatus="saved"
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'Save scenario' })).toHaveAttribute('data-save-status', 'saved')
+    expect(screen.getByRole('button', { name: 'Save scenario' })).toHaveAttribute(
+      'title',
+      'Save scenario (Ctrl+S) • saved',
+    )
   })
 })
