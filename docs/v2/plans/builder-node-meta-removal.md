@@ -4,6 +4,9 @@ revision: 1
 status: verified
 branch: feat/v2-builder-node-meta-removal
 created_at: 2026-03-29T22:49:29+09:00
+pr_number: 10
+pr_url: https://github.com/kyh0703/sipflow/pull/10
+published_at: 2026-03-30T00:03:19+09:00
 ---
 
 # Builder Node Meta Removal
@@ -146,13 +149,13 @@ created_at: 2026-03-29T22:49:29+09:00
 - Review summary:
   - builder node 공통 헤더에서 category/source 메타를 제거하고, 그 메타를 위해서만 존재하던 command/event instance lookup을 같이 정리했다.
 - Finish decision:
-  - `Keep as-is`
+  - `Push and create PR`
 - Finish rationale:
-  - 현재 변경은 isolated feature branch/worktree가 아니라 `main`의 기존 dirty workspace에서 직접 만들어졌다.
-  - `frontend/package-lock.json`, `frontend/wailsjs/runtime/*`, untracked completed docs 등 unrelated local changes가 이미 있어서 local merge/PR 자동화 범위를 안전하게 분리할 수 없다.
-  - remote `origin`에는 `feat/v2-builder-node-meta-removal` head가 없어서 기존 PR도 없다.
+  - 기존 dirty workspace 위에서 작업했지만, feature branch를 분기한 뒤 이번 변경 파일만 선택 커밋해서 PR 범위를 분리했다.
+  - unrelated local changes(`frontend/package-lock.json`, `frontend/wailsjs/runtime/*`, untracked completed docs)는 branch에 남겨 두고 PR에는 포함하지 않았다.
+  - PR `#10`을 생성했고 merge 전까지 plan은 `docs/v2/plans/`에 유지한다.
 - Commit list:
-  - none
+  - `2fb748f` — `Remove redundant builder node metadata from the canvas`
 - Docs updated:
   - `docs/v2/designs/2026-03-29-v2-builder-node-meta-removal.md`
   - `docs/v2/plans/builder-node-meta-removal.md`
