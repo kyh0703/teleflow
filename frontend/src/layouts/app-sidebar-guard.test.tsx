@@ -7,10 +7,10 @@ const mocks = vi.hoisted(() => ({
   toggleConsole: vi.fn(),
   toggleLeftPanel: vi.fn(),
   navigate: vi.fn(),
+  toastError: vi.fn(),
   isDirty: false,
-  resetScenarioSession: vi.fn(),
+  saveNow: vi.fn<(...args: any[]) => Promise<void>>(),
   leftPanel: 'scenario' as 'scenario' | 'palette' | 'closed',
-  showConfirmModal: vi.fn<(...args: any[]) => Promise<boolean>>(),
 }))
 
 vi.mock('@tanstack/react-router', () => ({
@@ -40,16 +40,21 @@ vi.mock('@/features/scenario/hooks/use-current-flow-scenario', () => ({
 
 vi.mock('@/features/scenario/store/scenario-store', () => ({
   useScenarioIsDirty: () => mocks.isDirty,
-  useScenarioActions: () => ({
-    resetScenarioSession: mocks.resetScenarioSession,
+}))
+
+vi.mock('@/features/scenario/builder/store/flow-editor-context', () => ({
+  useOptionalFlowEditorActions: () => ({
+    saveNow: mocks.saveNow,
   }),
 }))
 
-vi.mock('@/components/modal/confirm-modal', () => ({
-  showConfirmModal: mocks.showConfirmModal,
+vi.mock('sonner', () => ({
+  toast: {
+    error: mocks.toastError,
+  },
 }))
 
-describe('AppSidebar unsaved changes route guard', () => {
+describe('AppSidebar flow persistence guard', () => {
   afterEach(() => {
     document.body.innerHTML = ''
   })
@@ -57,37 +62,49 @@ describe('AppSidebar unsaved changes route guard', () => {
   beforeEach(() => {
     mocks.pathname = '/flow/scenario-1'
     mocks.isDirty = false
-    mocks.resetScenarioSession.mockReset()
+    mocks.saveNow.mockReset()
+    mocks.saveNow.mockResolvedValue(undefined)
     mocks.leftPanel = 'scenario'
     mocks.toggleConsole.mockReset()
     mocks.toggleLeftPanel.mockReset()
     mocks.navigate.mockReset()
-    mocks.showConfirmModal.mockReset()
+    mocks.toastError.mockReset()
   })
 
-  it('does not navigate when user cancels the route change', async () => {
+  it('saves the current scenario before navigating away from the flow route', async () => {
     mocks.isDirty = true
-    mocks.showConfirmModal.mockResolvedValue(false)
 
     render(<AppSidebar />)
     fireEvent.click(screen.getByLabelText('Settings'))
 
     await waitFor(() => {
-      expect(mocks.showConfirmModal).toHaveBeenCalled()
+      expect(mocks.saveNow).toHaveBeenCalledTimes(1)
+      expect(mocks.navigate).toHaveBeenCalledWith({ to: '/settings/general' })
+    })
+  })
+
+  it('blocks route navigation when saving the current scenario fails', async () => {
+    mocks.isDirty = true
+    mocks.saveNow.mockRejectedValue(new Error('save failed'))
+
+    render(<AppSidebar />)
+    fireEvent.click(screen.getByLabelText('Settings'))
+
+    await waitFor(() => {
+      expect(mocks.saveNow).toHaveBeenCalledTimes(1)
     })
     expect(mocks.navigate).not.toHaveBeenCalled()
   })
 
-  it('navigates when user confirms the route change', async () => {
-    mocks.isDirty = true
-    mocks.showConfirmModal.mockResolvedValue(true)
+  it('shows a toast when route navigation throws', async () => {
+    mocks.navigate.mockRejectedValue(new Error('router failed'))
 
     render(<AppSidebar />)
     fireEvent.click(screen.getByLabelText('Settings'))
 
     await waitFor(() => {
-      expect(mocks.resetScenarioSession).toHaveBeenCalledWith('scenario-1')
       expect(mocks.navigate).toHaveBeenCalledWith({ to: '/settings/general' })
+      expect(mocks.toastError).toHaveBeenCalledWith('Failed to navigate: Error: router failed')
     })
   })
 

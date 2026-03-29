@@ -5,13 +5,13 @@ import { ScenarioTree } from './scenario-tree'
 
 const mocks = vi.hoisted(() => ({
   isDirty: false,
+  saveNow: vi.fn<(...args: any[]) => Promise<void>>(),
   saveStatusByScenarioId: {} as Record<string, 'saved' | 'modified' | 'saving'>,
   currentScenarioId: 'scenario-1',
   lastOpenedScenarioId: null as string | null,
   executionStatus: 'idle',
   activeExecutionScenarioId: null as string | null,
   clearScenarioSession: vi.fn(),
-  resetScenarioSession: vi.fn(),
   resetExecution: vi.fn(),
   setLastOpenedScenario: vi.fn(),
   setLeftPanel: vi.fn(),
@@ -44,7 +44,12 @@ vi.mock('../store/scenario-store', () => ({
   useScenarioSaveStatusMap: () => mocks.saveStatusByScenarioId,
   useScenarioActions: () => ({
     clearScenarioSession: mocks.clearScenarioSession,
-    resetScenarioSession: mocks.resetScenarioSession,
+  }),
+}))
+
+vi.mock('../builder/store/flow-editor-context', () => ({
+  useOptionalFlowEditorActions: () => ({
+    saveNow: mocks.saveNow,
   }),
 }))
 
@@ -88,20 +93,21 @@ vi.mock('@/components/modal/text-input-modal', () => ({
   showTextInputModal: mocks.showTextInputModal,
 }))
 
-describe('ScenarioTree unsaved changes guard', () => {
+describe('ScenarioTree flow persistence', () => {
   afterEach(() => {
     cleanup()
   })
 
   beforeEach(() => {
     mocks.isDirty = false
+    mocks.saveNow.mockReset()
+    mocks.saveNow.mockResolvedValue(undefined)
     mocks.saveStatusByScenarioId = {}
     mocks.currentScenarioId = 'scenario-1'
     mocks.lastOpenedScenarioId = null
     mocks.executionStatus = 'idle'
     mocks.activeExecutionScenarioId = null
     mocks.clearScenarioSession.mockReset()
-    mocks.resetScenarioSession.mockReset()
     mocks.resetExecution.mockReset()
     mocks.setLastOpenedScenario.mockReset()
     mocks.setLeftPanel.mockReset()
@@ -121,7 +127,8 @@ describe('ScenarioTree unsaved changes guard', () => {
     ])
   })
 
-  it('creates a new scenario from the modal input and opens the editor route', async () => {
+  it('creates a new scenario from the modal input and saves the current one first', async () => {
+    mocks.isDirty = true
     mocks.showTextInputModal.mockResolvedValue('Scenario 3')
     mocks.createScenario.mockResolvedValue({ id: 'scenario-3', name: 'Scenario 3' })
 
@@ -137,8 +144,8 @@ describe('ScenarioTree unsaved changes guard', () => {
         placeholder: 'Scenario name',
         confirmLabel: 'Create',
       })
+      expect(mocks.saveNow).toHaveBeenCalledTimes(1)
       expect(mocks.createScenario).toHaveBeenCalledWith('Scenario 3')
-      expect(mocks.resetScenarioSession).toHaveBeenCalledWith('scenario-1')
       expect(mocks.navigate).toHaveBeenCalledWith({
         to: '/flow/$id',
         params: { id: 'scenario-3' },
@@ -147,18 +154,20 @@ describe('ScenarioTree unsaved changes guard', () => {
     })
   })
 
-  it('does not switch when user cancels the discard confirmation', async () => {
+  it('does not create a new scenario when saving the current one fails', async () => {
     mocks.isDirty = true
-    mocks.showConfirmModal.mockResolvedValue(false)
+    mocks.saveNow.mockRejectedValue(new Error('save failed'))
+    mocks.showTextInputModal.mockResolvedValue('Scenario 3')
 
     render(<ScenarioTree />)
 
     await screen.findAllByText('Scenario 2')
-    fireEvent.click(screen.getAllByText('Scenario 2')[0])
+    fireEvent.click(screen.getByText('New Scenario'))
 
     await waitFor(() => {
-      expect(mocks.showConfirmModal).toHaveBeenCalled()
+      expect(mocks.saveNow).toHaveBeenCalledTimes(1)
     })
+    expect(mocks.createScenario).not.toHaveBeenCalled()
     expect(mocks.navigate).not.toHaveBeenCalled()
   })
 
@@ -190,9 +199,8 @@ describe('ScenarioTree unsaved changes guard', () => {
     })
   })
 
-  it('switches when user confirms discarding unsaved changes', async () => {
+  it('saves the current scenario before switching to another one', async () => {
     mocks.isDirty = true
-    mocks.showConfirmModal.mockResolvedValue(true)
 
     render(<ScenarioTree />)
 
@@ -200,7 +208,7 @@ describe('ScenarioTree unsaved changes guard', () => {
     fireEvent.click(screen.getAllByText('Scenario 2')[0])
 
     await waitFor(() => {
-      expect(mocks.resetScenarioSession).toHaveBeenCalledWith('scenario-1')
+      expect(mocks.saveNow).toHaveBeenCalledTimes(1)
       expect(mocks.setLastOpenedScenario).toHaveBeenCalledWith('scenario-2', 'Scenario 2')
       expect(mocks.navigate).toHaveBeenCalledWith({
         to: '/flow/$id',
@@ -208,6 +216,21 @@ describe('ScenarioTree unsaved changes guard', () => {
         search: { name: 'Scenario 2' },
       })
     })
+  })
+
+  it('does not switch scenarios when saving the current one fails', async () => {
+    mocks.isDirty = true
+    mocks.saveNow.mockRejectedValue(new Error('save failed'))
+
+    render(<ScenarioTree />)
+
+    await screen.findAllByText('Scenario 2')
+    fireEvent.click(screen.getAllByText('Scenario 2')[0])
+
+    await waitFor(() => {
+      expect(mocks.saveNow).toHaveBeenCalledTimes(1)
+    })
+    expect(mocks.navigate).not.toHaveBeenCalled()
   })
 
   it('runs a scenario directly from the row action without switching selection', async () => {
