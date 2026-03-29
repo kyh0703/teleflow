@@ -1,13 +1,8 @@
-import { useEffect, type ReactNode } from 'react';
-import {
-  Position,
-  useConnection,
-  useUpdateNodeInternals,
-} from '@xyflow/react';
+import { type ReactNode } from 'react';
+import { Position, useConnection } from '@xyflow/react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { LimitHandle } from '../limit-handle';
-import { useFlowEditorInteractionMode } from '../../store/flow-editor-context';
 
 type NodeStatus = 'running' | 'completed' | 'failed' | 'error' | null;
 
@@ -63,17 +58,7 @@ function getRingClassName(status: NodeStatus) {
 }
 
 const invisibleHandleClassName =
-  '!absolute !left-0 !right-0 !top-0 !bottom-0 !h-full !w-full !transform-none !rounded-none !border-none !bg-transparent !opacity-0';
-
-const fullOverlayHandleStyle = {
-  left: 0,
-  top: 0,
-  right: 0,
-  bottom: 0,
-  width: '100%',
-  height: '100%',
-  transform: 'none',
-};
+  '!h-3 !w-3 !border-2 !border-background !bg-slate-500 transition-colors';
 
 export function NodeShell({
   nodeId,
@@ -89,23 +74,21 @@ export function NodeShell({
   showTargetHandle = true,
 }: NodeShellProps) {
   const statusBadge = getStatusBadge(status);
-  const interactionMode = useFlowEditorInteractionMode();
   const connection = useConnection();
-  const updateNodeInternals = useUpdateNodeInternals();
   const connectionNodeId = connection.fromNode?.id ?? null;
   const isConnecting = connection.inProgress;
   const isSourceNode = connectionNodeId === nodeId;
   const isTarget = isConnecting && connectionNodeId !== nodeId;
-  const isConnectMode = interactionMode === 'connect';
-  const showSourceHandle = !isConnecting || isSourceNode;
-  const overlayHandleClassName = cn(
+  const targetHandleClassName = cn(
     invisibleHandleClassName,
-    isConnectMode ? '!pointer-events-auto' : '!pointer-events-none'
+    isTarget && '!bg-blue-500',
+    selected && '!bg-primary'
   );
-
-  useEffect(() => {
-    updateNodeInternals(nodeId);
-  }, [isConnectMode, nodeId, updateNodeInternals]);
+  const sourceHandleClassName = cn(
+    invisibleHandleClassName,
+    isSourceNode && '!bg-slate-700',
+    selected && '!bg-primary'
+  );
 
   return (
     <div
@@ -124,37 +107,22 @@ export function NodeShell({
           position={Position.Left}
           id="target"
           connectionCount={1}
-          className={overlayHandleClassName}
-          isConnectable={isConnectMode && (!isConnecting || isTarget)}
-          style={{
-            ...fullOverlayHandleStyle,
-            zIndex: isConnectMode ? (isTarget ? 32 : 30) : 0,
-          }}
+          className={targetHandleClassName}
+          isConnectable={!isConnecting || isTarget}
           isConnectableStart={false}
         />
       )}
-      {showSourceHandle && (
-        <LimitHandle
-          type="source"
-          position={Position.Right}
-          id="source"
-          connectionCount={1}
-          className={overlayHandleClassName}
-          isConnectable={isConnectMode && (!isConnecting || isSourceNode)}
-          style={{
-            ...fullOverlayHandleStyle,
-            zIndex: isConnectMode ? (isSourceNode ? 31 : 30) : 0,
-          }}
-          isConnectableEnd={false}
-        />
-      )}
+      <LimitHandle
+        type="source"
+        position={Position.Right}
+        id="source"
+        connectionCount={1}
+        className={sourceHandleClassName}
+        isConnectable={!isConnecting || isSourceNode}
+        isConnectableEnd={false}
+      />
 
-      <div
-        className={cn(
-          'relative z-10 mx-3 my-2 rounded-[14px]',
-          isConnectMode && 'pointer-events-none'
-        )}
-      >
+      <div className="relative z-10 mx-3 my-2 rounded-[14px]">
         <div className="px-4 pt-3 pb-3">
           <div className="mb-3 flex items-center justify-between gap-3 text-[11px] text-muted-foreground">
             <div className="flex min-w-0 items-center gap-2">

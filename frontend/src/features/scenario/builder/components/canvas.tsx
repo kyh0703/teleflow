@@ -19,7 +19,6 @@ import {
   useFlowEditorActions,
   useFlowEditorEdges,
   useFlowEditorHorizontalLine,
-  useFlowEditorInteractionMode,
   useFlowEditorNodes,
   useFlowEditorVerticalLine,
 } from '../store/flow-editor-context';
@@ -51,7 +50,6 @@ export function Canvas() {
 
   const nodes = useFlowEditorNodes();
   const edges = useFlowEditorEdges();
-  const interactionMode = useFlowEditorInteractionMode();
   const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
   const activeScenarioId = useExecutionActiveScenarioId();
   const horizontalLine = useFlowEditorHorizontalLine();
@@ -62,7 +60,6 @@ export function Canvas() {
     onEdgesChange,
     onConnect,
     addNode,
-    setInteractionMode,
     setSelectedNode,
     setDirty,
   } = useFlowEditorActions();
@@ -139,18 +136,10 @@ export function Canvas() {
   };
 
   const onNodeClick = (_event: React.MouseEvent, node: Node) => {
-    if (interactionMode !== 'drag') {
-      return;
-    }
-
     selectNode(node.id);
   };
 
   const onPaneClick = () => {
-    if (interactionMode !== 'drag') {
-      return;
-    }
-
     setSelectedNode(null);
   };
 
@@ -279,10 +268,6 @@ export function Canvas() {
   };
 
   const handleSelectionChange = ({ nodes: selectedNodes }: OnSelectionChangeParams<Node, Edge>) => {
-    if (interactionMode !== 'drag') {
-      return;
-    }
-
     setSelectedNode(selectedNodes.length === 1 ? selectedNodes[0].id : null);
   };
 
@@ -311,10 +296,10 @@ export function Canvas() {
         isValidConnection={isValidConnection}
         connectionLineStyle={connectionLineStyle}
         connectionLineComponent={ConnectionLine}
-        connectOnClick={interactionMode === 'connect'}
+        connectOnClick={false}
         connectionRadius={28}
-        nodesDraggable={interactionMode === 'drag'}
-        nodesConnectable={interactionMode === 'connect'}
+        nodesDraggable
+        nodesConnectable
         defaultEdgeOptions={defaultEdgeOptions}
         fitView
       >
@@ -329,8 +314,6 @@ export function Canvas() {
             canSave={Boolean(currentScenarioId)}
             canRun={canRunCurrentScenario}
             isRunning={isCurrentScenarioRunning}
-            mode={interactionMode}
-            onModeChange={setInteractionMode}
             onSave={() => {
               void handleSave();
             }}
