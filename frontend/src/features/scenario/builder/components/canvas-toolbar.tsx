@@ -2,7 +2,6 @@ import { Play, Save, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { ScenarioSaveStatus } from '@/features/scenario/store/scenario-store';
-import type { FlowInteractionMode } from '../hooks/use-flow-editor-controller';
 
 interface CanvasToolbarProps {
   canSave: boolean;
@@ -49,29 +48,10 @@ export function CanvasToolbar({
   onRunToggle,
   saveStatus,
 }: CanvasToolbarProps) {
-  const isConnectMode = mode === 'connect';
   const saveStatusLabel = getSaveStatusLabel(saveStatus);
-  const handleModeToggle = () => {
-    onModeChange(isConnectMode ? 'drag' : 'connect');
-  };
 
   return (
     <div className="flex items-center gap-1.5">
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        className={cn(
-          'rounded-xl bg-white/88 shadow-xs ring-1 ring-black/6 hover:bg-white dark:bg-slate-950/88 dark:ring-white/10 dark:hover:bg-slate-900',
-          'text-slate-950 dark:text-white'
-        )}
-        onClick={handleModeToggle}
-        title={isConnectMode ? 'Link mode active. Click to switch to Drag mode (Space)' : 'Drag mode active. Click to switch to Link mode (Space)'}
-        aria-label="Toggle interaction mode"
-        aria-pressed={isConnectMode}
-      >
-        {isConnectMode ? <GitBranch /> : <Hand />}
-      </Button>
       <Button
         type="button"
         variant="ghost"
