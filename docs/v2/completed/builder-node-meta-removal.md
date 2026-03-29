@@ -149,16 +149,17 @@ published_at: 2026-03-30T00:03:19+09:00
 - Review summary:
   - builder node 공통 헤더에서 category/source 메타를 제거하고, 그 메타를 위해서만 존재하던 command/event instance lookup을 같이 정리했다.
 - Finish decision:
-  - `Push and create PR`
+  - `PR merged -> local closeout complete`
 - Finish rationale:
-  - 기존 dirty workspace 위에서 작업했지만, feature branch를 분기한 뒤 이번 변경 파일만 선택 커밋해서 PR 범위를 분리했다.
-  - unrelated local changes(`frontend/package-lock.json`, `frontend/wailsjs/runtime/*`, untracked completed docs)는 branch에 남겨 두고 PR에는 포함하지 않았다.
-  - PR `#10`을 생성했고 merge 전까지 plan은 `docs/v2/plans/`에 유지한다.
+  - PR `#10`이 `main`에 merge된 뒤 로컬 `main`을 `origin/main`으로 fast-forward 했다.
+  - repo config 때문에 `git pull --ff-only`는 unstaged local changes에서 막혔고, 같은 결과로 `git fetch origin main` 뒤 `git merge --ff-only origin/main`을 사용했다.
+  - post-merge health check를 다시 실행했고 local feature branch를 삭제한 뒤 문서를 `docs/v2/completed/`로 이동했다.
 - Commit list:
   - `2fb748f` — `Remove redundant builder node metadata from the canvas`
+  - `8674d39` — `Capture PR handoff for the builder node cleanup`
 - Docs updated:
   - `docs/v2/designs/2026-03-29-v2-builder-node-meta-removal.md`
-  - `docs/v2/plans/builder-node-meta-removal.md`
+  - `docs/v2/completed/builder-node-meta-removal.md`
 - Follow-up candidates:
   - 필요하면 이후 slice에서 노드 body detail도 더 줄일 수 있다.
 
@@ -166,6 +167,8 @@ published_at: 2026-03-30T00:03:19+09:00
 
 - `2026-03-29`: `cd frontend && npm exec vitest run src/features/scenario/builder/components/nodes/node-shell.test.tsx`
 - `2026-03-29`: `cd frontend && npm run build`
+- `2026-03-30`: `cd frontend && npm exec vitest run src/features/scenario/builder/components/nodes/node-shell.test.tsx`
+- `2026-03-30`: `cd frontend && npm run build`
 - 결과:
   - `node-shell.test.tsx` 통과
   - `frontend` build 통과

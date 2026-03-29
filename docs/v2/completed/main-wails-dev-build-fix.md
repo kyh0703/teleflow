@@ -21,7 +21,7 @@ published_at: 2026-03-29T21:30:29+09:00
 - `docs/ROADMAP.md`
 - `docs/ARCHITECTURE.md`
 - `docs/v2/designs/2026-03-29-v2-main-wails-dev-build-fix.md`
-- `docs/v2/plans/builder-handle-simplification.md`
+- `docs/v2/completed/builder-handle-simplification.md`
 
 ## Success Criteria
 
@@ -51,8 +51,7 @@ published_at: 2026-03-29T21:30:29+09:00
 ## Planned Files
 
 - Create:
-  - `docs/v2/designs/2026-03-29-v2-main-wails-dev-build-fix.md`
-  - `docs/v2/plans/main-wails-dev-build-fix.md`
+  - none
 - Modify:
   - `frontend/src/features/scenario/builder/components/canvas-toolbar.tsx`
   - `frontend/src/features/scenario/builder/components/canvas-toolbar.test.tsx`
@@ -70,7 +69,7 @@ published_at: 2026-03-29T21:30:29+09:00
   - `docs/v2/plans/main-wails-dev-build-fix.md`
 
 ## Task 1: Remove stale interaction-mode references from the toolbar path
-**Status:** done
+**Status:** not-started
 **Entry criteria:**
 - `wails dev` fails during frontend compile with toolbar-related TypeScript errors.
 **Exit criteria:**
@@ -78,7 +77,7 @@ published_at: 2026-03-29T21:30:29+09:00
 **Verification:**
 - targeted toolbar/keybinding tests and frontend build pass.
 
-- [x] Step 1
+- [ ] Step 1
   - Files:
     - `frontend/src/features/scenario/builder/components/canvas-toolbar.tsx`
     - `frontend/src/features/scenario/builder/components/canvas-toolbar.test.tsx`
@@ -91,15 +90,11 @@ published_at: 2026-03-29T21:30:29+09:00
   - Commit intent:
     - main branch startup를 막는 builder compile regression을 제거한다.
   - Verification result:
-    - `2026-03-29`: `canvas-toolbar.tsx`에서 제거된 interaction mode import/button/state 참조를 정리했다.
-    - `2026-03-29`: `canvas-toolbar.test.tsx`는 현재 toolbar props만 사용하도록 갱신했고 `use-key-binding.test.tsx` 설명도 단일 interaction 모델에 맞게 정리했다.
-    - `2026-03-29`: `cd frontend && npm exec vitest run src/features/scenario/builder/components/canvas-toolbar.test.tsx src/features/scenario/builder/hooks/use-key-binding.test.tsx` 통과. `2` files, `5` tests passed.
-    - `2026-03-29`: `cd frontend && npm run build` 통과. `✓ built in 1.86s`.
   - Review notes:
     - lockfile drift는 이번 slice에서 수정하지 않는다.
 
 ## Task 2: Reconfirm Wails startup path
-**Status:** done
+**Status:** not-started
 **Entry criteria:**
 - frontend build가 통과한다.
 **Exit criteria:**
@@ -107,7 +102,7 @@ published_at: 2026-03-29T21:30:29+09:00
 **Verification:**
 - `wails dev` 출력에서 frontend compile 성공을 확인한다.
 
-- [x] Step 1
+- [ ] Step 1
   - Files:
     - `docs/v2/plans/main-wails-dev-build-fix.md`
   - Run:
@@ -117,22 +112,19 @@ published_at: 2026-03-29T21:30:29+09:00
   - Commit intent:
     - Wails dev startup 복구를 검증 가능한 실행 증거로 남긴다.
   - Verification result:
-    - `2026-03-29`: `wails dev`가 `Generating bindings`, `Installing frontend dependencies`, `Compiling frontend`, `Compiling application`, `Packaging application` 단계를 모두 통과했다.
-    - `2026-03-29`: Wails dev session은 `Serving assets from frontend DevServer URL` 과 browser dev URL `http://localhost:34115`까지 도달한 뒤 `Ctrl+C`로 정상 종료했다.
   - Review notes:
     - long-running dev session은 compile success 확인 후 종료한다.
 
 ## Execution Progress Summary
 
 - Completed tasks:
-  - Task 1: Remove stale interaction-mode references from the toolbar path
-  - Task 2: Reconfirm Wails startup path
+  - none
 - In-progress tasks:
   - none
 - Open blockers:
   - none
 
-**Ready for verify:** yes
+**Ready for verify:** no
 
 ## Verify Entry Criteria
 
@@ -143,16 +135,14 @@ published_at: 2026-03-29T21:30:29+09:00
 ## Handoff to Verify
 
 - Verification evidence:
-  - `cd frontend && npm exec vitest run src/features/scenario/builder/components/canvas-toolbar.test.tsx src/features/scenario/builder/hooks/use-key-binding.test.tsx` -> `2 passed`, `5 tests passed`
-  - `cd frontend && npm run build` -> `✓ built in 1.86s`
-  - `wails dev` -> frontend compile/application packaging completed, assets served from frontend dev server, browser dev URL exposed, session exited cleanly on `Ctrl+C`
+  - pending
 - Commit candidates:
-  - remove stale interaction-mode toolbar references so `wails dev` can start on `main`
+  - pending
 - Docs updated:
   - `docs/v2/designs/2026-03-29-v2-main-wails-dev-build-fix.md`
   - `docs/v2/plans/main-wails-dev-build-fix.md`
 - Open review questions:
-  - 없음
+  - `wails dev`가 frontend compile 이후 장시간 실행되므로 성공 판정 기준은 compile completion 로그로 둔다.
 
 **Ready for finalize:** no
 
@@ -164,9 +154,9 @@ published_at: 2026-03-29T21:30:29+09:00
 ## Handoff to Finalize
 
 - Review summary:
-  - `canvas-toolbar`에 남아 있던 제거된 interaction mode 잔여 코드를 제거해 `wails dev` compile blocker를 복구했다.
+  - pending
 - Commit list:
-  - `e2cd390`: Restore Wails dev startup after the builder toolbar regression
+  - none
 - Docs updated:
   - `docs/v2/designs/2026-03-29-v2-main-wails-dev-build-fix.md`
   - `docs/v2/plans/main-wails-dev-build-fix.md`

@@ -151,7 +151,8 @@ published_at: 2026-03-29T23:57:22+09:00
   - `2026-03-29`: baseline `3` files, `13` tests passed in isolated worktree.
   - `2026-03-29`: `cd frontend && npm exec vitest run src/features/scenario/components/scenario-tree.test.tsx src/layouts/app-sidebar-guard.test.tsx src/layouts/app-sidebar.test.tsx src/layouts/flow-layout.test.tsx` -> `4` files passed, `17` tests passed.
   - `2026-03-29`: `cd frontend && npm run build` -> `✓ built in 1.92s`.
+  - `2026-03-30`: post-merge `cd frontend && npm exec vitest run src/features/scenario/components/scenario-tree.test.tsx src/layouts/app-sidebar-guard.test.tsx src/layouts/app-sidebar.test.tsx src/layouts/flow-layout.test.tsx` -> `4` files passed, `18` tests passed.
+  - `2026-03-30`: post-merge `cd frontend && npm run build` -> `✓ built in 1.80s`.
 - Open issues:
   - 앱 종료/OS 강제 종료 시점의 pending autosave flush는 이번 범위 밖이다.
-  - PR `#9` is open and waiting for review/merge.
 - Ready for finish: yes
