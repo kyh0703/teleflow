@@ -10,7 +10,12 @@ import {
   useExecutionActions,
   useExecutionStatus,
 } from '@/features/execution/store/execution-store';
-import { useScenarioActions, useScenarioIsDirty } from '../store/scenario-store';
+import {
+  useScenarioActions,
+  useScenarioIsDirty,
+  useScenarioSaveStatusMap,
+  type ScenarioSaveStatus,
+} from '../store/scenario-store';
 import { useCurrentFlowScenario } from '../hooks/use-current-flow-scenario';
 import { useWorkspacePanelActions, useWorkspaceLastOpenedScenarioId } from '@/layouts/store/workspace-panel-store';
 import { toast } from 'sonner';
@@ -24,8 +29,9 @@ export function ScenarioTree() {
 
   const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
   const isDirty = useScenarioIsDirty();
+  const saveStatusByScenarioId = useScenarioSaveStatusMap();
   const lastOpenedScenarioId = useWorkspaceLastOpenedScenarioId();
-  const { resetScenarioSession } = useScenarioActions();
+  const { clearScenarioSession, resetScenarioSession } = useScenarioActions();
   const { setLastOpenedScenario, setLeftPanel } = useWorkspacePanelActions();
   const executionStatus = useExecutionStatus();
   const activeExecutionScenarioId = useExecutionActiveScenarioId();
@@ -48,7 +54,7 @@ export function ScenarioTree() {
   }, []);
 
   const navigateToScenario = async (scenario: Pick<ScenarioListItem, 'id' | 'name'>) => {
-    resetScenarioSession();
+    resetScenarioSession(currentScenarioId);
     setLastOpenedScenario(scenario.id, scenario.name);
     setLeftPanel('scenario');
     await navigate({
@@ -138,9 +144,9 @@ export function ScenarioTree() {
 
     try {
       await api.deleteScenario(scenario.id);
+      clearScenarioSession(scenario.id);
 
       if (currentScenarioId === scenario.id) {
-        resetScenarioSession();
         if (lastOpenedScenarioId === scenario.id) {
           setLastOpenedScenario(null, null);
         }
@@ -197,6 +203,7 @@ export function ScenarioTree() {
           <div className="flex flex-col">
             {scenarios.map((scenario) => {
               const isActive = currentScenarioId === scenario.id;
+              const saveStatus = saveStatusByScenarioId[scenario.id] ?? 'saved';
               const isRunningThisScenario =
                 executionStatus === 'running' && activeExecutionScenarioId === scenario.id;
               const isAnotherScenarioRunning =
@@ -215,6 +222,12 @@ export function ScenarioTree() {
                       {isActive ? (
                         <div className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-primary" />
                       ) : null}
+                      <span
+                        aria-label={`Save status: ${getScenarioSaveStatusLabel(saveStatus)}`}
+                        title={`Save status: ${getScenarioSaveStatusLabel(saveStatus)}`}
+                        className={cnScenarioSaveStatusDot(saveStatus)}
+                        data-save-status={saveStatus}
+                      />
                       <span className="truncate text-[13px]" title={scenario.name}>
                         {scenario.name}
                       </span>
@@ -274,4 +287,28 @@ function cnScenarioRow(isActive: boolean) {
     'hover:bg-accent transition-colors',
     isActive ? 'bg-accent' : '',
   ].join(' ');
+}
+
+function cnScenarioSaveStatusDot(saveStatus: ScenarioSaveStatus) {
+  if (saveStatus === 'modified') {
+    return 'h-1.5 w-1.5 flex-shrink-0 rounded-full bg-rose-500';
+  }
+
+  if (saveStatus === 'saving') {
+    return 'h-1.5 w-1.5 flex-shrink-0 rounded-full bg-amber-500 animate-pulse';
+  }
+
+  return 'h-1.5 w-1.5 flex-shrink-0 rounded-full bg-emerald-500';
+}
+
+function getScenarioSaveStatusLabel(saveStatus: ScenarioSaveStatus) {
+  if (saveStatus === 'modified') {
+    return 'unsaved changes';
+  }
+
+  if (saveStatus === 'saving') {
+    return 'saving';
+  }
+
+  return 'saved';
 }
