@@ -1,6 +1,7 @@
 import { FolderTree, Puzzle, Settings, SquareTerminal } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
+import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { usePersistFlowSession } from '@/features/scenario/hooks/use-persist-flow-session';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
@@ -65,7 +66,11 @@ export function AppSidebar() {
       return;
     }
 
-    await navigate({ to });
+    try {
+      await navigate({ to });
+    } catch (error) {
+      toast.error(`Failed to navigate: ${String(error)}`);
+    }
   };
 
   const handleFlowPanel = async (panel: 'scenario' | 'palette') => {
