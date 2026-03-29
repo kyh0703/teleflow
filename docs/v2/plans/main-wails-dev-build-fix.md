@@ -4,6 +4,9 @@ revision: 1
 status: verified
 branch: feat/v2-main-wails-dev-build-fix
 created_at: 2026-03-29T21:18:50+09:00
+pr_number: 8
+pr_url: https://github.com/kyh0703/sipflow/pull/8
+published_at: 2026-03-29T21:30:29+09:00
 ---
 
 # Main Wails Dev Build Fix
@@ -163,7 +166,7 @@ created_at: 2026-03-29T21:18:50+09:00
 - Review summary:
   - `canvas-toolbar`에 남아 있던 제거된 interaction mode 잔여 코드를 제거해 `wails dev` compile blocker를 복구했다.
 - Commit list:
-  - pending
+  - `e2cd390`: Restore Wails dev startup after the builder toolbar regression
 - Docs updated:
   - `docs/v2/designs/2026-03-29-v2-main-wails-dev-build-fix.md`
   - `docs/v2/plans/main-wails-dev-build-fix.md`
