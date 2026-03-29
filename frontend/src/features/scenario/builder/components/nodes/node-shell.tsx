@@ -8,8 +8,6 @@ type NodeStatus = 'running' | 'completed' | 'failed' | 'error' | null;
 
 interface NodeShellProps {
   nodeId: string;
-  category: string;
-  source?: string;
   title: string;
   icon: ReactNode;
   headerBadge?: ReactNode;
@@ -62,8 +60,6 @@ const invisibleHandleClassName =
 
 export function NodeShell({
   nodeId,
-  category,
-  source,
   title,
   icon,
   headerBadge,
@@ -124,20 +120,6 @@ export function NodeShell({
 
       <div className="relative z-10 mx-3 my-2 rounded-[14px]">
         <div className="px-4 pt-3 pb-3">
-          <div className="mb-3 flex items-center justify-between gap-3 text-[11px] text-muted-foreground">
-            <div className="flex min-w-0 items-center gap-2">
-              <span
-                className={cn(
-                  'h-2 w-2 shrink-0 rounded-full bg-slate-400 transition-colors',
-                  selected && 'bg-primary',
-                  isTarget && 'bg-blue-500'
-                )}
-              />
-              <span className="truncate">{category}</span>
-            </div>
-            {source ? <span className="truncate">{source}</span> : null}
-          </div>
-
           <div className="flex items-start gap-3">
             <div
               className={cn(
