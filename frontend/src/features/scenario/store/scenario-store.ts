@@ -1,40 +1,99 @@
 import { createStore } from '@/lib/store';
+import { useCurrentFlowScenario } from '../hooks/use-current-flow-scenario';
 
 interface ScenarioStoreState {
-  isDirty: boolean;
-  saveStatus: 'saved' | 'modified' | 'saving';
+  dirtyByScenarioId: Record<string, boolean>;
+  saveStatusByScenarioId: Record<string, ScenarioSaveStatus>;
 }
 
+export type ScenarioSaveStatus = 'saved' | 'modified' | 'saving';
+
 interface ScenarioStoreActions {
-  resetScenarioSession: () => void;
-  setDirty: (dirty: boolean) => void;
-  setSaveStatus: (status: 'saved' | 'modified' | 'saving') => void;
+  clearScenarioSession: (scenarioId: string | null | undefined) => void;
+  resetScenarioSession: (scenarioId: string | null | undefined) => void;
+  setDirty: (scenarioId: string | null | undefined, dirty: boolean) => void;
+  setSaveStatus: (
+    scenarioId: string | null | undefined,
+    status: ScenarioSaveStatus
+  ) => void;
 }
 
 type ScenarioStore = ScenarioStoreState & {
   actions: ScenarioStoreActions;
 };
 
+function getDirtyForScenario(
+  state: ScenarioStoreState,
+  scenarioId: string | null | undefined
+) {
+  if (!scenarioId) {
+    return false;
+  }
+
+  return state.dirtyByScenarioId[scenarioId] ?? false;
+}
+
+function getSaveStatusForScenario(
+  state: ScenarioStoreState,
+  scenarioId: string | null | undefined
+): ScenarioSaveStatus {
+  if (!scenarioId) {
+    return 'saved';
+  }
+
+  return state.saveStatusByScenarioId[scenarioId] ?? 'saved';
+}
+
 export const useScenarioStore = createStore<ScenarioStore>(
   (set) => ({
-    isDirty: false,
-    saveStatus: 'saved',
+    dirtyByScenarioId: {},
+    saveStatusByScenarioId: {},
     actions: {
-      resetScenarioSession: () => {
+      clearScenarioSession: (scenarioId) => {
+        if (!scenarioId) {
+          return;
+        }
+
         set((state) => {
-          state.isDirty = false;
-          state.saveStatus = 'saved';
+          delete state.dirtyByScenarioId[scenarioId];
+          delete state.saveStatusByScenarioId[scenarioId];
         });
       },
-      setDirty: (dirty) => {
+      resetScenarioSession: (scenarioId) => {
+        if (!scenarioId) {
+          return;
+        }
+
         set((state) => {
-          state.isDirty = dirty;
-          state.saveStatus = dirty ? 'modified' : 'saved';
+          state.dirtyByScenarioId[scenarioId] = false;
+          state.saveStatusByScenarioId[scenarioId] = 'saved';
         });
       },
-      setSaveStatus: (status) => {
+      setDirty: (scenarioId, dirty) => {
+        if (!scenarioId) {
+          return;
+        }
+
         set((state) => {
-          state.saveStatus = status;
+          state.dirtyByScenarioId[scenarioId] = dirty;
+          state.saveStatusByScenarioId[scenarioId] = dirty ? 'modified' : 'saved';
+        });
+      },
+      setSaveStatus: (scenarioId, status) => {
+        if (!scenarioId) {
+          return;
+        }
+
+        set((state) => {
+          state.saveStatusByScenarioId[scenarioId] = status;
+
+          if (status === 'saved') {
+            state.dirtyByScenarioId[scenarioId] = false;
+          }
+
+          if (status === 'modified') {
+            state.dirtyByScenarioId[scenarioId] = true;
+          }
         });
       },
     },
@@ -44,11 +103,20 @@ export const useScenarioStore = createStore<ScenarioStore>(
   }
 );
 
-export const useScenarioIsDirty = () =>
-  useScenarioStore((state) => state.isDirty);
+export const useScenarioIsDirty = () => {
+  const { scenarioId } = useCurrentFlowScenario();
 
-export const useScenarioSaveStatus = () =>
-  useScenarioStore((state) => state.saveStatus);
+  return useScenarioStore((state) => getDirtyForScenario(state, scenarioId));
+};
+
+export const useScenarioSaveStatus = () => {
+  const { scenarioId } = useCurrentFlowScenario();
+
+  return useScenarioStore((state) => getSaveStatusForScenario(state, scenarioId));
+};
+
+export const useScenarioSaveStatusMap = () =>
+  useScenarioStore((state) => state.saveStatusByScenarioId);
 
 export const useScenarioActions = () =>
   useScenarioStore((state) => state.actions);
