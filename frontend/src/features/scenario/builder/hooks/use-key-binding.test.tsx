@@ -75,7 +75,7 @@ vi.mock('sonner', () => ({
   },
 }));
 
-describe('useKeyBinding interaction mode', () => {
+describe('useKeyBinding shortcuts', () => {
   it('does not assign any action to Space', () => {
     mocks.saveNow.mockReset();
     mocks.undo.mockReset();

@@ -41,11 +41,9 @@ describe('CanvasToolbar', () => {
   it('surfaces the current save status through tone metadata', () => {
     const { rerender } = render(
       <CanvasToolbar
-        mode="drag"
         canSave
         canRun
         isRunning={false}
-        onModeChange={vi.fn()}
         onSave={vi.fn()}
         onRunToggle={vi.fn()}
         saveStatus="modified"
@@ -60,11 +58,9 @@ describe('CanvasToolbar', () => {
 
     rerender(
       <CanvasToolbar
-        mode="drag"
         canSave
         canRun
         isRunning={false}
-        onModeChange={vi.fn()}
         onSave={vi.fn()}
         onRunToggle={vi.fn()}
         saveStatus="saved"
