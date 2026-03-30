@@ -1,15 +1,23 @@
 // @vitest-environment jsdom
 
+import type { ReactNode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CommandNode } from './command-node';
 
+interface MockNodeShellProps {
+  title: string;
+  summary?: string | null;
+  children?: ReactNode;
+  tone?: 'sipInstance' | 'command' | 'event';
+}
+
 const state = {
   validationErrors: [] as Array<{ nodeId: string }>,
   updateNodeData: vi.fn(),
   executionNodeState: null as { status: string } | null,
-  nodeShellProps: [] as Array<Record<string, unknown>>,
+  nodeShellProps: [] as MockNodeShellProps[],
 };
 
 vi.mock('../../store/flow-editor-context', () => ({
@@ -24,8 +32,8 @@ vi.mock('@/features/execution/store/execution-store', () => ({
 }));
 
 vi.mock('./node-shell', () => ({
-  NodeShell: (props: { title: string; summary?: string | null; children?: any }) => {
-    state.nodeShellProps.push(props as Record<string, unknown>);
+  NodeShell: (props: MockNodeShellProps) => {
+    state.nodeShellProps.push(props);
 
     return (
       <div>
