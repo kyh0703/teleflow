@@ -23,6 +23,19 @@ const COMMAND_ICONS = {
   MuteTransfer: ArrowRightLeft,
 } as const;
 
+function normalizeDtmfDigits(value: string): string {
+  return value.replace(/[^0-9*#A-Da-d]/g, '').toUpperCase();
+}
+
+function normalizeDtmfInterval(value: string): number {
+  const parsed = parseInt(value, 10);
+  if (Number.isNaN(parsed)) {
+    return 100;
+  }
+
+  return Math.max(50, Math.min(1000, parsed));
+}
+
 function getExecutionState(status?: string): 'running' | 'completed' | 'failed' | null {
   switch (status) {
     case 'running':
@@ -79,19 +92,50 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
       ))}
     </div>
   ) : null;
+  const inlineEditor =
+    data.command === 'MakeCall' || data.command === 'BlindTransfer' ? (
+      <div className="space-y-2">
+        <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Number</div>
+        <Input
+          aria-label={`${data.command} number`}
+          value={displayNumber}
+          onChange={(event) => updateNodeData(id, normalizeCommandNumberUpdate(event.target.value))}
+          className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
+        />
+      </div>
+    ) : data.command === 'SendDTMF' ? (
+      <>
+        <div className="space-y-2">
+          <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Digits</div>
+          <Input
+            aria-label="SendDTMF digits"
+            value={data.digits ?? ''}
+            onChange={(event) => updateNodeData(id, { digits: normalizeDtmfDigits(event.target.value) })}
+            placeholder="1234*#"
+            maxLength={20}
+            className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
+          />
+        </div>
+        <div className="space-y-2">
+          <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Interval</div>
+          <Input
+            aria-label="SendDTMF interval"
+            type="number"
+            value={data.intervalMs ?? 100}
+            onChange={(event) => updateNodeData(id, { intervalMs: normalizeDtmfInterval(event.target.value) })}
+            min={50}
+            max={1000}
+            step={10}
+            className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
+          />
+        </div>
+      </>
+    ) : null;
 
   const body =
     usesInlineEditor ? (
       <div className="space-y-3">
-        <div className="space-y-2">
-          <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Number</div>
-          <Input
-            aria-label="MakeCall number"
-            value={displayNumber}
-            onChange={(event) => updateNodeData(id, normalizeCommandNumberUpdate(event.target.value))}
-            className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
-          />
-        </div>
+        {inlineEditor}
         {detailRows}
       </div>
     ) : (

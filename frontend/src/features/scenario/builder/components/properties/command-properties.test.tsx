@@ -44,7 +44,7 @@ describe('CommandProperties', () => {
     vi.clearAllMocks();
   });
 
-  it('renders number combobox with normalized legacy blind transfer value', () => {
+  it('shows assigned sip number context for remaining properties-backed commands', () => {
     render(
       <CommandProperties
         node={{
@@ -52,22 +52,19 @@ describe('CommandProperties', () => {
           type: 'command',
           position: { x: 0, y: 0 },
           data: {
-            label: 'BlindTransfer',
-            command: 'BlindTransfer',
-            targetUser: '200',
-            targetHost: 'pbx.example.com',
+            label: 'PlayAudio',
+            command: 'PlayAudio',
           },
         } as any}
         onUpdate={vi.fn()}
       />
     );
 
-    expect(screen.getByRole('combobox', { name: 'Number' })).toHaveValue('200');
-    expect(screen.queryByRole('button', { name: '4300' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '4300_1' })).not.toBeInTheDocument();
+    expect(screen.getByText('Assigned SIP Number')).toBeInTheDocument();
+    expect(screen.getByText('Connect this node to a SIP Instance chain from the canvas.')).toBeInTheDocument();
   });
 
-  it('writes through normalized number updates and clears legacy target fields', () => {
+  it('updates mute transfer ids through the remaining properties form', () => {
     const onUpdate = vi.fn();
 
     render(
@@ -77,26 +74,20 @@ describe('CommandProperties', () => {
           type: 'command',
           position: { x: 0, y: 0 },
           data: {
-            label: 'BlindTransfer',
-            command: 'BlindTransfer',
-            targetUser: 'legacy-user',
-            targetHost: 'legacy-host',
+            label: 'MuteTransfer',
+            command: 'MuteTransfer',
+            primaryCallId: 'call-a',
+            consultCallId: 'call-b',
           },
         } as any}
         onUpdate={onUpdate}
       />
     );
 
-    const trigger = screen.getAllByRole('combobox')[1];
+    fireEvent.change(screen.getByLabelText('Primary Call ID'), { target: { value: 'primary-next' } });
+    expect(onUpdate).toHaveBeenLastCalledWith({ primaryCallId: 'primary-next' });
 
-    fireEvent.click(trigger);
-    fireEvent.click(screen.getByText('4300_1'));
-
-    expect(onUpdate).toHaveBeenLastCalledWith({
-      number: '4300_1',
-      targetUri: undefined,
-      targetUser: undefined,
-      targetHost: undefined,
-    });
+    fireEvent.change(screen.getByLabelText('Consult Call ID'), { target: { value: 'consult-next' } });
+    expect(onUpdate).toHaveBeenLastCalledWith({ consultCallId: 'consult-next' });
   });
 });

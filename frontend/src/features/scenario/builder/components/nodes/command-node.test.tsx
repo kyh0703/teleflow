@@ -67,7 +67,7 @@ describe('CommandNode', () => {
     });
   });
 
-  it('keeps summary rendering for non-makecall commands', () => {
+  it('renders an inline blind transfer input with normalized legacy value', () => {
     render(
       <CommandNode
         {...({
@@ -77,13 +77,69 @@ describe('CommandNode', () => {
           data: {
             label: 'BlindTransfer',
             command: 'BlindTransfer',
-            number: '4300',
+            targetUser: '200',
+            targetHost: 'pbx.example.com',
+          },
+        } as any)}
+      />
+    );
+
+    expect(screen.getByLabelText('BlindTransfer number')).toHaveValue('200');
+
+    fireEvent.change(screen.getByLabelText('BlindTransfer number'), { target: { value: '4300' } });
+
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('cmd-2', {
+      number: '4300',
+      targetUri: undefined,
+      targetUser: undefined,
+      targetHost: undefined,
+    });
+  });
+
+  it('renders inline send dtmf editors and normalizes updates', () => {
+    render(
+      <CommandNode
+        {...({
+          id: 'cmd-3',
+          type: 'command',
+          selected: false,
+          data: {
+            label: 'SendDTMF',
+            command: 'SendDTMF',
+            digits: '12',
+            intervalMs: 120,
+          },
+        } as any)}
+      />
+    );
+
+    expect(screen.getByLabelText('SendDTMF digits')).toHaveValue('12');
+    expect(screen.getByLabelText('SendDTMF interval')).toHaveValue(120);
+
+    fireEvent.change(screen.getByLabelText('SendDTMF digits'), { target: { value: '9z#d' } });
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('cmd-3', { digits: '9#D' });
+
+    fireEvent.change(screen.getByLabelText('SendDTMF interval'), { target: { value: '25' } });
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('cmd-3', { intervalMs: 50 });
+  });
+
+  it('keeps summary rendering for non-inline commands', () => {
+    render(
+      <CommandNode
+        {...({
+          id: 'cmd-4',
+          type: 'command',
+          selected: false,
+          data: {
+            label: 'PlayAudio',
+            command: 'PlayAudio',
+            filePath: 'C:\\temp\\tone.wav',
           },
         } as any)}
       />
     );
 
     expect(screen.queryByLabelText('MakeCall number')).not.toBeInTheDocument();
-    expect(screen.getByText('4300')).toBeInTheDocument();
+    expect(screen.getByText('tone.wav')).toBeInTheDocument();
   });
 });

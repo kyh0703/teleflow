@@ -3,6 +3,7 @@ import type { Node } from '@xyflow/react';
 import type { CommandNodeData } from '../types/scenario';
 
 const NUMBER_COMMANDS = new Set(['MakeCall', 'BlindTransfer']);
+const INLINE_EDITOR_COMMANDS = new Set(['MakeCall', 'BlindTransfer', 'SendDTMF']);
 
 function trimString(value: string | undefined): string {
   return typeof value === 'string' ? value.trim() : '';
@@ -51,7 +52,7 @@ export function isContextOnlyCommand(command: string): boolean {
 }
 
 export function usesInlineCommandEditor(command: string): boolean {
-  return command === 'MakeCall';
+  return INLINE_EDITOR_COMMANDS.has(command);
 }
 
 export function commandHasPropertiesPanel(command: string): boolean {
