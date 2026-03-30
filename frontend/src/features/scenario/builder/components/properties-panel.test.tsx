@@ -70,12 +70,27 @@ describe('PropertiesPanel', () => {
         id: 'cmd-1',
         type: 'command',
         position: { x: 0, y: 0 },
-        data: { label: 'MakeCall', command: 'MakeCall' },
+        data: { label: 'BlindTransfer', command: 'BlindTransfer' },
       },
     ];
 
     render(<PropertiesPanel />);
 
     expect(screen.getByText('Command Properties Form')).toBeInTheDocument();
+  });
+
+  it('renders no command properties form for makecall inline-input nodes', () => {
+    state.nodes = [
+      {
+        id: 'cmd-1',
+        type: 'command',
+        position: { x: 0, y: 0 },
+        data: { label: 'MakeCall', command: 'MakeCall' },
+      },
+    ];
+
+    render(<PropertiesPanel />);
+
+    expect(screen.queryByText('Command Properties Form')).not.toBeInTheDocument();
   });
 });

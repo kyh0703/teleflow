@@ -10,10 +10,10 @@ import { getAssignedInstanceNode } from '../../lib/instance-assignment';
 import type { CommandNode } from '../../types/scenario';
 import { getInstanceDisplayName } from '../../lib/instance-key';
 import {
+  commandHasPropertiesNumberField,
   getCommandDisplayNumber,
   getSipInstanceNumberSuggestions,
   normalizeCommandNumberUpdate,
-  isNumberFirstCommand,
 } from '../../lib/command-number';
 import { NumberCombobox } from './number-combobox';
 import { SelectWAVFile } from '../../../../../../wailsjs/go/binding/MediaBinding';
@@ -67,7 +67,7 @@ export function CommandProperties({ node, onUpdate }: CommandPropertiesProps) {
       )}
 
       {/* Command-specific fields */}
-      {isNumberFirstCommand(data.command) && (
+      {commandHasPropertiesNumberField(data.command) && (
         <NumberCombobox
           id="commandNumber"
           label="Number"

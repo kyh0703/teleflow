@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  commandHasPropertiesNumberField,
+  commandHasPropertiesPanel,
   getCommandDisplayNumber,
   getSipInstanceNumberSuggestions,
   isContextOnlyCommand,
   isNumberFirstCommand,
   normalizeCommandNumberUpdate,
+  nodeHasPropertiesPanel,
+  usesInlineCommandEditor,
 } from './command-number';
 
 describe('command-number', () => {
@@ -69,12 +73,47 @@ describe('command-number', () => {
     ).toEqual(['4300', '4300_1']);
   });
 
-  it('recognizes number-first and context-only commands', () => {
+  it('recognizes number-first, context-only, and inline-editor commands', () => {
     expect(isNumberFirstCommand('MakeCall')).toBe(true);
     expect(isNumberFirstCommand('BlindTransfer')).toBe(true);
     expect(isNumberFirstCommand('Answer')).toBe(false);
     expect(isContextOnlyCommand('Answer')).toBe(true);
     expect(isContextOnlyCommand('Release')).toBe(true);
     expect(isContextOnlyCommand('PlayAudio')).toBe(false);
+    expect(usesInlineCommandEditor('MakeCall')).toBe(true);
+    expect(usesInlineCommandEditor('BlindTransfer')).toBe(false);
+    expect(commandHasPropertiesPanel('MakeCall')).toBe(false);
+    expect(commandHasPropertiesPanel('BlindTransfer')).toBe(true);
+    expect(commandHasPropertiesNumberField('MakeCall')).toBe(false);
+    expect(commandHasPropertiesNumberField('BlindTransfer')).toBe(true);
+  });
+
+  it('hides the properties panel only for makecall command nodes', () => {
+    expect(
+      nodeHasPropertiesPanel({
+        id: 'makecall',
+        type: 'command',
+        position: { x: 0, y: 0 },
+        data: { label: 'MakeCall', command: 'MakeCall' },
+      } as any)
+    ).toBe(false);
+
+    expect(
+      nodeHasPropertiesPanel({
+        id: 'transfer',
+        type: 'command',
+        position: { x: 0, y: 0 },
+        data: { label: 'BlindTransfer', command: 'BlindTransfer' },
+      } as any)
+    ).toBe(true);
+
+    expect(
+      nodeHasPropertiesPanel({
+        id: 'incoming',
+        type: 'event',
+        position: { x: 0, y: 0 },
+        data: { label: 'Incoming', event: 'INCOMING' },
+      } as any)
+    ).toBe(true);
   });
 });
