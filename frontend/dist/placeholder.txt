@@ -1,0 +1,1 @@
+This file keeps frontend/dist non-empty for Go embed on a clean checkout.
