@@ -58,6 +58,13 @@
   - manual `/flow` canvas smoke check는 아직 수행하지 않았다.
 - Ready for finish: yes
 
+## Closeout
+- `2026-03-30`: PR `#13`이 `main`에 merge된 상태를 확인했다.
+- `2026-03-30`: closeout worktree `D:/Project/sipflow/.worktrees/closeout-v2-builder-inline-timeout-event`에서 post-merge health check를 다시 실행했다.
+- `2026-03-30`: `cd frontend && npm exec vitest run src/features/scenario/builder/components/properties-panel.test.tsx src/features/scenario/builder/components/scenario-builder.test.tsx src/features/scenario/builder/components/nodes/event-node.test.tsx`
+- `2026-03-30`: `cd frontend && npm run build`
+- `2026-03-30`: local worktree `D:/Project/sipflow/.worktrees/feat-v2-builder-inline-timeout-event`와 branch `feat/v2-builder-inline-timeout-event`를 정리했다.
+
 ## Notes
 - 새 command를 추가하지 않고 기존 `TIMEOUT` event contract를 그대로 사용한다.
 - fresh worktree baseline에는 `frontend/node_modules`가 없어 먼저 `npm install`이 필요했다.
