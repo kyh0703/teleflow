@@ -149,7 +149,6 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
       nodeId={id}
       title={data.label}
       icon={<Icon className="h-4 w-4" />}
-      tone="command"
       selected={selected}
       status={nodeExecState?.status ? getExecutionState(nodeExecState.status) : hasError ? 'error' : null}
       summary={usesInlineEditor ? null : getCommandSummary(data)}
