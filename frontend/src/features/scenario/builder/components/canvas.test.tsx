@@ -11,17 +11,23 @@ vi.mock('@xyflow/react', () => ({
     nodesDraggable,
     nodesConnectable,
     connectOnClick,
+    connectionLineType,
+    connectionLineComponent,
   }: {
     children: React.ReactNode;
     nodesDraggable?: boolean;
     nodesConnectable?: boolean;
     connectOnClick?: boolean;
+    connectionLineType?: string;
+    connectionLineComponent?: unknown;
   }) => (
     <div
       data-testid="react-flow"
       data-nodes-draggable={String(nodesDraggable)}
       data-nodes-connectable={String(nodesConnectable)}
       data-connect-on-click={String(connectOnClick)}
+      data-connection-line-type={connectionLineType}
+      data-has-connection-line-component={String(Boolean(connectionLineComponent))}
     >
       {children}
     </div>
@@ -30,6 +36,7 @@ vi.mock('@xyflow/react', () => ({
   Controls: () => <div />,
   MiniMap: () => <div />,
   BackgroundVariant: { Dots: 'dots' },
+  ConnectionLineType: { Bezier: 'bezier' },
   MarkerType: { ArrowClosed: 'arrowclosed' },
   useReactFlow: () => ({
     screenToFlowPosition: ({ x, y }: { x: number; y: number }) => ({ x, y }),
@@ -50,10 +57,6 @@ vi.mock('./canvas-toolbar', () => ({
 
 vi.mock('./helper-lines', () => ({
   HelperLines: () => <div />,
-}));
-
-vi.mock('./connection-line', () => ({
-  ConnectionLine: () => null,
 }));
 
 vi.mock('@/features/scenario/hooks/use-current-flow-scenario', () => ({
@@ -143,6 +146,8 @@ describe('Canvas default interaction', () => {
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-draggable', 'true');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-connectable', 'true');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connect-on-click', 'false');
+    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connection-line-type', 'bezier');
+    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-has-connection-line-component', 'false');
     expect(screen.getByTestId('canvas-toolbar')).toBeInTheDocument();
   });
 });
