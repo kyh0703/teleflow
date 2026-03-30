@@ -49,9 +49,13 @@
   - `2026-03-30`: baseline targeted Vitest passed in isolated worktree (`4` files, `14` tests).
   - `2026-03-30`: post-change targeted Vitest passed (`4` files, `18` tests).
   - `2026-03-30`: `npm run build` passed.
+  - `2026-03-30`: post-merge closeout health check passed on clean main worktree (`6` files, `28` tests).
+  - `2026-03-30`: post-merge `npm run build` passed on clean main worktree.
 - Evidence:
   - `cd frontend && npm install`
   - `cd frontend && npm exec vitest run src/features/scenario/builder/components/properties-panel.test.tsx src/features/scenario/builder/components/properties/command-properties.test.tsx src/features/scenario/builder/lib/command-number.test.ts src/features/scenario/builder/components/nodes/command-node.test.tsx`
+  - `cd frontend && npm run build`
+  - `cd frontend && npm exec vitest run src/features/scenario/builder/components/properties-panel.test.tsx src/features/scenario/builder/components/properties/command-properties.test.tsx src/features/scenario/builder/lib/command-number.test.ts src/features/scenario/builder/components/nodes/command-node.test.tsx src/features/scenario/builder/components/nodes/event-node.test.tsx src/features/scenario/builder/components/scenario-builder.test.tsx`
   - `cd frontend && npm run build`
 - Open issues:
   - manual `/flow` canvas smoke check은 아직 하지 않았다.
@@ -60,3 +64,5 @@
 ## Notes
 - `BlindTransfer`는 기존 number-first normalization을 그대로 재사용해야 한다.
 - `SendDTMF`는 properties panel 제거 시 `intervalMs` 편집 경로가 사라지지 않도록 노드 본문에 함께 배치한다.
+- `2026-03-30`: PR `#14`가 `main`에 merge된 뒤 closeout을 진행했다.
+- `2026-03-30`: local feature worktree와 branch(`feat/v2-builder-inline-command-inputs`)를 정리했다.
