@@ -115,6 +115,8 @@ describe('CommandNode', () => {
 
     expect(screen.getByLabelText('SendDTMF digits')).toHaveValue('12');
     expect(screen.getByLabelText('SendDTMF interval')).toHaveValue(120);
+    expect(screen.getByText('Valid: 0-9, *, #, A-D (max 20 digits)')).toBeInTheDocument();
+    expect(screen.getByText('Delay between each digit (min: 50ms, default: 100ms)')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('SendDTMF digits'), { target: { value: '9z#d' } });
     expect(state.updateNodeData).toHaveBeenLastCalledWith('cmd-3', { digits: '9#D' });

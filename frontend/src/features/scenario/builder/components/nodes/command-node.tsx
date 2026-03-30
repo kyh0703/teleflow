@@ -115,6 +115,7 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
             maxLength={20}
             className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
           />
+          <p className="text-xs text-muted-foreground">Valid: 0-9, *, #, A-D (max 20 digits)</p>
         </div>
         <div className="space-y-2">
           <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Interval</div>
@@ -128,6 +129,7 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
             step={10}
             className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
           />
+          <p className="text-xs text-muted-foreground">Delay between each digit (min: 50ms, default: 100ms)</p>
         </div>
       </>
     ) : null;
