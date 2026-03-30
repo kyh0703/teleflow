@@ -93,4 +93,36 @@ describe('PropertiesPanel', () => {
 
     expect(screen.queryByText('Command Properties Form')).not.toBeInTheDocument();
   });
+
+  it('renders event properties form for editable events', () => {
+    state.nodes = [
+      {
+        id: 'evt-1',
+        type: 'event',
+        position: { x: 0, y: 0 },
+        data: { label: 'Incoming', event: 'INCOMING' },
+      },
+    ];
+    state.selectedNodeId = 'evt-1';
+
+    render(<PropertiesPanel />);
+
+    expect(screen.getByText('Event Properties')).toBeInTheDocument();
+  });
+
+  it('renders no event properties form for timeout inline-input nodes', () => {
+    state.nodes = [
+      {
+        id: 'evt-1',
+        type: 'event',
+        position: { x: 0, y: 0 },
+        data: { label: 'Timeout', event: 'TIMEOUT', timeout: 5000 },
+      },
+    ];
+    state.selectedNodeId = 'evt-1';
+
+    render(<PropertiesPanel />);
+
+    expect(screen.queryByText('Event Properties')).not.toBeInTheDocument();
+  });
 });
