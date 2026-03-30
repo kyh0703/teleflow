@@ -121,6 +121,24 @@ describe('ScenarioBuilder properties panel', () => {
     expect(queryAllByTestId('resize-handle')).toHaveLength(1)
   })
 
+  it('hides the properties panel for timeout event nodes', () => {
+    mocks.selectedNodeId = 'evt-1'
+    mocks.nodes = [
+      {
+        id: 'evt-1',
+        type: 'event',
+        position: { x: 0, y: 0 },
+        data: { label: 'Timeout', event: 'TIMEOUT', timeout: 5000 },
+      },
+    ]
+
+    const { queryByText, queryByTestId, queryAllByTestId } = render(<ScenarioBuilder />)
+
+    expect(queryByText('Properties Panel')).not.toBeInTheDocument()
+    expect(queryByTestId('panel-properties')).not.toBeInTheDocument()
+    expect(queryAllByTestId('resize-handle')).toHaveLength(1)
+  })
+
   it('removes the left sidebar layout when the workspace panel is closed', () => {
     mocks.leftPanel = 'closed'
 

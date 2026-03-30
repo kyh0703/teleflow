@@ -9,6 +9,7 @@ import {
   isNumberFirstCommand,
   normalizeCommandNumberUpdate,
   nodeHasPropertiesPanel,
+  usesInlineEventEditor,
   usesInlineCommandEditor,
 } from './command-number';
 
@@ -82,13 +83,15 @@ describe('command-number', () => {
     expect(isContextOnlyCommand('PlayAudio')).toBe(false);
     expect(usesInlineCommandEditor('MakeCall')).toBe(true);
     expect(usesInlineCommandEditor('BlindTransfer')).toBe(false);
+    expect(usesInlineEventEditor('TIMEOUT')).toBe(true);
+    expect(usesInlineEventEditor('INCOMING')).toBe(false);
     expect(commandHasPropertiesPanel('MakeCall')).toBe(false);
     expect(commandHasPropertiesPanel('BlindTransfer')).toBe(true);
     expect(commandHasPropertiesNumberField('MakeCall')).toBe(false);
     expect(commandHasPropertiesNumberField('BlindTransfer')).toBe(true);
   });
 
-  it('hides the properties panel only for makecall command nodes', () => {
+  it('hides the properties panel for inline-editor nodes only', () => {
     expect(
       nodeHasPropertiesPanel({
         id: 'makecall',
@@ -115,5 +118,14 @@ describe('command-number', () => {
         data: { label: 'Incoming', event: 'INCOMING' },
       } as any)
     ).toBe(true);
+
+    expect(
+      nodeHasPropertiesPanel({
+        id: 'timeout',
+        type: 'event',
+        position: { x: 0, y: 0 },
+        data: { label: 'Timeout', event: 'TIMEOUT' },
+      } as any)
+    ).toBe(false);
   });
 });
