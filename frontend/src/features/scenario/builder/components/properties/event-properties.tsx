@@ -44,22 +44,6 @@ export function EventProperties({ node, onUpdate }: EventPropertiesProps) {
         </div>
       )}
 
-      {/* Timeout - only visible for TIMEOUT event */}
-      {data.event === 'TIMEOUT' && (
-        <>
-          <Separator />
-          <div className="space-y-2">
-            <Label htmlFor="timeout">Timeout (ms)</Label>
-            <Input
-              id="timeout"
-              type="number"
-              value={data.timeout || 5000}
-              onChange={(e) => onUpdate({ timeout: parseInt(e.target.value, 10) })}
-            />
-          </div>
-        </>
-      )}
-
       {/* DTMFReceived - expectedDigit and timeout */}
       {data.event === 'DTMFReceived' && (
         <>

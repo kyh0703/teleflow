@@ -8,7 +8,7 @@ import { CommandProperties } from './properties/command-properties';
 import { EventProperties } from './properties/event-properties';
 import { FileQuestion } from 'lucide-react';
 import type { SipInstanceNode, CommandNode, EventNode } from '../types/scenario';
-import { commandHasPropertiesPanel } from '../lib/command-number';
+import { nodeHasPropertiesPanel } from '../lib/command-number';
 
 export function PropertiesPanel() {
   const selectedNodeId = useFlowEditorSelectedNodeId();
@@ -44,14 +44,14 @@ export function PropertiesPanel() {
       )}
 
       {selectedNode.type === 'command' &&
-        (commandHasPropertiesPanel((selectedNode as CommandNode).data.command) ? (
+        (nodeHasPropertiesPanel(selectedNode) ? (
           <CommandProperties
             node={selectedNode as CommandNode}
             onUpdate={handleUpdate}
           />
         ) : null)}
 
-      {selectedNode.type === 'event' && (
+      {selectedNode.type === 'event' && nodeHasPropertiesPanel(selectedNode) && (
         <EventProperties
           node={selectedNode as EventNode}
           onUpdate={handleUpdate}

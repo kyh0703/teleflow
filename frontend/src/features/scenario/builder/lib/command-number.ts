@@ -54,6 +54,10 @@ export function usesInlineCommandEditor(command: string): boolean {
   return command === 'MakeCall';
 }
 
+export function usesInlineEventEditor(event: string): boolean {
+  return event === 'TIMEOUT';
+}
+
 export function commandHasPropertiesPanel(command: string): boolean {
   return !isContextOnlyCommand(command) && !usesInlineCommandEditor(command);
 }
@@ -65,6 +69,11 @@ export function commandHasPropertiesNumberField(command: string): boolean {
 export function nodeHasPropertiesPanel(node: Node | undefined): boolean {
   if (!node) {
     return false;
+  }
+
+  if (node.type === 'event') {
+    const event = typeof node.data?.event === 'string' ? node.data.event : '';
+    return !usesInlineEventEditor(event);
   }
 
   if (node.type !== 'command') {
