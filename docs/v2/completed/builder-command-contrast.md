@@ -54,5 +54,13 @@
   - Optional manual builder canvas 확인은 아직 하지 않았다.
 - Ready for finish: yes
 
+## Closeout
+- `2026-03-30`: PR `#17`이 `main`에 merge된 상태를 확인했다.
+- `2026-03-30`: closeout worktree `D:/Project/sipflow/.worktrees/closeout-v2-builder-command-contrast`에서 post-merge health check를 다시 실행했다.
+- `2026-03-30`: `cd frontend && npm ci`
+- `2026-03-30`: `cd frontend && npm exec vitest run src/features/scenario/builder/components/node-palette.test.tsx src/features/scenario/builder/components/nodes/node-shell.test.tsx src/features/scenario/builder/components/nodes/command-node.test.tsx`
+- `2026-03-30`: `cd frontend && npm run build`
+- `2026-03-30`: local worktree `D:/Project/sipflow/.worktrees/feat-v2-builder-command-contrast`와 branch `feat/v2-builder-command-contrast`를 정리했다.
+
 ## Notes
 - `builder-node-category-colors` 후속 patch다. command category만 조정한다.
