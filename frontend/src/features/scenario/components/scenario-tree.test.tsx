@@ -270,6 +270,8 @@ describe('ScenarioTree flow persistence', () => {
 
     await screen.findAllByText('Scenario 2')
 
+    expect(screen.getAllByTitle('Current scenario')).toHaveLength(1)
+    expect(screen.getByText('Scenario 1').closest('[aria-current="true"]')).toBeInTheDocument()
     expect(screen.getByTitle('Save status: unsaved changes')).toBeInTheDocument()
     expect(screen.getByTitle('Save status: saving')).toBeInTheDocument()
   })
