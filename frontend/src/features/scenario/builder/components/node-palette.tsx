@@ -19,15 +19,7 @@ import {
 } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { formatEventLabel } from '../lib/event-label';
-
-const SIP_ITEM_CLASS =
-  'border-sky-200/80 bg-sky-50 text-sky-950 hover:bg-sky-100 dark:border-sky-900/80 dark:bg-sky-950/30 dark:text-sky-100 dark:hover:bg-sky-950/40';
-
-const COMMAND_ITEM_CLASS =
-  'border-violet-200/80 bg-violet-50 text-violet-950 hover:bg-violet-100 dark:border-violet-900/80 dark:bg-violet-950/30 dark:text-violet-100 dark:hover:bg-violet-950/40';
-
-const EVENT_ITEM_CLASS =
-  'border-amber-200/80 bg-amber-50 text-amber-950 hover:bg-amber-100 dark:border-amber-900/80 dark:bg-amber-950/30 dark:text-amber-100 dark:hover:bg-amber-950/40';
+import { NODE_CATEGORY_THEMES } from '../lib/node-category-theme';
 
 interface PaletteItemProps {
   type: string;
@@ -83,126 +75,130 @@ function Section({ title, children, defaultOpen = true, titleClass }: SectionPro
 }
 
 export function NodePalette() {
+  const sipTheme = NODE_CATEGORY_THEMES.sipInstance;
+  const commandTheme = NODE_CATEGORY_THEMES.command;
+  const eventTheme = NODE_CATEGORY_THEMES.event;
+
   return (
     <div className="space-y-3">
-      <Section title="SIP Instance" titleClass="text-sky-700 dark:text-sky-300">
+      <Section title="SIP Instance" titleClass={sipTheme.paletteTitleClass}>
         <PaletteItem
           type="sipInstance"
           label="SIP Instance"
           icon={Smartphone}
-          colorClass={SIP_ITEM_CLASS}
+          colorClass={sipTheme.paletteItemClass}
         />
       </Section>
 
       <Separator />
 
-      <Section title="Commands" titleClass="text-violet-700 dark:text-violet-300">
+      <Section title="Commands" titleClass={commandTheme.paletteTitleClass}>
         <PaletteItem
           type="command-MakeCall"
           label="MakeCall"
           icon={Phone}
-          colorClass={COMMAND_ITEM_CLASS}
+          colorClass={commandTheme.paletteItemClass}
         />
         <PaletteItem
           type="command-Answer"
           label="Answer"
           icon={PhoneIncoming}
-          colorClass={COMMAND_ITEM_CLASS}
+          colorClass={commandTheme.paletteItemClass}
         />
         <PaletteItem
           type="command-Release"
           label="Release"
           icon={PhoneOff}
-          colorClass={COMMAND_ITEM_CLASS}
+          colorClass={commandTheme.paletteItemClass}
         />
         <PaletteItem
           type="command-PlayAudio"
           label="PlayAudio"
           icon={Volume2}
-          colorClass={COMMAND_ITEM_CLASS}
+          colorClass={commandTheme.paletteItemClass}
         />
         <PaletteItem
           type="command-SendDTMF"
           label="SendDTMF"
           icon={Hash}
-          colorClass={COMMAND_ITEM_CLASS}
+          colorClass={commandTheme.paletteItemClass}
         />
         <PaletteItem
           type="command-Hold"
           label="Hold"
           icon={Pause}
-          colorClass={COMMAND_ITEM_CLASS}
+          colorClass={commandTheme.paletteItemClass}
         />
         <PaletteItem
           type="command-Retrieve"
           label="Retrieve"
           icon={Play}
-          colorClass={COMMAND_ITEM_CLASS}
+          colorClass={commandTheme.paletteItemClass}
         />
         <PaletteItem
           type="command-BlindTransfer"
           label="BlindTransfer"
           icon={ArrowRightLeft}
-          colorClass={COMMAND_ITEM_CLASS}
+          colorClass={commandTheme.paletteItemClass}
         />
         <PaletteItem
           type="command-MuteTransfer"
           label="MuteTransfer"
           icon={ArrowRightLeft}
-          colorClass={COMMAND_ITEM_CLASS}
+          colorClass={commandTheme.paletteItemClass}
         />
       </Section>
 
       <Separator />
 
-      <Section title="Events" titleClass="text-amber-700 dark:text-amber-300">
+      <Section title="Events" titleClass={eventTheme.paletteTitleClass}>
         <PaletteItem
           type="event-INCOMING"
           label={formatEventLabel('INCOMING')}
           icon={Bell}
-          colorClass={EVENT_ITEM_CLASS}
+          colorClass={eventTheme.paletteItemClass}
         />
         <PaletteItem
           type="event-DISCONNECTED"
           label={formatEventLabel('DISCONNECTED')}
           icon={PhoneMissed}
-          colorClass={EVENT_ITEM_CLASS}
+          colorClass={eventTheme.paletteItemClass}
         />
         <PaletteItem
           type="event-RINGING"
           label={formatEventLabel('RINGING')}
           icon={BellRing}
-          colorClass={EVENT_ITEM_CLASS}
+          colorClass={eventTheme.paletteItemClass}
         />
         <PaletteItem
           type="event-TIMEOUT"
           label={formatEventLabel('TIMEOUT')}
           icon={Clock}
-          colorClass={EVENT_ITEM_CLASS}
+          colorClass={eventTheme.paletteItemClass}
         />
         <PaletteItem
           type="event-HELD"
           label={formatEventLabel('HELD')}
           icon={Pause}
-          colorClass={EVENT_ITEM_CLASS}
+          colorClass={eventTheme.paletteItemClass}
         />
         <PaletteItem
           type="event-RETRIEVED"
           label={formatEventLabel('RETRIEVED')}
           icon={Play}
-          colorClass={EVENT_ITEM_CLASS}
+          colorClass={eventTheme.paletteItemClass}
         />
         <PaletteItem
           type="event-TRANSFERRED"
           label={formatEventLabel('TRANSFERRED')}
           icon={ArrowRightLeft}
-          colorClass={EVENT_ITEM_CLASS}
+          colorClass={eventTheme.paletteItemClass}
         />
         <PaletteItem
           type="event-DTMFReceived"
           label={formatEventLabel('DTMFReceived')}
           icon={Ear}
-          colorClass={EVENT_ITEM_CLASS}
+          colorClass={eventTheme.paletteItemClass}
         />
       </Section>
     </div>

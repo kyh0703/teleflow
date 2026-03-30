@@ -67,6 +67,7 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
       nodeId={id}
       title={formatEventLabel(data.event)}
       icon={<Icon className="h-4 w-4" />}
+      tone="event"
       selected={selected}
       status={nodeExecState?.status ? getExecutionState(nodeExecState.status) : hasError ? 'error' : null}
       summary={getEventSummary(data)}

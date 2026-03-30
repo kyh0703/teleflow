@@ -3,6 +3,7 @@ import { Position, useConnection } from '@xyflow/react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { LimitHandle } from '../limit-handle';
+import { type NodeCategoryTone, NODE_CATEGORY_THEMES } from '../../lib/node-category-theme';
 
 type NodeStatus = 'running' | 'completed' | 'failed' | 'error' | null;
 
@@ -10,6 +11,7 @@ interface NodeShellProps {
   nodeId: string;
   title: string;
   icon: ReactNode;
+  tone?: NodeCategoryTone;
   headerBadge?: ReactNode;
   selected?: boolean;
   status?: NodeStatus;
@@ -62,6 +64,7 @@ export function NodeShell({
   nodeId,
   title,
   icon,
+  tone,
   headerBadge,
   selected = false,
   status = null,
@@ -75,6 +78,7 @@ export function NodeShell({
   const isConnecting = connection.inProgress;
   const isSourceNode = connectionNodeId === nodeId;
   const isTarget = isConnecting && connectionNodeId !== nodeId;
+  const toneTheme = tone ? NODE_CATEGORY_THEMES[tone] : null;
   const targetHandleClassName = cn(
     invisibleHandleClassName,
     isTarget && '!bg-blue-500',
@@ -88,8 +92,10 @@ export function NodeShell({
 
   return (
     <div
+      data-testid="node-shell"
       className={cn(
         'relative min-w-[220px] rounded-[18px] border border-border bg-card text-left shadow-[0_1px_2px_rgba(15,23,42,0.06),0_10px_28px_rgba(15,23,42,0.06)] transition-[box-shadow,border-color,transform] duration-150',
+        toneTheme?.shellClass,
         selected &&
           'border-dashed border-primary/80 bg-primary/[0.04] shadow-[0_0_0_1px_hsl(var(--primary)/0.18),0_12px_32px_rgba(15,23,42,0.12)] ring-2 ring-primary/20',
         getRingClassName(status),
@@ -122,8 +128,10 @@ export function NodeShell({
         <div className="px-4 pt-3 pb-3">
           <div className="flex items-start gap-3">
             <div
+              data-testid="node-shell-icon"
               className={cn(
                 'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors',
+                toneTheme?.iconClass,
                 selected && 'border-primary/30 bg-primary/10 text-primary'
               )}
             >
@@ -153,7 +161,7 @@ export function NodeShell({
           </div>
         </div>
 
-        {children ? <div className="border-t border-border/70 px-4 py-3">{children}</div> : null}
+        {children ? <div className={cn('border-t border-border/70 px-4 py-3', toneTheme?.shellDividerClass)}>{children}</div> : null}
       </div>
     </div>
   );
