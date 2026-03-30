@@ -10,6 +10,7 @@ import { getAssignedInstanceNode } from '../../lib/instance-assignment';
 import type { CommandNode } from '../../types/scenario';
 import { getInstanceDisplayName } from '../../lib/instance-key';
 import {
+  commandHasPropertiesNumberField,
   getCommandDisplayNumber,
   getSipInstanceNumberSuggestions,
   normalizeCommandNumberUpdate,
@@ -66,7 +67,7 @@ export function CommandProperties({ node, onUpdate }: CommandPropertiesProps) {
       )}
 
       {/* Command-specific fields */}
-      {data.command === 'BlindTransfer' && (
+      {commandHasPropertiesNumberField(data.command) && (
         <NumberCombobox
           id="commandNumber"
           label="Number"

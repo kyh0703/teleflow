@@ -3,7 +3,11 @@ import { Phone, PhoneIncoming, PhoneOff, Volume2, Hash, Pause, Play, ArrowRightL
 import { Input } from '@/components/ui/input';
 import type { CommandNode as CommandNodeType } from '../../types/scenario';
 import { useFlowEditorActions, useFlowEditorValidationErrors } from '../../store/flow-editor-context';
-import { getCommandDisplayNumber, normalizeCommandNumberUpdate } from '../../lib/command-number';
+import {
+  getCommandDisplayNumber,
+  normalizeCommandNumberUpdate,
+  usesInlineCommandEditor,
+} from '../../lib/command-number';
 import { useExecutionNodeState } from '@/features/execution/store/execution-store';
 import { NodeShell } from './node-shell';
 
@@ -56,6 +60,7 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
   const hasError = validationErrors.some((error) => error.nodeId === id);
   const nodeExecState = useExecutionNodeState(id);
   const displayNumber = getCommandDisplayNumber(data) ?? '';
+  const usesInlineEditor = usesInlineCommandEditor(data.command);
   const details = [
     data.callId ? { label: 'Call ID', value: data.callId } : null,
     data.timeout ? { label: 'Timeout', value: `${data.timeout}ms` } : null,
@@ -76,7 +81,7 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
   ) : null;
 
   const body =
-    data.command === 'MakeCall' ? (
+    usesInlineEditor ? (
       <div className="space-y-3">
         <div className="space-y-2">
           <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Number</div>
@@ -100,7 +105,7 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
       icon={<Icon className="h-4 w-4" />}
       selected={selected}
       status={nodeExecState?.status ? getExecutionState(nodeExecState.status) : hasError ? 'error' : null}
-      summary={data.command === 'MakeCall' ? null : getCommandSummary(data)}
+      summary={usesInlineEditor ? null : getCommandSummary(data)}
     >
       {body}
     </NodeShell>
