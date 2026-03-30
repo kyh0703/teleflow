@@ -97,4 +97,21 @@ describe('NodeShell side handles', () => {
     expect(screen.getByTestId('target-target')).toHaveAttribute('data-connectable', 'true');
     expect(screen.getByTestId('source-source')).toHaveAttribute('data-connectable', 'false');
   });
+
+  it('applies category tone classes to the node shell and icon container', () => {
+    storeState.connection.inProgress = false;
+    storeState.connection.fromNode = null;
+
+    render(
+      <NodeShell
+        nodeId="node-1"
+        title="Incoming"
+        icon={<span>icon</span>}
+        tone="event"
+      />
+    );
+
+    expect(screen.getByTestId('node-shell')).toHaveClass('border-amber-200/80');
+    expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-amber-700');
+  });
 });

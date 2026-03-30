@@ -42,6 +42,7 @@ export function SipInstanceNode({ data, id, selected }: NodeProps<SipInstanceNod
       nodeId={id}
       title={displayName}
       icon={<Smartphone className="h-4 w-4" />}
+      tone="sipInstance"
       headerBadge={
         <Badge
           variant={data.register ? 'default' : 'secondary'}
