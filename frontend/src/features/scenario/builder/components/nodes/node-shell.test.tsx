@@ -114,4 +114,21 @@ describe('NodeShell side handles', () => {
     expect(screen.getByTestId('node-shell')).toHaveClass('border-amber-200/80');
     expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-amber-700');
   });
+
+  it('applies the stronger command tone classes to the node shell and icon container', () => {
+    storeState.connection.inProgress = false;
+    storeState.connection.fromNode = null;
+
+    render(
+      <NodeShell
+        nodeId="node-1"
+        title="MakeCall"
+        icon={<span>icon</span>}
+        tone="command"
+      />
+    );
+
+    expect(screen.getByTestId('node-shell')).toHaveClass('border-violet-300/80');
+    expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-violet-800');
+  });
 });
