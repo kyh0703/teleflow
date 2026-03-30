@@ -1,8 +1,9 @@
 import type { NodeProps } from '@xyflow/react';
 import { Phone, PhoneIncoming, PhoneOff, Volume2, Hash, Pause, Play, ArrowRightLeft } from 'lucide-react';
+import { Input } from '@/components/ui/input';
 import type { CommandNode as CommandNodeType } from '../../types/scenario';
-import { useFlowEditorValidationErrors } from '../../store/flow-editor-context';
-import { getCommandDisplayNumber } from '../../lib/command-number';
+import { useFlowEditorActions, useFlowEditorValidationErrors } from '../../store/flow-editor-context';
+import { getCommandDisplayNumber, normalizeCommandNumberUpdate } from '../../lib/command-number';
 import { useExecutionNodeState } from '@/features/execution/store/execution-store';
 import { NodeShell } from './node-shell';
 
@@ -50,15 +51,47 @@ function getCommandSummary(data: CommandNodeType['data']): string | null {
 
 export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) {
   const Icon = COMMAND_ICONS[data.command as keyof typeof COMMAND_ICONS] ?? Phone;
+  const { updateNodeData } = useFlowEditorActions();
   const validationErrors = useFlowEditorValidationErrors();
   const hasError = validationErrors.some((error) => error.nodeId === id);
   const nodeExecState = useExecutionNodeState(id);
+  const displayNumber = getCommandDisplayNumber(data) ?? '';
   const details = [
     data.callId ? { label: 'Call ID', value: data.callId } : null,
     data.timeout ? { label: 'Timeout', value: `${data.timeout}ms` } : null,
     data.primaryCallId ? { label: 'Primary', value: data.primaryCallId } : null,
     data.consultCallId ? { label: 'Consult', value: data.consultCallId } : null,
   ].filter(Boolean) as Array<{ label: string; value: string }>;
+  const detailRows = details.length > 0 ? (
+    <div className="space-y-2">
+      {details.map((detail) => (
+        <div key={detail.label} className="flex items-center justify-between gap-3 text-xs">
+          <span className="text-muted-foreground">{detail.label}</span>
+          <span className="max-w-[132px] truncate font-medium text-card-foreground" title={detail.value}>
+            {detail.value}
+          </span>
+        </div>
+      ))}
+    </div>
+  ) : null;
+
+  const body =
+    data.command === 'MakeCall' ? (
+      <div className="space-y-3">
+        <div className="space-y-2">
+          <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Number</div>
+          <Input
+            aria-label="MakeCall number"
+            value={displayNumber}
+            onChange={(event) => updateNodeData(id, normalizeCommandNumberUpdate(event.target.value))}
+            className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
+          />
+        </div>
+        {detailRows}
+      </div>
+    ) : (
+      detailRows
+    );
 
   return (
     <NodeShell
@@ -67,20 +100,9 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
       icon={<Icon className="h-4 w-4" />}
       selected={selected}
       status={nodeExecState?.status ? getExecutionState(nodeExecState.status) : hasError ? 'error' : null}
-      summary={getCommandSummary(data)}
+      summary={data.command === 'MakeCall' ? null : getCommandSummary(data)}
     >
-      {details.length > 0 ? (
-        <div className="space-y-2">
-          {details.map((detail) => (
-            <div key={detail.label} className="flex items-center justify-between gap-3 text-xs">
-              <span className="text-muted-foreground">{detail.label}</span>
-              <span className="max-w-[132px] truncate font-medium text-card-foreground" title={detail.value}>
-                {detail.value}
-              </span>
-            </div>
-          ))}
-        </div>
-      ) : null}
+      {body}
     </NodeShell>
   );
 }

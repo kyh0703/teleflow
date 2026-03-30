@@ -44,7 +44,7 @@ describe('CommandProperties', () => {
     vi.clearAllMocks();
   });
 
-  it('renders number combobox with normalized legacy makecall value', () => {
+  it('renders number combobox with normalized legacy blind transfer value', () => {
     render(
       <CommandProperties
         node={{
@@ -52,9 +52,10 @@ describe('CommandProperties', () => {
           type: 'command',
           position: { x: 0, y: 0 },
           data: {
-            label: 'MakeCall',
-            command: 'MakeCall',
-            targetUri: 'sip:200@example.com',
+            label: 'BlindTransfer',
+            command: 'BlindTransfer',
+            targetUser: '200',
+            targetHost: 'pbx.example.com',
           },
         } as any}
         onUpdate={vi.fn()}
