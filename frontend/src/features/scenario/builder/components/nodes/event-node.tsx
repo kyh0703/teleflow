@@ -9,9 +9,11 @@ import {
   ArrowRightLeft,
   Ear,
 } from 'lucide-react';
+import { Input } from '@/components/ui/input';
 import type { EventNode as EventNodeType } from '../../types/scenario';
-import { useFlowEditorValidationErrors } from '../../store/flow-editor-context';
+import { useFlowEditorActions, useFlowEditorValidationErrors } from '../../store/flow-editor-context';
 import { useExecutionNodeState } from '@/features/execution/store/execution-store';
+import { usesInlineEventEditor } from '../../lib/command-number';
 import { formatEventLabel } from '../../lib/event-label';
 import { NodeShell } from './node-shell';
 
@@ -54,13 +56,51 @@ function getEventSummary(data: EventNodeType['data']): string | null {
 
 export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
   const Icon = EVENT_ICONS[data.event as keyof typeof EVENT_ICONS] ?? Bell;
+  const { updateNodeData } = useFlowEditorActions();
   const validationErrors = useFlowEditorValidationErrors();
   const hasError = validationErrors.some((error) => error.nodeId === id);
   const nodeExecState = useExecutionNodeState(id);
+  const usesInlineEditor = usesInlineEventEditor(data.event);
+  const timeoutValue = data.timeout ?? 5000;
   const details = [data.callId ? { label: 'Call ID', value: data.callId } : null].filter(Boolean) as Array<{
     label: string;
     value: string;
   }>;
+  const detailRows = details.length > 0 ? (
+    <div className="space-y-2">
+      {details.map((detail) => (
+        <div key={detail.label} className="flex items-center justify-between gap-3 text-xs">
+          <span className="text-muted-foreground">{detail.label}</span>
+          <span className="max-w-[132px] truncate font-medium text-card-foreground" title={detail.value}>
+            {detail.value}
+          </span>
+        </div>
+      ))}
+    </div>
+  ) : null;
+  const body = usesInlineEditor ? (
+    <div className="space-y-3">
+      <div className="space-y-2">
+        <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Timeout (ms)</div>
+        <Input
+          aria-label="TIMEOUT delay"
+          type="number"
+          min={1}
+          value={timeoutValue}
+          onChange={(event) => {
+            const nextTimeout = Number.parseInt(event.target.value, 10);
+            updateNodeData(id, {
+              timeout: Number.isNaN(nextTimeout) ? undefined : Math.max(1, nextTimeout),
+            });
+          }}
+          className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
+        />
+      </div>
+      {detailRows}
+    </div>
+  ) : (
+    detailRows
+  );
 
   return (
     <NodeShell
@@ -70,20 +110,9 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
       tone="event"
       selected={selected}
       status={nodeExecState?.status ? getExecutionState(nodeExecState.status) : hasError ? 'error' : null}
-      summary={getEventSummary(data)}
+      summary={usesInlineEditor ? null : getEventSummary(data)}
     >
-      {details.length > 0 ? (
-        <div className="space-y-2">
-          {details.map((detail) => (
-            <div key={detail.label} className="flex items-center justify-between gap-3 text-xs">
-              <span className="text-muted-foreground">{detail.label}</span>
-              <span className="max-w-[132px] truncate font-medium text-card-foreground" title={detail.value}>
-                {detail.value}
-              </span>
-            </div>
-          ))}
-        </div>
-      ) : null}
+      {body}
     </NodeShell>
   );
 }
