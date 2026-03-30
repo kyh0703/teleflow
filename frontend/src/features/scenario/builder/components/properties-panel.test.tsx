@@ -70,7 +70,7 @@ describe('PropertiesPanel', () => {
         id: 'cmd-1',
         type: 'command',
         position: { x: 0, y: 0 },
-        data: { label: 'BlindTransfer', command: 'BlindTransfer' },
+        data: { label: 'PlayAudio', command: 'PlayAudio' },
       },
     ];
 
@@ -79,20 +79,23 @@ describe('PropertiesPanel', () => {
     expect(screen.getByText('Command Properties Form')).toBeInTheDocument();
   });
 
-  it('renders no command properties form for makecall inline-input nodes', () => {
-    state.nodes = [
-      {
-        id: 'cmd-1',
-        type: 'command',
-        position: { x: 0, y: 0 },
-        data: { label: 'MakeCall', command: 'MakeCall' },
-      },
-    ];
+  it.each(['MakeCall', 'BlindTransfer', 'SendDTMF'])(
+    'renders no command properties form for %s inline-input nodes',
+    (command) => {
+      state.nodes = [
+        {
+          id: 'cmd-1',
+          type: 'command',
+          position: { x: 0, y: 0 },
+          data: { label: command, command },
+        },
+      ];
 
-    render(<PropertiesPanel />);
+      render(<PropertiesPanel />);
 
-    expect(screen.queryByText('Command Properties Form')).not.toBeInTheDocument();
-  });
+      expect(screen.queryByText('Command Properties Form')).not.toBeInTheDocument();
+    }
+  );
 
   it('renders event properties form for editable events', () => {
     state.nodes = [
