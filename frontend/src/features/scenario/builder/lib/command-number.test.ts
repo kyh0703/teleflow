@@ -9,6 +9,7 @@ import {
   isNumberFirstCommand,
   normalizeCommandNumberUpdate,
   nodeHasPropertiesPanel,
+  usesInlineEventEditor,
   usesInlineCommandEditor,
 } from './command-number';
 
@@ -83,6 +84,8 @@ describe('command-number', () => {
     expect(usesInlineCommandEditor('MakeCall')).toBe(true);
     expect(usesInlineCommandEditor('BlindTransfer')).toBe(true);
     expect(usesInlineCommandEditor('SendDTMF')).toBe(true);
+    expect(usesInlineEventEditor('TIMEOUT')).toBe(true);
+    expect(usesInlineEventEditor('INCOMING')).toBe(false);
     expect(commandHasPropertiesPanel('MakeCall')).toBe(false);
     expect(commandHasPropertiesPanel('BlindTransfer')).toBe(false);
     expect(commandHasPropertiesPanel('SendDTMF')).toBe(false);
@@ -90,7 +93,7 @@ describe('command-number', () => {
     expect(commandHasPropertiesNumberField('BlindTransfer')).toBe(false);
   });
 
-  it('hides the properties panel for inline command nodes', () => {
+  it('hides the properties panel for inline-editor nodes only', () => {
     expect(
       nodeHasPropertiesPanel({
         id: 'makecall',
@@ -126,5 +129,14 @@ describe('command-number', () => {
         data: { label: 'Incoming', event: 'INCOMING' },
       } as any)
     ).toBe(true);
+
+    expect(
+      nodeHasPropertiesPanel({
+        id: 'timeout',
+        type: 'event',
+        position: { x: 0, y: 0 },
+        data: { label: 'Timeout', event: 'TIMEOUT' },
+      } as any)
+    ).toBe(false);
   });
 });
