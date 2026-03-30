@@ -81,14 +81,16 @@ describe('command-number', () => {
     expect(isContextOnlyCommand('Release')).toBe(true);
     expect(isContextOnlyCommand('PlayAudio')).toBe(false);
     expect(usesInlineCommandEditor('MakeCall')).toBe(true);
-    expect(usesInlineCommandEditor('BlindTransfer')).toBe(false);
+    expect(usesInlineCommandEditor('BlindTransfer')).toBe(true);
+    expect(usesInlineCommandEditor('SendDTMF')).toBe(true);
     expect(commandHasPropertiesPanel('MakeCall')).toBe(false);
-    expect(commandHasPropertiesPanel('BlindTransfer')).toBe(true);
+    expect(commandHasPropertiesPanel('BlindTransfer')).toBe(false);
+    expect(commandHasPropertiesPanel('SendDTMF')).toBe(false);
     expect(commandHasPropertiesNumberField('MakeCall')).toBe(false);
-    expect(commandHasPropertiesNumberField('BlindTransfer')).toBe(true);
+    expect(commandHasPropertiesNumberField('BlindTransfer')).toBe(false);
   });
 
-  it('hides the properties panel only for makecall command nodes', () => {
+  it('hides the properties panel for inline command nodes', () => {
     expect(
       nodeHasPropertiesPanel({
         id: 'makecall',
@@ -105,7 +107,16 @@ describe('command-number', () => {
         position: { x: 0, y: 0 },
         data: { label: 'BlindTransfer', command: 'BlindTransfer' },
       } as any)
-    ).toBe(true);
+    ).toBe(false);
+
+    expect(
+      nodeHasPropertiesPanel({
+        id: 'dtmf',
+        type: 'command',
+        position: { x: 0, y: 0 },
+        data: { label: 'SendDTMF', command: 'SendDTMF' },
+      } as any)
+    ).toBe(false);
 
     expect(
       nodeHasPropertiesPanel({
