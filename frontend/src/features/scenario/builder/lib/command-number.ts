@@ -50,6 +50,18 @@ export function isContextOnlyCommand(command: string): boolean {
   return command === 'Answer' || command === 'Release' || command === 'Hold' || command === 'Retrieve';
 }
 
+export function usesInlineCommandEditor(command: string): boolean {
+  return command === 'MakeCall';
+}
+
+export function commandHasPropertiesPanel(command: string): boolean {
+  return !isContextOnlyCommand(command) && !usesInlineCommandEditor(command);
+}
+
+export function commandHasPropertiesNumberField(command: string): boolean {
+  return isNumberFirstCommand(command) && !usesInlineCommandEditor(command);
+}
+
 export function nodeHasPropertiesPanel(node: Node | undefined): boolean {
   if (!node) {
     return false;
@@ -60,7 +72,7 @@ export function nodeHasPropertiesPanel(node: Node | undefined): boolean {
   }
 
   const command = typeof node.data?.command === 'string' ? node.data.command : '';
-  return !isContextOnlyCommand(command);
+  return commandHasPropertiesPanel(command);
 }
 
 export function normalizeCommandNumberUpdate(number: string): Pick<CommandNodeData, 'number' | 'targetUri' | 'targetUser' | 'targetHost'> {
