@@ -73,3 +73,11 @@
 - `MakeCall`은 target handle 규칙을 유지한다. 이번 변경은 properties 위치와 node body UI만 바꾼다.
 - inline input은 기존 `number` 저장 계약을 유지해야 하며 legacy target fields clearing을 우회하면 안 된다.
 - fresh worktree baseline은 `frontend/node_modules`가 없어 먼저 `npm install`이 필요했다.
+
+## Closeout
+
+- `2026-03-30`: PR `#11`이 `main`에 merge된 상태를 확인했다.
+- `2026-03-30`: root `main`에서 post-merge health check를 다시 실행했다.
+  - `cd frontend && npm exec vitest run src/features/scenario/builder/components/properties-panel.test.tsx src/features/scenario/builder/components/properties/command-properties.test.tsx src/features/scenario/builder/lib/command-number.test.ts src/features/scenario/builder/components/nodes/command-node.test.tsx`
+  - `cd frontend && npm run build`
+- `2026-03-30`: local worktree `D:/Project/sipflow/.worktrees/feat/v2-builder-makecall-inline-input`와 branch `feat/v2-builder-makecall-inline-input`를 정리했다.
