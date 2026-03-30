@@ -5,6 +5,7 @@ import {
   ReactFlow,
   Background,
   BackgroundVariant,
+  ConnectionLineType,
   Controls,
   MarkerType,
   MiniMap,
@@ -37,7 +38,6 @@ import { edgeTypes } from '../edges/branch-edge';
 import { nodeTypes } from './nodes';
 import { CanvasToolbar } from './canvas-toolbar';
 import { HelperLines } from './helper-lines';
-import { ConnectionLine } from './connection-line';
 import { INSTANCE_COLORS, DEFAULT_CODECS } from '../types/scenario';
 import type { EdgeAnimationMessage } from '@/features/execution/types/execution';
 import { formatEventLabel } from '../lib/event-label';
@@ -297,7 +297,7 @@ export function Canvas() {
         edgeTypes={edgeTypes}
         isValidConnection={isValidConnection}
         connectionLineStyle={connectionLineStyle}
-        connectionLineComponent={ConnectionLine}
+        connectionLineType={ConnectionLineType.Bezier}
         connectOnClick={false}
         connectionRadius={28}
         nodesDraggable
