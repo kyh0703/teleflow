@@ -12,6 +12,9 @@ interface CanvasToolbarProps {
   saveStatus: ScenarioSaveStatus;
 }
 
+const toolbarButtonChrome =
+  'rounded-lg border border-slate-200/80 bg-white/75 shadow-xs hover:bg-white/95 dark:border-slate-800/80 dark:bg-slate-950/75 dark:hover:bg-slate-900/90';
+
 function getSaveButtonTone(canSave: boolean, saveStatus: ScenarioSaveStatus) {
   if (!canSave) {
     return 'text-slate-400 dark:text-slate-500';
@@ -40,6 +43,18 @@ function getSaveStatusLabel(saveStatus: ScenarioSaveStatus) {
   return 'saved';
 }
 
+function getRunButtonTone(canRun: boolean, isRunning: boolean) {
+  if (!canRun) {
+    return 'text-slate-400 dark:text-slate-500';
+  }
+
+  if (isRunning) {
+    return 'border-slate-300/90 bg-slate-100/90 text-slate-950 hover:bg-slate-100 dark:border-slate-700/90 dark:bg-slate-900 dark:text-slate-50 dark:hover:bg-slate-900';
+  }
+
+  return 'text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-slate-50';
+}
+
 export function CanvasToolbar({
   canSave,
   canRun,
@@ -56,10 +71,7 @@ export function CanvasToolbar({
         type="button"
         variant="ghost"
         size="icon-sm"
-        className={cn(
-          'rounded-lg bg-white/85 shadow-xs hover:bg-white dark:bg-slate-950/85 dark:hover:bg-slate-900',
-          getSaveButtonTone(canSave, saveStatus)
-        )}
+        className={cn(toolbarButtonChrome, getSaveButtonTone(canSave, saveStatus))}
         onClick={onSave}
         disabled={!canSave}
         title={`Save scenario (Ctrl+S) • ${saveStatusLabel}`}
@@ -70,14 +82,9 @@ export function CanvasToolbar({
       </Button>
       <Button
         type="button"
-        variant={isRunning ? 'secondary' : 'default'}
+        variant="ghost"
         size="icon-sm"
-        className={cn(
-          'rounded-lg shadow-xs',
-          isRunning
-            ? 'bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-slate-200'
-            : 'bg-slate-950 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-slate-200'
-        )}
+        className={cn(toolbarButtonChrome, getRunButtonTone(canRun, isRunning))}
         onClick={onRunToggle}
         disabled={!canRun}
         title={isRunning ? 'Stop current scenario' : 'Run current scenario'}
