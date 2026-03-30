@@ -31,9 +31,10 @@
 
 - yes
 
-## Baseline Command
+## Baseline
 
-- `cd frontend && npm exec vitest run src/features/scenario/builder/components/canvas.test.tsx`
+- Command: `cd frontend && npm exec vitest run src/features/scenario/builder/components/canvas.test.tsx`
+- Result: passed in the isolated worktree after `npm ci`
 
 ## Cleanup Policy
 
