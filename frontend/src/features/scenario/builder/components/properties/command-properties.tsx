@@ -13,7 +13,6 @@ import {
   getCommandDisplayNumber,
   getSipInstanceNumberSuggestions,
   normalizeCommandNumberUpdate,
-  isNumberFirstCommand,
 } from '../../lib/command-number';
 import { NumberCombobox } from './number-combobox';
 import { SelectWAVFile } from '../../../../../../wailsjs/go/binding/MediaBinding';
@@ -67,7 +66,7 @@ export function CommandProperties({ node, onUpdate }: CommandPropertiesProps) {
       )}
 
       {/* Command-specific fields */}
-      {isNumberFirstCommand(data.command) && (
+      {data.command === 'BlindTransfer' && (
         <NumberCombobox
           id="commandNumber"
           label="Number"
