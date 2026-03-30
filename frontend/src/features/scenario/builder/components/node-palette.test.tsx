@@ -29,4 +29,15 @@ describe('NodePalette drag and drop', () => {
     expect(dragEvent.dataTransfer.getData('application/reactflow')).toBe('command-MakeCall')
     expect(dragEvent.dataTransfer.effectAllowed).toBe('move')
   })
+
+  it('uses stronger command contrast classes for the command palette', () => {
+    render(<NodePalette />)
+
+    expect(screen.getByRole('button', { name: 'Commands' })).toHaveClass('text-violet-800')
+    expect(screen.getByText('MakeCall').closest('[draggable="true"]')).toHaveClass(
+      'border-violet-300/90',
+      'bg-violet-100',
+      'text-violet-950'
+    )
+  })
 })

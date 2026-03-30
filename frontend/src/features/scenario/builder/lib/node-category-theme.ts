@@ -19,13 +19,13 @@ export const NODE_CATEGORY_THEMES: Record<NodeCategoryTone, NodeCategoryTheme> =
       'border-sky-200 bg-sky-100 text-sky-700 dark:border-sky-900/80 dark:bg-sky-950/45 dark:text-sky-200',
   },
   command: {
-    paletteTitleClass: 'text-violet-700 dark:text-violet-300',
+    paletteTitleClass: 'text-violet-800 dark:text-violet-200',
     paletteItemClass:
-      'border-violet-200/80 bg-violet-50 text-violet-950 hover:bg-violet-100 dark:border-violet-900/80 dark:bg-violet-950/30 dark:text-violet-100 dark:hover:bg-violet-950/40',
-    shellClass: 'border-violet-200/80 bg-violet-50/35 dark:border-violet-900/70 dark:bg-violet-950/12',
-    shellDividerClass: 'border-violet-200/70 dark:border-violet-900/60',
+      'border-violet-300/90 bg-violet-100 text-violet-950 hover:bg-violet-200/80 dark:border-violet-800/90 dark:bg-violet-950/45 dark:text-violet-100 dark:hover:bg-violet-900/70',
+    shellClass: 'border-violet-300/80 bg-violet-100/50 dark:border-violet-800/80 dark:bg-violet-950/18',
+    shellDividerClass: 'border-violet-300/70 dark:border-violet-800/70',
     iconClass:
-      'border-violet-200 bg-violet-100 text-violet-700 dark:border-violet-900/80 dark:bg-violet-950/45 dark:text-violet-200',
+      'border-violet-300 bg-violet-200 text-violet-800 dark:border-violet-800/80 dark:bg-violet-950/65 dark:text-violet-100',
   },
   event: {
     paletteTitleClass: 'text-amber-700 dark:text-amber-300',
