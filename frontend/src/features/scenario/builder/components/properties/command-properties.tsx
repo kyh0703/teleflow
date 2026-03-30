@@ -9,13 +9,6 @@ import { useFlowEditorEdges, useFlowEditorNodes } from '../../store/flow-editor-
 import { getAssignedInstanceNode } from '../../lib/instance-assignment';
 import type { CommandNode } from '../../types/scenario';
 import { getInstanceDisplayName } from '../../lib/instance-key';
-import {
-  commandHasPropertiesNumberField,
-  getCommandDisplayNumber,
-  getSipInstanceNumberSuggestions,
-  normalizeCommandNumberUpdate,
-} from '../../lib/command-number';
-import { NumberCombobox } from './number-combobox';
 import { SelectWAVFile } from '../../../../../../wailsjs/go/binding/MediaBinding';
 
 interface CommandPropertiesProps {
@@ -32,8 +25,6 @@ export function CommandProperties({ node, onUpdate }: CommandPropertiesProps) {
     () => getAssignedInstanceNode(node.id, nodes, edges),
     [edges, node.id, nodes]
   );
-  const numberSuggestions = useMemo(() => getSipInstanceNumberSuggestions(nodes), [nodes]);
-  const displayNumber = getCommandDisplayNumber(data);
 
   const handleSelectAudioFile = async () => {
     setIsSelecting(true);
@@ -66,19 +57,6 @@ export function CommandProperties({ node, onUpdate }: CommandPropertiesProps) {
         </>
       )}
 
-      {/* Command-specific fields */}
-      {commandHasPropertiesNumberField(data.command) && (
-        <NumberCombobox
-          id="commandNumber"
-          label="Number"
-          value={displayNumber || ''}
-          suggestions={numberSuggestions}
-          onChange={(number) => onUpdate(normalizeCommandNumberUpdate(number))}
-          placeholder="4300 또는 4300_1"
-          description="Select a known SIP number or enter a direct target number."
-        />
-      )}
-
       {data.command === 'PlayAudio' && (
         <div className="space-y-2">
           <Label>Audio File</Label>
@@ -98,47 +76,6 @@ export function CommandProperties({ node, onUpdate }: CommandPropertiesProps) {
           )}
           <p className="text-xs text-muted-foreground">Required: 8kHz mono PCM WAV format</p>
         </div>
-      )}
-
-      {data.command === 'SendDTMF' && (
-        <>
-          <div className="space-y-2">
-            <Label htmlFor="digits">Digits</Label>
-            <Input
-              id="digits"
-              value={data.digits || ''}
-              onChange={(e) => {
-                // 유효한 DTMF 문자만 허용: 0-9, *, #, A-D
-                const filtered = e.target.value.replace(/[^0-9*#A-Da-d]/g, '').toUpperCase();
-                onUpdate({ digits: filtered });
-              }}
-              placeholder="1234*#"
-              maxLength={20}
-            />
-            <p className="text-xs text-muted-foreground">
-              Valid: 0-9, *, #, A-D (max 20 digits)
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="intervalMs">Interval Between Digits (ms)</Label>
-            <Input
-              id="intervalMs"
-              type="number"
-              value={data.intervalMs ?? 100}
-              onChange={(e) => {
-                const val = parseInt(e.target.value, 10) || 100;
-                onUpdate({ intervalMs: Math.max(50, Math.min(1000, val)) });
-              }}
-              min={50}
-              max={1000}
-              step={10}
-            />
-            <p className="text-xs text-muted-foreground">
-              Delay between each digit (min: 50ms, default: 100ms)
-            </p>
-          </div>
-        </>
       )}
 
       {data.command === 'MuteTransfer' && (
