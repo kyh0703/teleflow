@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Loader2, Pencil, Play, Plus, Square, Trash2 } from 'lucide-react';
+import { ChevronRight, Loader2, Pencil, Play, Plus, Square, Trash2 } from 'lucide-react';
 import { showConfirmModal } from '@/components/modal/confirm-modal';
 import { showTextInputModal } from '@/components/modal/text-input-modal';
 import { useScenarioApi, type ScenarioListItem } from '../hooks/use-scenario-api';
@@ -220,11 +220,18 @@ export function ScenarioTree() {
                     void handleLoadScenario(scenario);
                   }}
                   className={cnScenarioRow(isActive)}
+                  aria-current={isActive ? 'true' : undefined}
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       {isActive ? (
-                        <div className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-primary" />
+                        <span
+                          className="flex h-3 w-3 flex-shrink-0 items-center justify-center text-primary"
+                          aria-label="Current scenario"
+                          title="Current scenario"
+                        >
+                          <ChevronRight size={10} strokeWidth={2.4} aria-hidden="true" />
+                        </span>
                       ) : null}
                       <span
                         aria-label={`Save status: ${getScenarioSaveStatusLabel(saveStatus)}`}
@@ -232,7 +239,10 @@ export function ScenarioTree() {
                         className={cnScenarioSaveStatusDot(saveStatus)}
                         data-save-status={saveStatus}
                       />
-                      <span className="truncate text-[13px]" title={scenario.name}>
+                      <span
+                        className={isActive ? 'truncate text-[13px] font-medium' : 'truncate text-[13px]'}
+                        title={scenario.name}
+                      >
                         {scenario.name}
                       </span>
                     </div>
