@@ -1,23 +1,10 @@
 import { useEffect } from 'react';
-import { BaseEdge, EdgeLabelRenderer, type EdgeProps } from '@xyflow/react';
+import { BaseEdge, EdgeLabelRenderer, getBezierPath, type EdgeProps } from '@xyflow/react';
 import {
   useExecutionActions,
   useExecutionEdgeAnimations,
 } from '@/features/execution/store/execution-store';
 import type { BranchEdgeData } from '../types/scenario';
-
-function getStraightEdgePath(
-  sourceX: number,
-  sourceY: number,
-  targetX: number,
-  targetY: number
-) {
-  return {
-    path: `M ${sourceX} ${sourceY} L ${targetX} ${targetY}`,
-    labelX: (sourceX + targetX) / 2,
-    labelY: (sourceY + targetY) / 2 - 10,
-  };
-}
 
 export function BranchEdge({
   id,
@@ -26,8 +13,10 @@ export function BranchEdge({
   target,
   sourceX,
   sourceY,
+  sourcePosition,
   targetX,
   targetY,
+  targetPosition,
   data,
   markerEnd,
   markerStart,
@@ -35,7 +24,14 @@ export function BranchEdge({
 }: EdgeProps) {
   const edgeAnimations = useExecutionEdgeAnimations(id);
   const { removeEdgeAnimation } = useExecutionActions();
-  const edgeGeometry = getStraightEdgePath(sourceX, sourceY, targetX, targetY);
+  const [path, labelX, labelY] = getBezierPath({
+    sourceX,
+    sourceY,
+    sourcePosition,
+    targetX,
+    targetY,
+    targetPosition,
+  });
 
   const edgeData = data as BranchEdgeData | undefined;
   const branchType = edgeData?.branchType;
@@ -63,7 +59,7 @@ export function BranchEdge({
     <>
       <BaseEdge
         id={id}
-        path={edgeGeometry.path}
+        path={path}
         markerStart={markerStart}
         markerEnd={markerEnd}
         style={{
@@ -78,7 +74,7 @@ export function BranchEdge({
         <EdgeLabelRenderer>
           <div
             style={{
-              transform: `translate(-50%, -50%) translate(${edgeGeometry.labelX}px, ${edgeGeometry.labelY}px)`,
+              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY - 10}px)`,
               background: color,
             }}
             className="nodrag nopan absolute rounded px-1 py-0.5 text-[10px] font-semibold text-slate-950 shadow-sm"
@@ -91,7 +87,7 @@ export function BranchEdge({
         <circle key={animation.id} r="4" fill={color} opacity="0.95">
           <animateMotion
             dur={`${animation.duration / 1000}s`}
-            path={edgeGeometry.path}
+            path={path}
             fill="remove"
           />
         </circle>
