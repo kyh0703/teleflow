@@ -30,7 +30,7 @@ vi.mock('./node-shell', () => ({
     return (
       <div>
         <div>{props.title}</div>
-        {props.summary ? <div>{props.summary}</div> : null}
+        {props.summary != null ? <div>{props.summary}</div> : null}
         {props.children}
       </div>
     );
@@ -62,13 +62,37 @@ describe('EventNode', () => {
     );
 
     expect(screen.getByLabelText('TIMEOUT delay')).toHaveValue(5000);
+    expect(screen.getByLabelText('TIMEOUT delay')).toHaveAttribute('min', '1');
 
     fireEvent.change(screen.getByLabelText('TIMEOUT delay'), { target: { value: '750' } });
 
     expect(state.updateNodeData).toHaveBeenLastCalledWith('evt-1', {
       timeout: 750,
     });
-    expect(state.nodeShellProps[0]?.summary).toBeNull();
+    expect(state.nodeShellProps[state.nodeShellProps.length - 1]?.summary).toBeNull();
+  });
+
+  it('clamps non-positive timeout input to 1 millisecond', () => {
+    render(
+      <EventNode
+        {...({
+          id: 'evt-1',
+          type: 'event',
+          selected: false,
+          data: {
+            label: 'Timeout',
+            event: 'TIMEOUT',
+            timeout: 5000,
+          },
+        } as any)}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText('TIMEOUT delay'), { target: { value: '0' } });
+
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('evt-1', {
+      timeout: 1,
+    });
   });
 
   it('keeps summary rendering for non-timeout events', () => {

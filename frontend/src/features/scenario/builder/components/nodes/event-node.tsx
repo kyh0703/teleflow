@@ -85,10 +85,13 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
         <Input
           aria-label="TIMEOUT delay"
           type="number"
+          min={1}
           value={timeoutValue}
           onChange={(event) => {
             const nextTimeout = Number.parseInt(event.target.value, 10);
-            updateNodeData(id, { timeout: Number.isNaN(nextTimeout) ? undefined : nextTimeout });
+            updateNodeData(id, {
+              timeout: Number.isNaN(nextTimeout) ? undefined : Math.max(1, nextTimeout),
+            });
           }}
           className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
         />
