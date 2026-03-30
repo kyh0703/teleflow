@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  commandHasPropertiesNumberField,
   commandHasPropertiesPanel,
   getCommandDisplayNumber,
   getSipInstanceNumberSuggestions,
@@ -83,6 +84,8 @@ describe('command-number', () => {
     expect(usesInlineCommandEditor('BlindTransfer')).toBe(false);
     expect(commandHasPropertiesPanel('MakeCall')).toBe(false);
     expect(commandHasPropertiesPanel('BlindTransfer')).toBe(true);
+    expect(commandHasPropertiesNumberField('MakeCall')).toBe(false);
+    expect(commandHasPropertiesNumberField('BlindTransfer')).toBe(true);
   });
 
   it('hides the properties panel only for makecall command nodes', () => {

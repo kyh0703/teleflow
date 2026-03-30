@@ -58,6 +58,10 @@ export function commandHasPropertiesPanel(command: string): boolean {
   return !isContextOnlyCommand(command) && !usesInlineCommandEditor(command);
 }
 
+export function commandHasPropertiesNumberField(command: string): boolean {
+  return isNumberFirstCommand(command) && !usesInlineCommandEditor(command);
+}
+
 export function nodeHasPropertiesPanel(node: Node | undefined): boolean {
   if (!node) {
     return false;
