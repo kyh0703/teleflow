@@ -9,6 +9,7 @@ const state = {
   validationErrors: [] as Array<{ nodeId: string }>,
   updateNodeData: vi.fn(),
   executionNodeState: null as { status: string } | null,
+  nodeShellProps: [] as Array<Record<string, unknown>>,
 };
 
 vi.mock('../../store/flow-editor-context', () => ({
@@ -23,13 +24,17 @@ vi.mock('@/features/execution/store/execution-store', () => ({
 }));
 
 vi.mock('./node-shell', () => ({
-  NodeShell: ({ title, summary, children }: { title: string; summary?: string | null; children?: any }) => (
-    <div>
-      <div>{title}</div>
-      {summary ? <div>{summary}</div> : null}
-      {children}
-    </div>
-  ),
+  NodeShell: (props: { title: string; summary?: string | null; children?: any }) => {
+    state.nodeShellProps.push(props as Record<string, unknown>);
+
+    return (
+      <div>
+        <div>{props.title}</div>
+        {props.summary ? <div>{props.summary}</div> : null}
+        {props.children}
+      </div>
+    );
+  },
 }));
 
 describe('CommandNode', () => {
@@ -37,6 +42,7 @@ describe('CommandNode', () => {
     vi.clearAllMocks();
     state.validationErrors = [];
     state.executionNodeState = null;
+    state.nodeShellProps = [];
   });
 
   it('renders an inline makecall input with normalized legacy value', () => {
@@ -85,5 +91,6 @@ describe('CommandNode', () => {
 
     expect(screen.queryByLabelText('MakeCall number')).not.toBeInTheDocument();
     expect(screen.getByText('4300')).toBeInTheDocument();
+    expect(state.nodeShellProps[0]?.tone).toBe('command');
   });
 });
