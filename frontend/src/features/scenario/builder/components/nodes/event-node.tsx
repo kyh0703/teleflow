@@ -54,6 +54,11 @@ function getEventSummary(data: EventNodeType['data']): string | null {
   }
 }
 
+function normalizeTimeoutValue(value: string): number | undefined {
+  const nextTimeout = Number.parseInt(value, 10);
+  return Number.isNaN(nextTimeout) ? undefined : Math.max(1, nextTimeout);
+}
+
 export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
   const Icon = EVENT_ICONS[data.event as keyof typeof EVENT_ICONS] ?? Bell;
   const { updateNodeData } = useFlowEditorActions();
@@ -78,8 +83,23 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
       ))}
     </div>
   ) : null;
-  const body = usesInlineEditor ? (
-    <div className="space-y-3">
+  const inlineEditor =
+    data.event === 'INCOMING' ? (
+      <div className="space-y-2">
+        <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Number</div>
+        <Input
+          aria-label="INCOMING number"
+          value={data.number ?? ''}
+          onChange={(event) => {
+            updateNodeData(id, {
+              number: event.target.value,
+            });
+          }}
+          placeholder="4300"
+          className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
+        />
+      </div>
+    ) : data.event === 'TIMEOUT' ? (
       <div className="space-y-2">
         <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Timeout (ms)</div>
         <Input
@@ -88,19 +108,23 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
           min={1}
           value={timeoutValue}
           onChange={(event) => {
-            const nextTimeout = Number.parseInt(event.target.value, 10);
             updateNodeData(id, {
-              timeout: Number.isNaN(nextTimeout) ? undefined : Math.max(1, nextTimeout),
+              timeout: normalizeTimeoutValue(event.target.value),
             });
           }}
           className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
         />
       </div>
-      {detailRows}
-    </div>
-  ) : (
-    detailRows
-  );
+    ) : null;
+  const body =
+    usesInlineEditor ? (
+      <div className="space-y-3">
+        {inlineEditor}
+        {detailRows}
+      </div>
+    ) : (
+      detailRows
+    );
 
   return (
     <NodeShell

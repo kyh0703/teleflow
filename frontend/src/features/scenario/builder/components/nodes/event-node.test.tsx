@@ -95,7 +95,7 @@ describe('EventNode', () => {
     });
   });
 
-  it('keeps summary rendering for non-timeout events', () => {
+  it('renders an inline incoming input and updates the number', () => {
     render(
       <EventNode
         {...({
@@ -111,7 +111,34 @@ describe('EventNode', () => {
       />
     );
 
+    expect(screen.getByLabelText('INCOMING number')).toHaveValue('4300');
+
+    fireEvent.change(screen.getByLabelText('INCOMING number'), { target: { value: '4400_1' } });
+
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('evt-2', {
+      number: '4400_1',
+    });
+    expect(state.nodeShellProps[state.nodeShellProps.length - 1]?.summary).toBeNull();
+  });
+
+  it('keeps summary rendering for non-inline events', () => {
+    render(
+      <EventNode
+        {...({
+          id: 'evt-3',
+          type: 'event',
+          selected: false,
+          data: {
+            label: 'DTMF Received',
+            event: 'DTMFReceived',
+            expectedDigit: '5',
+          },
+        } as any)}
+      />
+    );
+
     expect(screen.queryByLabelText('TIMEOUT delay')).not.toBeInTheDocument();
-    expect(screen.getByText('Wait for 4300')).toBeInTheDocument();
+    expect(screen.queryByLabelText('INCOMING number')).not.toBeInTheDocument();
+    expect(screen.getByText('Expect 5')).toBeInTheDocument();
   });
 });
