@@ -41,7 +41,7 @@ function ResizableHandle({
       {withHandle && (
         <div
           data-slot="resizable-handle-indicator"
-          className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 rounded-full bg-[#81A1C1] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 group-aria-[orientation=horizontal]:inset-x-0 group-aria-[orientation=horizontal]:top-1/2 group-aria-[orientation=horizontal]:h-px group-aria-[orientation=horizontal]:w-full group-aria-[orientation=horizontal]:-translate-y-1/2 group-aria-[orientation=horizontal]:translate-x-0 dark:bg-[#88C0D0]"
+          className="pointer-events-none absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 bg-[#81A1C1]/75 opacity-70 transition-[opacity,background-color] duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 group-aria-[orientation=horizontal]:inset-x-0 group-aria-[orientation=horizontal]:top-1/2 group-aria-[orientation=horizontal]:h-[2px] group-aria-[orientation=horizontal]:w-full group-aria-[orientation=horizontal]:-translate-y-1/2 group-aria-[orientation=horizontal]:translate-x-0 dark:bg-[#88C0D0]/80"
         />
       )}
     </ResizablePrimitive.Separator>
