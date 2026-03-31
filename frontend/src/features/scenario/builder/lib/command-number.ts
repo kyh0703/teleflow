@@ -4,6 +4,7 @@ import type { CommandNodeData } from '../types/scenario';
 
 const NUMBER_COMMANDS = new Set(['MakeCall', 'BlindTransfer']);
 const INLINE_EDITOR_COMMANDS = new Set(['MakeCall', 'BlindTransfer', 'SendDTMF']);
+const INLINE_EDITOR_EVENTS = new Set(['INCOMING', 'TIMEOUT']);
 
 function trimString(value: string | undefined): string {
   return typeof value === 'string' ? value.trim() : '';
@@ -56,7 +57,7 @@ export function usesInlineCommandEditor(command: string): boolean {
 }
 
 export function usesInlineEventEditor(event: string): boolean {
-  return event === 'TIMEOUT';
+  return INLINE_EDITOR_EVENTS.has(event);
 }
 
 export function commandHasPropertiesPanel(command: string): boolean {

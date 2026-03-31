@@ -103,7 +103,7 @@ describe('PropertiesPanel', () => {
         id: 'evt-1',
         type: 'event',
         position: { x: 0, y: 0 },
-        data: { label: 'Incoming', event: 'INCOMING' },
+        data: { label: 'Held', event: 'HELD' },
       },
     ];
     state.selectedNodeId = 'evt-1';
@@ -111,6 +111,22 @@ describe('PropertiesPanel', () => {
     render(<PropertiesPanel />);
 
     expect(screen.getByText('Event Properties')).toBeInTheDocument();
+  });
+
+  it('renders no event properties form for incoming inline-input nodes', () => {
+    state.nodes = [
+      {
+        id: 'evt-1',
+        type: 'event',
+        position: { x: 0, y: 0 },
+        data: { label: 'Incoming', event: 'INCOMING', number: '4300' },
+      },
+    ];
+    state.selectedNodeId = 'evt-1';
+
+    render(<PropertiesPanel />);
+
+    expect(screen.queryByText('Event Properties')).not.toBeInTheDocument();
   });
 
   it('renders no event properties form for timeout inline-input nodes', () => {
