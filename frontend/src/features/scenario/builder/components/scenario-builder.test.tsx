@@ -121,14 +121,17 @@ describe('ScenarioBuilder properties panel', () => {
     expect(queryAllByTestId('resize-handle')).toHaveLength(1)
   })
 
-  it('hides the properties panel for timeout event nodes', () => {
+  it.each([
+    { label: 'Incoming', event: 'INCOMING', data: { number: '4300' } },
+    { label: 'Timeout', event: 'TIMEOUT', data: { timeout: 5000 } },
+  ])('hides the properties panel for %s event nodes', ({ label, event, data }) => {
     mocks.selectedNodeId = 'evt-1'
     mocks.nodes = [
       {
         id: 'evt-1',
         type: 'event',
         position: { x: 0, y: 0 },
-        data: { label: 'Timeout', event: 'TIMEOUT', timeout: 5000 },
+        data: { label, event, ...data },
       },
     ]
 

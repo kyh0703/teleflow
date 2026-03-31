@@ -23,26 +23,14 @@ export function EventProperties({ node, onUpdate }: EventPropertiesProps) {
 
   return (
     <div className="space-y-4 nodrag">
-      {data.event === 'INCOMING' ? (
-        <div className="space-y-2">
-          <Label htmlFor="incomingNumber">Number</Label>
-          <Input
-            id="incomingNumber"
-            value={data.number || ''}
-            onChange={(e) => onUpdate({ number: e.target.value })}
-            placeholder="4300"
-          />
+      <div className="space-y-2">
+        <Label>Assigned SIP Number</Label>
+        <div className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
+          {assignedInstanceNode
+            ? getInstanceDisplayName(assignedInstanceNode)
+            : 'Connect this node to a SIP Instance chain from the canvas.'}
         </div>
-      ) : (
-        <div className="space-y-2">
-          <Label>Assigned SIP Number</Label>
-          <div className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
-            {assignedInstanceNode
-              ? getInstanceDisplayName(assignedInstanceNode)
-              : 'Connect this node to a SIP Instance chain from the canvas.'}
-          </div>
-        </div>
-      )}
+      </div>
 
       {/* DTMFReceived - expectedDigit and timeout */}
       {data.event === 'DTMFReceived' && (
