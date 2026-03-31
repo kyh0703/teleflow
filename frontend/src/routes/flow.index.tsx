@@ -1,11 +1,16 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { Sparkles, WandSparkles } from 'lucide-react';
 import { ScenarioTree } from '@/features/scenario/components/scenario-tree';
+import { FLOW_WORKSPACE_SIDEBAR_WIDTH } from '@/layouts/flow-workspace-layout';
 
 export function FlowEmptyShell() {
   return (
     <div className="flex h-full min-h-0 bg-background">
-      <aside className="flex w-80 shrink-0 flex-col border-r border-border bg-muted/20">
+      <aside
+        data-testid="flow-sidebar-shell"
+        className="flex shrink-0 flex-col border-r border-border bg-muted/20"
+        style={{ width: FLOW_WORKSPACE_SIDEBAR_WIDTH }}
+      >
         <ScenarioTree />
       </aside>
 

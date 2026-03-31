@@ -1,0 +1,3 @@
+export const FLOW_WORKSPACE_SIDEBAR_WIDTH = '20rem';
+export const FLOW_WORKSPACE_SIDEBAR_MIN_WIDTH = '17rem';
+export const FLOW_WORKSPACE_SIDEBAR_MAX_WIDTH = '30rem';
