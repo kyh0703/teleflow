@@ -25,9 +25,9 @@ import {
   useFlowEditorVerticalLine,
 } from '../store/flow-editor-context';
 import {
-  useExecutionActionLogs,
   useExecutionActiveScenarioId,
   useExecutionActions,
+  useExecutionNodeStates,
   useExecutionStatus,
 } from '@/features/execution/store/execution-store';
 import { useEngineApi } from '@/features/execution/hooks/use-engine-api';
@@ -43,6 +43,7 @@ import { INSTANCE_COLORS, DEFAULT_CODECS } from '../types/scenario';
 import type { EdgeAnimationMessage } from '@/features/execution/types/execution';
 import { formatEventLabel } from '../lib/event-label';
 import { createFlowNodeID } from '../lib/flow-ids';
+import { getIncomingProgressEdge } from '../lib/execution-progress';
 export function Canvas() {
   const { screenToFlowPosition } = useReactFlow();
   const { resolvedTheme } = useTheme();
@@ -69,10 +70,10 @@ export function Canvas() {
   } = useFlowEditorActions();
 
   const status = useExecutionStatus();
-  const actionLogs = useExecutionActionLogs();
+  const nodeStates = useExecutionNodeStates();
   const { addEdgeAnimation, reset } = useExecutionActions();
   const { startScenario, stopScenario } = useEngineApi();
-  const lastLogCountRef = useRef(0);
+  const lastAnimatedStateRef = useRef<Record<string, string>>({});
 
   const onDrop = (event: React.DragEvent) => {
     event.preventDefault();
@@ -152,40 +153,40 @@ export function Canvas() {
     setDirty(true);
   };
 
-  // Trigger edge animations when sipMessage logs arrive
+  // Trigger progress animations when a node starts running.
   useEffect(() => {
-    if (status !== 'running') return;
-
-    // Only process new logs
-    if (actionLogs.length <= lastLogCountRef.current) {
-      lastLogCountRef.current = actionLogs.length;
+    if (status !== 'running') {
+      lastAnimatedStateRef.current = {};
       return;
     }
 
-    // Get new logs since last check
-    const newLogs = actionLogs.slice(lastLogCountRef.current);
-    lastLogCountRef.current = actionLogs.length;
+    const nextAnimatedState: Record<string, string> = {};
 
-    // Process each new log with sipMessage
-    newLogs.forEach((log) => {
-      if (!log.sipMessage) return;
+    Object.entries(nodeStates).forEach(([nodeId, nodeState]) => {
+      nextAnimatedState[nodeId] = nodeState.status;
 
-      // Find outgoing edge from this node
-      const outgoingEdge = edges.find((edge) => edge.source === log.nodeId);
-      if (!outgoingEdge) return;
+      if (nodeState.status !== 'running' || lastAnimatedStateRef.current[nodeId] === 'running') {
+        return;
+      }
 
-      // Create edge animation
+      const incomingEdge = getIncomingProgressEdge(nodeId, edges, nodeStates);
+      if (!incomingEdge) {
+        return;
+      }
+
       const animation: EdgeAnimationMessage = {
         id: crypto.randomUUID(),
-        edgeId: outgoingEdge.id,
-        method: log.sipMessage.method || '?',
+        edgeId: incomingEdge.id,
+        method: 'progress',
         timestamp: Date.now(),
         duration: 1000,
       };
 
       addEdgeAnimation(animation);
     });
-  }, [status, actionLogs, edges, addEdgeAnimation]);
+
+    lastAnimatedStateRef.current = nextAnimatedState;
+  }, [status, nodeStates, edges, addEdgeAnimation]);
 
   const isValidConnection = (connection: Edge | { source: string; target: string; sourceHandle?: string | null }) => {
     // Prevent self-connections

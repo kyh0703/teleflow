@@ -3,6 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Canvas } from './canvas';
 
+const state = {
+  nodes: [] as any[],
+  edges: [] as any[],
+  executionStatus: 'idle',
+  nodeStates: {} as Record<string, { nodeId: string; status: string; startedAt?: number; completedAt?: number }>,
+  addEdgeAnimation: vi.fn(),
+};
+
 vi.mock('@xyflow/react/dist/base.css', () => ({}));
 
 vi.mock('@xyflow/react', () => ({
@@ -69,8 +77,8 @@ vi.mock('@/features/scenario/hooks/use-current-flow-scenario', () => ({
 }));
 
 vi.mock('../store/flow-editor-context', () => ({
-  useFlowEditorNodes: () => [],
-  useFlowEditorEdges: () => [],
+  useFlowEditorNodes: () => state.nodes,
+  useFlowEditorEdges: () => state.edges,
   useFlowEditorHorizontalLine: () => undefined,
   useFlowEditorVerticalLine: () => undefined,
   useFlowEditorCanUndo: () => false,
@@ -89,13 +97,14 @@ vi.mock('../store/flow-editor-context', () => ({
 }));
 
 vi.mock('@/features/execution/store/execution-store', () => ({
-  useExecutionActionLogs: () => [],
   useExecutionActiveScenarioId: () => null,
+  useExecutionNodeStates: () => state.nodeStates,
   useExecutionActions: () => ({
-    addEdgeAnimation: vi.fn(),
+    addEdgeAnimation: state.addEdgeAnimation,
     reset: vi.fn(),
+    syncEngineRunningState: vi.fn(),
   }),
-  useExecutionStatus: () => 'idle',
+  useExecutionStatus: () => state.executionStatus,
 }));
 
 vi.mock('@/features/execution/hooks/use-engine-api', () => ({
@@ -103,6 +112,10 @@ vi.mock('@/features/execution/hooks/use-engine-api', () => ({
     startScenario: vi.fn(),
     stopScenario: vi.fn(),
   }),
+}));
+
+vi.mock('@/features/execution/hooks/use-engine-running-sync', () => ({
+  useEngineRunningSync: vi.fn(),
 }));
 
 vi.mock('../hooks/use-delete', () => ({
@@ -138,6 +151,10 @@ vi.mock('sonner', () => ({
 describe('Canvas default interaction', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    state.nodes = [];
+    state.edges = [];
+    state.executionStatus = 'idle';
+    state.nodeStates = {};
   });
 
   it('keeps dragging and connecting enabled together', () => {
@@ -149,5 +166,32 @@ describe('Canvas default interaction', () => {
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connection-line-type', 'bezier');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-has-connection-line-component', 'false');
     expect(screen.getByTestId('canvas-toolbar')).toBeInTheDocument();
+  });
+
+  it('queues an edge animation when a connected node starts running', () => {
+    state.nodes = [
+      { id: 'sip-1', type: 'sipInstance', data: { dn: '100' } },
+      { id: 'cmd-1', type: 'command', data: { command: 'Answer' } },
+    ];
+    state.edges = [{ id: 'edge-1', source: 'sip-1', target: 'cmd-1' }];
+    state.executionStatus = 'running';
+    state.nodeStates = {
+      'cmd-1': {
+        nodeId: 'cmd-1',
+        status: 'running',
+        startedAt: 123,
+      },
+    };
+
+    render(<Canvas />);
+
+    expect(state.addEdgeAnimation).toHaveBeenCalledTimes(1);
+    expect(state.addEdgeAnimation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        edgeId: 'edge-1',
+        method: 'progress',
+        duration: 1000,
+      }),
+    );
   });
 });
