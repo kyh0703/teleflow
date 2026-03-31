@@ -155,4 +155,23 @@ describe('NodeShell side handles', () => {
     expect(screen.getByTestId('target-target')).toHaveAttribute('data-class', expect.not.stringContaining('!bg-primary'));
     expect(screen.getByTestId('source-source')).toHaveAttribute('data-class', expect.not.stringContaining('!bg-primary'));
   });
+
+  it('applies the same selected shell treatment to sip instance nodes', () => {
+    storeState.connection.inProgress = false;
+    storeState.connection.fromNode = null;
+
+    render(
+      <NodeShell
+        nodeId="node-1"
+        title="SIP Instance"
+        icon={<span>icon</span>}
+        tone="sipInstance"
+        selected
+      />
+    );
+
+    expect(screen.getByTestId('node-shell')).toHaveClass('border-dashed', 'border-slate-300');
+    expect(screen.getByTestId('node-shell')).not.toHaveClass('border-primary/80', 'ring-primary/20', 'bg-primary/[0.04]', 'border-sky-400', 'ring-sky-200/80');
+    expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-sky-700');
+  });
 });
