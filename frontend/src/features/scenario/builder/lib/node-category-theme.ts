@@ -26,21 +26,17 @@ export const NODE_CATEGORY_THEMES: Record<NodeCategoryTone, NodeCategoryTheme> =
     paletteItemClass:
       'border-border bg-muted/40 text-foreground hover:bg-muted/70 dark:border-border dark:bg-muted/30 dark:text-foreground dark:hover:bg-muted/45',
     shellClass: '',
-    selectedShellClass:
-      'border-dashed border-emerald-400 shadow-[0_0_0_1px_rgba(16,185,129,0.22),0_12px_32px_rgba(5,150,105,0.16)] ring-2 ring-emerald-200/80 dark:border-emerald-700 dark:ring-emerald-900/70',
+    selectedShellClass: '',
     shellDividerClass: '',
-    iconClass:
-      'border-emerald-300 bg-emerald-200 text-emerald-800 dark:border-emerald-800/80 dark:bg-emerald-950/65 dark:text-emerald-100',
+    iconClass: '',
   },
   event: {
     paletteTitleClass: 'text-amber-700 dark:text-amber-300',
     paletteItemClass:
       'border-border bg-muted/40 text-foreground hover:bg-muted/70 dark:border-border dark:bg-muted/30 dark:text-foreground dark:hover:bg-muted/45',
     shellClass: '',
-    selectedShellClass:
-      'border-dashed border-amber-400 shadow-[0_0_0_1px_rgba(251,191,36,0.22),0_12px_32px_rgba(245,158,11,0.15)] ring-2 ring-amber-200/80 dark:border-amber-700 dark:ring-amber-900/70',
+    selectedShellClass: '',
     shellDividerClass: '',
-    iconClass:
-      'border-amber-200 bg-amber-100 text-amber-700 dark:border-amber-900/80 dark:bg-amber-950/45 dark:text-amber-200',
+    iconClass: '',
   },
 };
