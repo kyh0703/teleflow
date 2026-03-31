@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import type { NodeProps } from '@xyflow/react';
 import { Smartphone } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -7,6 +8,7 @@ import type { SipInstanceNode } from '../../types/scenario';
 import { DEFAULT_CODECS } from '../../types/scenario';
 import { useFlowEditorEdges, useFlowEditorNodes, useFlowEditorValidationErrors } from '../../store/flow-editor-context';
 import { getSipInstanceExecutionState } from '../../lib/execution-progress';
+import { resolveInstanceAssignments } from '../../lib/instance-assignment';
 import { NodeShell } from './node-shell';
 
 function getSipInstanceLabel(instance: PbxInstanceSettings) {
@@ -34,6 +36,10 @@ export function SipInstanceNode({ data, id, selected }: NodeProps<SipInstanceNod
   const selectedSipInstance = selectedPbxInstanceId
     ? sipInstances.find((instance) => instance.id === selectedPbxInstanceId)
     : null;
+  const assignedInstanceIds = useMemo(
+    () => resolveInstanceAssignments(nodes, edges).assignedInstanceIds,
+    [nodes, edges]
+  );
   const sipLabel = selectedSipInstance ? getSipInstanceLabel(selectedSipInstance) : 'No SIP instance';
   const sipEndpoint = selectedSipInstance?.host
     ? `${selectedSipInstance.host}:${selectedSipInstance.port || '5060'}`
@@ -54,7 +60,7 @@ export function SipInstanceNode({ data, id, selected }: NodeProps<SipInstanceNod
         </Badge>
       }
       selected={selected}
-      status={hasError ? 'error' : getSipInstanceExecutionState(id, nodes, edges, nodeStates)}
+      status={hasError ? 'error' : getSipInstanceExecutionState(id, assignedInstanceIds, nodeStates)}
       showTargetHandle={false}
     >
       <div className="space-y-3">
