@@ -29,10 +29,6 @@ vi.mock('./properties/command-properties', () => ({
   CommandProperties: () => <div>Command Properties Form</div>,
 }));
 
-vi.mock('./properties/event-properties', () => ({
-  EventProperties: () => <div>Event Properties</div>,
-}));
-
 describe('PropertiesPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -97,7 +93,7 @@ describe('PropertiesPanel', () => {
     }
   );
 
-  it('renders event properties form for editable events', () => {
+  it('renders no event properties form for held event nodes', () => {
     state.nodes = [
       {
         id: 'evt-1',
@@ -110,7 +106,7 @@ describe('PropertiesPanel', () => {
 
     render(<PropertiesPanel />);
 
-    expect(screen.getByText('Event Properties')).toBeInTheDocument();
+    expect(screen.queryByText('Event Properties')).not.toBeInTheDocument();
   });
 
   it('renders no event properties form for incoming inline-input nodes', () => {
@@ -129,7 +125,7 @@ describe('PropertiesPanel', () => {
     expect(screen.queryByText('Event Properties')).not.toBeInTheDocument();
   });
 
-  it('renders no event properties form for timeout inline-input nodes', () => {
+  it('renders no event properties form for timeout event nodes', () => {
     state.nodes = [
       {
         id: 'evt-1',
