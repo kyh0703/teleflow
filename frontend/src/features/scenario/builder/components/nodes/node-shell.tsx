@@ -98,7 +98,7 @@ export function NodeShell({
         toneTheme?.shellClass,
         selected &&
           (toneTheme?.selectedShellClass ??
-            'border-dashed border-primary/80 bg-primary/[0.04] shadow-[0_0_0_1px_hsl(var(--primary)/0.18),0_12px_32px_rgba(15,23,42,0.12)] ring-2 ring-primary/20'),
+            'border-dashed border-primary/80 shadow-[0_0_0_1px_hsl(var(--primary)/0.18),0_12px_32px_rgba(15,23,42,0.12)] ring-2 ring-primary/20'),
         getRingClassName(status),
         isTarget && 'border-blue-400 ring-2 ring-blue-200',
         isSourceNode && 'border-slate-400'
