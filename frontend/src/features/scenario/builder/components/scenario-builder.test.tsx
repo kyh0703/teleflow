@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   nodes: [] as any[],
   saveNow: vi.fn(),
   leftPanel: 'scenario' as 'scenario' | 'palette' | 'closed',
+  startListening: vi.fn(),
+  stopListening: vi.fn(),
 }))
 
 vi.mock('@xyflow/react', () => ({
@@ -95,12 +97,21 @@ vi.mock('../store/flow-editor-context', () => ({
   useFlowEditorSelectedNodeId: () => mocks.selectedNodeId,
 }))
 
+vi.mock('@/features/execution/store/execution-store', () => ({
+  useExecutionActions: () => ({
+    startListening: mocks.startListening,
+    stopListening: mocks.stopListening,
+  }),
+}))
+
 describe('ScenarioBuilder properties panel', () => {
   beforeEach(() => {
     mocks.selectedNodeId = null
     mocks.nodes = []
     mocks.leftPanel = 'scenario'
     mocks.saveNow.mockReset()
+    mocks.startListening.mockReset()
+    mocks.stopListening.mockReset()
   })
 
   it('hides the properties panel when no node is selected', () => {
@@ -186,5 +197,15 @@ describe('ScenarioBuilder properties panel', () => {
     expect(getByTestId('panel-sidebar')).toHaveAttribute('data-default-size', FLOW_WORKSPACE_SIDEBAR_WIDTH)
     expect(getByTestId('panel-sidebar')).toHaveAttribute('data-min-size', FLOW_WORKSPACE_SIDEBAR_MIN_WIDTH)
     expect(getByTestId('panel-sidebar')).toHaveAttribute('data-max-size', FLOW_WORKSPACE_SIDEBAR_MAX_WIDTH)
+  })
+
+  it('starts and stops execution event listening at the builder boundary', () => {
+    const { unmount } = render(<ScenarioBuilder />)
+
+    expect(mocks.startListening).toHaveBeenCalledTimes(1)
+
+    unmount()
+
+    expect(mocks.stopListening).toHaveBeenCalledTimes(1)
   })
 })

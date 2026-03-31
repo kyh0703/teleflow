@@ -18,6 +18,7 @@ import {
   useFlowEditorNodes,
   useFlowEditorSelectedNodeId,
 } from '../store/flow-editor-context';
+import { useExecutionActions } from '@/features/execution/store/execution-store';
 
 const PROPERTIES_PANEL_DEFAULT_SIZE = '22%';
 const PROPERTIES_PANEL_MIN_SIZE = '15%';
@@ -30,6 +31,7 @@ export function ScenarioBuilder() {
   const nodes = useFlowEditorNodes();
   const selectedNode = nodes.find((node) => node.id === selectedNodeId);
   const hasPropertiesSidebar = nodeHasPropertiesPanel(selectedNode);
+  const { startListening, stopListening } = useExecutionActions();
 
   useEffect(() => {
     if (!import.meta.env.DEV) {
@@ -58,6 +60,13 @@ export function ScenarioBuilder() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    startListening();
+    return () => {
+      stopListening();
+    };
+  }, [startListening, stopListening]);
 
   return (
     <ReactFlowProvider>

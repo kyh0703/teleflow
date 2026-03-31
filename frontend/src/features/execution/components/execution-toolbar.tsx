@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { Play, Square, ToggleLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -20,14 +19,9 @@ const statusStyles: Record<string, string> = {
 export function ExecutionToolbar() {
   const status = useExecutionStatus();
   const activeScenarioId = useExecutionActiveScenarioId();
-  const { reset, startListening, stopListening } = useExecutionActions();
+  const { reset } = useExecutionActions();
   const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
   const { startScenario, stopScenario } = useEngineApi();
-
-  useEffect(() => {
-    startListening();
-    return () => stopListening();
-  }, [startListening, stopListening]);
 
   const handleStart = async () => {
     if (!currentScenarioId) {
