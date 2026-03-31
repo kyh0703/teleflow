@@ -38,7 +38,7 @@ vi.mock('@/features/settings/store/app-settings-store', () => ({
   ],
 }));
 
-const nodeShellSpy = vi.fn<(props: MockNodeShellProps) => void>();
+const nodeShellSpy = vi.fn<(props: MockNodeShellProps) => JSX.Element>();
 
 vi.mock('./node-shell', () => ({
   NodeShell: (props: MockNodeShellProps) => {
