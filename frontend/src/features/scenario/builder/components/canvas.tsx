@@ -31,6 +31,7 @@ import {
   useExecutionStatus,
 } from '@/features/execution/store/execution-store';
 import { useEngineApi } from '@/features/execution/hooks/use-engine-api';
+import { useEngineRunningSync } from '@/features/execution/hooks/use-engine-running-sync';
 import { useKeyBinding } from '../hooks/use-key-binding';
 import { useSelect } from '../hooks/use-select';
 import { wouldCreateCycle } from '../lib/validation';
@@ -52,6 +53,7 @@ export function Canvas() {
   const nodes = useFlowEditorNodes();
   const edges = useFlowEditorEdges();
   const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
+  useEngineRunningSync(currentScenarioId);
   const saveStatus = useScenarioSaveStatus();
   const activeScenarioId = useExecutionActiveScenarioId();
   const horizontalLine = useFlowEditorHorizontalLine();

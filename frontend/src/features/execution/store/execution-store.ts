@@ -29,6 +29,7 @@ interface ExecutionStoreState {
 interface ExecutionStoreActions {
   startListening: () => void;
   stopListening: () => void;
+  syncEngineRunningState: (running: boolean, scenarioId: string | null) => void;
   updateNodeState: (event: NodeStateEvent) => void;
   addActionLog: (event: ActionLogEvent) => void;
   addEdgeAnimation: (animation: EdgeAnimationMessage) => void;
@@ -114,6 +115,22 @@ export const useExecutionStore = createStore<ExecutionStore>(
           EXECUTION_EVENTS.FAILED,
           EXECUTION_EVENTS.STOPPED
         );
+      },
+      syncEngineRunningState: (running, scenarioId) => {
+        set((state) => {
+          if (running) {
+            state.status = 'running';
+            if (scenarioId) {
+              state.activeScenarioId = scenarioId;
+            }
+            return;
+          }
+
+          if (state.status === 'running') {
+            state.status = 'idle';
+            state.activeScenarioId = null;
+          }
+        });
       },
       updateNodeState: (event) => {
         set((state) => {
