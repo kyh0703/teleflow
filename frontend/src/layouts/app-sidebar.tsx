@@ -102,7 +102,7 @@ export function AppSidebar() {
   const isPalettePanelActive = isFlowWorkspace && leftPanel === 'palette';
 
   return (
-    <aside className="flex w-12 shrink-0 flex-col border-r border-border bg-muted/30 px-1.5 py-2">
+    <aside className="flex w-12 shrink-0 flex-col border-r border-border bg-background px-1.5 py-2">
       <nav className="mt-1 flex flex-col gap-1">
         <AppActionButton
           label="Tree"
