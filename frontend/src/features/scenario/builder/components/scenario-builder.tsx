@@ -10,9 +10,18 @@ import { validateBackendContract } from '../lib/backend-contract';
 import { nodeHasPropertiesPanel } from '../lib/command-number';
 import { useWorkspaceLeftPanel } from '@/layouts/store/workspace-panel-store';
 import {
+  FLOW_WORKSPACE_SIDEBAR_MAX_WIDTH,
+  FLOW_WORKSPACE_SIDEBAR_MIN_WIDTH,
+  FLOW_WORKSPACE_SIDEBAR_WIDTH,
+} from '@/layouts/flow-workspace-layout';
+import {
   useFlowEditorNodes,
   useFlowEditorSelectedNodeId,
 } from '../store/flow-editor-context';
+
+const PROPERTIES_PANEL_DEFAULT_SIZE = '22%';
+const PROPERTIES_PANEL_MIN_SIZE = '15%';
+const PROPERTIES_PANEL_MAX_SIZE = '30%';
 
 export function ScenarioBuilder() {
   const leftPanel = useWorkspaceLeftPanel();
@@ -54,25 +63,14 @@ export function ScenarioBuilder() {
     <ReactFlowProvider>
       <div className="flex h-full min-h-0 w-full flex-col">
         <div className="flex min-h-0 flex-1 overflow-hidden">
-          <ResizablePanelGroup
-            orientation="horizontal"
-            className="flex-1"
-            defaultLayout={
-              hasLeftSidebar && hasPropertiesSidebar
-                ? { sidebar: 18, canvas: 60, properties: 22 }
-                : hasLeftSidebar
-                  ? { sidebar: 18, canvas: 82 }
-                  : hasPropertiesSidebar
-                    ? { canvas: 78, properties: 22 }
-                    : { canvas: 100 }
-            }
-          >
+          <ResizablePanelGroup orientation="horizontal" className="flex-1">
             {hasLeftSidebar ? (
               <>
                 <ResizablePanel
                   id="sidebar"
-                  minSize="17%"
-                  maxSize="30%"
+                  defaultSize={FLOW_WORKSPACE_SIDEBAR_WIDTH}
+                  minSize={FLOW_WORKSPACE_SIDEBAR_MIN_WIDTH}
+                  maxSize={FLOW_WORKSPACE_SIDEBAR_MAX_WIDTH}
                   collapsible
                   collapsedSize={0}
                 >
@@ -102,8 +100,9 @@ export function ScenarioBuilder() {
 
                 <ResizablePanel
                   id="properties"
-                  minSize="15%"
-                  maxSize="30%"
+                  defaultSize={PROPERTIES_PANEL_DEFAULT_SIZE}
+                  minSize={PROPERTIES_PANEL_MIN_SIZE}
+                  maxSize={PROPERTIES_PANEL_MAX_SIZE}
                   collapsible
                   collapsedSize={0}
                 >

@@ -1,5 +1,10 @@
 import { render } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  FLOW_WORKSPACE_SIDEBAR_MAX_WIDTH,
+  FLOW_WORKSPACE_SIDEBAR_MIN_WIDTH,
+  FLOW_WORKSPACE_SIDEBAR_WIDTH,
+} from '@/layouts/flow-workspace-layout'
 import { ScenarioBuilder } from './scenario-builder'
 
 const mocks = vi.hoisted(() => ({
@@ -22,7 +27,28 @@ vi.mock('sonner', () => ({
 
 vi.mock('@/components/ui/resizable', () => ({
   ResizablePanelGroup: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  ResizablePanel: ({ children, id }: { children: React.ReactNode; id?: string }) => <div data-testid={id ? `panel-${id}` : undefined}>{children}</div>,
+  ResizablePanel: ({
+    children,
+    id,
+    defaultSize,
+    minSize,
+    maxSize,
+  }: {
+    children: React.ReactNode
+    id?: string
+    defaultSize?: number | string
+    minSize?: number | string
+    maxSize?: number | string
+  }) => (
+    <div
+      data-testid={id ? `panel-${id}` : undefined}
+      data-default-size={defaultSize != null ? String(defaultSize) : undefined}
+      data-min-size={minSize != null ? String(minSize) : undefined}
+      data-max-size={maxSize != null ? String(maxSize) : undefined}
+    >
+      {children}
+    </div>
+  ),
   ResizableHandle: () => <div data-testid="resize-handle" />,
 }))
 
@@ -151,5 +177,13 @@ describe('ScenarioBuilder properties panel', () => {
     expect(queryByText('Node Palette')).not.toBeInTheDocument()
     expect(queryByTestId('panel-sidebar')).not.toBeInTheDocument()
     expect(queryAllByTestId('resize-handle')).toHaveLength(0)
+  })
+
+  it('uses the shared flow sidebar width bounds when the workspace panel is open', () => {
+    const { getByTestId } = render(<ScenarioBuilder />)
+
+    expect(getByTestId('panel-sidebar')).toHaveAttribute('data-default-size', FLOW_WORKSPACE_SIDEBAR_WIDTH)
+    expect(getByTestId('panel-sidebar')).toHaveAttribute('data-min-size', FLOW_WORKSPACE_SIDEBAR_MIN_WIDTH)
+    expect(getByTestId('panel-sidebar')).toHaveAttribute('data-max-size', FLOW_WORKSPACE_SIDEBAR_MAX_WIDTH)
   })
 })
