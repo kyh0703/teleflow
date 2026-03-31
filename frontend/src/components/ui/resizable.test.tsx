@@ -70,6 +70,7 @@ describe('ResizableHandle', () => {
     expect(indicator).not.toBeNull()
     expect(indicator?.className).toContain('inset-y-0')
     expect(indicator?.className).toContain('w-px')
+    expect(indicator?.className).toContain('group-aria-[orientation=horizontal]:w-full')
   })
 
   it('uses a full-width hit area for vertical panel groups', () => {
@@ -93,7 +94,7 @@ describe('ResizableHandle', () => {
     expect(separator.className).toContain('aria-[orientation=horizontal]:h-3')
     expect(separator.className).toContain('aria-[orientation=horizontal]:w-full')
     expect(indicator).not.toBeNull()
-    expect(indicator?.className).toContain('aria-[orientation=horizontal]:h-px')
-    expect(indicator?.className).toContain('aria-[orientation=horizontal]:w-full')
+    expect(indicator?.className).toContain('group-aria-[orientation=horizontal]:h-px')
+    expect(indicator?.className).toContain('group-aria-[orientation=horizontal]:w-full')
   })
 })
