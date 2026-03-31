@@ -159,4 +159,22 @@ describe('CommandNode', () => {
     expect(screen.getByText('tone.wav')).toBeInTheDocument();
     expect(state.nodeShellProps[0]?.tone).toBe('command');
   });
+
+  it('keeps the command tone so only icon accent styling is applied by the shell', () => {
+    render(
+      <CommandNode
+        {...({
+          id: 'cmd-5',
+          type: 'command',
+          selected: false,
+          data: {
+            label: 'Answer',
+            command: 'Answer',
+          },
+        } as any)}
+      />
+    );
+
+    expect(state.nodeShellProps[0]?.tone).toBe('command');
+  });
 });
