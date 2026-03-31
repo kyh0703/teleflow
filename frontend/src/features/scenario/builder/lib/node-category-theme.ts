@@ -4,7 +4,6 @@ interface NodeCategoryTheme {
   paletteTitleClass: string;
   paletteItemClass: string;
   shellClass: string;
-  selectedShellClass: string;
   shellDividerClass: string;
   iconClass: string;
 }
@@ -15,8 +14,6 @@ export const NODE_CATEGORY_THEMES: Record<NodeCategoryTone, NodeCategoryTheme> =
     paletteItemClass:
       'border-border bg-muted/40 text-foreground hover:bg-muted/70 dark:border-border dark:bg-muted/30 dark:text-foreground dark:hover:bg-muted/45',
     shellClass: '',
-    selectedShellClass:
-      'border-dashed border-sky-400 shadow-[0_0_0_1px_rgba(56,189,248,0.2),0_12px_32px_rgba(14,165,233,0.14)] ring-2 ring-sky-200/80 dark:border-sky-700 dark:ring-sky-900/70',
     shellDividerClass: '',
     iconClass:
       'border-sky-200 bg-sky-100 text-sky-700 dark:border-sky-900/80 dark:bg-sky-950/45 dark:text-sky-200',
@@ -26,7 +23,6 @@ export const NODE_CATEGORY_THEMES: Record<NodeCategoryTone, NodeCategoryTheme> =
     paletteItemClass:
       'border-border bg-muted/40 text-foreground hover:bg-muted/70 dark:border-border dark:bg-muted/30 dark:text-foreground dark:hover:bg-muted/45',
     shellClass: '',
-    selectedShellClass: '',
     shellDividerClass: '',
     iconClass: '',
   },
@@ -35,7 +31,6 @@ export const NODE_CATEGORY_THEMES: Record<NodeCategoryTone, NodeCategoryTheme> =
     paletteItemClass:
       'border-border bg-muted/40 text-foreground hover:bg-muted/70 dark:border-border dark:bg-muted/30 dark:text-foreground dark:hover:bg-muted/45',
     shellClass: '',
-    selectedShellClass: '',
     shellDividerClass: '',
     iconClass: '',
   },
