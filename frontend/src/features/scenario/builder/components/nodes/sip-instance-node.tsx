@@ -1,11 +1,14 @@
+import { useMemo } from 'react';
 import type { NodeProps } from '@xyflow/react';
 import { Smartphone } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { useExecutionStatus } from '@/features/execution/store/execution-store';
+import { useExecutionNodeStates } from '@/features/execution/store/execution-store';
 import { usePbxInstances, type PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
 import type { SipInstanceNode } from '../../types/scenario';
 import { DEFAULT_CODECS } from '../../types/scenario';
-import { useFlowEditorValidationErrors } from '../../store/flow-editor-context';
+import { useFlowEditorEdges, useFlowEditorNodes, useFlowEditorValidationErrors } from '../../store/flow-editor-context';
+import { getSipInstanceExecutionState } from '../../lib/execution-progress';
+import { resolveInstanceAssignments } from '../../lib/instance-assignment';
 import { NodeShell } from './node-shell';
 
 function getSipInstanceLabel(instance: PbxInstanceSettings) {
@@ -22,16 +25,21 @@ function getSipInstanceLabel(instance: PbxInstanceSettings) {
 
 export function SipInstanceNode({ data, id, selected }: NodeProps<SipInstanceNode>) {
   const validationErrors = useFlowEditorValidationErrors();
+  const nodes = useFlowEditorNodes();
+  const edges = useFlowEditorEdges();
   const sipInstances = usePbxInstances();
   const hasError = validationErrors.some((error) => error.nodeId === id);
-  const status = useExecutionStatus();
-  const isActive = status === 'running';
+  const nodeStates = useExecutionNodeStates();
   const displayName = data.dn || data.label || 'SIP Instance';
   const codecs = data.codecs && data.codecs.length > 0 ? data.codecs : DEFAULT_CODECS;
   const selectedPbxInstanceId = data.pbxInstanceId || data.serverId;
   const selectedSipInstance = selectedPbxInstanceId
     ? sipInstances.find((instance) => instance.id === selectedPbxInstanceId)
     : null;
+  const assignedInstanceIds = useMemo(
+    () => resolveInstanceAssignments(nodes, edges).assignedInstanceIds,
+    [nodes, edges]
+  );
   const sipLabel = selectedSipInstance ? getSipInstanceLabel(selectedSipInstance) : 'No SIP instance';
   const sipEndpoint = selectedSipInstance?.host
     ? `${selectedSipInstance.host}:${selectedSipInstance.port || '5060'}`
@@ -52,7 +60,7 @@ export function SipInstanceNode({ data, id, selected }: NodeProps<SipInstanceNod
         </Badge>
       }
       selected={selected}
-      status={hasError ? 'error' : isActive ? 'running' : null}
+      status={hasError ? 'error' : getSipInstanceExecutionState(id, assignedInstanceIds, nodeStates)}
       showTargetHandle={false}
     >
       <div className="space-y-3">
