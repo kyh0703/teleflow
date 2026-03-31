@@ -5,9 +5,8 @@ import {
 } from '../store/flow-editor-context';
 import { SipInstanceProperties } from './properties/sip-instance-properties';
 import { CommandProperties } from './properties/command-properties';
-import { EventProperties } from './properties/event-properties';
 import { FileQuestion } from 'lucide-react';
-import type { SipInstanceNode, CommandNode, EventNode } from '../types/scenario';
+import type { SipInstanceNode, CommandNode } from '../types/scenario';
 import { nodeHasPropertiesPanel } from '../lib/command-number';
 
 export function PropertiesPanel() {
@@ -50,13 +49,6 @@ export function PropertiesPanel() {
             onUpdate={handleUpdate}
           />
         ) : null)}
-
-      {selectedNode.type === 'event' && nodeHasPropertiesPanel(selectedNode) && (
-        <EventProperties
-          node={selectedNode as EventNode}
-          onUpdate={handleUpdate}
-        />
-      )}
     </div>
   );
 }

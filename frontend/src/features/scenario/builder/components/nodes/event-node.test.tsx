@@ -95,7 +95,7 @@ describe('EventNode', () => {
     });
   });
 
-  it('renders an inline incoming input and updates the number', () => {
+  it('renders incoming summary without an inline editor', () => {
     render(
       <EventNode
         {...({
@@ -111,14 +111,10 @@ describe('EventNode', () => {
       />
     );
 
-    expect(screen.getByLabelText('INCOMING number')).toHaveValue('4300');
-
-    fireEvent.change(screen.getByLabelText('INCOMING number'), { target: { value: '4400_1' } });
-
-    expect(state.updateNodeData).toHaveBeenLastCalledWith('evt-2', {
-      number: '4400_1',
-    });
-    expect(state.nodeShellProps[state.nodeShellProps.length - 1]?.summary).toBeNull();
+    expect(screen.queryByLabelText('INCOMING number')).not.toBeInTheDocument();
+    expect(screen.getByText('Wait for 4300')).toBeInTheDocument();
+    expect(state.updateNodeData).not.toHaveBeenCalled();
+    expect(state.nodeShellProps[state.nodeShellProps.length - 1]?.summary).toBe('Wait for 4300');
   });
 
   it('keeps summary rendering for non-inline events', () => {

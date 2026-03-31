@@ -4,7 +4,7 @@ import type { CommandNodeData } from '../types/scenario';
 
 const NUMBER_COMMANDS = new Set(['MakeCall', 'BlindTransfer']);
 const INLINE_EDITOR_COMMANDS = new Set(['MakeCall', 'BlindTransfer', 'SendDTMF']);
-const INLINE_EDITOR_EVENTS = new Set(['INCOMING', 'TIMEOUT']);
+const INLINE_EDITOR_EVENTS = new Set(['TIMEOUT']);
 
 function trimString(value: string | undefined): string {
   return typeof value === 'string' ? value.trim() : '';
@@ -74,8 +74,7 @@ export function nodeHasPropertiesPanel(node: Node | undefined): boolean {
   }
 
   if (node.type === 'event') {
-    const event = typeof node.data?.event === 'string' ? node.data.event : '';
-    return !usesInlineEventEditor(event);
+    return false;
   }
 
   if (node.type !== 'command') {
