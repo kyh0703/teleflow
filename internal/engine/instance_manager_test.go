@@ -382,6 +382,46 @@ func TestCleanup_ReleasesListenPort(t *testing.T) {
 	}
 }
 
+func TestCleanup_ClosesManagedUserAgent(t *testing.T) {
+	im := NewInstanceManager()
+	im.basePort = 15130
+	im.nextPort = 15130
+
+	graph := &ExecutionGraph{
+		Instances: map[string]*InstanceChain{
+			"instance-test": {
+				Config: SipInstanceConfig{
+					ID:    "instance-test",
+					Label: "Test Instance",
+					DN:    "302",
+				},
+				StartNodes: []*GraphNode{},
+			},
+		},
+		Nodes: map[string]*GraphNode{},
+	}
+
+	if err := im.CreateInstances(graph); err != nil {
+		t.Fatalf("Failed to create instances: %v", err)
+	}
+
+	inst, err := im.GetInstance("instance-test")
+	if err != nil {
+		t.Fatalf("Failed to get instance: %v", err)
+	}
+	if inst.SIPUA == nil {
+		t.Fatal("expected SIPUA before cleanup")
+	}
+
+	if err := im.Cleanup(); err != nil {
+		t.Fatalf("Cleanup failed: %v", err)
+	}
+
+	if inst.SIPUA != nil {
+		t.Fatal("expected cleanup to close and clear SIPUA")
+	}
+}
+
 func TestGetInstance_NotFound(t *testing.T) {
 	im := NewInstanceManager()
 

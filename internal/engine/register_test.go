@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/emiago/diago"
+	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
 )
 
@@ -15,6 +16,7 @@ type stubRegisterTransaction struct{}
 
 func (stubRegisterTransaction) Register(context.Context) error   { return nil }
 func (stubRegisterTransaction) Unregister(context.Context) error { return nil }
+func (stubRegisterTransaction) Close() error                    { return nil }
 func (stubRegisterTransaction) QualifyLoop(ctx context.Context) error {
 	<-ctx.Done()
 	return ctx.Err()
@@ -68,8 +70,11 @@ func TestBuildRegisterRecipient(t *testing.T) {
 		t.Fatalf("buildRegisterRecipient failed: %v", err)
 	}
 
-	if got := recipient.String(); !strings.Contains(got, "4300@pbx.local:5060") {
+	if got := recipient.String(); !strings.Contains(got, "pbx.local:5060") {
 		t.Fatalf("unexpected recipient uri: %s", got)
+	}
+	if strings.Contains(recipient.String(), "4300@") {
+		t.Fatalf("register recipient should target registrar host only, got %s", recipient.String())
 	}
 	if opts.Username != "4300" {
 		t.Fatalf("expected username 4300, got %q", opts.Username)
@@ -97,11 +102,64 @@ func TestBuildRegisterRecipient_TCP(t *testing.T) {
 	}
 }
 
+func TestBuildRegisterClientRequest_UsesRegistrarURIAndAOR(t *testing.T) {
+	inst := &ManagedInstance{
+		Config: SipInstanceConfig{
+			DN:           "3200",
+			PBXHost:      "100.100.108.151",
+			PBXPort:      "5060",
+			PBXTransport: "UDP",
+		},
+		SIPUA: mustNewUA(t),
+		Port:  15068,
+	}
+	t.Cleanup(func() {
+		_ = inst.SIPUA.Close()
+	})
+
+	recipient, opts, err := buildRegisterRecipient(inst.Config)
+	if err != nil {
+		t.Fatalf("buildRegisterRecipient failed: %v", err)
+	}
+
+	client, req, err := buildRegisterClientRequest(inst, recipient, opts)
+	if err != nil {
+		t.Fatalf("buildRegisterClientRequest failed: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = client.Close()
+	})
+
+	if got := req.StartLine(); got != "REGISTER sip:100.100.108.151:5060 SIP/2.0" {
+		t.Fatalf("unexpected start line: %s", got)
+	}
+
+	if from := req.From(); from == nil || from.Address.User != "3200" || from.Address.Host != "100.100.108.151" {
+		t.Fatalf("unexpected From header: %#v", from)
+	}
+	if to := req.To(); to == nil || to.Address.User != "3200" || to.Address.Host != "100.100.108.151" {
+		t.Fatalf("unexpected To header: %#v", to)
+	}
+	if contact := req.Contact(); contact == nil || contact.Address.User != "3200" || contact.Address.Port != 15068 {
+		t.Fatalf("unexpected Contact header: %#v", contact)
+	}
+}
+
+func mustNewUA(t *testing.T) *sipgo.UserAgent {
+	t.Helper()
+
+	ua, err := sipgo.NewUA()
+	if err != nil {
+		t.Fatalf("NewUA failed: %v", err)
+	}
+	return ua
+}
+
 func TestStartScenario_RegisterOnlyWaitsUntilStopped(t *testing.T) {
 	requireUDPNetworking(t)
 
 	originalNewRegisterTransaction := newRegisterTransaction
-	newRegisterTransaction = func(ctx context.Context, _ *diago.Diago, _ sip.Uri, _ diago.RegisterOptions) (registerTransaction, error) {
+	newRegisterTransaction = func(ctx context.Context, _ *ManagedInstance, _ sip.Uri, _ diago.RegisterOptions) (registerTransaction, error) {
 		return stubRegisterTransaction{}, nil
 	}
 	t.Cleanup(func() {
@@ -151,4 +209,95 @@ func TestStartScenario_RegisterOnlyWaitsUntilStopped(t *testing.T) {
 	if err := eng.StopScenario(); err != nil {
 		t.Fatalf("StopScenario failed: %v", err)
 	}
+}
+
+func TestStartScenario_RegisterOnlyCanRestartAfterStop(t *testing.T) {
+	requireUDPNetworking(t)
+
+	originalNewRegisterTransaction := newRegisterTransaction
+	newRegisterTransaction = func(ctx context.Context, _ *ManagedInstance, _ sip.Uri, _ diago.RegisterOptions) (registerTransaction, error) {
+		return stubRegisterTransaction{}, nil
+	}
+	t.Cleanup(func() {
+		newRegisterTransaction = originalNewRegisterTransaction
+	})
+
+	eng, repo, te := newTestEngine(t, 15240)
+
+	nodes := []FlowNode{
+		{
+			ID:   "inst-a",
+			Type: "sipInstance",
+			Data: map[string]interface{}{
+				"label":                   "4300",
+				"dn":                      "4300",
+				"register":                true,
+				"pbxHost":                 "pbx.local",
+				"pbxPort":                 "5060",
+				"registerIntervalSeconds": 60.0,
+			},
+		},
+	}
+
+	flowData := buildTestFlowData(t, nodes, nil)
+	scn, err := repo.CreateScenario("default", "register-restart")
+	if err != nil {
+		t.Fatalf("CreateScenario failed: %v", err)
+	}
+	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+		t.Fatalf("SaveScenario failed: %v", err)
+	}
+
+	if err := eng.StartScenario(scn.ID); err != nil {
+		t.Fatalf("first StartScenario failed: %v", err)
+	}
+	if !waitForEvent(t, te, EventStarted, 2*time.Second) {
+		t.Fatal("expected first started event")
+	}
+
+	if err := eng.StopScenario(); err != nil {
+		t.Fatalf("first StopScenario failed: %v", err)
+	}
+	if !waitForEvent(t, te, EventStopped, 2*time.Second) {
+		t.Fatal("expected stopped event after first run")
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if !eng.IsRunning() {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if eng.IsRunning() {
+		t.Fatal("engine should be idle before restart")
+	}
+
+	if err := eng.StartScenario(scn.ID); err != nil {
+		t.Fatalf("second StartScenario failed: %v", err)
+	}
+
+	deadline = time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if len(te.GetEventsByName(EventStarted)) >= 2 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if len(te.GetEventsByName(EventStarted)) < 2 {
+		t.Fatal("expected second started event")
+	}
+
+	if err := eng.StopScenario(); err != nil {
+		t.Fatalf("second StopScenario failed: %v", err)
+	}
+
+	deadline = time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if len(te.GetEventsByName(EventStopped)) >= 2 {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("expected second stopped event")
 }

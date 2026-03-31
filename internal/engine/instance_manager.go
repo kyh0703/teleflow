@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -27,10 +28,11 @@ type registerTransaction interface {
 	Register(ctx context.Context) error
 	QualifyLoop(ctx context.Context) error
 	Unregister(ctx context.Context) error
+	Close() error
 }
 
-var newRegisterTransaction = func(ctx context.Context, dg *diago.Diago, recipient sip.Uri, opts diago.RegisterOptions) (registerTransaction, error) {
-	return dg.RegisterTransaction(ctx, recipient, opts)
+var newRegisterTransaction = func(ctx context.Context, inst *ManagedInstance, recipient sip.Uri, opts diago.RegisterOptions) (registerTransaction, error) {
+	return newManagedRegisterTransaction(inst, recipient, opts)
 }
 
 func shouldBindLoopback(config SipInstanceConfig) bool {
@@ -54,6 +56,52 @@ func resolveBindHost(config SipInstanceConfig) string {
 	}
 
 	return "0.0.0.0"
+}
+
+func resolveExternalHost(config SipInstanceConfig, bindHost string) string {
+	if shouldBindLoopback(config) {
+		return "127.0.0.1"
+	}
+
+	if host := resolveOutboundHost(config.PBXHost, config.PBXPort); host != "" {
+		return host
+	}
+
+	ip, _, err := sip.ResolveInterfacesIP("ip4", nil)
+	if err == nil && ip != nil && !ip.IsUnspecified() {
+		return ip.String()
+	}
+
+	if strings.TrimSpace(bindHost) != "" {
+		return bindHost
+	}
+
+	return "127.0.0.1"
+}
+
+func resolveOutboundHost(host, port string) string {
+	targetHost := strings.TrimSpace(host)
+	if targetHost == "" {
+		return ""
+	}
+
+	targetPort := strings.TrimSpace(port)
+	if targetPort == "" {
+		targetPort = "5060"
+	}
+
+	conn, err := net.Dial("udp", net.JoinHostPort(targetHost, targetPort))
+	if err != nil {
+		return ""
+	}
+	defer conn.Close()
+
+	addr, ok := conn.LocalAddr().(*net.UDPAddr)
+	if !ok || addr.IP == nil || addr.IP.IsUnspecified() {
+		return ""
+	}
+
+	return addr.IP.String()
 }
 
 // ManagedInstance는 관리되는 diago SIP UA 인스턴스
@@ -182,6 +230,8 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) error {
 				Transport: transport,
 				BindHost:  bindHost,
 				BindPort:  port,
+				ExternalHost: resolveExternalHost(chain.Config, bindHost),
+				ExternalPort: port,
 			}),
 			diago.WithMediaConfig(diago.MediaConfig{
 				Codecs: codecs,
@@ -311,13 +361,15 @@ func buildRegisterRecipient(config SipInstanceConfig) (sip.Uri, diago.RegisterOp
 		targetHost = fmt.Sprintf("%s:%s", host, port)
 	}
 
-	recipientURI := fmt.Sprintf("sip:%s@%s", config.DN, targetHost)
-	if transport == "tcp" {
-		recipientURI += ";transport=tcp"
-	}
 	var recipient sip.Uri
-	if err := sip.ParseUri(recipientURI, &recipient); err != nil {
+	if err := sip.ParseUri(fmt.Sprintf("sip:%s", targetHost), &recipient); err != nil {
 		return sip.Uri{}, diago.RegisterOptions{}, fmt.Errorf("failed to parse register recipient: %w", err)
+	}
+	if transport == "tcp" {
+		if recipient.UriParams == nil {
+			recipient.UriParams = sip.NewParams()
+		}
+		recipient.UriParams.Add("transport", "tcp")
 	}
 
 	interval := time.Duration(config.RegisterIntervalSeconds) * time.Second
@@ -348,7 +400,7 @@ func (im *InstanceManager) StartRegistration(ctx context.Context, instanceID str
 		return nil, err
 	}
 
-	tx, err := newRegisterTransaction(ctx, inst.UA, recipient, opts)
+	tx, err := newRegisterTransaction(ctx, inst, recipient, opts)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create register transaction: %w", err)
 	}
@@ -373,6 +425,214 @@ func (im *InstanceManager) StartRegistration(ctx context.Context, instanceID str
 	}()
 
 	return errCh, nil
+}
+
+type managedRegisterTransaction struct {
+	opts   diago.RegisterOptions
+	origin *sip.Request
+	client *sipgo.Client
+	log    *slog.Logger
+	expiry time.Duration
+}
+
+func newManagedRegisterTransaction(inst *ManagedInstance, recipient sip.Uri, opts diago.RegisterOptions) (registerTransaction, error) {
+	client, req, err := buildRegisterClientRequest(inst, recipient, opts)
+	if err != nil {
+		return nil, err
+	}
+
+	logger := slog.Default()
+	return &managedRegisterTransaction{
+		opts:   opts,
+		origin: req,
+		client: client,
+		log:    logger.With("caller", "Register"),
+	}, nil
+}
+
+func buildRegisterClientRequest(inst *ManagedInstance, recipient sip.Uri, opts diago.RegisterOptions) (*sipgo.Client, *sip.Request, error) {
+	contactHost := resolveExternalHost(inst.Config, resolveBindHost(inst.Config))
+	clientOpts := []sipgo.ClientOption{
+		sipgo.WithClientNAT(),
+		sipgo.WithClientConnectionAddr(net.JoinHostPort(contactHost, strconv.Itoa(inst.Port))),
+		sipgo.WithClientHostname(contactHost),
+		sipgo.WithClientPort(inst.Port),
+	}
+
+	client, err := sipgo.NewClient(inst.SIPUA, clientOpts...)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to create register client: %w", err)
+	}
+
+	aor, err := buildRegisterAddressOfRecord(inst.Config)
+	if err != nil {
+		_ = client.Close()
+		return nil, nil, err
+	}
+
+	contactURI := sip.Uri{
+		Scheme: "sip",
+		User:   inst.Config.DN,
+		Host:   contactHost,
+		Port:   inst.Port,
+	}
+	if normalizeTransport(inst.Config.PBXTransport) == "tcp" {
+		contactURI.UriParams = sip.NewParams()
+		contactURI.UriParams.Add("transport", "tcp")
+	}
+
+	fromParams := sip.NewParams()
+	fromParams.Add("tag", sip.GenerateTagN(16))
+
+	req := sip.NewRequest(sip.REGISTER, recipient)
+	req.SetTransport(strings.ToUpper(normalizeTransport(inst.Config.PBXTransport)))
+	req.AppendHeader(&sip.FromHeader{
+		DisplayName: inst.Config.DN,
+		Address:     aor,
+		Params:      fromParams,
+	})
+	req.AppendHeader(&sip.ToHeader{
+		Address: aor,
+	})
+	req.AppendHeader(&sip.ContactHeader{
+		Address: contactURI,
+	})
+
+	if opts.Expiry > 0 {
+		expires := sip.ExpiresHeader(opts.Expiry.Seconds())
+		req.AppendHeader(&expires)
+	}
+
+	return client, req, nil
+}
+
+func buildRegisterAddressOfRecord(config SipInstanceConfig) (sip.Uri, error) {
+	host := strings.TrimSpace(config.PBXHost)
+	if host == "" {
+		return sip.Uri{}, fmt.Errorf("register requires PBX host")
+	}
+
+	aorURI := fmt.Sprintf("sip:%s@%s", config.DN, host)
+	var aor sip.Uri
+	if err := sip.ParseUri(aorURI, &aor); err != nil {
+		return sip.Uri{}, fmt.Errorf("failed to parse register address of record: %w", err)
+	}
+
+	return aor, nil
+}
+
+func (t *managedRegisterTransaction) Register(ctx context.Context) error {
+	if err := t.register(ctx); err != nil {
+		return err
+	}
+
+	if t.opts.OnRegistered != nil {
+		t.opts.OnRegistered()
+	}
+	return nil
+}
+
+func (t *managedRegisterTransaction) register(ctx context.Context) error {
+	res, err := t.client.Do(ctx, t.origin, sipgo.ClientRequestRegisterBuild)
+	if err != nil {
+		return fmt.Errorf("fail to create transaction req=%q: %w", t.origin.StartLine(), err)
+	}
+
+	if err := t.handleResponse(ctx, res); err != nil {
+		return err
+	}
+
+	t.expiry = t.opts.Expiry
+	if h := res.GetHeader("Expires"); h != nil {
+		val, convErr := strconv.Atoi(h.Value())
+		if convErr != nil {
+			return fmt.Errorf("failed to parse server Expires value: %w", convErr)
+		}
+		t.expiry = time.Duration(val) * time.Second
+	}
+
+	return nil
+}
+
+func (t *managedRegisterTransaction) QualifyLoop(ctx context.Context) error {
+	expiry := t.expiry
+	retry := t.opts.RetryInterval
+	if retry == 0 {
+		retry = time.Duration(expiry.Seconds()*0.75) * time.Second
+	}
+	if retry == 0 {
+		retry = 30 * time.Second
+	}
+
+	ticker := time.NewTicker(retry)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+		}
+
+		if err := t.Qualify(ctx); err != nil {
+			return err
+		}
+	}
+}
+
+func (t *managedRegisterTransaction) Qualify(ctx context.Context) error {
+	req := t.origin.Clone()
+	req.RemoveHeader("Via")
+	res, err := t.client.Do(ctx, req, sipgo.ClientRequestRegisterBuild)
+	if err != nil {
+		return fmt.Errorf("fail to get response req=%q : %w", req.StartLine(), err)
+	}
+	return t.handleResponse(ctx, res)
+}
+
+func (t *managedRegisterTransaction) Unregister(ctx context.Context) error {
+	req := t.origin.Clone()
+	req.RemoveHeader("Via")
+	req.RemoveHeader("Expires")
+	req.RemoveHeader("Contact")
+	req.AppendHeader(sip.NewHeader("Contact", "*"))
+	expires := sip.ExpiresHeader(0)
+	req.AppendHeader(&expires)
+
+	res, err := t.client.Do(ctx, req, sipgo.ClientRequestRegisterBuild)
+	if err != nil {
+		return fmt.Errorf("fail to get response req=%q : %w", req.StartLine(), err)
+	}
+
+	return t.handleResponse(ctx, res)
+}
+
+func (t *managedRegisterTransaction) handleResponse(ctx context.Context, res *sip.Response) error {
+	if res.StatusCode == sip.StatusUnauthorized || res.StatusCode == sip.StatusProxyAuthRequired {
+		authReq := t.origin.Clone()
+		authReq.RemoveHeader("Via")
+		authRes, err := t.client.DoDigestAuth(ctx, authReq, res, sipgo.DigestAuth{
+			Username: t.opts.Username,
+			Password: t.opts.Password,
+		})
+		if err != nil {
+			return fmt.Errorf("fail to get response req=%q : %w", authReq.StartLine(), err)
+		}
+		res = authRes
+	}
+
+	if res.StatusCode != 200 {
+		return fmt.Errorf("%s", res.StartLine())
+	}
+
+	return nil
+}
+
+func (t *managedRegisterTransaction) Close() error {
+	if t.client != nil {
+		return t.client.Close()
+	}
+	return nil
 }
 
 // GetInstance는 instanceID로 ManagedInstance를 조회한다
@@ -477,25 +737,29 @@ func (im *InstanceManager) Cleanup() error {
 	im.mu.Lock()
 	defer im.mu.Unlock()
 
+	instances := make([]*ManagedInstance, 0, len(im.instances))
 	for _, inst := range im.instances {
+		instances = append(instances, inst)
+	}
+
+	for _, inst := range instances {
 		if inst.registerTx != nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			_ = inst.registerTx.Unregister(ctx)
 			cancel()
+			_ = inst.registerTx.Close()
 			inst.registerTx = nil
 		}
 	}
 
 	// 모든 Serve 중지 (context 취소로 정리)
-	for _, inst := range im.instances {
+	for _, inst := range instances {
 		if inst.cancel != nil {
 			inst.cancel()
 		}
 	}
 
-	// 맵 초기화
-	im.instances = make(map[string]*ManagedInstance)
-	for _, inst := range im.instances {
+	for _, inst := range instances {
 		if inst.SIPUA != nil {
 			_ = inst.SIPUA.Close()
 			inst.SIPUA = nil
