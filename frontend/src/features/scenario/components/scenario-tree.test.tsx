@@ -85,6 +85,10 @@ vi.mock('@/features/execution/hooks/use-engine-api', () => ({
   }),
 }))
 
+vi.mock('@/features/execution/hooks/use-engine-running-sync', () => ({
+  useEngineRunningSync: () => undefined,
+}))
+
 vi.mock('@/components/modal/confirm-modal', () => ({
   showConfirmModal: mocks.showConfirmModal,
 }))
@@ -152,6 +156,17 @@ describe('ScenarioTree flow persistence', () => {
         search: { name: 'Scenario 3' },
       })
     })
+  })
+
+  it('renders the new scenario button with the softened neutral styling', async () => {
+    render(<ScenarioTree />)
+
+    const button = await screen.findByRole('button', { name: 'New Scenario' })
+
+    expect(button.className).toContain('border-border')
+    expect(button.className).toContain('bg-muted/40')
+    expect(button.className).toContain('hover:bg-muted/70')
+    expect(button.className).not.toContain('bg-primary')
   })
 
   it('does not create a new scenario when saving the current one fails', async () => {

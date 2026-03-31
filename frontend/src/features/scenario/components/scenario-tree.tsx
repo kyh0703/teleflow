@@ -193,7 +193,7 @@ export function ScenarioTree() {
       <div className="border-b border-border p-2">
         <button
           onClick={handleNewScenario}
-          className="flex w-full items-center justify-center gap-1.5 rounded-md bg-primary px-2.5 py-1.5 text-[13px] text-primary-foreground transition-colors hover:bg-primary/90"
+          className="flex w-full items-center justify-center gap-1.5 rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-[13px] font-medium text-foreground transition-colors hover:bg-muted/70"
         >
           <Plus size={14} />
           New Scenario
