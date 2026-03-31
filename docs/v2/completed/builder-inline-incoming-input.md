@@ -41,6 +41,13 @@
   - `cd frontend && npm run build`
 - Parallel-safe: no
 
+## Closeout
+- `2026-03-31`: PR `#23`이 `main`에 merge된 상태를 확인했다.
+- `2026-03-31`: closeout worktree `D:/Project/sipflow/.worktrees/closeout-v2-builder-inline-incoming-input`에서 post-merge health check를 다시 실행했다.
+- `2026-03-31`: `cd frontend && npm exec vitest run src/features/scenario/builder/lib/command-number.test.ts src/features/scenario/builder/components/properties-panel.test.tsx src/features/scenario/builder/components/scenario-builder.test.tsx src/features/scenario/builder/components/nodes/event-node.test.tsx src/features/scenario/builder/lib/validation.test.ts src/features/scenario/builder/lib/instance-assignment.test.ts`
+- `2026-03-31`: `cd frontend && npm run build`
+- `2026-03-31`: local worktree `D:/Project/sipflow/.worktrees/feat-v2-builder-inline-incoming-input`와 branch `feat/v2-builder-inline-incoming-input`를 정리했다.
+
 ## Notes
 - `TIMEOUT` 인라인 입력은 이미 구현되어 있으므로 이번 plan에서는 유지와 회귀 확인만 다룬다.
 - `2026-03-31`: `python C:\Users\kyh0703\.codex\skills\exec-plan\scripts\exec_workflow.py builder-inline-incoming-input --root D:\Project\sipflow\.worktrees\feat-v2-builder-inline-incoming-input` -> blocker 없음, wave 1개 확인.
