@@ -67,10 +67,12 @@ describe('ResizableHandle', () => {
 
     expect(separator.className).toContain('aria-[orientation=vertical]:h-full')
     expect(separator.className).toContain('aria-[orientation=vertical]:w-3')
+    expect(separator.className).toContain('aria-[orientation=vertical]:-mx-1.5')
     expect(indicator).not.toBeNull()
     expect(indicator?.className).toContain('inset-y-0')
     expect(indicator?.className).toContain('w-[2px]')
-    expect(indicator?.className).toContain('opacity-70')
+    expect(indicator?.className).toContain('opacity-0')
+    expect(indicator?.className).toContain('group-hover:opacity-100')
     expect(indicator?.className).toContain('group-aria-[orientation=horizontal]:w-full')
   })
 
@@ -94,9 +96,11 @@ describe('ResizableHandle', () => {
 
     expect(separator.className).toContain('aria-[orientation=horizontal]:h-3')
     expect(separator.className).toContain('aria-[orientation=horizontal]:w-full')
+    expect(separator.className).toContain('aria-[orientation=horizontal]:-my-1.5')
     expect(indicator).not.toBeNull()
     expect(indicator?.className).toContain('group-aria-[orientation=horizontal]:h-[2px]')
     expect(indicator?.className).toContain('group-aria-[orientation=horizontal]:w-full')
     expect(indicator?.className).toContain('group-aria-[orientation=horizontal]:-translate-y-1/2')
+    expect(indicator?.className).toContain('opacity-0')
   })
 })

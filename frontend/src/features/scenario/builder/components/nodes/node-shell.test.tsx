@@ -98,7 +98,7 @@ describe('NodeShell side handles', () => {
     expect(screen.getByTestId('source-source')).toHaveAttribute('data-connectable', 'false');
   });
 
-  it('applies category tone classes to the node shell and icon container', () => {
+  it('keeps event nodes on the neutral shell and icon container', () => {
     storeState.connection.inProgress = false;
     storeState.connection.fromNode = null;
 
@@ -112,10 +112,11 @@ describe('NodeShell side handles', () => {
     );
 
     expect(screen.getByTestId('node-shell')).not.toHaveClass('border-amber-200/80');
-    expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-amber-700');
+    expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-slate-700');
+    expect(screen.getByTestId('node-shell-icon')).not.toHaveClass('text-amber-700');
   });
 
-  it('applies the stronger command tone classes to the node shell and icon container', () => {
+  it('keeps command nodes on the neutral shell and icon container', () => {
     storeState.connection.inProgress = false;
     storeState.connection.fromNode = null;
 
@@ -129,10 +130,11 @@ describe('NodeShell side handles', () => {
     );
 
     expect(screen.getByTestId('node-shell')).not.toHaveClass('border-emerald-300/80');
-    expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-emerald-800');
+    expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-slate-700');
+    expect(screen.getByTestId('node-shell-icon')).not.toHaveClass('text-emerald-800');
   });
 
-  it('keeps the selected emphasis without reintroducing a tinted shell background', () => {
+  it('keeps only a neutral dashed outline when selected', () => {
     storeState.connection.inProgress = false;
     storeState.connection.fromNode = null;
 
@@ -146,10 +148,30 @@ describe('NodeShell side handles', () => {
       />
     );
 
-    expect(screen.getByTestId('node-shell')).toHaveClass('border-emerald-400', 'ring-emerald-200/80');
-    expect(screen.getByTestId('node-shell')).not.toHaveClass('border-primary/80', 'ring-primary/20');
-    expect(screen.getByTestId('node-shell')).not.toHaveClass('bg-primary/[0.04]', 'bg-emerald-100/80');
-    expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-emerald-800');
-    expect(screen.getByTestId('node-shell-icon')).not.toHaveClass('text-primary');
+    expect(screen.getByTestId('node-shell')).toHaveClass('border-dashed', 'border-slate-300');
+    expect(screen.getByTestId('node-shell')).not.toHaveClass('ring-primary/20', 'ring-emerald-200/80', 'bg-primary/[0.04]');
+    expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-slate-700');
+    expect(screen.getByTestId('node-shell-icon')).not.toHaveClass('text-primary', 'text-emerald-800');
+    expect(screen.getByTestId('target-target')).toHaveAttribute('data-class', expect.not.stringContaining('!bg-primary'));
+    expect(screen.getByTestId('source-source')).toHaveAttribute('data-class', expect.not.stringContaining('!bg-primary'));
+  });
+
+  it('applies the same selected shell treatment to sip instance nodes', () => {
+    storeState.connection.inProgress = false;
+    storeState.connection.fromNode = null;
+
+    render(
+      <NodeShell
+        nodeId="node-1"
+        title="SIP Instance"
+        icon={<span>icon</span>}
+        tone="sipInstance"
+        selected
+      />
+    );
+
+    expect(screen.getByTestId('node-shell')).toHaveClass('border-dashed', 'border-slate-300');
+    expect(screen.getByTestId('node-shell')).not.toHaveClass('border-primary/80', 'ring-primary/20', 'bg-primary/[0.04]', 'border-sky-400', 'ring-sky-200/80');
+    expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-sky-700');
   });
 });
