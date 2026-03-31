@@ -232,6 +232,9 @@ export const useExecutionScenarioError = () =>
 export const useExecutionNodeState = (nodeId: string) =>
   useExecutionStore((state) => state.nodeStates[nodeId]);
 
+export const useExecutionNodeStates = () =>
+  useExecutionStore((state) => state.nodeStates);
+
 export const useExecutionEdgeAnimations = (edgeId: string) =>
   useExecutionStore(
     useShallow((state) => state.edgeAnimations.filter((animation) => animation.edgeId === edgeId))
