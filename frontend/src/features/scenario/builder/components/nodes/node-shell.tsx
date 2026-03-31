@@ -97,7 +97,8 @@ export function NodeShell({
         'relative min-w-[220px] rounded-[18px] border border-border bg-card text-left shadow-[0_1px_2px_rgba(15,23,42,0.06),0_10px_28px_rgba(15,23,42,0.06)] transition-[box-shadow,border-color,transform] duration-150',
         toneTheme?.shellClass,
         selected &&
-          'border-dashed border-primary/80 bg-primary/[0.04] shadow-[0_0_0_1px_hsl(var(--primary)/0.18),0_12px_32px_rgba(15,23,42,0.12)] ring-2 ring-primary/20',
+          (toneTheme?.selectedShellClass ??
+            'border-dashed border-primary/80 bg-primary/[0.04] shadow-[0_0_0_1px_hsl(var(--primary)/0.18),0_12px_32px_rgba(15,23,42,0.12)] ring-2 ring-primary/20'),
         getRingClassName(status),
         isTarget && 'border-blue-400 ring-2 ring-blue-200',
         isSourceNode && 'border-slate-400'
@@ -132,7 +133,7 @@ export function NodeShell({
               className={cn(
                 'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors',
                 toneTheme?.iconClass,
-                selected && 'border-primary/30 bg-primary/10 text-primary'
+                selected && !toneTheme && 'border-primary/30 bg-primary/10 text-primary'
               )}
             >
               {icon}
