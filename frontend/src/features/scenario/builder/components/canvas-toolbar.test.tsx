@@ -72,6 +72,34 @@ describe('CanvasToolbar', () => {
     expect(stopButton).not.toHaveClass('bg-slate-900')
   })
 
+  it('adds soft-pop hover motion classes to the toolbar controls', () => {
+    render(
+      <CanvasToolbar
+        canSave
+        canRun
+        isRunning={false}
+        onSave={vi.fn()}
+        onRunToggle={vi.fn()}
+        saveStatus="saved"
+      />,
+    )
+
+    const saveButton = screen.getByRole('button', { name: 'Save scenario' })
+    const runButton = screen.getByRole('button', { name: 'Run current scenario' })
+
+    expect(saveButton).toHaveClass(
+      'transition-[transform,box-shadow,background-color,border-color,color]',
+      'enabled:motion-safe:hover:-translate-y-0.5',
+      'enabled:motion-safe:hover:scale-[1.02]',
+    )
+    expect(runButton).toHaveClass('group')
+    expect(runButton).toHaveClass(
+      'transition-[transform,box-shadow,background-color,border-color,color]',
+      'enabled:motion-safe:hover:-translate-y-0.5',
+      'enabled:motion-safe:hover:scale-[1.02]',
+    )
+  })
+
   it('surfaces the current save status through tone metadata', () => {
     const { rerender } = render(
       <CanvasToolbar

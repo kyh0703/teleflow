@@ -13,7 +13,9 @@ interface CanvasToolbarProps {
 }
 
 const toolbarButtonChrome =
-  'rounded-lg border border-slate-200/80 bg-white/75 shadow-xs hover:bg-white/95 dark:border-slate-800/80 dark:bg-slate-950/75 dark:hover:bg-slate-900/90';
+  'rounded-lg border border-slate-200/80 bg-white/75 shadow-xs transition-[transform,box-shadow,background-color,border-color,color] duration-200 ease-out motion-safe:transform-gpu enabled:motion-safe:hover:-translate-y-0.5 enabled:motion-safe:hover:scale-[1.02] enabled:hover:shadow-sm enabled:hover:bg-white/95 dark:border-slate-800/80 dark:bg-slate-950/75 dark:enabled:hover:bg-slate-900/90';
+const toolbarIconMotion =
+  'transition-transform duration-200 ease-out motion-safe:transform-gpu group-enabled:motion-safe:group-hover:scale-110';
 
 function getSaveButtonTone(canSave: boolean, saveStatus: ScenarioSaveStatus) {
   if (!canSave) {
@@ -71,26 +73,26 @@ export function CanvasToolbar({
         type="button"
         variant="ghost"
         size="icon-sm"
-        className={cn(toolbarButtonChrome, getSaveButtonTone(canSave, saveStatus))}
+        className={cn('group', toolbarButtonChrome, getSaveButtonTone(canSave, saveStatus))}
         onClick={onSave}
         disabled={!canSave}
         title={`Save scenario (Ctrl+S) • ${saveStatusLabel}`}
         aria-label="Save scenario"
         data-save-status={saveStatus}
       >
-        <Save className={cn(saveStatus === 'saving' ? 'animate-pulse' : '')} />
+        <Save className={cn(toolbarIconMotion, saveStatus === 'saving' ? 'animate-pulse' : '')} />
       </Button>
       <Button
         type="button"
         variant="ghost"
         size="icon-sm"
-        className={cn(toolbarButtonChrome, getRunButtonTone(canRun, isRunning))}
+        className={cn('group', toolbarButtonChrome, getRunButtonTone(canRun, isRunning))}
         onClick={onRunToggle}
         disabled={!canRun}
         title={isRunning ? 'Stop current scenario' : 'Run current scenario'}
         aria-label={isRunning ? 'Stop current scenario' : 'Run current scenario'}
       >
-        {isRunning ? <Square /> : <Play />}
+        {isRunning ? <Square className={toolbarIconMotion} /> : <Play className={toolbarIconMotion} />}
       </Button>
     </div>
   );
