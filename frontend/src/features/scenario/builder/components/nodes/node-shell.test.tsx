@@ -132,7 +132,7 @@ describe('NodeShell side handles', () => {
     expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-emerald-800');
   });
 
-  it('uses the shared selected emphasis while keeping the icon accent', () => {
+  it('keeps the selected emphasis without reintroducing a tinted shell background', () => {
     storeState.connection.inProgress = false;
     storeState.connection.fromNode = null;
 
@@ -146,8 +146,9 @@ describe('NodeShell side handles', () => {
       />
     );
 
-    expect(screen.getByTestId('node-shell')).toHaveClass('border-primary/80', 'ring-primary/20');
-    expect(screen.getByTestId('node-shell')).not.toHaveClass('border-emerald-400', 'ring-emerald-200/80');
+    expect(screen.getByTestId('node-shell')).toHaveClass('border-emerald-400', 'ring-emerald-200/80');
+    expect(screen.getByTestId('node-shell')).not.toHaveClass('border-primary/80', 'ring-primary/20');
+    expect(screen.getByTestId('node-shell')).not.toHaveClass('bg-primary/[0.04]', 'bg-emerald-100/80');
     expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-emerald-800');
     expect(screen.getByTestId('node-shell-icon')).not.toHaveClass('text-primary');
   });
