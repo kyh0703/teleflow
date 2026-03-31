@@ -30,14 +30,14 @@ describe('NodePalette drag and drop', () => {
     expect(dragEvent.dataTransfer.effectAllowed).toBe('move')
   })
 
-  it('uses stronger command contrast classes for the command palette', () => {
+  it('uses refreshed command contrast classes for the command palette', () => {
     render(<NodePalette />)
 
-    expect(screen.getByRole('button', { name: 'Commands' })).toHaveClass('text-violet-800')
+    expect(screen.getByRole('button', { name: 'Commands' })).toHaveClass('text-emerald-800')
     expect(screen.getByText('MakeCall').closest('[draggable="true"]')).toHaveClass(
-      'border-violet-300/90',
-      'bg-violet-100',
-      'text-violet-950'
+      'border-emerald-300/90',
+      'bg-emerald-100',
+      'text-emerald-950'
     )
   })
 })

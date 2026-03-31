@@ -128,7 +128,27 @@ describe('NodeShell side handles', () => {
       />
     );
 
-    expect(screen.getByTestId('node-shell')).toHaveClass('border-violet-300/80');
-    expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-violet-800');
+    expect(screen.getByTestId('node-shell')).toHaveClass('border-emerald-300/80');
+    expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-emerald-800');
+  });
+
+  it('keeps selected node emphasis on the category tone instead of overriding with primary', () => {
+    storeState.connection.inProgress = false;
+    storeState.connection.fromNode = null;
+
+    render(
+      <NodeShell
+        nodeId="node-1"
+        title="MakeCall"
+        icon={<span>icon</span>}
+        tone="command"
+        selected
+      />
+    );
+
+    expect(screen.getByTestId('node-shell')).toHaveClass('border-emerald-400', 'ring-emerald-200/80');
+    expect(screen.getByTestId('node-shell')).not.toHaveClass('border-primary/80', 'ring-primary/20');
+    expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-emerald-800');
+    expect(screen.getByTestId('node-shell-icon')).not.toHaveClass('text-primary');
   });
 });
