@@ -1,5 +1,7 @@
+// @vitest-environment jsdom
+
 import type { ReactNode } from 'react';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SipInstanceNode } from './sip-instance-node';
@@ -8,6 +10,9 @@ interface MockNodeShellProps {
   status?: 'running' | 'completed' | 'failed' | 'error' | null;
   title: string;
   children?: ReactNode;
+  tone?: 'sipInstance' | 'command' | 'event';
+  selected?: boolean;
+  showTargetHandle?: boolean;
 }
 
 const state = {
@@ -16,7 +21,14 @@ const state = {
   edges: [] as any[],
   nodeStates: {} as Record<string, { nodeId: string; status: string; startedAt?: number; completedAt?: number }>,
   nodeShellProps: [] as MockNodeShellProps[],
-  sipInstances: [] as Array<{ id: string; name: string; host: string; port: string }>,
+  sipInstances: [
+    {
+      id: 'pbx-1',
+      name: 'HQ SIP',
+      host: 'pbx.example.com',
+      port: '5070',
+    },
+  ],
 };
 
 vi.mock('../../store/flow-editor-context', () => ({
@@ -36,7 +48,13 @@ vi.mock('@/features/settings/store/app-settings-store', () => ({
 vi.mock('./node-shell', () => ({
   NodeShell: (props: MockNodeShellProps) => {
     state.nodeShellProps.push(props);
-    return <div>{props.title}</div>;
+
+    return (
+      <div>
+        <div>{props.title}</div>
+        {props.children}
+      </div>
+    );
   },
 }));
 
@@ -48,7 +66,35 @@ describe('SipInstanceNode', () => {
     state.edges = [];
     state.nodeStates = {};
     state.nodeShellProps = [];
-    state.sipInstances = [];
+  });
+
+  it('still forwards sip instance tone and neutral selection through the shared shell', () => {
+    render(
+      <SipInstanceNode
+        {...({
+          id: 'sip-1',
+          type: 'sipInstance',
+          selected: true,
+          data: {
+            label: '4300',
+            dn: '4300',
+            pbxInstanceId: 'pbx-1',
+            register: true,
+            codecs: ['PCMU'],
+          },
+        } as any)}
+      />
+    );
+
+    expect(state.nodeShellProps[0]).toEqual(
+      expect.objectContaining({
+        tone: 'sipInstance',
+        selected: true,
+        showTargetHandle: false,
+      })
+    );
+    expect(screen.getByText('HQ SIP')).toBeInTheDocument();
+    expect(screen.getByText('pbx.example.com:5070')).toBeInTheDocument();
   });
 
   it('uses only its assigned chain to derive a running status', () => {
@@ -82,7 +128,7 @@ describe('SipInstanceNode', () => {
             register: true,
           },
         } as any)}
-      />,
+      />
     );
 
     expect(state.nodeShellProps[0]?.status).toBeNull();
@@ -114,7 +160,7 @@ describe('SipInstanceNode', () => {
             register: true,
           },
         } as any)}
-      />,
+      />
     );
 
     expect(state.nodeShellProps[0]?.status).toBe('completed');
