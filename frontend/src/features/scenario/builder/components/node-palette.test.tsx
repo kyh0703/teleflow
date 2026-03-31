@@ -35,9 +35,9 @@ describe('NodePalette drag and drop', () => {
 
     expect(screen.getByRole('button', { name: 'Commands' })).toHaveClass('text-emerald-800')
     expect(screen.getByText('MakeCall').closest('[draggable="true"]')).toHaveClass(
-      'border-emerald-300/90',
-      'bg-emerald-100',
-      'text-emerald-950'
+      'border-border',
+      'bg-muted/40',
+      'text-foreground'
     )
   })
 })
