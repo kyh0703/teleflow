@@ -1,6 +1,5 @@
-import type { Edge, Node } from '@xyflow/react';
+import type { Edge } from '@xyflow/react';
 import type { NodeExecutionState } from '@/features/execution/types/execution';
-import { resolveInstanceAssignments } from './instance-assignment';
 
 type InstanceExecutionState = 'running' | 'completed' | 'failed' | null;
 
@@ -14,10 +13,10 @@ function getNodeActivityScore(state?: NodeExecutionState): number {
 
 export function getIncomingProgressEdge(
   targetNodeId: string,
-  edges: Edge[],
+  incomingEdgesByTarget: Map<string, Edge[]>,
   nodeStates: Record<string, NodeExecutionState>
 ): Edge | null {
-  const incomingEdges = edges.filter((edge) => edge.target === targetNodeId);
+  const incomingEdges = incomingEdgesByTarget.get(targetNodeId) ?? [];
   if (incomingEdges.length === 0) {
     return null;
   }
@@ -35,12 +34,9 @@ export function getIncomingProgressEdge(
 
 export function getSipInstanceExecutionState(
   instanceId: string,
-  nodes: Node[],
-  edges: Edge[],
+  assignedInstanceIds: Map<string, string>,
   nodeStates: Record<string, NodeExecutionState>
 ): InstanceExecutionState {
-  const { assignedInstanceIds } = resolveInstanceAssignments(nodes, edges);
-
   let hasCompleted = false;
   let hasFailed = false;
 

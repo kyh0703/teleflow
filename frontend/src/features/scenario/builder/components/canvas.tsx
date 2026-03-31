@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useTheme } from 'next-themes';
 import { toast } from 'sonner';
 import {
@@ -74,6 +74,17 @@ export function Canvas() {
   const { addEdgeAnimation, reset } = useExecutionActions();
   const { startScenario, stopScenario } = useEngineApi();
   const lastAnimatedStateRef = useRef<Record<string, string>>({});
+  const incomingEdgesByTarget = useMemo(() => {
+    const edgeMap = new Map<string, Edge[]>();
+
+    edges.forEach((edge) => {
+      const targetEdges = edgeMap.get(edge.target) ?? [];
+      targetEdges.push(edge);
+      edgeMap.set(edge.target, targetEdges);
+    });
+
+    return edgeMap;
+  }, [edges]);
 
   const onDrop = (event: React.DragEvent) => {
     event.preventDefault();
@@ -169,7 +180,7 @@ export function Canvas() {
         return;
       }
 
-      const incomingEdge = getIncomingProgressEdge(nodeId, edges, nodeStates);
+      const incomingEdge = getIncomingProgressEdge(nodeId, incomingEdgesByTarget, nodeStates);
       if (!incomingEdge) {
         return;
       }
@@ -186,7 +197,7 @@ export function Canvas() {
     });
 
     lastAnimatedStateRef.current = nextAnimatedState;
-  }, [status, nodeStates, edges, addEdgeAnimation]);
+  }, [status, nodeStates, incomingEdgesByTarget, addEdgeAnimation]);
 
   const isValidConnection = (connection: Edge | { source: string; target: string; sourceHandle?: string | null }) => {
     // Prevent self-connections
