@@ -59,8 +59,7 @@ function getRingClassName(status: NodeStatus) {
 
 const invisibleHandleClassName =
   '!h-3 !w-3 !border-2 !border-background !bg-slate-500 transition-colors';
-const selectedShellClassName =
-  'border-dashed border-primary/80 bg-primary/[0.04] shadow-[0_0_0_1px_hsl(var(--primary)/0.18),0_12px_32px_rgba(15,23,42,0.12)] ring-2 ring-primary/20';
+const selectedShellClassName = 'border-dashed border-slate-300 dark:border-slate-700';
 
 export function NodeShell({
   nodeId,
@@ -83,13 +82,11 @@ export function NodeShell({
   const toneTheme = tone ? NODE_CATEGORY_THEMES[tone] : null;
   const targetHandleClassName = cn(
     invisibleHandleClassName,
-    isTarget && '!bg-blue-500',
-    selected && '!bg-primary'
+    isTarget && '!bg-blue-500'
   );
   const sourceHandleClassName = cn(
     invisibleHandleClassName,
-    isSourceNode && '!bg-slate-700',
-    selected && '!bg-primary'
+    isSourceNode && '!bg-slate-700'
   );
 
   return (
