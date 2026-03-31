@@ -85,7 +85,7 @@ describe('command-number', () => {
     expect(usesInlineCommandEditor('BlindTransfer')).toBe(true);
     expect(usesInlineCommandEditor('SendDTMF')).toBe(true);
     expect(usesInlineEventEditor('TIMEOUT')).toBe(true);
-    expect(usesInlineEventEditor('INCOMING')).toBe(true);
+    expect(usesInlineEventEditor('INCOMING')).toBe(false);
     expect(commandHasPropertiesPanel('MakeCall')).toBe(false);
     expect(commandHasPropertiesPanel('BlindTransfer')).toBe(false);
     expect(commandHasPropertiesPanel('SendDTMF')).toBe(false);
@@ -136,6 +136,15 @@ describe('command-number', () => {
         type: 'event',
         position: { x: 0, y: 0 },
         data: { label: 'Timeout', event: 'TIMEOUT' },
+      } as any)
+    ).toBe(false);
+
+    expect(
+      nodeHasPropertiesPanel({
+        id: 'held',
+        type: 'event',
+        position: { x: 0, y: 0 },
+        data: { label: 'Held', event: 'HELD' },
       } as any)
     ).toBe(false);
   });

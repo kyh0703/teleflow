@@ -84,22 +84,7 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
     </div>
   ) : null;
   const inlineEditor =
-    data.event === 'INCOMING' ? (
-      <div className="space-y-2">
-        <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Number</div>
-        <Input
-          aria-label="INCOMING number"
-          value={data.number ?? ''}
-          onChange={(event) => {
-            updateNodeData(id, {
-              number: event.target.value,
-            });
-          }}
-          placeholder="4300"
-          className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
-        />
-      </div>
-    ) : data.event === 'TIMEOUT' ? (
+    data.event === 'TIMEOUT' ? (
       <div className="space-y-2">
         <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Timeout (ms)</div>
         <Input
