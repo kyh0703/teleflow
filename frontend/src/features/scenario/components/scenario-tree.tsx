@@ -6,6 +6,7 @@ import { showTextInputModal } from '@/components/modal/text-input-modal';
 import { useScenarioApi, type ScenarioListItem } from '../hooks/use-scenario-api';
 import { usePersistFlowSession } from '../hooks/use-persist-flow-session';
 import { useEngineApi } from '@/features/execution/hooks/use-engine-api';
+import { useEngineRunningSync } from '@/features/execution/hooks/use-engine-running-sync';
 import {
   useExecutionActiveScenarioId,
   useExecutionActions,
@@ -29,6 +30,7 @@ export function ScenarioTree() {
   const [loading, setLoading] = useState(false);
 
   const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
+  useEngineRunningSync(currentScenarioId);
   const saveStatusByScenarioId = useScenarioSaveStatusMap();
   const lastOpenedScenarioId = useWorkspaceLastOpenedScenarioId();
   const { clearScenarioSession } = useScenarioActions();

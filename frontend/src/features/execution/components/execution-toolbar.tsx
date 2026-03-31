@@ -7,6 +7,7 @@ import {
 } from '../store/execution-store';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
 import { useEngineApi } from '../hooks/use-engine-api';
+import { useEngineRunningSync } from '../hooks/use-engine-running-sync';
 
 const statusStyles: Record<string, string> = {
   idle: 'bg-muted text-muted-foreground',
@@ -22,6 +23,7 @@ export function ExecutionToolbar() {
   const { reset } = useExecutionActions();
   const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
   const { startScenario, stopScenario } = useEngineApi();
+  useEngineRunningSync(currentScenarioId);
 
   const handleStart = async () => {
     if (!currentScenarioId) {
