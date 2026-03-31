@@ -59,6 +59,7 @@ function getRingClassName(status: NodeStatus) {
 
 const invisibleHandleClassName =
   '!h-3 !w-3 !border-2 !border-background !bg-slate-500 transition-colors';
+const selectedShellClassName = 'border-dashed border-slate-300 dark:border-slate-700';
 
 export function NodeShell({
   nodeId,
@@ -81,13 +82,11 @@ export function NodeShell({
   const toneTheme = tone ? NODE_CATEGORY_THEMES[tone] : null;
   const targetHandleClassName = cn(
     invisibleHandleClassName,
-    isTarget && '!bg-blue-500',
-    selected && '!bg-primary'
+    isTarget && '!bg-blue-500'
   );
   const sourceHandleClassName = cn(
     invisibleHandleClassName,
-    isSourceNode && '!bg-slate-700',
-    selected && '!bg-primary'
+    isSourceNode && '!bg-slate-700'
   );
 
   return (
@@ -96,9 +95,7 @@ export function NodeShell({
       className={cn(
         'relative min-w-[220px] rounded-[18px] border border-border bg-card text-left shadow-[0_1px_2px_rgba(15,23,42,0.06),0_10px_28px_rgba(15,23,42,0.06)] transition-[box-shadow,border-color,transform] duration-150',
         toneTheme?.shellClass,
-        selected &&
-          (toneTheme?.selectedShellClass ??
-            'border-dashed border-primary/80 shadow-[0_0_0_1px_hsl(var(--primary)/0.18),0_12px_32px_rgba(15,23,42,0.12)] ring-2 ring-primary/20'),
+        selected && selectedShellClassName,
         getRingClassName(status),
         isTarget && 'border-blue-400 ring-2 ring-blue-200',
         isSourceNode && 'border-slate-400'
