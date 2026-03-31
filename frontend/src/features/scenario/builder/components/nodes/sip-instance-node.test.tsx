@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SipInstanceNode } from './sip-instance-node';
 
@@ -60,7 +60,7 @@ describe('SipInstanceNode', () => {
     state.executionStatus = 'idle';
   });
 
-  it('keeps the sip instance tone while forwarding selected state to the shared shell', () => {
+  it('still forwards sip instance tone and neutral selection through the shared shell', () => {
     render(
       <SipInstanceNode
         {...({
