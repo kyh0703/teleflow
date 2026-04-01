@@ -53,6 +53,48 @@ wails build
 
 배포 가능한 실행 파일이 `build/bin/` 디렉토리에 생성됩니다.
 
+## 로컬 SIP 테스트 서버
+
+반복 가능한 등록/인바운드 테스트가 필요하면 repo 안의 별도 runtime 디렉터리인 [`tools/local-sip-server/`](tools/local-sip-server/)를 사용합니다.
+
+### 시작
+
+```bash
+docker compose -f tools/local-sip-server/compose.yml up -d --build
+docker compose -f tools/local-sip-server/compose.yml ps
+```
+
+### 중지
+
+```bash
+docker compose -f tools/local-sip-server/compose.yml down -v
+```
+
+### 기본 접속 정보
+
+| Field | Value |
+|------|------|
+| PBX Host | `127.0.0.1` |
+| PBX Port | `5060` |
+| Transport | `UDP` |
+
+| DN | Auth ID | Password |
+|----|---------|----------|
+| `1000` | `1000` | `1000pass` |
+| `1001` | `1001` | `1001pass` |
+| `1002` | `1002` | `1002pass` |
+
+### PBX 경유 테스트 번호
+
+| Number | Behavior |
+|--------|----------|
+| `600` | Asterisk `Echo()` |
+| `700` | 등록된 `1001`로 라우팅 |
+| `701` | 등록된 `1000`로 라우팅 |
+| `702` | 등록된 `1002`로 라우팅 |
+
+중요: SIPFLOW는 `MakeCall` 대상 번호가 다른 local SIP Instance DN과 일치하면 PBX를 거치지 않고 앱 내부 loopback URI로 직접 해석합니다. PBX 경유 경로를 검증하려면 `600`, `700`, `701`, `702` 같은 helper extension을 사용하세요.
+
 ## 시나리오 작성 가이드
 
 SIPFLOW의 시나리오는 세 가지 유형의 노드로 구성됩니다:
