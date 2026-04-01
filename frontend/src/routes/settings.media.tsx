@@ -1,22 +1,33 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { RoutePending } from '@/components/route-pending';
+import { useI18n } from '@/lib/i18n/provider';
 
-function SettingsMediaPage() {
+export function SettingsMediaPage() {
+  const { messages } = useI18n();
+  const copy = messages.settingsMedia;
+
   return (
     <div className="p-6">
       <div className="rounded-2xl border border-dashed border-border bg-muted/10 p-6 text-sm text-muted-foreground">
-        추후 미디어 관련 전역 설정 영역을 추가할 예정입니다.
+        {copy.emptyState}
       </div>
     </div>
   );
 }
 
+export function SettingsMediaPending() {
+  const { messages } = useI18n();
+  const copy = messages.settingsMedia;
+
+  return (
+    <RoutePending
+      title={copy.pendingTitle}
+      description={copy.pendingDescription}
+    />
+  );
+}
+
 export const Route = createFileRoute('/settings/media')({
   component: SettingsMediaPage,
-  pendingComponent: () => (
-    <RoutePending
-      title="Loading media settings..."
-      description="미디어 설정 화면을 준비하고 있습니다."
-    />
-  ),
+  pendingComponent: SettingsMediaPending,
 });
