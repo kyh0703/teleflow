@@ -19,6 +19,7 @@ interface WorkspacePanelStoreActions {
   setBottomTab: (tab: WorkspaceConsoleTab) => void;
   toggleLeftPanel: (panel: Exclude<WorkspaceLeftPanel, 'closed'>) => void;
   setLeftPanel: (panel: WorkspaceLeftPanel) => void;
+  resetForFlowRoot: () => void;
   setLastOpenedScenario: (id: string | null, name: string | null) => void;
 }
 
@@ -63,6 +64,12 @@ export const useWorkspacePanelStore = createPersistStore<WorkspacePanelStore>(
       setLeftPanel: (panel) => {
         set((state) => {
           state.leftPanel = panel;
+        });
+      },
+      resetForFlowRoot: () => {
+        set((state) => {
+          state.isConsoleOpen = false;
+          state.leftPanel = 'scenario';
         });
       },
       setLastOpenedScenario: (id, name) => {

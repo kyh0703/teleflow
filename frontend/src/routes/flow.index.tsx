@@ -1,9 +1,17 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { Sparkles, WandSparkles } from 'lucide-react';
+import { useEffect } from 'react';
 import { ScenarioTree } from '@/features/scenario/components/scenario-tree';
 import { FLOW_WORKSPACE_SIDEBAR_WIDTH } from '@/layouts/flow-workspace-layout';
+import { useWorkspacePanelActions } from '@/layouts/store/workspace-panel-store';
 
 export function FlowEmptyShell() {
+  const { resetForFlowRoot } = useWorkspacePanelActions();
+
+  useEffect(() => {
+    resetForFlowRoot();
+  }, [resetForFlowRoot]);
+
   return (
     <div className="flex h-full min-h-0 bg-background">
       <aside

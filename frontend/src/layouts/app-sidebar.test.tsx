@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   pathname: '/flow/scenario-1',
   toggleConsole: vi.fn(),
   toggleLeftPanel: vi.fn(),
+  setLeftPanel: vi.fn(),
   navigate: vi.fn(),
   leftPanel: 'scenario' as 'scenario' | 'palette' | 'closed',
 }))
@@ -23,6 +24,7 @@ vi.mock('./store/workspace-panel-store', () => ({
   useWorkspacePanelActions: () => ({
     toggleConsole: mocks.toggleConsole,
     toggleLeftPanel: mocks.toggleLeftPanel,
+    setLeftPanel: mocks.setLeftPanel,
   }),
 }))
 
@@ -53,6 +55,7 @@ describe('AppSidebar', () => {
     mocks.leftPanel = 'scenario'
     mocks.toggleConsole.mockReset()
     mocks.toggleLeftPanel.mockReset()
+    mocks.setLeftPanel.mockReset()
     mocks.navigate.mockReset()
   })
 
