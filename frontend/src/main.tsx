@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client'
 import { ThemeProvider } from 'next-themes'
 import { OverlayProvider } from 'overlay-kit'
 import { RouterProvider } from '@tanstack/react-router'
+import { I18nProvider } from '@/lib/i18n/provider'
 import './index.css'
 import { router } from './router'
 
@@ -20,9 +21,11 @@ root.render(
             storageKey="sipflow-theme"
             themes={['light', 'dark']}
         >
-            <OverlayProvider>
-                <RouterProvider router={router} />
-            </OverlayProvider>
+            <I18nProvider>
+                <OverlayProvider>
+                    <RouterProvider router={router} />
+                </OverlayProvider>
+            </I18nProvider>
         </ThemeProvider>
     </React.StrictMode>
 )

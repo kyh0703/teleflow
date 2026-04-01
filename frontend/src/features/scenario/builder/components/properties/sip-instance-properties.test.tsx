@@ -21,6 +21,20 @@ vi.mock('@/features/settings/store/app-settings-store', () => ({
   usePbxInstances: () => state.sipInstances,
 }));
 
+vi.mock('@/lib/i18n/provider', () => ({
+  useI18n: () => ({
+    messages: {
+      sipInstanceProperties: {
+        basicInfoTitle: 'Basic Information',
+        registerAuthLabel: 'Use authentication',
+        connectionTitle: 'Connection Settings',
+        noSipInstanceHint: 'Add a SIP instance first in Settings.',
+        codecsTitle: 'Codec Priority',
+      },
+    },
+  }),
+}));
+
 describe('SipInstanceProperties', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -43,7 +57,7 @@ describe('SipInstanceProperties', () => {
       />
     );
 
-    expect(screen.queryByLabelText('인증 사용')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Use authentication')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('ID')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('PWD')).not.toBeInTheDocument();
   });
@@ -69,6 +83,10 @@ describe('SipInstanceProperties', () => {
         onUpdate={onUpdate}
       />
     );
+
+    expect(screen.getByText('Basic Information')).toBeInTheDocument();
+    expect(screen.getByText('Connection Settings')).toBeInTheDocument();
+    expect(screen.getByText('Codec Priority')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('ID'), { target: { value: 'bob' } });
     expect(onUpdate).toHaveBeenLastCalledWith({ authId: 'bob' });

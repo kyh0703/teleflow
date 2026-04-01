@@ -4,6 +4,7 @@ import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { usePbxInstances, type PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
+import { useI18n } from '@/lib/i18n/provider';
 import type { SipInstanceNode } from '../../types/scenario';
 import { DEFAULT_CODECS } from '../../types/scenario';
 import { CodecListItem } from './codec-list-item';
@@ -28,6 +29,8 @@ function getSipInstanceLabel(instance: PbxInstanceSettings) {
 export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesProps) {
   const { data } = node;
   const sipInstances = usePbxInstances();
+  const { messages } = useI18n();
+  const copy = messages.sipInstanceProperties;
   const numberValue = data.dn || (data.label && data.label !== 'SIP Instance' ? data.label : '');
   const selectedPbxInstanceId = data.pbxInstanceId || data.serverId || 'none';
   const registerEnabled = Boolean(data.register);
@@ -47,7 +50,7 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
     <div className="space-y-4 nodrag">
       <section className="space-y-3">
         <div className="space-y-1">
-          <h4 className="text-base font-semibold text-foreground">기본 정보</h4>
+          <h4 className="text-base font-semibold text-foreground">{copy.basicInfoTitle}</h4>
         </div>
 
         <div className="space-y-2">
@@ -91,7 +94,7 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
           <div className="space-y-3 rounded-lg border border-border px-3 py-3">
             <div className="flex items-center justify-between gap-4">
               <div>
-                <Label htmlFor="register-auth-enabled">인증 사용</Label>
+                <Label htmlFor="register-auth-enabled">{copy.registerAuthLabel}</Label>
               </div>
               <Switch
                 id="register-auth-enabled"
@@ -142,7 +145,7 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
 
       <section className="space-y-3">
         <div className="space-y-1">
-          <h4 className="text-base font-semibold text-foreground">연결 설정</h4>
+          <h4 className="text-base font-semibold text-foreground">{copy.connectionTitle}</h4>
         </div>
 
         <div className="space-y-2">
@@ -170,7 +173,7 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
           </Select>
           {sipInstances.length === 0 ? (
             <p className="text-xs text-muted-foreground">
-              Settings에서 SIP 인스턴스를 먼저 추가해 주세요.
+              {copy.noSipInstanceHint}
             </p>
           ) : null}
         </div>
@@ -180,7 +183,7 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
 
       <section className="space-y-3">
         <div className="space-y-1">
-          <h4 className="text-base font-semibold text-foreground">코덱 우선순위</h4>
+          <h4 className="text-base font-semibold text-foreground">{copy.codecsTitle}</h4>
         </div>
 
         <div className="space-y-2">
