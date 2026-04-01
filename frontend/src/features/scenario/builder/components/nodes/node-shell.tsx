@@ -1,9 +1,11 @@
 import { type ReactNode } from 'react';
 import { Position, useConnection } from '@xyflow/react';
+import { Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { LimitHandle } from '../limit-handle';
 import { type NodeCategoryTone, NODE_CATEGORY_THEMES } from '../../lib/node-category-theme';
+import { useDelete } from '../../hooks/use-delete';
 
 type NodeStatus = 'running' | 'completed' | 'failed' | 'error' | null;
 
@@ -74,7 +76,9 @@ export function NodeShell({
   showTargetHandle = true,
 }: NodeShellProps) {
   const statusBadge = getStatusBadge(status);
+  const hasBody = Boolean(summary) || Boolean(children);
   const connection = useConnection();
+  const { deleteSelected } = useDelete();
   const connectionNodeId = connection.fromNode?.id ?? null;
   const isConnecting = connection.inProgress;
   const isSourceNode = connectionNodeId === nodeId;
@@ -123,43 +127,86 @@ export function NodeShell({
       />
 
       <div className="relative z-10 mx-3 my-2 rounded-[14px]">
-        <div className="px-4 pt-3 pb-3">
-          <div className="flex items-start gap-3">
-            <div
-              data-testid="node-shell-icon"
-              className={cn(
-                'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors',
-                toneTheme?.iconClass,
-                selected && !toneTheme && 'border-primary/30 bg-primary/10 text-primary'
-              )}
-            >
-              {icon}
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-semibold text-card-foreground">{title}</div>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  {headerBadge}
-                  {statusBadge ? (
-                    <Badge
-                      variant="outline"
-                      className={cn('shrink-0 rounded-md px-1.5 py-0.5 text-[10px]', statusBadge.className)}
-                    >
-                      {statusBadge.label}
-                    </Badge>
-                  ) : null}
-                </div>
+        <div
+          data-testid="node-shell-header"
+          className={cn(
+            'px-4 py-2',
+            hasBody && 'border-b border-border/80',
+            toneTheme?.shellDividerClass
+          )}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div
+                data-testid="node-shell-icon"
+                className={cn(
+                  'flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-700 transition-colors',
+                  toneTheme?.iconClass,
+                  selected && !toneTheme && 'border-primary/30 bg-primary/10 text-primary'
+                )}
+              >
+                {icon}
               </div>
-
-              {summary ? <div className="mt-1 text-xs leading-5 text-muted-foreground">{summary}</div> : null}
+              <div className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                {title}
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {headerBadge}
+              {statusBadge ? (
+                <Badge
+                  variant="outline"
+                  className={cn('shrink-0 rounded-md px-1.5 py-0.5 text-[10px]', statusBadge.className)}
+                >
+                  {statusBadge.label}
+                </Badge>
+              ) : null}
+              <button
+                type="button"
+                data-testid="node-shell-delete"
+                aria-label="Delete node"
+                title="Delete"
+                className={cn(
+                  'nodrag nopan inline-flex h-6 w-6 items-center justify-center rounded-md border border-transparent text-muted-foreground transition-colors',
+                  selected
+                    ? 'hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600'
+                    : 'cursor-default opacity-55'
+                )}
+                disabled={!selected}
+                onMouseDown={(event) => {
+                  event.stopPropagation();
+                }}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  if (!selected) {
+                    return;
+                  }
+                  deleteSelected();
+                }}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
             </div>
           </div>
         </div>
 
-        {children ? <div className={cn('border-t border-border/70 px-4 py-3', toneTheme?.shellDividerClass)}>{children}</div> : null}
+        {summary ? (
+          <div className="px-4 py-3">
+            <div className="min-w-0 text-xs leading-5 text-muted-foreground">{summary}</div>
+          </div>
+        ) : null}
+
+        {children ? (
+          <div
+            className={cn(
+              'px-4 py-3',
+              summary && 'border-t border-border/70',
+              toneTheme?.shellDividerClass
+            )}
+          >
+            {children}
+          </div>
+        ) : null}
       </div>
     </div>
   );
