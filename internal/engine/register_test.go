@@ -194,6 +194,64 @@ func TestBuildRegisterClientRequest_UsesRegistrarURIAndAOR(t *testing.T) {
 	}
 }
 
+func TestBuildUnregisterRequest_ReplacesContactAndExpires(t *testing.T) {
+	inst := &ManagedInstance{
+		Config: SipInstanceConfig{
+			DN:           "3200",
+			PBXHost:      "100.100.108.151",
+			PBXPort:      "5060",
+			PBXTransport: "UDP",
+		},
+		SIPUA: mustNewUA(t),
+		Port:  15068,
+	}
+	t.Cleanup(func() {
+		_ = inst.SIPUA.Close()
+	})
+
+	recipient, opts, err := buildRegisterRecipient(inst.Config)
+	if err != nil {
+		t.Fatalf("buildRegisterRecipient failed: %v", err)
+	}
+
+	client, req, err := buildRegisterClientRequest(inst, recipient, opts)
+	if err != nil {
+		t.Fatalf("buildRegisterClientRequest failed: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = client.Close()
+	})
+
+	unregisterReq := buildUnregisterRequest(req)
+
+	if contact := unregisterReq.Contact(); contact == nil || contact.Value() != "*" {
+		t.Fatalf("expected wildcard Contact for unregister, got %#v", contact)
+	}
+	if got := unregisterReq.GetHeader("Expires"); got == nil || strings.TrimSpace(got.Value()) != "0" {
+		t.Fatalf("expected Expires 0 for unregister, got %#v", got)
+	}
+}
+
+func TestCloneRegisterRequestForRetry_PreservesUnregisterSemantics(t *testing.T) {
+	req := sip.NewRequest(sip.REGISTER, sip.Uri{Scheme: "sip", Host: "pbx.local", Port: 5060})
+	req.AppendHeader(sip.NewHeader("Via", "SIP/2.0/UDP 127.0.0.1:15060"))
+	req.AppendHeader(sip.NewHeader("Contact", "*"))
+	expires := sip.ExpiresHeader(0)
+	req.AppendHeader(&expires)
+
+	retryReq := cloneRegisterRequestForRetry(req)
+
+	if retryReq.GetHeader("Via") != nil {
+		t.Fatal("expected retry request to remove Via header")
+	}
+	if contact := retryReq.Contact(); contact == nil || contact.Value() != "*" {
+		t.Fatalf("expected wildcard Contact to survive retry clone, got %#v", contact)
+	}
+	if got := retryReq.GetHeader("Expires"); got == nil || strings.TrimSpace(got.Value()) != "0" {
+		t.Fatalf("expected Expires 0 to survive retry clone, got %#v", got)
+	}
+}
+
 func mustNewUA(t *testing.T) *sipgo.UserAgent {
 	t.Helper()
 
