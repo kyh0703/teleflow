@@ -1,0 +1,128 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const runtimeListeners = new Map<string, (payload: any) => void>();
+
+vi.mock('../../../../wailsjs/runtime/runtime', () => ({
+  EventsOn: vi.fn((eventName: string, handler: (payload: any) => void) => {
+    runtimeListeners.set(eventName, handler);
+  }),
+  EventsOff: vi.fn((...eventNames: string[]) => {
+    eventNames.forEach((eventName) => runtimeListeners.delete(eventName));
+  }),
+}));
+
+import { EXECUTION_EVENTS } from '../types/execution';
+import { useExecutionStore } from './execution-store';
+
+describe('execution-store', () => {
+  beforeEach(() => {
+    runtimeListeners.clear();
+    useExecutionStore.setState((state) => ({
+      ...state,
+      status: 'idle',
+      activeScenarioId: null,
+      nodeStates: {},
+      actionLogs: [],
+      sipMessages: [],
+      edgeAnimations: [],
+      scenarioError: null,
+    }));
+  });
+
+  it('clears visual execution state when the scenario completes', () => {
+    const { actions } = useExecutionStore.getState();
+    actions.startListening();
+
+    runtimeListeners.get(EXECUTION_EVENTS.STARTED)?.({
+      scenarioId: 'scenario-1',
+      timestamp: 100,
+    });
+    runtimeListeners.get(EXECUTION_EVENTS.NODE_STATE)?.({
+      nodeId: 'evt-1',
+      previousState: 'pending',
+      newState: 'failed',
+      timestamp: 101,
+    });
+    useExecutionStore.setState((state) => ({
+      ...state,
+      edgeAnimations: [{ id: 'edge-1', edgeId: 'edge-1', method: 'progress', timestamp: 102, duration: 1000 }],
+      actionLogs: [
+        {
+          id: 'log-1',
+          timestamp: 103,
+          nodeId: 'evt-1',
+          instanceId: 'inst-1',
+          message: 'completed',
+          level: 'info',
+          source: 'action',
+        },
+      ],
+    }));
+
+    runtimeListeners.get(EXECUTION_EVENTS.COMPLETED)?.({
+      scenarioId: 'scenario-1',
+      timestamp: 104,
+    });
+
+    const next = useExecutionStore.getState();
+    expect(next.status).toBe('idle');
+    expect(next.activeScenarioId).toBeNull();
+    expect(next.nodeStates).toEqual({});
+    expect(next.edgeAnimations).toEqual([]);
+    expect(next.actionLogs).toHaveLength(1);
+  });
+
+  it('clears visual execution state when the scenario fails or stops', () => {
+    const { actions } = useExecutionStore.getState();
+    actions.startListening();
+
+    useExecutionStore.setState((state) => ({
+      ...state,
+      status: 'running',
+      activeScenarioId: 'scenario-1',
+      nodeStates: {
+        'evt-1': {
+          nodeId: 'evt-1',
+          status: 'failed',
+          startedAt: 100,
+          completedAt: 101,
+        },
+      },
+      edgeAnimations: [{ id: 'edge-1', edgeId: 'edge-1', method: 'progress', timestamp: 102, duration: 1000 }],
+      scenarioError: 'boom',
+    }));
+
+    runtimeListeners.get(EXECUTION_EVENTS.FAILED)?.({
+      error: 'boom',
+      timestamp: 103,
+    });
+
+    let next = useExecutionStore.getState();
+    expect(next.status).toBe('idle');
+    expect(next.nodeStates).toEqual({});
+    expect(next.scenarioError).toBeNull();
+
+    useExecutionStore.setState((state) => ({
+      ...state,
+      status: 'running',
+      activeScenarioId: 'scenario-1',
+      nodeStates: {
+        'evt-2': {
+          nodeId: 'evt-2',
+          status: 'completed',
+          startedAt: 200,
+          completedAt: 201,
+        },
+      },
+    }));
+
+    runtimeListeners.get(EXECUTION_EVENTS.STOPPED)?.({
+      timestamp: 202,
+    });
+
+    next = useExecutionStore.getState();
+    expect(next.status).toBe('idle');
+    expect(next.activeScenarioId).toBeNull();
+    expect(next.nodeStates).toEqual({});
+  });
+});
