@@ -1,4 +1,5 @@
 import { createPersistStore } from '@/lib/store';
+import type { AppLocale } from '@/lib/i18n/types';
 
 export type SIPTransport = 'UDP' | 'TCP';
 
@@ -12,8 +13,10 @@ export interface PbxInstanceSettings {
 }
 
 interface AppSettingsStoreState {
+  locale: AppLocale;
   pbxInstances: PbxInstanceSettings[];
   actions: {
+    setLocale: (locale: AppLocale) => void;
     addPbxInstance: () => PbxInstanceSettings;
     updatePbxInstance: (id: string, patch: Partial<Omit<PbxInstanceSettings, 'id'>>) => void;
     removePbxInstance: (id: string) => void;
@@ -55,8 +58,14 @@ function normalizePbxInstance(
 
 export const useAppSettingsStore = createPersistStore<AppSettingsStoreState>(
   (set, get) => ({
+    locale: 'en',
     pbxInstances: [],
     actions: {
+      setLocale: (locale) => {
+        set((state) => {
+          state.locale = locale;
+        });
+      },
       addPbxInstance: () => {
         const instance = createEmptyPbxInstance(get().pbxInstances.length);
 
@@ -93,6 +102,7 @@ export const useAppSettingsStore = createPersistStore<AppSettingsStoreState>(
     version: 2,
     migrate: (persistedState, version) => {
       const state = (persistedState ?? {}) as {
+        locale?: AppLocale;
         pbxInstances?: PbxInstanceSettings[];
         pbxHost?: string;
         pbxPort?: string;
@@ -107,6 +117,7 @@ export const useAppSettingsStore = createPersistStore<AppSettingsStoreState>(
         );
 
         return {
+          locale: state.locale === 'ko' ? 'ko' : 'en',
           pbxInstances: hasLegacyValues
             ? [
               normalizePbxInstance(
@@ -125,16 +136,21 @@ export const useAppSettingsStore = createPersistStore<AppSettingsStoreState>(
       }
 
       return {
+        locale: state.locale === 'ko' ? 'ko' : 'en',
         pbxInstances: Array.isArray(state.pbxInstances)
           ? state.pbxInstances.map((instance, index) => normalizePbxInstance(instance, index))
           : [],
       } satisfies Partial<AppSettingsStoreState>;
     },
     partialize: (state) => ({
+      locale: state.locale,
       pbxInstances: state.pbxInstances,
     }),
   }
 );
+
+export const useAppLocale = () =>
+  useAppSettingsStore((state) => state.locale);
 
 export const usePbxInstances = () =>
   useAppSettingsStore((state) => state.pbxInstances);
