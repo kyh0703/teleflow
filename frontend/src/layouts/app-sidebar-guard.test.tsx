@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   pathname: '/flow/scenario-1',
   toggleConsole: vi.fn(),
   toggleLeftPanel: vi.fn(),
+  setLeftPanel: vi.fn(),
   navigate: vi.fn(),
   toastError: vi.fn(),
   isDirty: false,
@@ -26,6 +27,7 @@ vi.mock('./store/workspace-panel-store', () => ({
   useWorkspacePanelActions: () => ({
     toggleConsole: mocks.toggleConsole,
     toggleLeftPanel: mocks.toggleLeftPanel,
+    setLeftPanel: mocks.setLeftPanel,
   }),
 }))
 
@@ -67,6 +69,7 @@ describe('AppSidebar flow persistence guard', () => {
     mocks.leftPanel = 'scenario'
     mocks.toggleConsole.mockReset()
     mocks.toggleLeftPanel.mockReset()
+    mocks.setLeftPanel.mockReset()
     mocks.navigate.mockReset()
     mocks.toastError.mockReset()
   })
@@ -118,5 +121,22 @@ describe('AppSidebar flow persistence guard', () => {
       expect(mocks.toggleLeftPanel).toHaveBeenCalledWith('scenario')
     })
     expect(mocks.navigate).not.toHaveBeenCalled()
+  })
+
+  it('re-enters the last scenario from /flow root instead of toggling closed', async () => {
+    mocks.pathname = '/flow'
+
+    render(<AppSidebar />)
+    fireEvent.click(screen.getByLabelText('Tree'))
+
+    await waitFor(() => {
+      expect(mocks.setLeftPanel).toHaveBeenCalledWith('scenario')
+      expect(mocks.navigate).toHaveBeenCalledWith({
+        to: '/flow/$id',
+        params: { id: 'scenario-1' },
+        search: { name: 'Scenario 1' },
+      })
+    })
+    expect(mocks.toggleLeftPanel).not.toHaveBeenCalled()
   })
 })

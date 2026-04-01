@@ -51,7 +51,7 @@ export function AppSidebar() {
   const lastOpenedScenarioId = useWorkspaceLastOpenedScenarioId();
   const lastOpenedScenarioName = useWorkspaceLastOpenedScenarioName();
   const { isFlowRoot, isFlowScenarioRoute } = useCurrentFlowScenario();
-  const { toggleConsole, toggleLeftPanel } = useWorkspacePanelActions();
+  const { toggleConsole, toggleLeftPanel, setLeftPanel } = useWorkspacePanelActions();
   const isFlowWorkspace = isFlowRoot || isFlowScenarioRoute;
 
   const handleNavigate = async (
@@ -74,8 +74,21 @@ export function AppSidebar() {
   };
 
   const handleFlowPanel = async (panel: 'scenario' | 'palette') => {
-    if (isFlowScenarioRoute || isFlowRoot) {
+    if (isFlowScenarioRoute) {
       toggleLeftPanel(panel);
+      return;
+    }
+
+    if (isFlowRoot) {
+      setLeftPanel(panel);
+
+      if (lastOpenedScenarioId) {
+        await navigate({
+          to: '/flow/$id',
+          params: { id: lastOpenedScenarioId },
+          search: { name: lastOpenedScenarioName ?? undefined },
+        });
+      }
       return;
     }
 
@@ -84,7 +97,7 @@ export function AppSidebar() {
       return;
     }
 
-    toggleLeftPanel(panel);
+    setLeftPanel(panel);
 
     if (lastOpenedScenarioId) {
       await navigate({
