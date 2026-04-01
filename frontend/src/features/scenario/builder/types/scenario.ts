@@ -44,6 +44,9 @@ export interface SipInstanceNodeData extends Record<string, unknown> {
   label: string;
   dn?: string;
   register: boolean;
+  registerAuth?: boolean;
+  authId?: string;
+  authPassword?: string;
   pbxInstanceId?: string;
   serverId?: string;
   pbxHost?: string;

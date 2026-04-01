@@ -61,6 +61,9 @@ type SipInstanceConfig struct {
 	Label                   string
 	DN                      string
 	Register                bool
+	RegisterAuth            bool
+	AuthID                  string
+	AuthPassword            string
 	Color                   string
 	Codecs                  []string // ["PCMU", "PCMA"] — 사용자 선택 코덱 (우선순위 순서)
 	PBXHost                 string
@@ -107,6 +110,9 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 				Label:                   getStringField(node.Data, "label", ""),
 				DN:                      getStringField(node.Data, "dn", ""),
 				Register:                getBoolField(node.Data, "register", true),
+				RegisterAuth:            getBoolField(node.Data, "registerAuth", false),
+				AuthID:                  getStringField(node.Data, "authId", ""),
+				AuthPassword:            getStringField(node.Data, "authPassword", ""),
 				Color:                   getStringField(node.Data, "color", ""),
 				Codecs:                  getStringArrayField(node.Data, "codecs", []string{"PCMU", "PCMA"}),
 				PBXHost:                 getStringField(node.Data, "pbxHost", ""),
