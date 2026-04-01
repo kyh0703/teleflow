@@ -178,14 +178,10 @@ export function validateInstanceAssignments(nodes: Node[], edges: Edge[]): Valid
       }
 
       if (node.type === 'event' && data.event === 'INCOMING') {
-        if (data.number && data.number.trim() !== '') {
-          return;
-        }
-
         errors.push({
           type: 'instance-assignment',
           nodeId: node.id,
-          message: 'Incoming event must specify a Number or connect to a SIP Instance chain',
+          message: 'Incoming event must connect to a SIP Instance chain',
         });
         return;
       }
@@ -259,18 +255,14 @@ export function validateRequiredFields(nodes: Node[]): ValidationError[] {
             nodeId: node.id,
             message: 'INCOMING event requires a Number',
           });
-        } else {
-          const hasMatchingDN = nodes.some(
-            (candidate) => candidate.type === 'sipInstance' && (candidate.data as any).dn?.trim() === data.number.trim()
-          );
+        }
 
-          if (!hasMatchingDN) {
-            errors.push({
-              type: 'required-field',
-              nodeId: node.id,
-              message: `No SIP Instance found for number ${data.number.trim()}`,
-            });
-          }
+        if (!data.timeout || data.timeout <= 0) {
+          errors.push({
+            type: 'required-field',
+            nodeId: node.id,
+            message: 'INCOMING event requires a positive timeout value',
+          });
         }
       }
 

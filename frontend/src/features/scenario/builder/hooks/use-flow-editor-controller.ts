@@ -379,35 +379,6 @@ export function useFlowEditorController(): FlowEditorContextValue {
 
         pushHistory();
 
-        if (shouldAutoAssignInstance) {
-          setNodes((currentNodes) =>
-            currentNodes.map((node) => {
-              if (node.id !== connection.target) {
-                return node;
-              }
-
-              if (node.type === 'event' && node.data.event === 'INCOMING') {
-                const sourceNumber =
-                  typeof sourceNode?.data?.dn === 'string' && sourceNode.data.dn.length > 0
-                    ? sourceNode.data.dn
-                    : typeof sourceNode?.data?.label === 'string'
-                      ? sourceNode.data.label
-                      : '';
-
-                return {
-                  ...node,
-                  data: {
-                    ...node.data,
-                    number: sourceNumber || node.data.number,
-                  },
-                };
-              }
-
-              return node;
-            })
-          );
-        }
-
         setEdges((currentEdges) => addEdge(newEdge, currentEdges));
         setCurrentScenarioDirty(true);
       },
