@@ -85,7 +85,7 @@ describe('command-number', () => {
     expect(usesInlineCommandEditor('BlindTransfer')).toBe(true);
     expect(usesInlineCommandEditor('SendDTMF')).toBe(true);
     expect(usesInlineEventEditor('TIMEOUT')).toBe(true);
-    expect(usesInlineEventEditor('INCOMING')).toBe(false);
+    expect(usesInlineEventEditor('INCOMING')).toBe(true);
     expect(commandHasPropertiesPanel('MakeCall')).toBe(false);
     expect(commandHasPropertiesPanel('BlindTransfer')).toBe(false);
     expect(commandHasPropertiesPanel('SendDTMF')).toBe(false);

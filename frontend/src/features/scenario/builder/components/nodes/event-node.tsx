@@ -100,6 +100,37 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
           className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
         />
       </div>
+    ) : data.event === 'INCOMING' ? (
+      <div className="space-y-3">
+        <div className="space-y-2">
+          <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Number</div>
+          <Input
+            aria-label="INCOMING number"
+            value={data.number ?? ''}
+            onChange={(event) => {
+              updateNodeData(id, {
+                number: event.target.value,
+              });
+            }}
+            className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
+          />
+        </div>
+        <div className="space-y-2">
+          <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Timeout (ms)</div>
+          <Input
+            aria-label="INCOMING delay"
+            type="number"
+            min={1}
+            value={timeoutValue}
+            onChange={(event) => {
+              updateNodeData(id, {
+                timeout: normalizeTimeoutValue(event.target.value),
+              });
+            }}
+            className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
+          />
+        </div>
+      </div>
     ) : null;
   const body =
     usesInlineEditor ? (

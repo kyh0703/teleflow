@@ -95,7 +95,7 @@ describe('EventNode', () => {
     });
   });
 
-  it('renders incoming summary without an inline editor', () => {
+  it('renders inline editors for incoming number and timeout', () => {
     render(
       <EventNode
         {...({
@@ -106,15 +106,25 @@ describe('EventNode', () => {
             label: 'Incoming',
             event: 'INCOMING',
             number: '4300',
+            timeout: 5000,
           },
         } as any)}
       />
     );
 
-    expect(screen.queryByLabelText('INCOMING number')).not.toBeInTheDocument();
-    expect(screen.getByText('Wait for 4300')).toBeInTheDocument();
-    expect(state.updateNodeData).not.toHaveBeenCalled();
-    expect(state.nodeShellProps[state.nodeShellProps.length - 1]?.summary).toBe('Wait for 4300');
+    expect(screen.getByLabelText('INCOMING number')).toHaveValue('4300');
+    expect(screen.getByLabelText('INCOMING delay')).toHaveValue(5000);
+
+    fireEvent.change(screen.getByLabelText('INCOMING number'), { target: { value: '4605' } });
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('evt-2', {
+      number: '4605',
+    });
+
+    fireEvent.change(screen.getByLabelText('INCOMING delay'), { target: { value: '1200' } });
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('evt-2', {
+      timeout: 1200,
+    });
+    expect(state.nodeShellProps[state.nodeShellProps.length - 1]?.summary).toBeNull();
   });
 
   it('keeps summary rendering for non-inline events', () => {
@@ -135,6 +145,7 @@ describe('EventNode', () => {
 
     expect(screen.queryByLabelText('TIMEOUT delay')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('INCOMING number')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('INCOMING delay')).not.toBeInTheDocument();
     expect(screen.getByText('Expect 5')).toBeInTheDocument();
   });
 });
