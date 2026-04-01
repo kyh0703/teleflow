@@ -41,7 +41,7 @@ function ResizableHandle({
       {withHandle && (
         <div
           data-slot="resizable-handle-indicator"
-          className="pointer-events-none absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 bg-[#81A1C1]/85 opacity-0 transition-[opacity,background-color] duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 group-active:opacity-100 group-aria-[orientation=horizontal]:inset-x-0 group-aria-[orientation=horizontal]:top-1/2 group-aria-[orientation=horizontal]:h-[2px] group-aria-[orientation=horizontal]:w-full group-aria-[orientation=horizontal]:-translate-y-1/2 group-aria-[orientation=horizontal]:translate-x-0 dark:bg-[#88C0D0]/85"
+          className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-[#81A1C1]/70 opacity-45 transition-[opacity,background-color,width,height] duration-150 group-hover:w-[2px] group-hover:opacity-100 group-focus-visible:w-[2px] group-focus-visible:opacity-100 group-active:w-[2px] group-active:opacity-100 group-aria-[orientation=horizontal]:inset-x-0 group-aria-[orientation=horizontal]:top-1/2 group-aria-[orientation=horizontal]:h-px group-aria-[orientation=horizontal]:w-full group-aria-[orientation=horizontal]:-translate-y-1/2 group-aria-[orientation=horizontal]:translate-x-0 group-aria-[orientation=horizontal]:group-hover:h-[2px] group-aria-[orientation=horizontal]:group-focus-visible:h-[2px] group-aria-[orientation=horizontal]:group-active:h-[2px] dark:bg-[#88C0D0]/70"
         />
       )}
     </ResizablePrimitive.Separator>
