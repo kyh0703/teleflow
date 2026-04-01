@@ -148,6 +148,133 @@ func waitForNodeState(t *testing.T, te *TestEventEmitter, nodeID, state string, 
 	return false
 }
 
+func TestIntegration_SipInstanceRegisterAuthPersistence(t *testing.T) {
+	_, repo, _ := newTestEngine(t, 22560)
+
+	nodes := []FlowNode{
+		{
+			ID:   "inst-a",
+			Type: "sipInstance",
+			Data: map[string]interface{}{
+				"label":        "Auth UA",
+				"dn":           "4300",
+				"register":     true,
+				"registerAuth": true,
+				"authId":       "alice",
+				"authPassword": "secret",
+				"pbxHost":      "pbx.local",
+				"pbxPort":      "5060",
+			},
+		},
+	}
+
+	flowData := buildTestFlowData(t, nodes, nil)
+	scn, err := repo.CreateScenario("default", "test-register-auth-persist")
+	if err != nil {
+		t.Fatalf("CreateScenario failed: %v", err)
+	}
+	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+		t.Fatalf("SaveScenario failed: %v", err)
+	}
+
+	loaded, err := repo.LoadScenario(scn.ID)
+	if err != nil {
+		t.Fatalf("LoadScenario failed: %v", err)
+	}
+
+	graph, err := ParseScenario(loaded.FlowData)
+	if err != nil {
+		t.Fatalf("ParseScenario failed: %v", err)
+	}
+
+	inst := graph.Instances["inst-a"]
+	if inst == nil {
+		t.Fatal("instance not found after reload")
+	}
+	if !inst.Config.RegisterAuth {
+		t.Fatal("expected register auth to remain enabled after reload")
+	}
+	if inst.Config.AuthID != "alice" {
+		t.Fatalf("expected auth id alice, got %q", inst.Config.AuthID)
+	}
+	if inst.Config.AuthPassword != "secret" {
+		t.Fatalf("expected auth password secret, got %q", inst.Config.AuthPassword)
+	}
+
+	_, opts, err := buildRegisterRecipient(inst.Config)
+	if err != nil {
+		t.Fatalf("buildRegisterRecipient failed: %v", err)
+	}
+	if opts.Username != "alice" {
+		t.Fatalf("expected auth username alice, got %q", opts.Username)
+	}
+	if opts.Password != "secret" {
+		t.Fatalf("expected auth password secret, got %q", opts.Password)
+	}
+}
+
+func TestIntegration_SipInstanceRegisterAuthDisabledPath(t *testing.T) {
+	_, repo, _ := newTestEngine(t, 22580)
+
+	nodes := []FlowNode{
+		{
+			ID:   "inst-a",
+			Type: "sipInstance",
+			Data: map[string]interface{}{
+				"label":    "Plain UA",
+				"dn":       "4300",
+				"register": true,
+				"pbxHost":  "pbx.local",
+				"pbxPort":  "5060",
+			},
+		},
+	}
+
+	flowData := buildTestFlowData(t, nodes, nil)
+	scn, err := repo.CreateScenario("default", "test-register-auth-disabled")
+	if err != nil {
+		t.Fatalf("CreateScenario failed: %v", err)
+	}
+	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+		t.Fatalf("SaveScenario failed: %v", err)
+	}
+
+	loaded, err := repo.LoadScenario(scn.ID)
+	if err != nil {
+		t.Fatalf("LoadScenario failed: %v", err)
+	}
+
+	graph, err := ParseScenario(loaded.FlowData)
+	if err != nil {
+		t.Fatalf("ParseScenario failed: %v", err)
+	}
+
+	inst := graph.Instances["inst-a"]
+	if inst == nil {
+		t.Fatal("instance not found after reload")
+	}
+	if inst.Config.RegisterAuth {
+		t.Fatal("expected register auth to remain disabled")
+	}
+	if inst.Config.AuthID != "" {
+		t.Fatalf("expected empty auth id, got %q", inst.Config.AuthID)
+	}
+	if inst.Config.AuthPassword != "" {
+		t.Fatalf("expected empty auth password, got %q", inst.Config.AuthPassword)
+	}
+
+	_, opts, err := buildRegisterRecipient(inst.Config)
+	if err != nil {
+		t.Fatalf("buildRegisterRecipient failed: %v", err)
+	}
+	if opts.Username != "4300" {
+		t.Fatalf("expected DN username 4300, got %q", opts.Username)
+	}
+	if opts.Password != "" {
+		t.Fatalf("expected empty password when register auth is disabled, got %q", opts.Password)
+	}
+}
+
 // TestIntegration_TwoPartyCall tests a complete two-party call scenario
 // NOTE: This test is currently skipped due to diago localhost port binding limitations.
 // When running multiple diago instances on 127.0.0.1, outbound INVITE attempts to bind

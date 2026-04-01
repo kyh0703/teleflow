@@ -30,6 +30,8 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
   const sipInstances = usePbxInstances();
   const numberValue = data.dn || (data.label && data.label !== 'SIP Instance' ? data.label : '');
   const selectedPbxInstanceId = data.pbxInstanceId || data.serverId || 'none';
+  const registerEnabled = Boolean(data.register);
+  const registerAuthEnabled = registerEnabled && Boolean(data.registerAuth);
 
   const moveCodec = (fromIndex: number, toIndex: number) => {
     const currentCodecs = data.codecs && data.codecs.length > 0 ? data.codecs : [...DEFAULT_CODECS];
@@ -69,10 +71,71 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
           </div>
           <Switch
             id="register-enabled"
-            checked={Boolean(data.register)}
-            onCheckedChange={(checked) => onUpdate({ register: checked })}
+            checked={registerEnabled}
+            onCheckedChange={(checked) =>
+              onUpdate(
+                checked
+                  ? { register: true }
+                  : {
+                      register: false,
+                      registerAuth: false,
+                      authId: '',
+                      authPassword: '',
+                    }
+              )
+            }
           />
         </div>
+
+        {registerEnabled ? (
+          <div className="space-y-3 rounded-lg border border-border px-3 py-3">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <Label htmlFor="register-auth-enabled">인증 사용</Label>
+              </div>
+              <Switch
+                id="register-auth-enabled"
+                checked={registerAuthEnabled}
+                onCheckedChange={(checked) =>
+                  onUpdate(
+                    checked
+                      ? { registerAuth: true }
+                      : {
+                          registerAuth: false,
+                          authId: '',
+                          authPassword: '',
+                        }
+                  )
+                }
+              />
+            </div>
+
+            {registerAuthEnabled ? (
+              <div className="space-y-3">
+                <div className="space-y-2">
+                  <Label htmlFor="authId">ID</Label>
+                  <Input
+                    id="authId"
+                    value={data.authId || ''}
+                    onChange={(e) => onUpdate({ authId: e.target.value })}
+                    placeholder="auth-user"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="authPassword">PWD</Label>
+                  <Input
+                    id="authPassword"
+                    type="password"
+                    value={data.authPassword || ''}
+                    onChange={(e) => onUpdate({ authPassword: e.target.value })}
+                    placeholder="password"
+                  />
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </section>
 
       <Separator />

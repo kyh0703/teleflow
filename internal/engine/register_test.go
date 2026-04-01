@@ -32,6 +32,9 @@ func TestParseScenario_SipInstanceRegisterConfig(t *testing.T) {
         "label": "4300",
         "dn": "4300",
         "register": true,
+        "registerAuth": true,
+        "authId": "alice",
+        "authPassword": "secret",
         "pbxHost": "pbx.local",
         "pbxPort": "5060",
         "pbxTransport": "UDP",
@@ -56,6 +59,15 @@ func TestParseScenario_SipInstanceRegisterConfig(t *testing.T) {
 	}
 	if inst.Config.RegisterIntervalSeconds != 120 {
 		t.Fatalf("expected register interval 120, got %d", inst.Config.RegisterIntervalSeconds)
+	}
+	if !inst.Config.RegisterAuth {
+		t.Fatal("expected register auth to be enabled")
+	}
+	if inst.Config.AuthID != "alice" {
+		t.Fatalf("expected auth id alice, got %q", inst.Config.AuthID)
+	}
+	if inst.Config.AuthPassword != "secret" {
+		t.Fatalf("expected auth password secret, got %q", inst.Config.AuthPassword)
 	}
 }
 
@@ -99,6 +111,43 @@ func TestBuildRegisterRecipient_TCP(t *testing.T) {
 	}
 	if got := recipient.String(); !strings.Contains(got, ";transport=tcp") {
 		t.Fatalf("expected tcp transport in recipient uri, got %s", got)
+	}
+}
+
+func TestBuildRegisterRecipient_UsesAuthCredentials(t *testing.T) {
+	_, opts, err := buildRegisterRecipient(SipInstanceConfig{
+		DN:           "4300",
+		RegisterAuth: true,
+		AuthID:       "alice",
+		AuthPassword: "secret",
+		PBXHost:      "pbx.local",
+	})
+	if err != nil {
+		t.Fatalf("buildRegisterRecipient failed: %v", err)
+	}
+	if opts.Username != "alice" {
+		t.Fatalf("expected auth username alice, got %q", opts.Username)
+	}
+	if opts.Password != "secret" {
+		t.Fatalf("expected auth password secret, got %q", opts.Password)
+	}
+}
+
+func TestBuildRegisterRecipient_FallsBackToDNWhenAuthIDIsEmpty(t *testing.T) {
+	_, opts, err := buildRegisterRecipient(SipInstanceConfig{
+		DN:           "4300",
+		RegisterAuth: true,
+		AuthPassword: "secret",
+		PBXHost:      "pbx.local",
+	})
+	if err != nil {
+		t.Fatalf("buildRegisterRecipient failed: %v", err)
+	}
+	if opts.Username != "4300" {
+		t.Fatalf("expected DN fallback username 4300, got %q", opts.Username)
+	}
+	if opts.Password != "secret" {
+		t.Fatalf("expected auth password secret, got %q", opts.Password)
 	}
 }
 
