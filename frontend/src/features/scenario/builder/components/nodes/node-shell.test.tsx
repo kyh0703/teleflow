@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { NodeShell } from './node-shell';
 
+const deleteSelected = vi.fn();
+
 const storeState = {
   connection: {
     inProgress: false,
@@ -18,6 +20,13 @@ vi.mock('@xyflow/react', () => ({
     Bottom: 'bottom',
   },
   useConnection: () => storeState.connection,
+}));
+
+vi.mock('../../hooks/use-delete', () => ({
+  useDelete: () => ({
+    canDelete: true,
+    deleteSelected,
+  }),
 }));
 
 vi.mock('../limit-handle', () => ({
@@ -45,6 +54,7 @@ vi.mock('../limit-handle', () => ({
 
 describe('NodeShell side handles', () => {
   it('renders target and source handles by default', () => {
+    deleteSelected.mockReset();
     storeState.connection.inProgress = false;
     storeState.connection.fromNode = null;
 
@@ -61,9 +71,11 @@ describe('NodeShell side handles', () => {
     expect(screen.getByTestId('source-source')).toHaveAttribute('data-position', 'right');
     expect(screen.getByTestId('source-source')).toHaveAttribute('data-connectable', 'true');
     expect(screen.queryByText('Action / Command')).not.toBeInTheDocument();
+    expect(screen.getByTestId('node-shell-delete')).toBeDisabled();
   });
 
   it('renders only the source handle when target is disabled', () => {
+    deleteSelected.mockReset();
     storeState.connection.inProgress = false;
     storeState.connection.fromNode = null;
 
@@ -82,6 +94,7 @@ describe('NodeShell side handles', () => {
   });
 
   it('disables non-source start handles while another node is connecting', () => {
+    deleteSelected.mockReset();
     storeState.connection.inProgress = true;
     storeState.connection.fromNode = { id: 'other-node' };
 
@@ -99,6 +112,7 @@ describe('NodeShell side handles', () => {
   });
 
   it('keeps event nodes on the neutral shell and icon container', () => {
+    deleteSelected.mockReset();
     storeState.connection.inProgress = false;
     storeState.connection.fromNode = null;
 
@@ -117,6 +131,7 @@ describe('NodeShell side handles', () => {
   });
 
   it('keeps command nodes on the neutral shell and icon container', () => {
+    deleteSelected.mockReset();
     storeState.connection.inProgress = false;
     storeState.connection.fromNode = null;
 
@@ -135,6 +150,7 @@ describe('NodeShell side handles', () => {
   });
 
   it('keeps only a neutral dashed outline when selected', () => {
+    deleteSelected.mockReset();
     storeState.connection.inProgress = false;
     storeState.connection.fromNode = null;
 
@@ -154,9 +170,11 @@ describe('NodeShell side handles', () => {
     expect(screen.getByTestId('node-shell-icon')).not.toHaveClass('text-primary', 'text-emerald-800');
     expect(screen.getByTestId('target-target')).toHaveAttribute('data-class', expect.not.stringContaining('!bg-primary'));
     expect(screen.getByTestId('source-source')).toHaveAttribute('data-class', expect.not.stringContaining('!bg-primary'));
+    expect(screen.getByTestId('node-shell-delete')).toBeEnabled();
   });
 
   it('applies the same selected shell treatment to sip instance nodes', () => {
+    deleteSelected.mockReset();
     storeState.connection.inProgress = false;
     storeState.connection.fromNode = null;
 
@@ -173,5 +191,40 @@ describe('NodeShell side handles', () => {
     expect(screen.getByTestId('node-shell')).toHaveClass('border-dashed', 'border-slate-300');
     expect(screen.getByTestId('node-shell')).not.toHaveClass('border-primary/80', 'ring-primary/20', 'bg-primary/[0.04]', 'border-sky-400', 'ring-sky-200/80');
     expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-sky-700');
+  });
+
+  it('renders the title in a compact header strip with a divider', () => {
+    deleteSelected.mockReset();
+    storeState.connection.inProgress = false;
+    storeState.connection.fromNode = null;
+
+    render(
+      <NodeShell
+        nodeId="node-1"
+        title="Answer"
+        icon={<span>icon</span>}
+      />
+    );
+
+    expect(screen.getByText('Answer')).toHaveClass('text-[11px]', 'uppercase');
+    expect(screen.getByTestId('node-shell-delete')).toHaveAttribute('title', 'Delete');
+    expect(screen.getByTestId('node-shell-header')).not.toHaveClass('border-b');
+  });
+
+  it('adds the header divider only when body content exists', () => {
+    deleteSelected.mockReset();
+    storeState.connection.inProgress = false;
+    storeState.connection.fromNode = null;
+
+    render(
+      <NodeShell
+        nodeId="node-1"
+        title="Answer"
+        icon={<span>icon</span>}
+        summary="Body content"
+      />
+    );
+
+    expect(screen.getByTestId('node-shell-header')).toHaveClass('border-b');
   });
 });

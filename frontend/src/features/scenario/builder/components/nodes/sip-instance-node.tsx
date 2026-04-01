@@ -30,7 +30,6 @@ export function SipInstanceNode({ data, id, selected }: NodeProps<SipInstanceNod
   const sipInstances = usePbxInstances();
   const hasError = validationErrors.some((error) => error.nodeId === id);
   const nodeStates = useExecutionNodeStates();
-  const displayName = data.dn || data.label || 'SIP Instance';
   const codecs = data.codecs && data.codecs.length > 0 ? data.codecs : DEFAULT_CODECS;
   const selectedPbxInstanceId = data.pbxInstanceId || data.serverId;
   const selectedSipInstance = selectedPbxInstanceId
@@ -48,35 +47,53 @@ export function SipInstanceNode({ data, id, selected }: NodeProps<SipInstanceNod
   return (
     <NodeShell
       nodeId={id}
-      title={displayName}
+      title="SIP Instance"
       icon={<Smartphone className="h-4 w-4" />}
       tone="sipInstance"
-      headerBadge={
-        <Badge
-          variant={data.register ? 'default' : 'secondary'}
-          className="rounded-md px-1.5 py-0.5 text-[10px]"
-        >
-          {data.register ? 'Register On' : 'Register Off'}
-        </Badge>
-      }
       selected={selected}
       status={hasError ? 'error' : getSipInstanceExecutionState(id, assignedInstanceIds, nodeStates)}
       showTargetHandle={false}
     >
       <div className="space-y-3">
-        {selectedSipInstance ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className="rounded-md px-1.5 py-0.5 text-[10px]">
-              {sipLabel}
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge
+            variant={data.register ? 'default' : 'secondary'}
+            className="rounded-md px-1.5 py-0.5 text-[10px]"
+          >
+            {data.register ? 'Register On' : 'Register Off'}
+          </Badge>
+          {data.register ? (
+            <Badge
+              variant={data.registerAuth ? 'secondary' : 'outline'}
+              className="rounded-md px-1.5 py-0.5 text-[10px]"
+            >
+              {data.registerAuth ? 'Auth On' : 'Auth Off'}
             </Badge>
-          </div>
-        ) : null}
-        <div className="flex items-center justify-between gap-3 text-xs">
-          <span className="text-muted-foreground">SIP</span>
-          <span className="max-w-[148px] truncate font-medium text-card-foreground" title={sipEndpoint ?? 'Not connected'}>
-            {sipEndpoint ?? 'Not connected'}
+          ) : null}
+        </div>
+        <div className="flex items-start justify-between gap-3 text-xs">
+          <span className="pt-0.5 text-muted-foreground">DN</span>
+          <span
+            className="max-w-[148px] break-all text-right font-medium leading-5 text-card-foreground"
+            title={data.dn || data.label || 'Not set'}
+          >
+            {data.dn || data.label || 'Not set'}
           </span>
         </div>
+        <div className="flex items-center justify-between gap-3 text-xs">
+          <span className="text-muted-foreground">PBX</span>
+          <span className="max-w-[148px] truncate font-medium text-card-foreground" title={sipLabel}>
+            {sipLabel}
+          </span>
+        </div>
+        {sipEndpoint ? (
+          <div className="flex items-center justify-between gap-3 text-xs">
+            <span className="text-muted-foreground">SIP</span>
+            <span className="max-w-[148px] truncate font-medium text-card-foreground" title={sipEndpoint}>
+              {sipEndpoint}
+            </span>
+          </div>
+        ) : null}
         <div className="flex items-center justify-between gap-3 text-xs">
           <span className="text-muted-foreground">Codecs</span>
           <span className="max-w-[148px] truncate font-medium text-card-foreground" title={codecs.join(', ')}>
