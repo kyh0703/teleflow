@@ -544,7 +544,7 @@ func (t *managedRegisterTransaction) register(ctx context.Context) error {
 		return fmt.Errorf("fail to create transaction req=%q: %w", t.origin.StartLine(), err)
 	}
 
-	if err := t.handleResponse(ctx, res); err != nil {
+	if err := t.handleResponse(ctx, t.origin, res); err != nil {
 		return err
 	}
 
@@ -587,36 +587,28 @@ func (t *managedRegisterTransaction) QualifyLoop(ctx context.Context) error {
 }
 
 func (t *managedRegisterTransaction) Qualify(ctx context.Context) error {
-	req := t.origin.Clone()
-	req.RemoveHeader("Via")
+	req := cloneRegisterRequestForRetry(t.origin)
 	res, err := t.client.Do(ctx, req, sipgo.ClientRequestRegisterBuild)
 	if err != nil {
 		return fmt.Errorf("fail to get response req=%q : %w", req.StartLine(), err)
 	}
-	return t.handleResponse(ctx, res)
+	return t.handleResponse(ctx, req, res)
 }
 
 func (t *managedRegisterTransaction) Unregister(ctx context.Context) error {
-	req := t.origin.Clone()
-	req.RemoveHeader("Via")
-	req.RemoveHeader("Expires")
-	req.RemoveHeader("Contact")
-	req.AppendHeader(sip.NewHeader("Contact", "*"))
-	expires := sip.ExpiresHeader(0)
-	req.AppendHeader(&expires)
+	req := buildUnregisterRequest(t.origin)
 
 	res, err := t.client.Do(ctx, req, sipgo.ClientRequestRegisterBuild)
 	if err != nil {
 		return fmt.Errorf("fail to get response req=%q : %w", req.StartLine(), err)
 	}
 
-	return t.handleResponse(ctx, res)
+	return t.handleResponse(ctx, req, res)
 }
 
-func (t *managedRegisterTransaction) handleResponse(ctx context.Context, res *sip.Response) error {
+func (t *managedRegisterTransaction) handleResponse(ctx context.Context, req *sip.Request, res *sip.Response) error {
 	if res.StatusCode == sip.StatusUnauthorized || res.StatusCode == sip.StatusProxyAuthRequired {
-		authReq := t.origin.Clone()
-		authReq.RemoveHeader("Via")
+		authReq := cloneRegisterRequestForRetry(req)
 		authRes, err := t.client.DoDigestAuth(ctx, authReq, res, sipgo.DigestAuth{
 			Username: t.opts.Username,
 			Password: t.opts.Password,
@@ -632,6 +624,22 @@ func (t *managedRegisterTransaction) handleResponse(ctx context.Context, res *si
 	}
 
 	return nil
+}
+
+func cloneRegisterRequestForRetry(req *sip.Request) *sip.Request {
+	retryReq := req.Clone()
+	retryReq.RemoveHeader("Via")
+	return retryReq
+}
+
+func buildUnregisterRequest(origin *sip.Request) *sip.Request {
+	req := cloneRegisterRequestForRetry(origin)
+	req.RemoveHeader("Expires")
+	req.RemoveHeader("Contact")
+	req.AppendHeader(sip.NewHeader("Contact", "*"))
+	expires := sip.ExpiresHeader(0)
+	req.AppendHeader(&expires)
+	return req
 }
 
 func (t *managedRegisterTransaction) Close() error {
