@@ -99,6 +99,37 @@ describe('validateRequiredFields', () => {
       ])
     );
   });
+
+  it('accepts arbitrary incoming numbers but requires a positive timeout', () => {
+    const errors = validateRequiredFields([
+      {
+        id: 'incoming-1',
+        type: 'event',
+        position: { x: 0, y: 0 },
+        data: {
+          event: 'INCOMING',
+          number: '4605',
+          timeout: 0,
+        },
+      },
+    ]);
+
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          nodeId: 'incoming-1',
+          message: 'INCOMING event requires a positive timeout value',
+        }),
+      ])
+    );
+    expect(errors).not.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          message: 'No SIP Instance found for number 4605',
+        }),
+      ])
+    );
+  });
 });
 
 describe('validateInstanceAssignments', () => {

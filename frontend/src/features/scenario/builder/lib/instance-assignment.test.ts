@@ -68,7 +68,7 @@ describe('resolveInstanceAssignments', () => {
     expect(result.conflicts.size).toBe(0);
   });
 
-  it('infers incoming event ownership from matching DN without stored sipInstanceId', () => {
+  it('does not infer incoming event ownership from its number field alone', () => {
     const result = resolveInstanceAssignments(
       [
         {
@@ -87,7 +87,7 @@ describe('resolveInstanceAssignments', () => {
       []
     );
 
-    expect(result.assignedInstanceIds.get('evt-1')).toBe('inst-a');
+    expect(result.assignedInstanceIds.has('evt-1')).toBe(false);
   });
 
   it('reports conflicts when multiple sip instances merge into one chain', () => {

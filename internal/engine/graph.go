@@ -137,13 +137,6 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 			incomingNumber := ""
 			if node.Type == "event" && getStringField(node.Data, "event", "") == "INCOMING" {
 				incomingNumber = getStringField(node.Data, "number", "")
-				if sipInstanceID == "" && incomingNumber != "" {
-					resolvedInstanceID, exists := dnToInstanceID[incomingNumber]
-					if !exists {
-						return nil, fmt.Errorf("node %s references unknown number %s", node.ID, incomingNumber)
-					}
-					sipInstanceID = resolvedInstanceID
-				}
 			}
 			if sipInstanceID != "" {
 				if _, exists := graph.Instances[sipInstanceID]; !exists {
