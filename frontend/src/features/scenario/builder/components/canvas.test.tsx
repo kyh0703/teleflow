@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Canvas } from './canvas';
@@ -9,6 +9,10 @@ const state = {
   executionStatus: 'idle',
   nodeStates: {} as Record<string, { nodeId: string; status: string; startedAt?: number; completedAt?: number }>,
   addEdgeAnimation: vi.fn(),
+  saveNow: vi.fn(),
+  startScenario: vi.fn(),
+  stopScenario: vi.fn(),
+  resetExecution: vi.fn(),
 };
 
 vi.mock('@xyflow/react/dist/base.css', () => ({}));
@@ -60,7 +64,18 @@ vi.mock('../edges/branch-edge', () => ({
 }));
 
 vi.mock('./canvas-toolbar', () => ({
-  CanvasToolbar: () => <div data-testid="canvas-toolbar" />,
+  CanvasToolbar: ({
+    onRunToggle,
+  }: {
+    onRunToggle: () => void;
+  }) => (
+    <div>
+      <button data-testid="canvas-toolbar-run" onClick={onRunToggle}>
+        Run
+      </button>
+      <div data-testid="canvas-toolbar" />
+    </div>
+  ),
 }));
 
 vi.mock('./helper-lines', () => ({
@@ -84,7 +99,7 @@ vi.mock('../store/flow-editor-context', () => ({
   useFlowEditorCanUndo: () => false,
   useFlowEditorCanRedo: () => false,
   useFlowEditorActions: () => ({
-    saveNow: vi.fn(),
+    saveNow: state.saveNow,
     onNodesChange: vi.fn(),
     onEdgesChange: vi.fn(),
     onConnect: vi.fn(),
@@ -101,7 +116,7 @@ vi.mock('@/features/execution/store/execution-store', () => ({
   useExecutionNodeStates: () => state.nodeStates,
   useExecutionActions: () => ({
     addEdgeAnimation: state.addEdgeAnimation,
-    reset: vi.fn(),
+    reset: state.resetExecution,
     syncEngineRunningState: vi.fn(),
   }),
   useExecutionStatus: () => state.executionStatus,
@@ -109,8 +124,8 @@ vi.mock('@/features/execution/store/execution-store', () => ({
 
 vi.mock('@/features/execution/hooks/use-engine-api', () => ({
   useEngineApi: () => ({
-    startScenario: vi.fn(),
-    stopScenario: vi.fn(),
+    startScenario: state.startScenario,
+    stopScenario: state.stopScenario,
   }),
 }));
 
@@ -155,6 +170,13 @@ describe('Canvas default interaction', () => {
     state.edges = [];
     state.executionStatus = 'idle';
     state.nodeStates = {};
+    state.saveNow.mockReset();
+    state.saveNow.mockResolvedValue(undefined);
+    state.startScenario.mockReset();
+    state.startScenario.mockResolvedValue(undefined);
+    state.stopScenario.mockReset();
+    state.stopScenario.mockResolvedValue(undefined);
+    state.resetExecution.mockReset();
   });
 
   it('keeps dragging and connecting enabled together', () => {
@@ -193,5 +215,31 @@ describe('Canvas default interaction', () => {
         duration: 1000,
       }),
     );
+  });
+
+  it('saves the current scenario before starting execution', async () => {
+    render(<Canvas />);
+
+    fireEvent.click(screen.getByTestId('canvas-toolbar-run'));
+
+    await waitFor(() => {
+      expect(state.saveNow).toHaveBeenCalledTimes(1);
+      expect(state.resetExecution).toHaveBeenCalledTimes(1);
+      expect(state.startScenario).toHaveBeenCalledWith('scenario-1');
+    });
+  });
+
+  it('does not start execution when saving the current scenario fails', async () => {
+    state.saveNow.mockRejectedValue(new Error('save failed'));
+
+    render(<Canvas />);
+
+    fireEvent.click(screen.getByTestId('canvas-toolbar-run'));
+
+    await waitFor(() => {
+      expect(state.saveNow).toHaveBeenCalledTimes(1);
+    });
+    expect(state.resetExecution).not.toHaveBeenCalled();
+    expect(state.startScenario).not.toHaveBeenCalled();
   });
 });

@@ -276,6 +276,7 @@ export function Canvas() {
     }
 
     try {
+      await saveNow();
       reset();
       await startScenario(currentScenarioId);
     } catch (error) {
