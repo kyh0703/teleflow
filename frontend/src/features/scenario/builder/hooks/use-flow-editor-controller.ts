@@ -184,6 +184,14 @@ export function useFlowEditorController(): FlowEditorContextValue {
         delete nodeData.pbxTransport;
         delete nodeData.pbxOutboundProxy;
         delete nodeData.registerIntervalSeconds;
+        if (!nodeData.register) {
+          delete nodeData.registerAuth;
+          delete nodeData.authId;
+          delete nodeData.authPassword;
+        } else if (!nodeData.registerAuth) {
+          delete nodeData.authId;
+          delete nodeData.authPassword;
+        }
 
         return {
           ...node,
@@ -195,6 +203,18 @@ export function useFlowEditorController(): FlowEditorContextValue {
         ...node,
         data: {
           ...nodeData,
+          ...(nodeData.register
+            ? nodeData.registerAuth
+              ? {}
+              : {
+                  authId: undefined,
+                  authPassword: undefined,
+                }
+            : {
+                registerAuth: undefined,
+                authId: undefined,
+                authPassword: undefined,
+              }),
           pbxHost: pbxInstance.host.trim(),
           pbxPort: pbxInstance.port.trim(),
           pbxTransport: pbxInstance.transport,
