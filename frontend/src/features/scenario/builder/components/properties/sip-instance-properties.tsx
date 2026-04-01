@@ -184,13 +184,9 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
         </div>
 
         <div className="space-y-2">
-          <Label>Preferred Codecs</Label>
-          <p className="text-xs text-muted-foreground">Drag to reorder priority.</p>
-          <div className="space-y-2">
-            {displayCodecs.map((codec, index) => (
-              <CodecListItem key={codec} codec={codec} index={index} onMove={moveCodec} />
-            ))}
-          </div>
+          {displayCodecs.map((codec, index) => (
+            <CodecListItem key={codec} codec={codec} index={index} onMove={moveCodec} />
+          ))}
         </div>
       </section>
     </div>
