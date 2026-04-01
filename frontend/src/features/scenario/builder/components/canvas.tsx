@@ -8,7 +8,6 @@ import {
   ConnectionLineType,
   Controls,
   MarkerType,
-  MiniMap,
   useReactFlow,
   type OnSelectionChangeParams,
   type Node,
@@ -38,12 +37,14 @@ import { wouldCreateCycle } from '../lib/validation';
 import { edgeTypes } from '../edges/branch-edge';
 import { nodeTypes } from './nodes';
 import { CanvasToolbar } from './canvas-toolbar';
+import { CanvasMinimap } from './canvas-minimap';
 import { HelperLines } from './helper-lines';
 import { INSTANCE_COLORS, DEFAULT_CODECS } from '../types/scenario';
 import type { EdgeAnimationMessage } from '@/features/execution/types/execution';
 import { formatEventLabel } from '../lib/event-label';
 import { createFlowNodeID } from '../lib/flow-ids';
 import { getIncomingProgressEdge } from '../lib/execution-progress';
+
 export function Canvas() {
   const { screenToFlowPosition } = useReactFlow();
   const { resolvedTheme } = useTheme();
@@ -323,7 +324,7 @@ export function Canvas() {
         <HelperLines horizontal={horizontalLine} vertical={verticalLine} />
         <Background variant={BackgroundVariant.Dots} gap={28} size={1} color={backgroundColor} />
         <Controls />
-        <MiniMap />
+        <CanvasMinimap resolvedTheme={resolvedTheme} />
       </ReactFlow>
       <div className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2">
         <div className="pointer-events-auto">

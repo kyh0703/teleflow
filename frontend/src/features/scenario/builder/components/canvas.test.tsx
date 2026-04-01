@@ -46,7 +46,49 @@ vi.mock('@xyflow/react', () => ({
   ),
   Background: () => <div />,
   Controls: () => <div />,
-  MiniMap: () => <div />,
+  MiniMap: ({
+    bgColor,
+    maskColor,
+    maskStrokeColor,
+    nodeColor,
+    nodeStrokeColor,
+    nodeBorderRadius,
+    pannable,
+    zoomable,
+  }: {
+    bgColor?: string;
+    maskColor?: string;
+    maskStrokeColor?: string;
+    nodeColor?: string | ((node: { type?: string }) => string);
+    nodeStrokeColor?: string | ((node: { type?: string }) => string);
+    nodeBorderRadius?: number;
+    pannable?: boolean;
+    zoomable?: boolean;
+  }) => (
+    <div
+      data-testid="minimap"
+      data-bg-color={bgColor}
+      data-mask-color={maskColor}
+      data-mask-stroke-color={maskStrokeColor}
+      data-node-color-sip={typeof nodeColor === 'function' ? nodeColor({ type: 'sipInstance' }) : nodeColor}
+      data-node-color-command={typeof nodeColor === 'function' ? nodeColor({ type: 'command' }) : nodeColor}
+      data-node-color-event={typeof nodeColor === 'function' ? nodeColor({ type: 'event' }) : nodeColor}
+      data-node-color-default={typeof nodeColor === 'function' ? nodeColor({}) : nodeColor}
+      data-node-stroke-color-sip={
+        typeof nodeStrokeColor === 'function' ? nodeStrokeColor({ type: 'sipInstance' }) : nodeStrokeColor
+      }
+      data-node-stroke-color-command={
+        typeof nodeStrokeColor === 'function' ? nodeStrokeColor({ type: 'command' }) : nodeStrokeColor
+      }
+      data-node-stroke-color-event={
+        typeof nodeStrokeColor === 'function' ? nodeStrokeColor({ type: 'event' }) : nodeStrokeColor
+      }
+      data-node-stroke-color-default={typeof nodeStrokeColor === 'function' ? nodeStrokeColor({}) : nodeStrokeColor}
+      data-node-border-radius={String(nodeBorderRadius)}
+      data-pannable={String(Boolean(pannable))}
+      data-zoomable={String(Boolean(zoomable))}
+    />
+  ),
   BackgroundVariant: { Dots: 'dots' },
   ConnectionLineType: { Bezier: 'bezier' },
   MarkerType: { ArrowClosed: 'arrowclosed' },
@@ -150,9 +192,13 @@ vi.mock('../hooks/use-select', () => ({
   }),
 }));
 
+const themeState = {
+  resolvedTheme: 'light' as 'light' | 'dark',
+};
+
 vi.mock('next-themes', () => ({
   useTheme: () => ({
-    resolvedTheme: 'light',
+    resolvedTheme: themeState.resolvedTheme,
   }),
 }));
 
@@ -177,6 +223,7 @@ describe('Canvas default interaction', () => {
     state.stopScenario.mockReset();
     state.stopScenario.mockResolvedValue(undefined);
     state.resetExecution.mockReset();
+    themeState.resolvedTheme = 'light';
   });
 
   it('keeps dragging and connecting enabled together', () => {
@@ -188,6 +235,37 @@ describe('Canvas default interaction', () => {
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connection-line-type', 'bezier');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-has-connection-line-component', 'false');
     expect(screen.getByTestId('canvas-toolbar')).toBeInTheDocument();
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-bg-color', 'transparent');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-mask-color', 'rgba(255, 255, 255, 0.08)');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-sip', '#dbeafe');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-command', '#ede9fe');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-event', '#dcfce7');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-default', '#cbd5e1');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-sip', '#bfdbfe');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-command', '#ddd6fe');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-event', '#bbf7d0');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-default', '#94a3b8');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-border-radius', '12');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-pannable', 'true');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-zoomable', 'true');
+  });
+
+  it('uses subdued minimap colors in dark mode', () => {
+    themeState.resolvedTheme = 'dark';
+
+    render(<Canvas />);
+
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-bg-color', 'transparent');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-mask-color', 'rgba(15, 23, 42, 0.38)');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-mask-stroke-color', 'rgba(148, 163, 184, 0.24)');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-sip', '#526274');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-command', '#655d72');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-event', '#506b63');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-default', '#475569');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-sip', '#6f849b');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-command', '#877d98');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-event', '#749289');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-default', '#94a3b8');
   });
 
   it('queues an edge animation when a connected node starts running', () => {
