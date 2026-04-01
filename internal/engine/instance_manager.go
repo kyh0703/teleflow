@@ -382,6 +382,12 @@ func buildRegisterRecipient(config SipInstanceConfig) (sip.Uri, diago.RegisterOp
 		Expiry:        interval,
 		RetryInterval: interval,
 	}
+	if config.RegisterAuth {
+		opts.Password = config.AuthPassword
+		if strings.TrimSpace(config.AuthID) != "" {
+			opts.Username = strings.TrimSpace(config.AuthID)
+		}
+	}
 
 	return recipient, opts, nil
 }

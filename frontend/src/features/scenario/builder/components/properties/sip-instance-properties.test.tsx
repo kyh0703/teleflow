@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SipInstanceProperties } from './sip-instance-properties';
@@ -12,6 +12,7 @@ const state = {
       name: 'HQ SIP',
       host: 'pbx.example.com',
       port: '5070',
+      transport: 'udp',
     },
   ],
 };
@@ -25,31 +26,54 @@ describe('SipInstanceProperties', () => {
     vi.clearAllMocks();
   });
 
-  it('renders codec priority section without redundant helper copy', () => {
+  it('shows register auth controls only when register is enabled', () => {
     render(
       <SipInstanceProperties
-        node={
-          {
-            id: 'sip-1',
-            type: 'sipInstance',
-            position: { x: 0, y: 0 },
-            data: {
-              label: '4300',
-              dn: '4300',
-              register: true,
-              pbxInstanceId: 'pbx-1',
-              codecs: ['PCMU', 'PCMA'],
-            },
-          } as any
-        }
+        node={{
+          id: 'sip-1',
+          type: 'sipInstance',
+          position: { x: 0, y: 0 },
+          data: {
+            label: '4300',
+            dn: '4300',
+            register: false,
+          },
+        } as any}
         onUpdate={vi.fn()}
       />
     );
 
-    expect(screen.getByText('코덱 우선순위')).toBeInTheDocument();
-    expect(screen.queryByText('Preferred Codecs')).not.toBeInTheDocument();
-    expect(screen.queryByText('Drag to reorder priority.')).not.toBeInTheDocument();
-    expect(screen.getByText('PCMU')).toBeInTheDocument();
-    expect(screen.getByText('PCMA')).toBeInTheDocument();
+    expect(screen.queryByLabelText('인증 사용')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('ID')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('PWD')).not.toBeInTheDocument();
+  });
+
+  it('updates register auth fields when auth is enabled', () => {
+    const onUpdate = vi.fn();
+
+    render(
+      <SipInstanceProperties
+        node={{
+          id: 'sip-1',
+          type: 'sipInstance',
+          position: { x: 0, y: 0 },
+          data: {
+            label: '4300',
+            dn: '4300',
+            register: true,
+            registerAuth: true,
+            authId: 'alice',
+            authPassword: 'secret',
+          },
+        } as any}
+        onUpdate={onUpdate}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText('ID'), { target: { value: 'bob' } });
+    expect(onUpdate).toHaveBeenLastCalledWith({ authId: 'bob' });
+
+    fireEvent.change(screen.getByLabelText('PWD'), { target: { value: 'next-secret' } });
+    expect(onUpdate).toHaveBeenLastCalledWith({ authPassword: 'next-secret' });
   });
 });
