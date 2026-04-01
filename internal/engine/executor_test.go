@@ -99,6 +99,28 @@ func TestSessionStore_MultiDialogIsolation(t *testing.T) {
 	}
 }
 
+func TestMatchesIncomingNumber(t *testing.T) {
+	tests := []struct {
+		name     string
+		expected string
+		fromUser string
+		matched  bool
+	}{
+		{name: "empty expected accepts any caller", expected: "", fromUser: "4605", matched: true},
+		{name: "exact caller match", expected: "4605", fromUser: "4605", matched: true},
+		{name: "trimmed caller match", expected: "4605", fromUser: " 4605 ", matched: true},
+		{name: "different caller rejected", expected: "4605", fromUser: "9999", matched: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := matchesIncomingNumber(tt.expected, tt.fromUser); got != tt.matched {
+				t.Fatalf("matchesIncomingNumber(%q, %q) = %v, want %v", tt.expected, tt.fromUser, got, tt.matched)
+			}
+		})
+	}
+}
+
 // TestExecuteChain_FailureBranch는 실패 분기 처리를 검증한다
 func TestExecuteChain_FailureBranch(t *testing.T) {
 	// 실패 분기가 있는 노드 체인

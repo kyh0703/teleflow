@@ -633,21 +633,37 @@ func (ex *Executor) executeIncoming(ctx context.Context, instanceID string, node
 	}
 
 	// incoming 채널 대기
-	select {
-	case inDialog := <-instance.incomingCh:
-		callID := callIDOrDefault(node)
-		ex.sessions.StoreDialog(instanceID, callID, inDialog)
+	for {
+		select {
+		case inDialog := <-instance.incomingCh:
+			fromUser := inDialog.FromUser()
+			if !matchesIncomingNumber(node.IncomingNumber, fromUser) {
+				ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Ignoring incoming call from %s while waiting for %s", fromUser, node.IncomingNumber), "info")
+				continue
+			}
 
-		// 성공 로그 (SIP 메시지 상세 정보 포함)
-		fromUser := inDialog.FromUser()
-		toUser := inDialog.ToUser()
-		ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("INCOMING event received from %s (callID: %s)", fromUser, callID), "info",
-			WithSIPMessage("received", "INVITE", 0, "", fromUser, toUser))
-		return nil
-	case <-ctx.Done():
-		// 타임아웃
-		return fmt.Errorf("INCOMING event timeout after %v", timeout)
+			callID := callIDOrDefault(node)
+			ex.sessions.StoreDialog(instanceID, callID, inDialog)
+
+			// 성공 로그 (SIP 메시지 상세 정보 포함)
+			toUser := inDialog.ToUser()
+			ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("INCOMING event received from %s (callID: %s)", fromUser, callID), "info",
+				WithSIPMessage("received", "INVITE", 0, "", fromUser, toUser))
+			return nil
+		case <-ctx.Done():
+			// 타임아웃
+			return fmt.Errorf("INCOMING event timeout after %v", timeout)
+		}
 	}
+}
+
+func matchesIncomingNumber(expected, fromUser string) bool {
+	expected = strings.TrimSpace(expected)
+	if expected == "" {
+		return true
+	}
+
+	return expected == strings.TrimSpace(fromUser)
 }
 
 // executeDisconnected는 DISCONNECTED 이벤트를 대기한다
