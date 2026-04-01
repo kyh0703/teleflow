@@ -1,0 +1,16 @@
+services:
+  asterisk:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sipflow-local-sip-server
+    ports:
+      - "5060:5060/udp"
+      - "10000-10099:10000-10099/udp"
+    healthcheck:
+      test: ["CMD-SHELL", "asterisk -rx 'pjsip show endpoints' >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
