@@ -57,6 +57,14 @@ function resolveLogSource(event: ActionLogEvent): ActionLogSource {
   return 'backend';
 }
 
+function resetExecutionVisualState(state: ExecutionStoreState) {
+  state.status = 'idle';
+  state.activeScenarioId = null;
+  state.nodeStates = {};
+  state.edgeAnimations = [];
+  state.scenarioError = null;
+}
+
 export const useExecutionStore = createStore<ExecutionStore>(
   (set, get) => ({
     status: 'idle',
@@ -86,23 +94,19 @@ export const useExecutionStore = createStore<ExecutionStore>(
 
         EventsOn(EXECUTION_EVENTS.COMPLETED, (_event: ScenarioCompletedEvent) => {
           set((state) => {
-            state.status = 'completed';
-            state.activeScenarioId = null;
+            resetExecutionVisualState(state);
           });
         });
 
-        EventsOn(EXECUTION_EVENTS.FAILED, (event: ScenarioFailedEvent) => {
+        EventsOn(EXECUTION_EVENTS.FAILED, (_event: ScenarioFailedEvent) => {
           set((state) => {
-            state.status = 'failed';
-            state.activeScenarioId = null;
-            state.scenarioError = event.error;
+            resetExecutionVisualState(state);
           });
         });
 
         EventsOn(EXECUTION_EVENTS.STOPPED, (_event: ScenarioStoppedEvent) => {
           set((state) => {
-            state.status = 'stopped';
-            state.activeScenarioId = null;
+            resetExecutionVisualState(state);
           });
         });
       },
@@ -127,8 +131,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
           }
 
           if (state.status === 'running') {
-            state.status = 'idle';
-            state.activeScenarioId = null;
+            resetExecutionVisualState(state);
           }
         });
       },
@@ -196,13 +199,9 @@ export const useExecutionStore = createStore<ExecutionStore>(
       },
       reset: () => {
         set((state) => {
-          state.status = 'idle';
-          state.activeScenarioId = null;
-          state.nodeStates = {};
+          resetExecutionVisualState(state);
           state.actionLogs = [];
           state.sipMessages = [];
-          state.edgeAnimations = [];
-          state.scenarioError = null;
         });
       },
       getNodeStatus: (nodeId) => get().nodeStates[nodeId],
