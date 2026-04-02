@@ -68,8 +68,12 @@ describe('NodeShell side handles', () => {
 
     expect(screen.getByTestId('target-target')).toHaveAttribute('data-position', 'left');
     expect(screen.getByTestId('target-target')).toHaveAttribute('data-connectable', 'true');
+    expect(screen.getByTestId('target-target')).toHaveAttribute('data-class', expect.stringContaining('!rounded-full'));
+    expect(screen.getByTestId('target-target')).toHaveAttribute('data-class', expect.stringContaining('!border-0'));
     expect(screen.getByTestId('source-source')).toHaveAttribute('data-position', 'right');
     expect(screen.getByTestId('source-source')).toHaveAttribute('data-connectable', 'true');
+    expect(screen.getByTestId('source-source')).toHaveAttribute('data-class', expect.stringContaining('!rounded-full'));
+    expect(screen.getByTestId('source-source')).toHaveAttribute('data-class', expect.stringContaining('!border-0'));
     expect(screen.queryByText('Action / Command')).not.toBeInTheDocument();
     expect(screen.getByTestId('node-shell-delete')).toBeDisabled();
   });
