@@ -18,6 +18,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { useI18n } from '@/lib/i18n/provider';
 import {
   useAppSettingsActions,
   usePbxInstances,
@@ -28,15 +29,17 @@ import {
 export function SettingsPanel() {
   const pbxInstances = usePbxInstances();
   const { addPbxInstance, updatePbxInstance, removePbxInstance } = useAppSettingsActions();
+  const { messages } = useI18n();
+  const copy = messages.settingsSip;
 
   const handleAddInstance = () => {
     addPbxInstance();
-    toast.success('새 SIP 인스턴스를 추가했습니다.');
+    toast.success(copy.addSuccess);
   };
 
   const handleRemoveInstance = async (instance: PbxInstanceSettings) => {
     const confirmed = await showConfirmModal(
-      `"${instance.name || 'Unnamed SIP'}" 인스턴스를 삭제할까요?`
+      copy.removeConfirm.replace('{name}', instance.name || copy.unnamedInstance)
     );
 
     if (!confirmed) {
@@ -44,7 +47,7 @@ export function SettingsPanel() {
     }
 
     removePbxInstance(instance.id);
-    toast.success('SIP 인스턴스를 삭제했습니다.');
+    toast.success(copy.removeSuccess);
   };
 
   const handleTransportChange = (instanceId: string, value: string) => {
@@ -53,10 +56,11 @@ export function SettingsPanel() {
 
   return (
     <div className="space-y-6 p-5">
-      <div className="flex justify-end">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="text-base font-semibold text-foreground">{copy.sectionTitle}</h2>
         <Button type="button" variant="outline" onClick={handleAddInstance}>
           <Plus className="h-4 w-4" />
-          추가
+          {copy.addButton}
         </Button>
       </div>
 
@@ -139,8 +143,8 @@ export function SettingsPanel() {
                       size="icon"
                       className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                       onClick={() => handleRemoveInstance(instance)}
-                      aria-label="Delete SIP instance"
-                      title="Delete"
+                      aria-label={copy.deleteLabel}
+                      title={copy.deleteTitle}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -150,7 +154,7 @@ export function SettingsPanel() {
             ) : (
               <TableRow>
                 <TableCell colSpan={6} className="h-28 text-center text-sm text-muted-foreground">
-                  아직 등록된 SIP 인스턴스가 없습니다. 우측 상단의 "추가" 버튼으로 시작하세요.
+                  {copy.emptyState}
                 </TableCell>
               </TableRow>
             )}
