@@ -1,4 +1,4 @@
-import { FolderTree, Puzzle } from 'lucide-react'
+import { Component, FolderTree } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 interface ActivityIconProps {
@@ -46,7 +46,7 @@ export function ActivityBar({ activePanel, onPanelSelect }: ActivityBarProps) {
           title="Scenario Tree"
         />
         <ActivityIcon
-          icon={Puzzle}
+          icon={Component}
           isActive={activePanel === 'palette'}
           onClick={() => onPanelSelect('palette')}
           title="Node Palette"
