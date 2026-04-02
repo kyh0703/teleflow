@@ -227,4 +227,50 @@ describe('NodeShell side handles', () => {
 
     expect(screen.getByTestId('node-shell-header')).toHaveClass('border-b');
   });
+
+  it('keeps the running ring without rendering a Running badge', () => {
+    deleteSelected.mockReset();
+    storeState.connection.inProgress = false;
+    storeState.connection.fromNode = null;
+
+    render(
+      <NodeShell
+        nodeId="node-1"
+        title="Answer"
+        icon={<span>icon</span>}
+        status="running"
+      />
+    );
+
+    expect(screen.getByTestId('node-shell')).toHaveClass('ring-amber-200');
+    expect(screen.queryByText('Running')).not.toBeInTheDocument();
+  });
+
+  it('keeps non-running status badges intact', () => {
+    deleteSelected.mockReset();
+    storeState.connection.inProgress = false;
+    storeState.connection.fromNode = null;
+
+    const { rerender } = render(
+      <NodeShell
+        nodeId="node-1"
+        title="Answer"
+        icon={<span>icon</span>}
+        status="completed"
+      />
+    );
+
+    expect(screen.getByText('Done')).toBeInTheDocument();
+
+    rerender(
+      <NodeShell
+        nodeId="node-1"
+        title="Answer"
+        icon={<span>icon</span>}
+        status="failed"
+      />
+    );
+
+    expect(screen.getByText('Issue')).toBeInTheDocument();
+  });
 });

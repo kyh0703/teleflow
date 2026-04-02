@@ -1,5 +1,4 @@
-import { Server } from 'lucide-react';
-import type { ComponentType, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Separator } from '@/components/ui/separator';
 import { useI18n } from '@/lib/i18n/provider';
@@ -11,11 +10,9 @@ import { useWorkspaceConsoleOpen } from './store/workspace-panel-store';
 
 function SettingsTabLink({
   label,
-  icon: Icon,
   to,
 }: {
   label: string;
-  icon: ComponentType<{ className?: string }>;
   to: '/settings/sip' | '/settings/general' | '/settings/media';
 }) {
   return (
@@ -36,8 +33,7 @@ function SettingsTabLink({
         ),
       }}
     >
-      <Icon className="h-3.5 w-3.5" />
-      <span>{label}</span>
+      <span className="font-semibold">{label}</span>
     </Link>
   );
 }

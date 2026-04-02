@@ -148,6 +148,22 @@ func waitForNodeState(t *testing.T, te *TestEventEmitter, nodeID, state string, 
 	return false
 }
 
+func eventTimestampMillis(t *testing.T, value interface{}) int64 {
+	t.Helper()
+
+	switch ts := value.(type) {
+	case int64:
+		return ts
+	case int:
+		return int64(ts)
+	case float64:
+		return int64(ts)
+	default:
+		t.Fatalf("unexpected timestamp type %T", value)
+		return 0
+	}
+}
+
 func TestIntegration_SipInstanceRegisterAuthPersistence(t *testing.T) {
 	_, repo, _ := newTestEngine(t, 22560)
 
@@ -417,6 +433,34 @@ func TestIntegration_TwoPartyCall(t *testing.T) {
 	completedEvents := te.GetEventsByName(EventCompleted)
 	if len(completedEvents) != 1 {
 		t.Errorf("Expected 1 scenario:completed event, got %d", len(completedEvents))
+	}
+
+	actionLogs := te.GetEventsByName(EventActionLog)
+	var answerStartedAt int64
+	var answerSucceededAt int64
+	for _, e := range actionLogs {
+		if e.Data["nodeId"] != "cmd-answer" {
+			continue
+		}
+		message, _ := e.Data["message"].(string)
+		switch message {
+		case "Answer incoming call":
+			answerStartedAt = eventTimestampMillis(t, e.Data["timestamp"])
+		case "Answer succeeded":
+			answerSucceededAt = eventTimestampMillis(t, e.Data["timestamp"])
+		}
+	}
+
+	if answerStartedAt == 0 {
+		t.Fatal("missing Answer incoming call action log timestamp")
+	}
+	if answerSucceededAt == 0 {
+		t.Fatal("missing Answer succeeded action log timestamp")
+	}
+
+	answerDelay := time.Duration(answerSucceededAt-answerStartedAt) * time.Millisecond
+	if answerDelay < 200*time.Millisecond {
+		t.Fatalf("expected Answer 200 OK delay >= 200ms, got %v", answerDelay)
 	}
 
 	// Cleanup
