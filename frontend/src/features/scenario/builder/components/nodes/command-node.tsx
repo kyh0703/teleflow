@@ -23,6 +23,10 @@ const COMMAND_ICONS = {
   MuteTransfer: ArrowRightLeft,
 } as const;
 
+function getPlayAudioPlaybackModeLabel(playbackMode?: CommandNodeType['data']['playbackMode']): string {
+  return playbackMode === 'loop' ? 'Loop' : 'User input timeout';
+}
+
 function normalizeDtmfDigits(value: string): string {
   return value.replace(/[^0-9*#A-Da-d]/g, '').toUpperCase();
 }
@@ -73,10 +77,17 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
   const hasError = validationErrors.some((error) => error.nodeId === id);
   const nodeExecState = useExecutionNodeState(id);
   const displayNumber = getCommandDisplayNumber(data) ?? '';
+  const playAudioPlaybackModeLabel = getPlayAudioPlaybackModeLabel(data.playbackMode);
   const usesInlineEditor = usesInlineCommandEditor(data.command);
   const details = [
     data.callId ? { label: 'Call ID', value: data.callId } : null,
-    data.timeout ? { label: 'Timeout', value: `${data.timeout}ms` } : null,
+    data.command === 'PlayAudio' ? { label: 'Mode', value: playAudioPlaybackModeLabel } : null,
+    data.timeout
+      ? {
+          label: data.command === 'PlayAudio' ? (data.playbackMode === 'loop' ? 'Loop For' : 'Input Timeout') : 'Timeout',
+          value: `${data.timeout}ms`,
+        }
+      : null,
     data.primaryCallId ? { label: 'Primary', value: data.primaryCallId } : null,
     data.consultCallId ? { label: 'Consult', value: data.consultCallId } : null,
   ].filter(Boolean) as Array<{ label: string; value: string }>;
