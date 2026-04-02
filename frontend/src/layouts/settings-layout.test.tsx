@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SettingsLayout } from './settings-layout'
 
@@ -82,5 +82,19 @@ describe('SettingsLayout', () => {
     expect(getByText('Execution Log')).toBeTruthy()
     expect(getByText('Log')).toBeTruthy()
     expect(getByText('Timeline')).toBeTruthy()
+  })
+
+  it('renders settings tabs without icons and with emphasized labels', () => {
+    render(
+      <SettingsLayout activeTab="general">
+        <div>Settings Content</div>
+      </SettingsLayout>
+    )
+
+    for (const label of ['General', 'SIP', 'Media']) {
+      const tabLink = screen.getByRole('link', { name: label })
+      expect(tabLink.querySelector('svg')).toBeNull()
+      expect(screen.getByText(label)).toHaveClass('font-semibold')
+    }
   })
 })
