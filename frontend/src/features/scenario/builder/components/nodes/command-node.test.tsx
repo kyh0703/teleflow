@@ -150,6 +150,8 @@ describe('CommandNode', () => {
             label: 'PlayAudio',
             command: 'PlayAudio',
             filePath: 'C:\\temp\\tone.wav',
+            playbackMode: 'loop',
+            timeout: 3200,
           },
         } as any)}
       />
@@ -157,6 +159,10 @@ describe('CommandNode', () => {
 
     expect(screen.queryByLabelText('MakeCall number')).not.toBeInTheDocument();
     expect(screen.getByText('tone.wav')).toBeInTheDocument();
+    expect(screen.getByText('Mode')).toBeInTheDocument();
+    expect(screen.getByText('Loop')).toBeInTheDocument();
+    expect(screen.getByText('Loop For')).toBeInTheDocument();
+    expect(screen.getByText('3200ms')).toBeInTheDocument();
     expect(state.nodeShellProps[0]?.tone).toBe('command');
   });
 

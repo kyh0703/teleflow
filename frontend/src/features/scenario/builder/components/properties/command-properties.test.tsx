@@ -44,7 +44,9 @@ describe('CommandProperties', () => {
     vi.clearAllMocks();
   });
 
-  it('shows assigned sip number context for remaining properties-backed commands', () => {
+  it('hides sip assignment context for play audio and renders playback controls', () => {
+    const onUpdate = vi.fn();
+
     render(
       <CommandProperties
         node={{
@@ -54,14 +56,25 @@ describe('CommandProperties', () => {
           data: {
             label: 'PlayAudio',
             command: 'PlayAudio',
+            playbackMode: 'input_timeout',
+            timeout: 2400,
           },
         } as any}
-        onUpdate={vi.fn()}
+        onUpdate={onUpdate}
       />
     );
 
-    expect(screen.getByText('Assigned SIP Number')).toBeInTheDocument();
-    expect(screen.getByText('Connect this node to a SIP Instance chain from the canvas.')).toBeInTheDocument();
+    expect(screen.queryByText('Assigned SIP Number')).not.toBeInTheDocument();
+    expect(screen.getByText('Playback Mode')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Loop' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'User Input Timeout' })).toBeInTheDocument();
+    expect(screen.getByLabelText('User Input Timeout (ms)')).toHaveValue(2400);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Loop' }));
+    expect(onUpdate).toHaveBeenLastCalledWith({ playbackMode: 'loop', timeout: 2400 });
+
+    fireEvent.change(screen.getByLabelText('User Input Timeout (ms)'), { target: { value: '5000' } });
+    expect(onUpdate).toHaveBeenLastCalledWith({ timeout: 5000 });
   });
 
   it('updates mute transfer ids through the remaining properties form', () => {

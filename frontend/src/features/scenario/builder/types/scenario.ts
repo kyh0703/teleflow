@@ -38,6 +38,7 @@ export const AVAILABLE_CODECS = ['PCMU', 'PCMA'] as const;
 // Default codec selection (all codecs enabled, PCMU first)
 export const DEFAULT_CODECS: string[] = ['PCMU', 'PCMA'];
 export const DEFAULT_CALL_ID = 'call-1';
+export const PLAY_AUDIO_PLAYBACK_MODES = ['loop', 'input_timeout'] as const;
 
 // SIP Instance Node
 export interface SipInstanceNodeData extends Record<string, unknown> {
@@ -68,6 +69,7 @@ export interface CommandNodeData extends Record<string, unknown> {
   targetUri?: string; // for MakeCall
   timeout?: number; // milliseconds
   filePath?: string; // for PlayAudio WAV file absolute path
+  playbackMode?: (typeof PLAY_AUDIO_PLAYBACK_MODES)[number]; // for PlayAudio playback intent
   digits?: string; // for SendDTMF: DTMF digit string (e.g. "1234*#")
   intervalMs?: number; // for SendDTMF: interval between digits in milliseconds (default 100)
   targetUser?: string; // for BlindTransfer: target SIP user
