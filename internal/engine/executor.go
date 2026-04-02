@@ -22,6 +22,8 @@ func sessionKey(instanceID, callID string) string {
 	return instanceID + ":" + callID
 }
 
+const answerResponseDelay = 250 * time.Millisecond
+
 // SessionStore는 활성 SIP 세션을 thread-safe하게 관리한다
 type SessionStore struct {
 	mu              sync.RWMutex
@@ -471,6 +473,10 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 		},
 	}
 
+	if err := waitForAnswerResponseDelay(ctx); err != nil {
+		return err
+	}
+
 	// AnswerOptions 호출
 	if err := serverSession.AnswerOptions(opts); err != nil {
 		// 코덱 협상 실패 감지 (에러 메시지에 "codec" 또는 "media" 관련 문자열 포함 여부)
@@ -500,6 +506,18 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 	ex.emitNodeActionLog(node, instanceID, "Answer succeeded", "info",
 		WithSIPMessage("received", "INVITE", 200, "", fromUser, toUser))
 	return nil
+}
+
+func waitForAnswerResponseDelay(ctx context.Context) error {
+	timer := time.NewTimer(answerResponseDelay)
+	defer timer.Stop()
+
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 func referToURIString(referDialog answerReferDialog) string {
