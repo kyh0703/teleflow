@@ -1,5 +1,4 @@
-import { Server } from 'lucide-react';
-import type { ComponentType, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
@@ -10,33 +9,30 @@ import { useWorkspaceConsoleOpen } from './store/workspace-panel-store';
 
 function SettingsTabLink({
   label,
-  icon: Icon,
   to,
 }: {
   label: string;
-  icon: ComponentType<{ className?: string }>;
   to: '/settings/sip' | '/settings/general' | '/settings/media';
 }) {
   return (
     <Link
       to={to}
       activeOptions={{ exact: true }}
-      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[13px] transition-colors"
+      className="flex w-full items-center rounded-md px-2 py-1.5 text-[13px] transition-colors"
       activeProps={{
         className: cn(
-          'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[13px] transition-colors',
+          'flex w-full items-center rounded-md px-2 py-1.5 text-[13px] transition-colors',
           'bg-primary text-primary-foreground'
         ),
       }}
       inactiveProps={{
         className: cn(
-          'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[13px] transition-colors',
+          'flex w-full items-center rounded-md px-2 py-1.5 text-[13px] transition-colors',
           'text-muted-foreground hover:bg-muted hover:text-foreground'
         ),
       }}
     >
-      <Icon className="h-3.5 w-3.5" />
-      <span>{label}</span>
+      <span className="font-semibold">{label}</span>
     </Link>
   );
 }
@@ -71,9 +67,9 @@ function SettingsWorkspace({ activeTab, children }: SettingsWorkspaceProps) {
       <div className="flex min-h-0 flex-1">
         <aside className="flex w-44 shrink-0 flex-col bg-muted/20 p-2.5">
           <div className="space-y-1">
-            <SettingsTabLink label="General" icon={Server} to="/settings/general" />
-            <SettingsTabLink label="SIP" icon={Server} to="/settings/sip" />
-            <SettingsTabLink label="Media" icon={Server} to="/settings/media" />
+            <SettingsTabLink label="General" to="/settings/general" />
+            <SettingsTabLink label="SIP" to="/settings/sip" />
+            <SettingsTabLink label="Media" to="/settings/media" />
           </div>
         </aside>
         <Separator orientation="vertical" />
