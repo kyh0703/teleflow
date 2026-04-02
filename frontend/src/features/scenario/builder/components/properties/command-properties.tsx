@@ -11,6 +11,17 @@ import type { CommandNode } from '../../types/scenario';
 import { getInstanceDisplayName } from '../../lib/instance-key';
 import { SelectWAVFile } from '../../../../../../wailsjs/go/binding/MediaBinding';
 
+const DEFAULT_PLAY_AUDIO_TIMEOUT = 10000;
+
+function normalizePositiveMilliseconds(value: string): number {
+  const parsed = parseInt(value, 10);
+  if (Number.isNaN(parsed)) {
+    return DEFAULT_PLAY_AUDIO_TIMEOUT;
+  }
+
+  return Math.max(1, parsed);
+}
+
 interface CommandPropertiesProps {
   node: CommandNode;
   onUpdate: (data: Partial<CommandNode['data']>) => void;
@@ -40,9 +51,14 @@ export function CommandProperties({ node, onUpdate }: CommandPropertiesProps) {
     }
   };
 
+  const playAudioPlaybackMode = data.playbackMode === 'loop' ? 'loop' : 'input_timeout';
+  const playAudioDurationValue = data.timeout ?? DEFAULT_PLAY_AUDIO_TIMEOUT;
+  const playAudioDurationLabel =
+    playAudioPlaybackMode === 'loop' ? 'Loop Duration (ms)' : 'User Input Timeout (ms)';
+
   return (
     <div className="space-y-4 nodrag">
-      {data.command !== 'MakeCall' && (
+      {data.command !== 'MakeCall' && data.command !== 'PlayAudio' && (
         <>
           <div className="space-y-2">
             <Label>Assigned SIP Number</Label>
@@ -58,23 +74,62 @@ export function CommandProperties({ node, onUpdate }: CommandPropertiesProps) {
       )}
 
       {data.command === 'PlayAudio' && (
-        <div className="space-y-2">
-          <Label>Audio File</Label>
-          {data.filePath ? (
-            <div className="flex items-center gap-2">
-              <Badge variant="outline" title={data.filePath} className="max-w-[200px] truncate">
-                {data.filePath.split(/[\\/]/).pop()}
-              </Badge>
-              <Button size="sm" variant="ghost" onClick={handleSelectAudioFile} disabled={isSelecting}>
-                Change
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <Label>Audio File</Label>
+            {data.filePath ? (
+              <div className="flex items-center gap-2">
+                <Badge variant="outline" title={data.filePath} className="max-w-[200px] truncate">
+                  {data.filePath.split(/[\\/]/).pop()}
+                </Badge>
+                <Button size="sm" variant="ghost" onClick={handleSelectAudioFile} disabled={isSelecting}>
+                  Change
+                </Button>
+              </div>
+            ) : (
+              <Button onClick={handleSelectAudioFile} disabled={isSelecting} size="sm">
+                {isSelecting ? 'Selecting...' : 'Select File'}
+              </Button>
+            )}
+            <p className="text-xs text-muted-foreground">Required: 8kHz mono PCM WAV format</p>
+          </div>
+
+          <div className="space-y-2">
+            <Label>Playback Mode</Label>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={playAudioPlaybackMode === 'loop' ? 'default' : 'outline'}
+                onClick={() => onUpdate({ playbackMode: 'loop', timeout: playAudioDurationValue })}
+              >
+                Loop
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={playAudioPlaybackMode === 'input_timeout' ? 'default' : 'outline'}
+                onClick={() => onUpdate({ playbackMode: 'input_timeout', timeout: playAudioDurationValue })}
+              >
+                User Input Timeout
               </Button>
             </div>
-          ) : (
-            <Button onClick={handleSelectAudioFile} disabled={isSelecting} size="sm">
-              {isSelecting ? 'Selecting...' : 'Select File'}
-            </Button>
-          )}
-          <p className="text-xs text-muted-foreground">Required: 8kHz mono PCM WAV format</p>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="playAudioTimeout">{playAudioDurationLabel}</Label>
+            <Input
+              id="playAudioTimeout"
+              aria-label={playAudioDurationLabel}
+              type="number"
+              min={1}
+              step={100}
+              value={playAudioDurationValue}
+              onChange={(event) => onUpdate({ timeout: normalizePositiveMilliseconds(event.target.value) })}
+              placeholder={String(DEFAULT_PLAY_AUDIO_TIMEOUT)}
+            />
+            <p className="text-xs text-muted-foreground">Set the duration in milliseconds for the selected playback mode.</p>
+          </div>
         </div>
       )}
 
