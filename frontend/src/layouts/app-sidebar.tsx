@@ -1,4 +1,4 @@
-import { FolderTree, Puzzle, Settings, SquareTerminal } from 'lucide-react';
+import { Component, FolderTree, Settings, SquareTerminal } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
@@ -127,7 +127,7 @@ export function AppSidebar() {
         />
         <AppActionButton
           label="Components"
-          icon={Puzzle}
+          icon={Component}
           isActive={isPalettePanelActive}
           onClick={() => {
             void handleFlowPanel('palette');
