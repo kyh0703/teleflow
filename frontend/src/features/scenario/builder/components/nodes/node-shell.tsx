@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react';
 import { Position, useConnection } from '@xyflow/react';
-import { Trash2 } from 'lucide-react';
+import { X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { LimitHandle } from '../limit-handle';
@@ -179,7 +179,7 @@ export function NodeShell({
                   deleteSelected();
                 }}
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <X className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
