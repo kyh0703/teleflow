@@ -24,11 +24,6 @@ interface NodeShellProps {
 
 function getStatusBadge(status: NodeStatus) {
   switch (status) {
-    case 'running':
-      return {
-        label: 'Running',
-        className: 'border-amber-200 bg-amber-50 text-amber-700',
-      };
     case 'completed':
       return {
         label: 'Done',
