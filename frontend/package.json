@@ -4,7 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "predev": "node ./scripts/sync-appicon.mjs",
     "dev": "vite",
+    "prebuild": "node ./scripts/sync-appicon.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview"
   },

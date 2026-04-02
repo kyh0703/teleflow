@@ -58,9 +58,9 @@ function SettingsWorkspace({ activeTab, children }: SettingsWorkspaceProps) {
       <div className="flex min-h-0 flex-1">
         <aside className="flex w-44 shrink-0 flex-col bg-muted/20 p-2.5">
           <div className="space-y-1">
-            <SettingsTabLink label={copy.tabs.general} icon={Server} to="/settings/general" />
-            <SettingsTabLink label={copy.tabs.sip} icon={Server} to="/settings/sip" />
-            <SettingsTabLink label={copy.tabs.media} icon={Server} to="/settings/media" />
+            <SettingsTabLink label={copy.tabs.general} to="/settings/general" />
+            <SettingsTabLink label={copy.tabs.sip} to="/settings/sip" />
+            <SettingsTabLink label={copy.tabs.media} to="/settings/media" />
           </div>
         </aside>
         <Separator orientation="vertical" />
