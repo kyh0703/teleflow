@@ -212,6 +212,7 @@ describe('NodeShell side handles', () => {
 
     expect(screen.getByText('Answer')).toHaveClass('text-[11px]', 'uppercase');
     expect(screen.getByTestId('node-shell-delete')).toHaveAttribute('title', 'Delete');
+    expect(screen.getByTestId('node-shell-delete').querySelector('svg')).toHaveClass('lucide-x');
     expect(screen.getByTestId('node-shell-header')).not.toHaveClass('border-b');
   });
 
