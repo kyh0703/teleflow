@@ -40,6 +40,26 @@ vi.mock('sonner', () => ({
   },
 }))
 
+vi.mock('@/lib/i18n/provider', () => ({
+  useI18n: () => ({
+    messages: {
+      settingsSip: {
+        sectionTitle: 'PBX 설정',
+        addButton: '추가',
+        pendingTitle: 'SIP 설정을 불러오는 중...',
+        pendingDescription: 'SIP 설정 화면을 준비하고 있습니다.',
+        addSuccess: '새 SIP 인스턴스를 추가했습니다.',
+        removeConfirm: '"{name}" 인스턴스를 삭제할까요?',
+        unnamedInstance: '이름 없는 SIP',
+        removeSuccess: 'SIP 인스턴스를 삭제했습니다.',
+        emptyState: '아직 등록된 SIP 인스턴스가 없습니다. 우측 상단의 "추가" 버튼으로 시작하세요.',
+        deleteLabel: 'SIP 인스턴스 삭제',
+        deleteTitle: '삭제',
+      },
+    },
+  }),
+}))
+
 vi.mock('@/components/ui/select', () => ({
   Select: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   SelectContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -63,7 +83,8 @@ describe('SettingsPanel delete confirmation', () => {
     mocks.showConfirmModal.mockResolvedValue(false)
 
     render(<SettingsPanel />)
-    fireEvent.click(screen.getByLabelText('Delete SIP instance'))
+    expect(screen.getByText('PBX 설정')).toBeTruthy()
+    fireEvent.click(screen.getByLabelText('SIP 인스턴스 삭제'))
 
     await waitFor(() => {
       expect(mocks.showConfirmModal).toHaveBeenCalled()
@@ -75,7 +96,7 @@ describe('SettingsPanel delete confirmation', () => {
     mocks.showConfirmModal.mockResolvedValue(true)
 
     render(<SettingsPanel />)
-    fireEvent.click(screen.getAllByLabelText('Delete SIP instance')[0])
+    fireEvent.click(screen.getAllByLabelText('SIP 인스턴스 삭제')[0])
 
     await waitFor(() => {
       expect(mocks.removePbxInstance).toHaveBeenCalledWith('pbx-1')

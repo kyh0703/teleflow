@@ -2,6 +2,20 @@ import type { AppLocale } from './types';
 
 export const translations = {
   en: {
+    settingsLayout: {
+      title: 'Settings',
+      tabs: {
+        general: 'General',
+        sip: 'SIP',
+        media: 'Media',
+      },
+      titles: {
+        general: 'General',
+        sip: 'SIP Settings',
+        media: 'Media',
+      },
+      emptySelection: 'Select a settings category on the left.',
+    },
     settingsGeneral: {
       sectionTitle: 'General Settings',
       themeTitle: 'Default theme',
@@ -27,6 +41,19 @@ export const translations = {
       pendingTitle: 'Loading media settings...',
       pendingDescription: 'Preparing the media settings screen.',
     },
+    settingsSip: {
+      sectionTitle: 'PBX Settings',
+      addButton: 'Add',
+      pendingTitle: 'Loading SIP settings...',
+      pendingDescription: 'Preparing the SIP settings screen.',
+      addSuccess: 'Added a new SIP instance.',
+      removeConfirm: 'Delete "{name}" instance?',
+      unnamedInstance: 'Unnamed SIP',
+      removeSuccess: 'Deleted the SIP instance.',
+      emptyState: 'There are no SIP instances yet. Start with the "Add" button in the top right.',
+      deleteLabel: 'Delete SIP instance',
+      deleteTitle: 'Delete',
+    },
     sipInstanceProperties: {
       basicInfoTitle: 'Basic Information',
       registerAuthLabel: 'Use authentication',
@@ -36,13 +63,27 @@ export const translations = {
     },
   },
   ko: {
+    settingsLayout: {
+      title: '설정',
+      tabs: {
+        general: 'General',
+        sip: 'SIP',
+        media: 'Media',
+      },
+      titles: {
+        general: 'General',
+        sip: 'SIP 설정',
+        media: 'Media',
+      },
+      emptySelection: '왼쪽에서 설정 카테고리를 선택해 주세요.',
+    },
     settingsGeneral: {
       sectionTitle: '기본 설정',
       themeTitle: '기본 테마',
-      themeDescription: '앱에서 사용할 기본 테마를 선택합니다.',
+      themeDescription: '앱 전체에서 사용할 기본 테마를 선택합니다.',
       themeLabel: '기본 테마',
       languageTitle: '언어',
-      languageDescription: '앱에서 사용할 기본 언어를 선택합니다.',
+      languageDescription: '앱 전체에서 사용할 기본 언어를 선택합니다.',
       languageLabel: '언어',
       pendingTitle: '일반 설정을 불러오는 중...',
       pendingDescription: '일반 설정 화면을 준비하고 있습니다.',
@@ -57,9 +98,22 @@ export const translations = {
       },
     },
     settingsMedia: {
-      emptyState: '추후 미디어 관련 전역 설정 영역을 추가할 예정입니다.',
+      emptyState: '전역 미디어 설정은 추후 업데이트에서 추가될 예정입니다.',
       pendingTitle: '미디어 설정을 불러오는 중...',
       pendingDescription: '미디어 설정 화면을 준비하고 있습니다.',
+    },
+    settingsSip: {
+      sectionTitle: 'PBX 설정',
+      addButton: '추가',
+      pendingTitle: 'SIP 설정을 불러오는 중...',
+      pendingDescription: 'SIP 설정 화면을 준비하고 있습니다.',
+      addSuccess: '새 SIP 인스턴스를 추가했습니다.',
+      removeConfirm: '"{name}" 인스턴스를 삭제할까요?',
+      unnamedInstance: '이름 없는 SIP',
+      removeSuccess: 'SIP 인스턴스를 삭제했습니다.',
+      emptyState: '아직 등록된 SIP 인스턴스가 없습니다. 우측 상단의 "추가" 버튼으로 시작하세요.',
+      deleteLabel: 'SIP 인스턴스 삭제',
+      deleteTitle: '삭제',
     },
     sipInstanceProperties: {
       basicInfoTitle: '기본 정보',
@@ -70,6 +124,12 @@ export const translations = {
     },
   },
 } satisfies Record<AppLocale, {
+  settingsLayout: {
+    title: string;
+    tabs: Record<'general' | 'sip' | 'media', string>;
+    titles: Record<'general' | 'sip' | 'media', string>;
+    emptySelection: string;
+  };
   settingsGeneral: {
     sectionTitle: string;
     themeTitle: string;
@@ -87,6 +147,19 @@ export const translations = {
     emptyState: string;
     pendingTitle: string;
     pendingDescription: string;
+  };
+  settingsSip: {
+    sectionTitle: string;
+    addButton: string;
+    pendingTitle: string;
+    pendingDescription: string;
+    addSuccess: string;
+    removeConfirm: string;
+    unnamedInstance: string;
+    removeSuccess: string;
+    emptyState: string;
+    deleteLabel: string;
+    deleteTitle: string;
   };
   sipInstanceProperties: {
     basicInfoTitle: string;

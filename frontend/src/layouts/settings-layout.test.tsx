@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   consolePanelSize: 33,
   setConsolePanelSize: vi.fn(),
   setBottomTab: vi.fn(),
+  locale: 'en' as 'en' | 'ko',
 }))
 
 vi.mock('@tanstack/react-router', () => ({
@@ -50,22 +51,48 @@ vi.mock('./app-sidebar', () => ({
   AppSidebar: () => <aside>Sidebar</aside>,
 }))
 
+vi.mock('@/lib/i18n/provider', () => ({
+  useI18n: () => ({
+    messages: {
+      settingsLayout: {
+        title: mocks.locale === 'en' ? 'Settings' : '설정',
+        tabs: {
+          general: 'General',
+          sip: 'SIP',
+          media: 'Media',
+        },
+        titles: {
+          general: 'General',
+          sip: mocks.locale === 'en' ? 'SIP Settings' : 'SIP 설정',
+          media: 'Media',
+        },
+        emptySelection:
+          mocks.locale === 'en'
+            ? 'Select a settings category on the left.'
+            : '왼쪽에서 설정 카테고리를 선택해 주세요.',
+      },
+    },
+  }),
+}))
+
 describe('SettingsLayout', () => {
   beforeEach(() => {
     mocks.isConsoleOpen = false
     mocks.consolePanelSize = 33
+    mocks.locale = 'en'
     mocks.setConsolePanelSize.mockReset()
     mocks.setBottomTab.mockReset()
   })
 
   it('renders settings content without the console when closed', () => {
-    const { getByText, queryByText } = render(
+    const { getByText, getAllByText, queryByText } = render(
       <SettingsLayout activeTab="general">
         <div>Settings Content</div>
       </SettingsLayout>
     )
 
     expect(getByText('Settings Content')).toBeTruthy()
+    expect(getAllByText('General').length).toBeGreaterThan(0)
     expect(queryByText('Execution Log')).toBeNull()
   })
 
@@ -82,5 +109,17 @@ describe('SettingsLayout', () => {
     expect(getByText('Execution Log')).toBeTruthy()
     expect(getByText('Log')).toBeTruthy()
     expect(getByText('Timeline')).toBeTruthy()
+  })
+
+  it('renders the localized SIP title for the active tab', () => {
+    mocks.locale = 'ko'
+
+    const { getByRole } = render(
+      <SettingsLayout activeTab="sip">
+        <div>Settings Content</div>
+      </SettingsLayout>
+    )
+
+    expect(getByRole('heading', { name: 'SIP 설정' })).toBeTruthy()
   })
 })
