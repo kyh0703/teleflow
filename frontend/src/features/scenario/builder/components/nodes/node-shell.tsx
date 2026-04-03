@@ -73,7 +73,7 @@ export function NodeShell({
   const statusBadge = getStatusBadge(status);
   const hasBody = Boolean(summary) || Boolean(children);
   const connection = useConnection();
-  const { deleteSelected } = useDelete();
+  const { deleteNode } = useDelete();
   const connectionNodeId = connection.fromNode?.id ?? null;
   const isConnecting = connection.inProgress;
   const isSourceNode = connectionNodeId === nodeId;
@@ -165,18 +165,14 @@ export function NodeShell({
                   'nodrag nopan inline-flex h-6 w-6 items-center justify-center rounded-md border border-transparent text-muted-foreground transition-colors',
                   selected
                     ? 'hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600'
-                    : 'cursor-default opacity-55'
+                    : 'opacity-55 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600'
                 )}
-                disabled={!selected}
                 onMouseDown={(event) => {
                   event.stopPropagation();
                 }}
                 onClick={(event) => {
                   event.stopPropagation();
-                  if (!selected) {
-                    return;
-                  }
-                  deleteSelected();
+                  deleteNode(nodeId);
                 }}
               >
                 <X className="h-3.5 w-3.5" />
