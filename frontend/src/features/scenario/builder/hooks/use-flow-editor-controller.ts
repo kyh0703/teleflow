@@ -36,6 +36,7 @@ export interface FlowEditorActions {
   onConnect: OnConnect;
   addNode: (node: Node) => void;
   addElements: (nodes: Node[], edges: Edge[]) => void;
+  removeNode: (nodeId: string) => void;
   removeSelectedElements: () => void;
   updateNodeData: (nodeId: string, data: Partial<any>) => void;
   setSelectedNode: (nodeId: string | null) => void;
@@ -403,6 +404,30 @@ export function useFlowEditorController(): FlowEditorContextValue {
           ...nextEdges,
         ]);
         setSelectedNodeId(nextNodes.length === 1 ? nextNodes[0].id : null);
+        setCurrentScenarioDirty(true);
+      },
+      removeNode: (nodeId) => {
+        const targetNode = nodesRef.current.find((node) => node.id === nodeId);
+
+        if (!targetNode) {
+          return;
+        }
+
+        const connectedEdgeIds = new Set(
+          edgesRef.current
+            .filter((edge) => edge.source === nodeId || edge.target === nodeId)
+            .map((edge) => edge.id)
+        );
+
+        pushHistory();
+
+        setNodes((currentNodes) => currentNodes.filter((node) => node.id !== nodeId));
+        setEdges((currentEdges) =>
+          currentEdges.filter((edge) => !connectedEdgeIds.has(edge.id))
+        );
+        setSelectedNodeId((currentSelectedNodeId) =>
+          currentSelectedNodeId === nodeId ? null : currentSelectedNodeId
+        );
         setCurrentScenarioDirty(true);
       },
       removeSelectedElements: () => {
