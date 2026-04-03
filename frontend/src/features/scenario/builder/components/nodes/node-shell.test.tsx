@@ -1,9 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { NodeShell } from './node-shell';
 
 const deleteSelected = vi.fn();
+const deleteNode = vi.fn();
 
 const storeState = {
   connection: {
@@ -26,6 +27,7 @@ vi.mock('../../hooks/use-delete', () => ({
   useDelete: () => ({
     canDelete: true,
     deleteSelected,
+    deleteNode,
   }),
 }));
 
@@ -75,7 +77,7 @@ describe('NodeShell side handles', () => {
     expect(screen.getByTestId('source-source')).toHaveAttribute('data-class', expect.stringContaining('!rounded-full'));
     expect(screen.getByTestId('source-source')).toHaveAttribute('data-class', expect.stringContaining('!border-0'));
     expect(screen.queryByText('Action / Command')).not.toBeInTheDocument();
-    expect(screen.getByTestId('node-shell-delete')).toBeDisabled();
+    expect(screen.getByTestId('node-shell-delete')).toBeEnabled();
   });
 
   it('renders only the source handle when target is disabled', () => {
@@ -253,6 +255,7 @@ describe('NodeShell side handles', () => {
 
   it('keeps non-running status badges intact', () => {
     deleteSelected.mockReset();
+    deleteNode.mockReset();
     storeState.connection.inProgress = false;
     storeState.connection.fromNode = null;
 
@@ -277,5 +280,46 @@ describe('NodeShell side handles', () => {
     );
 
     expect(screen.getByText('Issue')).toBeInTheDocument();
+  });
+
+  it('deletes the current node even when it is not selected', () => {
+    deleteSelected.mockReset();
+    deleteNode.mockReset();
+    storeState.connection.inProgress = false;
+    storeState.connection.fromNode = null;
+
+    render(
+      <NodeShell
+        nodeId="node-1"
+        title="Answer"
+        icon={<span>icon</span>}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('node-shell-delete'));
+
+    expect(deleteNode).toHaveBeenCalledWith('node-1');
+    expect(deleteSelected).not.toHaveBeenCalled();
+  });
+
+  it('deletes the current node when it is selected', () => {
+    deleteSelected.mockReset();
+    deleteNode.mockReset();
+    storeState.connection.inProgress = false;
+    storeState.connection.fromNode = null;
+
+    render(
+      <NodeShell
+        nodeId="node-1"
+        title="Answer"
+        icon={<span>icon</span>}
+        selected
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('node-shell-delete'));
+
+    expect(deleteNode).toHaveBeenCalledWith('node-1');
+    expect(deleteSelected).not.toHaveBeenCalled();
   });
 });
