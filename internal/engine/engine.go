@@ -74,7 +74,13 @@ func (e *Engine) StartScenario(scenarioID string) error {
 		return err
 	}
 
-	graph, err := ParseScenario(scn.FlowData)
+	flowData, err := FilterRunnableFlowData(scn.FlowData)
+	if err != nil {
+		e.cleanupOnError()
+		return err
+	}
+
+	graph, err := ParseScenario(flowData)
 	if err != nil {
 		e.cleanupOnError()
 		return err

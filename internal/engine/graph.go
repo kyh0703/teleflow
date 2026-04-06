@@ -241,6 +241,93 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 	return graph, nil
 }
 
+func FilterRunnableFlowData(flowData string) (string, error) {
+	var flow FlowData
+	if err := json.Unmarshal([]byte(flowData), &flow); err != nil {
+		return "", fmt.Errorf("failed to unmarshal flowData: %w", err)
+	}
+
+	nodeByID := make(map[string]FlowNode, len(flow.Nodes))
+	for _, node := range flow.Nodes {
+		nodeByID[node.ID] = node
+	}
+
+	outgoingEdges := make(map[string][]FlowEdge)
+	for _, edge := range flow.Edges {
+		outgoingEdges[edge.Source] = append(outgoingEdges[edge.Source], edge)
+	}
+
+	includedNodeIDs := make(map[string]struct{})
+	includedEdgeIDs := make(map[string]struct{})
+	queue := make([]string, 0)
+
+	for _, node := range flow.Nodes {
+		if node.Type != "sipInstance" {
+			continue
+		}
+
+		includedNodeIDs[node.ID] = struct{}{}
+		queue = append(queue, node.ID)
+	}
+
+	for len(queue) > 0 {
+		currentID := queue[0]
+		queue = queue[1:]
+		currentNode := nodeByID[currentID]
+
+		for _, edge := range outgoingEdges[currentID] {
+			targetNode, exists := nodeByID[edge.Target]
+			if !exists {
+				continue
+			}
+
+			allowTarget := false
+			switch currentNode.Type {
+			case "sipInstance":
+				allowTarget = targetNode.Type == "command" || targetNode.Type == "event"
+			case "command", "event":
+				allowTarget = targetNode.Type == "command" || targetNode.Type == "event"
+			}
+
+			if !allowTarget {
+				continue
+			}
+
+			includedEdgeIDs[edge.ID] = struct{}{}
+			if _, seen := includedNodeIDs[targetNode.ID]; seen {
+				continue
+			}
+
+			includedNodeIDs[targetNode.ID] = struct{}{}
+			queue = append(queue, targetNode.ID)
+		}
+	}
+
+	filtered := FlowData{
+		Nodes: make([]FlowNode, 0, len(includedNodeIDs)),
+		Edges: make([]FlowEdge, 0, len(includedEdgeIDs)),
+	}
+
+	for _, node := range flow.Nodes {
+		if _, ok := includedNodeIDs[node.ID]; ok {
+			filtered.Nodes = append(filtered.Nodes, node)
+		}
+	}
+
+	for _, edge := range flow.Edges {
+		if _, ok := includedEdgeIDs[edge.ID]; ok {
+			filtered.Edges = append(filtered.Edges, edge)
+		}
+	}
+
+	payload, err := json.Marshal(filtered)
+	if err != nil {
+		return "", fmt.Errorf("failed to marshal filtered flowData: %w", err)
+	}
+
+	return string(payload), nil
+}
+
 func propagateInstanceIDs(graph *ExecutionGraph) error {
 	type queueItem struct {
 		node       *GraphNode
