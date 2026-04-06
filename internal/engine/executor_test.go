@@ -158,6 +158,35 @@ func TestExecuteChain_FailureBranch(t *testing.T) {
 	}
 }
 
+func TestExecuteNode_EmitsActionLogOnFailure(t *testing.T) {
+	executor, emitter := newTestExecutor(t)
+
+	node := &GraphNode{
+		ID:         "cmd-make",
+		Type:       "command",
+		InstanceID: "inst1",
+		Command:    "MakeCall",
+	}
+
+	err := executor.executeNode(context.Background(), "inst1", node)
+	if err == nil {
+		t.Fatal("expected executeNode to fail")
+	}
+
+	logs := emitter.GetEventsByName(EventActionLog)
+	if len(logs) == 0 {
+		t.Fatal("expected action log events")
+	}
+
+	last := logs[len(logs)-1]
+	if last.Data["level"] != "error" {
+		t.Fatalf("expected error level log, got %v", last.Data["level"])
+	}
+	if last.Data["message"] != "MakeCall requires a number" {
+		t.Fatalf("expected MakeCall failure reason, got %v", last.Data["message"])
+	}
+}
+
 // TestSessionStore_ThreadSafety는 SessionStore의 동시성을 검증한다
 func TestSessionStore_ThreadSafety(t *testing.T) {
 	store := NewSessionStore()

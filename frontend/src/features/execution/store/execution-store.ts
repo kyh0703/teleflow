@@ -98,9 +98,12 @@ export const useExecutionStore = createStore<ExecutionStore>(
           });
         });
 
-        EventsOn(EXECUTION_EVENTS.FAILED, (_event: ScenarioFailedEvent) => {
+        EventsOn(EXECUTION_EVENTS.FAILED, (event: ScenarioFailedEvent) => {
           set((state) => {
-            resetExecutionVisualState(state);
+            state.status = 'failed';
+            state.activeScenarioId = null;
+            state.edgeAnimations = [];
+            state.scenarioError = event.error;
           });
         });
 

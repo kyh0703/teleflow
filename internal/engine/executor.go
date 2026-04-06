@@ -306,6 +306,7 @@ func (ex *Executor) executeNode(ctx context.Context, instanceID string, node *Gr
 	}
 
 	if err != nil {
+		ex.emitNodeActionLog(node, instanceID, err.Error(), "error")
 		// 실패 이벤트 발행
 		ex.engine.emitNodeState(node.ID, NodeStateRunning, NodeStateFailed)
 		return err
