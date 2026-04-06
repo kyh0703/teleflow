@@ -39,12 +39,32 @@ vi.mock('sonner', () => ({
   },
 }));
 
+vi.mock('@/components/ui/switch', () => ({
+  Switch: ({
+    checked,
+    onCheckedChange,
+    'aria-label': ariaLabel,
+  }: {
+    checked?: boolean;
+    onCheckedChange?: (checked: boolean) => void;
+    'aria-label'?: string;
+  }) => (
+    <button
+      type="button"
+      role="switch"
+      aria-label={ariaLabel}
+      aria-checked={String(Boolean(checked))}
+      onClick={() => onCheckedChange?.(!checked)}
+    />
+  ),
+}));
+
 describe('CommandProperties', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('hides sip assignment context for play audio and renders playback controls', () => {
+  it('hides sip assignment context for play audio and renders toggle-based playback controls', () => {
     const onUpdate = vi.fn();
 
     render(
@@ -66,15 +86,38 @@ describe('CommandProperties', () => {
 
     expect(screen.queryByText('Assigned SIP Number')).not.toBeInTheDocument();
     expect(screen.getByText('Playback Mode')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Loop' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'User Input Timeout' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Enable user input timeout' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByLabelText('User Input Timeout (ms)')).toHaveValue(2400);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Loop' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable user input timeout' }));
     expect(onUpdate).toHaveBeenLastCalledWith({ playbackMode: 'loop', timeout: 2400 });
 
     fireEvent.change(screen.getByLabelText('User Input Timeout (ms)'), { target: { value: '5000' } });
     expect(onUpdate).toHaveBeenLastCalledWith({ timeout: 5000 });
+  });
+
+  it('hides timeout input when play audio is in loop mode', () => {
+    const onUpdate = vi.fn();
+
+    render(
+      <CommandProperties
+        node={{
+          id: 'cmd-1',
+          type: 'command',
+          position: { x: 0, y: 0 },
+          data: {
+            label: 'PlayAudio',
+            command: 'PlayAudio',
+            playbackMode: 'loop',
+            timeout: 10000,
+          },
+        } as any}
+        onUpdate={onUpdate}
+      />
+    );
+
+    expect(screen.getByRole('switch', { name: 'Enable user input timeout' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByLabelText('User Input Timeout (ms)')).not.toBeInTheDocument();
   });
 
   it('updates mute transfer ids through the remaining properties form', () => {
