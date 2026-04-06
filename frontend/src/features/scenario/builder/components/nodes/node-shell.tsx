@@ -1,6 +1,5 @@
 import { type ReactNode } from 'react';
 import { Position, useConnection } from '@xyflow/react';
-import { X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { LimitHandle } from '../limit-handle';
@@ -158,27 +157,6 @@ export function NodeShell({
                     {statusBadge.label}
                   </Badge>
                 ) : null}
-                <button
-                  type="button"
-                  data-testid="node-shell-delete"
-                  aria-label="Delete node"
-                  title="Delete"
-                  className={cn(
-                    'nodrag nopan inline-flex h-6 w-6 items-center justify-center rounded-md border border-transparent text-muted-foreground transition-colors',
-                    selected
-                      ? 'hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600'
-                      : 'opacity-55 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600'
-                  )}
-                  onMouseDown={(event) => {
-                    event.stopPropagation();
-                  }}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    deleteNode(nodeId);
-                  }}
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
               </div>
             </div>
           </div>
