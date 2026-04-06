@@ -91,7 +91,7 @@ describe('NodeShell side handles', () => {
     expect(screen.getByTestId('source-source')).toHaveAttribute('data-class', expect.stringContaining('!rounded-full'));
     expect(screen.getByTestId('source-source')).toHaveAttribute('data-class', expect.stringContaining('!border-0'));
     expect(screen.queryByText('Action / Command')).not.toBeInTheDocument();
-    expect(screen.getByTestId('node-shell-delete')).toBeEnabled();
+    expect(screen.queryByTestId('node-shell-delete')).not.toBeInTheDocument();
   });
 
   it('renders only the source handle when target is disabled', () => {
@@ -190,7 +190,7 @@ describe('NodeShell side handles', () => {
     expect(screen.getByTestId('node-shell-icon')).not.toHaveClass('text-primary', 'text-emerald-800');
     expect(screen.getByTestId('target-target')).toHaveAttribute('data-class', expect.not.stringContaining('!bg-primary'));
     expect(screen.getByTestId('source-source')).toHaveAttribute('data-class', expect.not.stringContaining('!bg-primary'));
-    expect(screen.getByTestId('node-shell-delete')).toBeEnabled();
+    expect(screen.queryByTestId('node-shell-delete')).not.toBeInTheDocument();
   });
 
   it('applies the same selected shell treatment to sip instance nodes', () => {
@@ -227,8 +227,7 @@ describe('NodeShell side handles', () => {
     );
 
     expect(screen.getByText('Answer')).toHaveClass('text-[11px]', 'uppercase');
-    expect(screen.getByTestId('node-shell-delete')).toHaveAttribute('title', 'Delete');
-    expect(screen.getByTestId('node-shell-delete').querySelector('svg')).toHaveClass('lucide-x');
+    expect(screen.queryByTestId('node-shell-delete')).not.toBeInTheDocument();
     expect(screen.getByTestId('node-shell-header')).not.toHaveClass('border-b');
   });
 
@@ -294,47 +293,6 @@ describe('NodeShell side handles', () => {
     );
 
     expect(screen.getByText('Issue')).toBeInTheDocument();
-  });
-
-  it('deletes the current node even when it is not selected', () => {
-    deleteSelected.mockReset();
-    deleteNode.mockReset();
-    storeState.connection.inProgress = false;
-    storeState.connection.fromNode = null;
-
-    render(
-      <NodeShell
-        nodeId="node-1"
-        title="Answer"
-        icon={<span>icon</span>}
-      />
-    );
-
-    fireEvent.click(screen.getByTestId('node-shell-delete'));
-
-    expect(deleteNode).toHaveBeenCalledWith('node-1');
-    expect(deleteSelected).not.toHaveBeenCalled();
-  });
-
-  it('deletes the current node when it is selected', () => {
-    deleteSelected.mockReset();
-    deleteNode.mockReset();
-    storeState.connection.inProgress = false;
-    storeState.connection.fromNode = null;
-
-    render(
-      <NodeShell
-        nodeId="node-1"
-        title="Answer"
-        icon={<span>icon</span>}
-        selected
-      />
-    );
-
-    fireEvent.click(screen.getByTestId('node-shell-delete'));
-
-    expect(deleteNode).toHaveBeenCalledWith('node-1');
-    expect(deleteSelected).not.toHaveBeenCalled();
   });
 
   it('deletes the current node from the context menu', () => {
