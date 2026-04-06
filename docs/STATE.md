@@ -1,9 +1,9 @@
 # State
 
-current_version: none
+current_version: v3
 
 ## Current Version
-- active version은 없다.
+- active version은 `v3`다.
 
 ## Completed Versions
 - v1
