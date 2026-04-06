@@ -472,46 +472,12 @@ func TestReset(t *testing.T) {
 	}
 }
 
-func TestResolveTarget_ByDN(t *testing.T) {
+func TestResolveTarget_RejectsBareDN(t *testing.T) {
 	im := NewInstanceManager()
-	im.instances["instance-a"] = &ManagedInstance{
-		Config: SipInstanceConfig{
-			ID:    "instance-a",
-			Label: "Instance A",
-			DN:    "100",
-		},
-		Port: 15100,
-	}
-	im.dnToID["100"] = "instance-a"
 
-	resolved, err := im.ResolveTarget("100")
-	if err != nil {
-		t.Fatalf("ResolveTarget failed: %v", err)
-	}
-	if resolved != "sip:100@127.0.0.1:15100" {
-		t.Fatalf("expected resolved target sip:100@127.0.0.1:15100, got %s", resolved)
-	}
-}
-
-func TestResolveTarget_ByDN_TCP(t *testing.T) {
-	im := NewInstanceManager()
-	im.instances["instance-a"] = &ManagedInstance{
-		Config: SipInstanceConfig{
-			ID:           "instance-a",
-			Label:        "Instance A",
-			DN:           "100",
-			PBXTransport: "TCP",
-		},
-		Port: 15100,
-	}
-	im.dnToID["100"] = "instance-a"
-
-	resolved, err := im.ResolveTarget("100")
-	if err != nil {
-		t.Fatalf("ResolveTarget failed: %v", err)
-	}
-	if resolved != "sip:100@127.0.0.1:15100;transport=tcp" {
-		t.Fatalf("expected resolved target sip:100@127.0.0.1:15100;transport=tcp, got %s", resolved)
+	_, err := im.ResolveTarget("100")
+	if err == nil {
+		t.Fatal("expected bare DN target to be rejected")
 	}
 }
 
@@ -527,19 +493,25 @@ func TestResolveTarget_BySIPURI(t *testing.T) {
 	}
 }
 
-func TestResolveTarget_DNNotFound(t *testing.T) {
+func TestResolveTarget_RejectsUnknownBareTarget(t *testing.T) {
 	im := NewInstanceManager()
 
 	_, err := im.ResolveTarget("999")
 	if err == nil {
-		t.Fatal("expected error for unknown DN")
+		t.Fatal("expected error for bare non-SIP target")
 	}
 }
 
-func TestResolveOutboundNumber_LocalDN(t *testing.T) {
+func TestResolveOutboundNumber_LocalDNUsesSourcePBX(t *testing.T) {
 	im := NewInstanceManager()
 	im.instances["source"] = &ManagedInstance{
-		Config: SipInstanceConfig{ID: "source", DN: "100"},
+		Config: SipInstanceConfig{
+			ID:           "source",
+			DN:           "100",
+			PBXHost:      "pbx.example.com",
+			PBXPort:      "5070",
+			PBXTransport: "TCP",
+		},
 		Port:   15100,
 	}
 	im.instances["target"] = &ManagedInstance{
@@ -553,8 +525,8 @@ func TestResolveOutboundNumber_LocalDN(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveOutboundNumber failed: %v", err)
 	}
-	if resolved != "sip:200@127.0.0.1:15102;transport=tcp" {
-		t.Fatalf("expected local loopback URI, got %s", resolved)
+	if resolved != "sip:200@pbx.example.com:5070;transport=tcp" {
+		t.Fatalf("expected outbound PBX URI, got %s", resolved)
 	}
 }
 
@@ -580,12 +552,26 @@ func TestResolveOutboundNumber_ExternalUsesSourcePBX(t *testing.T) {
 	}
 }
 
+func TestResolveOutboundNumber_LocalDNRequiresPBXHost(t *testing.T) {
+	im := NewInstanceManager()
+	im.instances["source"] = &ManagedInstance{
+		Config: SipInstanceConfig{ID: "source", DN: "100"},
+	}
+	im.instances["target"] = &ManagedInstance{
+		Config: SipInstanceConfig{ID: "target", DN: "200"},
+	}
+
+	_, err := im.ResolveOutboundNumber("source", "200")
+	if err == nil {
+		t.Fatal("expected PBX host error")
+	}
+}
+
 func TestResolveOutboundNumber_ExternalRequiresPBXHost(t *testing.T) {
 	im := NewInstanceManager()
 	im.instances["source"] = &ManagedInstance{
 		Config: SipInstanceConfig{ID: "source", DN: "100"},
 	}
-	im.dnToID["100"] = "source"
 
 	_, err := im.ResolveOutboundNumber("source", "999")
 	if err == nil {
