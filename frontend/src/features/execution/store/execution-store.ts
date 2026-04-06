@@ -165,6 +165,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
             timestamp: event.timestamp,
             nodeId: event.nodeId,
             instanceId: event.instanceId,
+            instanceLabel: event.instanceLabel,
             callId: event.callId,
             message: event.message,
             level: event.level,

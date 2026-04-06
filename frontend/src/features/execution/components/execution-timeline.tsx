@@ -31,8 +31,12 @@ export function ExecutionTimeline() {
 
   // Compute unique instances (lanes)
   const lanes = useMemo(() => {
-    const uniqueInstances = [...new Set(sipMessages.map((log) => log.instanceId))];
-    return uniqueInstances;
+    return [...new Set(sipMessages.map((log) => log.instanceId))].map((instanceId) => ({
+      id: instanceId,
+      label:
+        sipMessages.find((log) => log.instanceId === instanceId)?.instanceLabel ||
+        instanceId,
+    }));
   }, [sipMessages]);
 
   // Check if user is at bottom (for smart auto-scroll)
@@ -146,7 +150,7 @@ export function ExecutionTimeline() {
           {lanes.map((lane, i) => {
             const x = PADDING + i * LANE_WIDTH + LANE_WIDTH / 2;
             return (
-              <g key={lane}>
+              <g key={lane.id}>
                 {/* Header text */}
                 <text
                   x={x}
@@ -155,7 +159,7 @@ export function ExecutionTimeline() {
                   dominantBaseline="middle"
                   className="fill-foreground text-xs font-medium"
                 >
-                  {lane}
+                  {lane.label}
                 </text>
                 {/* Vertical lifeline */}
                 <line
@@ -176,7 +180,7 @@ export function ExecutionTimeline() {
           {sipMessages.map((msg, i) => {
             if (!msg.sipMessage) return null;
 
-            const fromIndex = lanes.indexOf(msg.instanceId);
+            const fromIndex = lanes.findIndex((lane) => lane.id === msg.instanceId);
             if (fromIndex === -1) return null;
 
             // Determine target lane based on direction

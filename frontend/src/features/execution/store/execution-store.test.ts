@@ -125,4 +125,33 @@ describe('execution-store', () => {
     expect(next.activeScenarioId).toBeNull();
     expect(next.nodeStates).toEqual({});
   });
+
+  it('preserves instance display labels from action log events', () => {
+    const { actions } = useExecutionStore.getState();
+    actions.startListening();
+
+    runtimeListeners.get(EXECUTION_EVENTS.ACTION_LOG)?.({
+      timestamp: 300,
+      nodeId: 'evt-1',
+      instanceId: 'inst-1',
+      instanceLabel: '4300',
+      message: 'Registered DN 4300',
+      level: 'info',
+      sipMessage: {
+        direction: 'sent',
+        method: 'REGISTER',
+      },
+    });
+
+    const next = useExecutionStore.getState();
+    expect(next.actionLogs).toHaveLength(1);
+    expect(next.actionLogs[0]).toMatchObject({
+      instanceId: 'inst-1',
+      instanceLabel: '4300',
+    });
+    expect(next.sipMessages[0]).toMatchObject({
+      instanceId: 'inst-1',
+      instanceLabel: '4300',
+    });
+  });
 });

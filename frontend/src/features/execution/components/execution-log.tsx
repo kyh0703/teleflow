@@ -52,6 +52,10 @@ function formatSIPDetails(log: ActionLog): string {
   return parts.join(' ');
 }
 
+function formatInstanceBadge(log: ActionLog): string {
+  return log.instanceLabel || log.instanceId || 'system';
+}
+
 export function ExecutionLog() {
   const actionLogs = useExecutionActionLogs();
   const status = useExecutionStatus();
@@ -162,7 +166,7 @@ export function ExecutionLog() {
               {sourceBadgeLabels[log.source]}
             </span>
             {' '}
-            <span className="text-blue-600">[{log.instanceId || 'system'}]</span>
+            <span className="text-blue-600" title={log.instanceId || 'system'}>[{formatInstanceBadge(log)}]</span>
             {' '}
             <span className="text-emerald-600">[{log.nodeId || 'system'}]</span>
             {log.callId ? (

@@ -1076,6 +1076,9 @@ func TestIntegration_EventStreamVerification(t *testing.T) {
 			if gotInstance, ok := e.Data["instanceId"].(string); !ok || gotInstance != "inst-a" {
 				t.Errorf("action:log event missing instanceId inst-a, got: %+v", e.Data)
 			}
+			if gotInstanceLabel, ok := e.Data["instanceLabel"].(string); !ok || gotInstanceLabel != "100" {
+				t.Errorf("action:log event missing instanceLabel 100, got: %+v", e.Data)
+			}
 			if gotCallID, ok := e.Data["callId"].(string); !ok || gotCallID != defaultCallID {
 				t.Errorf("action:log event missing logical callId %q, got: %+v", defaultCallID, e.Data)
 			}
