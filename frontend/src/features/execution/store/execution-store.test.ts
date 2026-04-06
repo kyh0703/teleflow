@@ -72,7 +72,7 @@ describe('execution-store', () => {
     expect(next.actionLogs).toHaveLength(1);
   });
 
-  it('clears visual execution state when the scenario fails or stops', () => {
+  it('preserves failed status and scenario error when the scenario fails', () => {
     const { actions } = useExecutionStore.getState();
     actions.startListening();
 
@@ -97,10 +97,24 @@ describe('execution-store', () => {
       timestamp: 103,
     });
 
-    let next = useExecutionStore.getState();
-    expect(next.status).toBe('idle');
-    expect(next.nodeStates).toEqual({});
-    expect(next.scenarioError).toBeNull();
+    const next = useExecutionStore.getState();
+    expect(next.status).toBe('failed');
+    expect(next.activeScenarioId).toBeNull();
+    expect(next.nodeStates).toEqual({
+      'evt-1': {
+        nodeId: 'evt-1',
+        status: 'failed',
+        startedAt: 100,
+        completedAt: 101,
+      },
+    });
+    expect(next.edgeAnimations).toEqual([]);
+    expect(next.scenarioError).toBe('boom');
+  });
+
+  it('clears visual execution state when the scenario stops', () => {
+    const { actions } = useExecutionStore.getState();
+    actions.startListening();
 
     useExecutionStore.setState((state) => ({
       ...state,
@@ -120,7 +134,7 @@ describe('execution-store', () => {
       timestamp: 202,
     });
 
-    next = useExecutionStore.getState();
+    const next = useExecutionStore.getState();
     expect(next.status).toBe('idle');
     expect(next.activeScenarioId).toBeNull();
     expect(next.nodeStates).toEqual({});
