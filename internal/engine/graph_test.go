@@ -1553,3 +1553,98 @@ func TestParseScenario_InstanceNodeIDUsesInternalKey(t *testing.T) {
 		t.Fatalf("expected command InstanceID to be inst-a, got %s", graph.Nodes["cmd-makecall"].InstanceID)
 	}
 }
+
+func TestFilterRunnableFlowData_KeepsReachableChainsFromAllInstances(t *testing.T) {
+	flowJSON := `{
+  "nodes": [
+    {
+      "id": "inst-a",
+      "type": "sipInstance",
+      "data": { "label": "A", "dn": "100" }
+    },
+    {
+      "id": "inst-b",
+      "type": "sipInstance",
+      "data": { "label": "B", "dn": "200" }
+    },
+    {
+      "id": "cmd-a",
+      "type": "command",
+      "data": { "command": "Answer" }
+    },
+    {
+      "id": "cmd-b",
+      "type": "command",
+      "data": { "command": "Release" }
+    },
+    {
+      "id": "cmd-orphan",
+      "type": "command",
+      "data": { "command": "PlayAudio", "filePath": "/tmp/a.wav" }
+    }
+  ],
+  "edges": [
+    { "id": "edge-a", "source": "inst-a", "target": "cmd-a", "sourceHandle": "success" },
+    { "id": "edge-b", "source": "inst-b", "target": "cmd-b", "sourceHandle": "success" }
+  ]
+}`
+
+	filteredFlow, err := FilterRunnableFlowData(flowJSON)
+	if err != nil {
+		t.Fatalf("FilterRunnableFlowData failed: %v", err)
+	}
+
+	graph, err := ParseScenario(filteredFlow)
+	if err != nil {
+		t.Fatalf("ParseScenario on filtered flow failed: %v", err)
+	}
+
+	if len(graph.Instances) != 2 {
+		t.Fatalf("expected 2 instances after filtering, got %d", len(graph.Instances))
+	}
+	if _, ok := graph.Instances["inst-a"]; !ok {
+		t.Fatal("expected inst-a to remain after filtering")
+	}
+	if _, ok := graph.Instances["inst-b"]; !ok {
+		t.Fatal("expected inst-b to remain after filtering")
+	}
+	if _, ok := graph.Nodes["cmd-a"]; !ok {
+		t.Fatal("expected cmd-a to remain after filtering")
+	}
+	if _, ok := graph.Nodes["cmd-b"]; !ok {
+		t.Fatal("expected cmd-b to remain after filtering")
+	}
+	if _, ok := graph.Nodes["cmd-orphan"]; ok {
+		t.Fatal("did not expect orphan node in filtered graph")
+	}
+}
+
+func TestFilterRunnableFlowData_KeepsRegistrationOnlyInstances(t *testing.T) {
+	flowJSON := `{
+  "nodes": [
+    {
+      "id": "inst-a",
+      "type": "sipInstance",
+      "data": { "label": "A", "dn": "100" }
+    }
+  ],
+  "edges": []
+}`
+
+	filteredFlow, err := FilterRunnableFlowData(flowJSON)
+	if err != nil {
+		t.Fatalf("FilterRunnableFlowData failed: %v", err)
+	}
+
+	graph, err := ParseScenario(filteredFlow)
+	if err != nil {
+		t.Fatalf("ParseScenario on filtered flow failed: %v", err)
+	}
+
+	if len(graph.Instances) != 1 {
+		t.Fatalf("expected 1 instance, got %d", len(graph.Instances))
+	}
+	if len(graph.Nodes) != 0 {
+		t.Fatalf("expected no runnable nodes, got %d", len(graph.Nodes))
+	}
+}

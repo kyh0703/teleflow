@@ -259,7 +259,7 @@ export function Canvas() {
 
   const canRunCurrentScenario =
     Boolean(currentScenarioId) &&
-    (status !== 'running' || activeScenarioId === currentScenarioId);
+    (isCurrentScenarioRunning || status !== 'running');
 
   const handleRunToggle = async () => {
     if (isCurrentScenarioRunning) {

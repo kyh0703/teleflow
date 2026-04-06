@@ -296,6 +296,12 @@ describe('Canvas default interaction', () => {
   });
 
   it('saves the current scenario before starting execution', async () => {
+    state.nodes = [
+      { id: 'sip-1', type: 'sipInstance', data: { dn: '100' } },
+      { id: 'cmd-1', type: 'command', data: { command: 'Answer' } },
+    ];
+    state.edges = [{ id: 'edge-1', source: 'sip-1', target: 'cmd-1' }];
+
     render(<Canvas />);
 
     fireEvent.click(screen.getByTestId('canvas-toolbar-run'));
@@ -308,6 +314,11 @@ describe('Canvas default interaction', () => {
   });
 
   it('does not start execution when saving the current scenario fails', async () => {
+    state.nodes = [
+      { id: 'sip-1', type: 'sipInstance', data: { dn: '100' } },
+      { id: 'cmd-1', type: 'command', data: { command: 'Answer' } },
+    ];
+    state.edges = [{ id: 'edge-1', source: 'sip-1', target: 'cmd-1' }];
     state.saveNow.mockRejectedValue(new Error('save failed'));
 
     render(<Canvas />);
@@ -319,5 +330,23 @@ describe('Canvas default interaction', () => {
     });
     expect(state.resetExecution).not.toHaveBeenCalled();
     expect(state.startScenario).not.toHaveBeenCalled();
+  });
+
+  it('starts execution without requiring a selected node', async () => {
+    state.nodes = [
+      { id: 'sip-1', type: 'sipInstance', data: { dn: '100' } },
+      { id: 'cmd-1', type: 'command', data: { command: 'Answer' } },
+    ];
+    state.edges = [{ id: 'edge-1', source: 'sip-1', target: 'cmd-1' }];
+
+    render(<Canvas />);
+
+    fireEvent.click(screen.getByTestId('canvas-toolbar-run'));
+
+    await waitFor(() => {
+      expect(state.saveNow).toHaveBeenCalledTimes(1);
+    });
+    expect(state.resetExecution).toHaveBeenCalledTimes(1);
+    expect(state.startScenario).toHaveBeenCalledWith('scenario-1');
   });
 });
