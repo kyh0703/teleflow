@@ -86,4 +86,12 @@ describe('ExecutionToolbar', () => {
     expect(mocks.resetExecution).not.toHaveBeenCalled()
     expect(mocks.startScenario).not.toHaveBeenCalled()
   })
+
+  it('shows failed status when execution store reports a failed scenario', () => {
+    mocks.status = 'failed'
+
+    render(<ExecutionToolbar />)
+
+    expect(screen.getByText('failed')).toBeInTheDocument()
+  })
 })
