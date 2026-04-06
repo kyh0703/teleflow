@@ -3,6 +3,7 @@ import {
   useExecutionSipMessages,
   useExecutionStatus,
 } from '../store/execution-store';
+import type { SIPMessageDetail } from '../types/execution';
 
 function formatTime(timestamp: number): string {
   try {
@@ -16,6 +17,26 @@ function formatTime(timestamp: number): string {
 function formatMessageMeta(callId?: string, note?: string): string {
   const parts = [callId ? `call=${callId}` : '', note ? `note=${note}` : ''].filter(Boolean);
   return parts.join(' | ');
+}
+
+function formatMessageLabel(detail?: SIPMessageDetail): string {
+  if (!detail) {
+    return '';
+  }
+
+  if (detail.messageType === 'response' && detail.responseCode) {
+    return `${detail.responseCode}${detail.reasonPhrase ? ` ${detail.reasonPhrase}` : ''}`;
+  }
+
+  if (detail.method) {
+    return detail.method;
+  }
+
+  if (detail.responseCode) {
+    return `${detail.responseCode}${detail.reasonPhrase ? ` ${detail.reasonPhrase}` : ''}`;
+  }
+
+  return '';
 }
 
 const LANE_WIDTH = 150;
@@ -84,8 +105,7 @@ export function ExecutionTimeline() {
               <span className="text-purple-600">
                 {msg.sipMessage?.direction === 'sent' ? '->' : '<-'}
                 {' '}
-                {msg.sipMessage?.method}
-                {msg.sipMessage?.responseCode ? ` ${msg.sipMessage.responseCode}` : ''}
+                {formatMessageLabel(msg.sipMessage)}
               </span>
               {msg.sipMessage?.callId || msg.sipMessage?.note ? (
                 <>
@@ -200,7 +220,7 @@ export function ExecutionTimeline() {
             const markerId = isError ? 'url(#arrowhead-red)' : 'url(#arrowhead-blue)';
 
             // Label: method or responseCode
-            const label = msg.sipMessage.method || String(msg.sipMessage.responseCode || '');
+            const label = formatMessageLabel(msg.sipMessage);
             const labelX = (x1 + x2) / 2;
             const labelY = y - 5;
             const meta = formatMessageMeta(msg.sipMessage.callId, msg.sipMessage.note);

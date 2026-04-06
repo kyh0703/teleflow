@@ -115,6 +115,8 @@ type ManagedInstance struct {
 	registerTx registerTransaction
 }
 
+type sipTraceHandler func(instanceID, direction string, msg sip.Message)
+
 // InstanceManager는 diago SIP UA 인스턴스를 생성하고 관리한다
 type InstanceManager struct {
 	mu         sync.Mutex
@@ -124,6 +126,7 @@ type InstanceManager struct {
 	nextPort   int
 	maxRetries int
 	ctx        context.Context
+	traceFn    sipTraceHandler
 }
 
 // NewInstanceManager는 새로운 InstanceManager를 생성한다
@@ -141,6 +144,12 @@ func (im *InstanceManager) SetContext(ctx context.Context) {
 	im.mu.Lock()
 	defer im.mu.Unlock()
 	im.ctx = ctx
+}
+
+func (im *InstanceManager) SetSIPTraceHandler(fn sipTraceHandler) {
+	im.mu.Lock()
+	defer im.mu.Unlock()
+	im.traceFn = fn
 }
 
 // stringToCodecs는 코덱 이름 문자열 배열을 media.Codec 배열로 변환한다
@@ -260,6 +269,9 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) error {
 		createdInstances = append(createdInstances, managedInst)
 	}
 
+	sip.SIPDebug = true
+	sip.SIPDebugTracer(im)
+
 	return nil
 }
 
@@ -338,6 +350,77 @@ func (im *InstanceManager) StartServing(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+func (im *InstanceManager) SIPTraceRead(_ string, laddr string, _ string, sipmsg []byte) {
+	im.handleSIPTrace("received", laddr, sipmsg)
+}
+
+func (im *InstanceManager) SIPTraceWrite(_ string, laddr string, _ string, sipmsg []byte) {
+	im.handleSIPTrace("sent", laddr, sipmsg)
+}
+
+func (im *InstanceManager) handleSIPTrace(direction string, laddr string, sipmsg []byte) {
+	instanceID, traceFn := im.resolveTraceTarget(laddr)
+	if instanceID == "" || traceFn == nil {
+		return
+	}
+
+	msg, err := sip.ParseMessage(sipmsg)
+	if err != nil || !isTraceableCallMessage(msg) {
+		return
+	}
+
+	traceFn(instanceID, direction, msg)
+}
+
+func (im *InstanceManager) resolveTraceTarget(laddr string) (string, sipTraceHandler) {
+	port, err := parseTracePort(laddr)
+	if err != nil {
+		return "", nil
+	}
+
+	im.mu.Lock()
+	defer im.mu.Unlock()
+
+	for instanceID, inst := range im.instances {
+		if inst.Port == port {
+			return instanceID, im.traceFn
+		}
+	}
+
+	return "", nil
+}
+
+func parseTracePort(addr string) (int, error) {
+	_, portStr, err := net.SplitHostPort(strings.TrimSpace(addr))
+	if err != nil {
+		return 0, err
+	}
+
+	return strconv.Atoi(portStr)
+}
+
+func isTraceableCallMessage(msg sip.Message) bool {
+	switch m := msg.(type) {
+	case *sip.Request:
+		switch m.Method {
+		case sip.INVITE, sip.ACK, sip.BYE, sip.CANCEL, sip.REFER, sip.NOTIFY, sip.INFO, sip.UPDATE, sip.PRACK:
+			return true
+		default:
+			return false
+		}
+	case *sip.Response:
+		if cseq := m.CSeq(); cseq != nil {
+			switch cseq.MethodName {
+			case sip.INVITE, sip.ACK, sip.BYE, sip.CANCEL, sip.REFER, sip.NOTIFY, sip.INFO, sip.UPDATE, sip.PRACK:
+				return true
+			}
+		}
+		return false
+	default:
+		return false
+	}
 }
 
 func buildRegisterRecipient(config SipInstanceConfig) (sip.Uri, diago.RegisterOptions, error) {
@@ -795,6 +878,8 @@ func (im *InstanceManager) Cleanup() error {
 
 	im.instances = make(map[string]*ManagedInstance)
 	im.dnToID = make(map[string]string)
+	sip.SIPDebugTracer(nil)
+	sip.SIPDebug = false
 
 	// nextPort 리셋
 	im.nextPort = im.basePort
