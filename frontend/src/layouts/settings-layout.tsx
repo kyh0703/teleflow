@@ -13,7 +13,7 @@ function SettingsTabLink({
   to,
 }: {
   label: string;
-  to: '/settings/sip' | '/settings/general' | '/settings/media';
+  to: '/settings/sip' | '/settings/general';
 }) {
   return (
     <Link
@@ -60,7 +60,6 @@ function SettingsWorkspace({ activeTab, children }: SettingsWorkspaceProps) {
           <div className="space-y-1">
             <SettingsTabLink label={copy.tabs.general} to="/settings/general" />
             <SettingsTabLink label={copy.tabs.sip} to="/settings/sip" />
-            <SettingsTabLink label={copy.tabs.media} to="/settings/media" />
           </div>
         </aside>
         <Separator orientation="vertical" />

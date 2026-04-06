@@ -7,12 +7,10 @@ export const translations = {
       tabs: {
         general: 'General',
         sip: 'SIP',
-        media: 'Media',
       },
       titles: {
         general: 'General',
         sip: 'SIP Settings',
-        media: 'Media',
       },
       emptySelection: 'Select a settings category on the left.',
     },
@@ -35,11 +33,6 @@ export const translations = {
         en: 'English',
         ko: 'Korean',
       },
-    },
-    settingsMedia: {
-      emptyState: 'Global media settings will be added here in a future update.',
-      pendingTitle: 'Loading media settings...',
-      pendingDescription: 'Preparing the media settings screen.',
     },
     settingsSip: {
       sectionTitle: 'PBX Settings',
@@ -68,12 +61,10 @@ export const translations = {
       tabs: {
         general: 'General',
         sip: 'SIP',
-        media: 'Media',
       },
       titles: {
         general: 'General',
         sip: 'SIP 설정',
-        media: 'Media',
       },
       emptySelection: '왼쪽에서 설정 카테고리를 선택해 주세요.',
     },
@@ -97,11 +88,6 @@ export const translations = {
         ko: '한국어',
       },
     },
-    settingsMedia: {
-      emptyState: '전역 미디어 설정은 추후 업데이트에서 추가될 예정입니다.',
-      pendingTitle: '미디어 설정을 불러오는 중...',
-      pendingDescription: '미디어 설정 화면을 준비하고 있습니다.',
-    },
     settingsSip: {
       sectionTitle: 'PBX 설정',
       addButton: '추가',
@@ -111,7 +97,7 @@ export const translations = {
       removeConfirm: '"{name}" 인스턴스를 삭제할까요?',
       unnamedInstance: '이름 없는 SIP',
       removeSuccess: 'SIP 인스턴스를 삭제했습니다.',
-      emptyState: '아직 등록된 SIP 인스턴스가 없습니다. 우측 상단의 "추가" 버튼으로 시작하세요.',
+      emptyState: '아직 등록된 SIP 인스턴스가 없습니다. 오른쪽 상단의 "추가" 버튼으로 시작해 보세요.',
       deleteLabel: 'SIP 인스턴스 삭제',
       deleteTitle: '삭제',
     },
@@ -126,8 +112,8 @@ export const translations = {
 } satisfies Record<AppLocale, {
   settingsLayout: {
     title: string;
-    tabs: Record<'general' | 'sip' | 'media', string>;
-    titles: Record<'general' | 'sip' | 'media', string>;
+    tabs: Record<'general' | 'sip', string>;
+    titles: Record<'general' | 'sip', string>;
     emptySelection: string;
   };
   settingsGeneral: {
@@ -142,11 +128,6 @@ export const translations = {
     pendingDescription: string;
     themeOptions: Record<'system' | 'dark' | 'light', string>;
     languageOptions: Record<AppLocale, string>;
-  };
-  settingsMedia: {
-    emptyState: string;
-    pendingTitle: string;
-    pendingDescription: string;
   };
   settingsSip: {
     sectionTitle: string;
