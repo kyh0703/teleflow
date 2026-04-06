@@ -25,6 +25,8 @@ vi.mock('@xyflow/react', () => ({
       data-marker-end={markerEnd}
       data-marker-start={markerStart}
       data-stroke={String(style?.stroke)}
+      data-stroke-width={String(style?.strokeWidth)}
+      data-stroke-dasharray={String(style?.strokeDasharray)}
     />
   ),
   EdgeLabelRenderer: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -94,9 +96,32 @@ describe('BranchEdge', () => {
     });
     expect(screen.getByTestId('base-edge')).toHaveAttribute('data-path', 'M 16 24 C 32 24 64 96 128 96');
     expect(screen.getByTestId('base-edge')).toHaveAttribute('data-marker-end', 'url(#arrow)');
+    expect(screen.getByTestId('base-edge')).toHaveAttribute('data-stroke', '#cbd5e1');
     expect(screen.getByText('ok')).toHaveStyle({
       transform: 'translate(-50%, -50%) translate(72px, 50px)',
     });
+  });
+
+  it('uses a stronger highlight stroke when selected', () => {
+    const props: EdgeProps = {
+      id: 'edge-1',
+      source: 'source-1',
+      target: 'target-1',
+      sourceX: 16,
+      sourceY: 24,
+      sourcePosition: Position.Right,
+      targetX: 128,
+      targetY: 96,
+      targetPosition: Position.Left,
+      selected: true,
+      type: 'branch',
+    };
+
+    render(<BranchEdge {...props} />);
+
+    expect(screen.getByTestId('base-edge')).toHaveAttribute('data-stroke', '#0ea5e9');
+    expect(screen.getByTestId('base-edge')).toHaveAttribute('data-stroke-width', '2.5');
+    expect(screen.getByTestId('base-edge')).toHaveAttribute('data-stroke-dasharray', '6 4');
   });
 
   it('deletes the current edge from the context menu', () => {
