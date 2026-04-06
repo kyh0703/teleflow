@@ -1,10 +1,10 @@
-// 노드 실행 상태
+// ?몃뱶 ?ㅽ뻾 ?곹깭
 export type NodeExecutionStatus = 'pending' | 'running' | 'completed' | 'failed';
 
-// 시나리오 실행 상태
+// ?쒕굹由ъ삤 ?ㅽ뻾 ?곹깭
 export type ScenarioExecutionStatus = 'idle' | 'running' | 'completed' | 'failed' | 'stopped';
 
-// Wails 이벤트 이름 상수
+// Wails ?대깽???대쫫 ?곸닔
 export const EXECUTION_EVENTS = {
   NODE_STATE: 'scenario:node-state',
   ACTION_LOG: 'scenario:action-log',
@@ -16,27 +16,29 @@ export const EXECUTION_EVENTS = {
 
 export type ActionLogSource = 'action' | 'backend' | 'library';
 
-// SIP 메시지 상세 정보
+// SIP 硫붿떆吏 ?곸꽭 ?뺣낫
 export interface SIPMessageDetail {
   direction: 'sent' | 'received';
+  messageType?: 'request' | 'response';
   method?: string;          // INVITE, BYE, ACK, CANCEL
-  responseCode?: number;    // 200, 180, 404, 0 (해당없음)
+  responseCode?: number;    // 200, 180, 404, 0 (?대떦?놁쓬)
+  reasonPhrase?: string;    // Trying, Ringing, OK
   callId?: string;
   from?: string;
   to?: string;
   note?: string;
 }
 
-// 엣지 애니메이션 메시지
+// ?ｌ? ?좊땲硫붿씠??硫붿떆吏
 export interface EdgeAnimationMessage {
-  id: string;           // 고유 ID
+  id: string;           // 怨좎쑀 ID
   edgeId: string;       // XYFlow edge ID
-  method: string;       // SIP 메서드 (INVITE, BYE 등)
-  timestamp: number;    // 시작 타임스탬프
-  duration: number;     // 애니메이션 지속 시간 (ms), 기본 1000
+  method: string;       // SIP 硫붿꽌??(INVITE, BYE ??
+  timestamp: number;    // ?쒖옉 ??꾩뒪?ы봽
+  duration: number;     // ?좊땲硫붿씠??吏???쒓컙 (ms), 湲곕낯 1000
 }
 
-// Go -> Frontend 이벤트 페이로드 타입
+// Go -> Frontend ?대깽???섏씠濡쒕뱶 ???
 export interface NodeStateEvent {
   nodeId: string;
   previousState: NodeExecutionStatus;
@@ -75,7 +77,7 @@ export interface ScenarioStoppedEvent {
   timestamp: number;
 }
 
-// Store에서 사용하는 노드 상태
+// Store?먯꽌 ?ъ슜?섎뒗 ?몃뱶 ?곹깭
 export interface NodeExecutionState {
   nodeId: string;
   status: NodeExecutionStatus;
@@ -83,9 +85,9 @@ export interface NodeExecutionState {
   completedAt?: number;
 }
 
-// Store에서 사용하는 액션 로그
+// Store?먯꽌 ?ъ슜?섎뒗 ?≪뀡 濡쒓렇
 export interface ActionLog {
-  id: string;  // 고유 ID (timestamp + index)
+  id: string;  // 怨좎쑀 ID (timestamp + index)
   timestamp: number;
   nodeId: string;
   instanceId: string;

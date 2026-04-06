@@ -44,4 +44,33 @@ describe('ExecutionLog', () => {
     expect(screen.getByText('[4300]')).toBeInTheDocument()
     expect(screen.queryByText('[inst-1]')).not.toBeInTheDocument()
   })
+
+  it('renders traced SIP responses with status line labels', () => {
+    useExecutionStore.setState((state) => ({
+      ...state,
+      actionLogs: [
+        {
+          id: 'log-2',
+          timestamp: 101,
+          nodeId: '',
+          instanceId: 'inst-1',
+          instanceLabel: '4604',
+          message: 'SIP received 100 Trying',
+          level: 'info',
+          source: 'library',
+          sipMessage: {
+            direction: 'received',
+            messageType: 'response',
+            responseCode: 100,
+            reasonPhrase: 'Trying',
+            callId: 'sip-call-1',
+          },
+        },
+      ],
+    }))
+
+    render(<ExecutionLog />)
+
+    expect(screen.getAllByText(/100 Trying/).length).toBeGreaterThan(0)
+  })
 })

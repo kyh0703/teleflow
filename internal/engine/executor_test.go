@@ -662,6 +662,80 @@ func TestWithSIPMessage_EmptyNote(t *testing.T) {
 	}
 }
 
+func TestWithSIPTraceMessage_Request(t *testing.T) {
+	req := sip.NewRequest(sip.INVITE, sip.Uri{Scheme: "sip", User: "4603", Host: "pbx.example.com"})
+	callID := sip.CallIDHeader("sip-call-1")
+	req.AppendHeader(&callID)
+	req.AppendHeader(&sip.FromHeader{
+		Address: sip.Uri{Scheme: "sip", User: "4604", Host: "pbx.example.com"},
+		Params:  sip.NewParams(),
+	})
+	req.AppendHeader(&sip.ToHeader{
+		Address: sip.Uri{Scheme: "sip", User: "4603", Host: "pbx.example.com"},
+	})
+
+	data := map[string]interface{}{}
+	WithSIPTraceMessage("sent", req)(data)
+
+	sipMsg, ok := data["sipMessage"].(map[string]interface{})
+	if !ok {
+		t.Fatal("sipMessage not found in data")
+	}
+
+	if sipMsg["messageType"] != "request" {
+		t.Fatalf("expected request message type, got %#v", sipMsg["messageType"])
+	}
+	if sipMsg["method"] != "INVITE" {
+		t.Fatalf("expected INVITE method, got %#v", sipMsg["method"])
+	}
+	if sipMsg["callId"] != "sip-call-1" {
+		t.Fatalf("expected sip-call-1 callId, got %#v", sipMsg["callId"])
+	}
+	if sipMsg["from"] != "4604" {
+		t.Fatalf("expected from user 4604, got %#v", sipMsg["from"])
+	}
+	if sipMsg["to"] != "4603" {
+		t.Fatalf("expected to user 4603, got %#v", sipMsg["to"])
+	}
+}
+
+func TestWithSIPTraceMessage_Response(t *testing.T) {
+	req := sip.NewRequest(sip.INVITE, sip.Uri{Scheme: "sip", User: "4603", Host: "pbx.example.com"})
+	callID := sip.CallIDHeader("sip-call-2")
+	req.AppendHeader(&callID)
+	req.AppendHeader(&sip.FromHeader{
+		Address: sip.Uri{Scheme: "sip", User: "4604", Host: "pbx.example.com"},
+		Params:  sip.NewParams(),
+	})
+	req.AppendHeader(&sip.ToHeader{
+		Address: sip.Uri{Scheme: "sip", User: "4603", Host: "pbx.example.com"},
+	})
+	req.AppendHeader(&sip.CSeqHeader{SeqNo: 1, MethodName: sip.INVITE})
+
+	res := sip.NewResponseFromRequest(req, sip.StatusTrying, "Trying", nil)
+
+	data := map[string]interface{}{}
+	WithSIPTraceMessage("received", res)(data)
+
+	sipMsg, ok := data["sipMessage"].(map[string]interface{})
+	if !ok {
+		t.Fatal("sipMessage not found in data")
+	}
+
+	if sipMsg["messageType"] != "response" {
+		t.Fatalf("expected response message type, got %#v", sipMsg["messageType"])
+	}
+	if sipMsg["responseCode"] != sip.StatusTrying {
+		t.Fatalf("expected 100 response code, got %#v", sipMsg["responseCode"])
+	}
+	if sipMsg["reasonPhrase"] != "Trying" {
+		t.Fatalf("expected Trying reason phrase, got %#v", sipMsg["reasonPhrase"])
+	}
+	if sipMsg["callId"] != "sip-call-2" {
+		t.Fatalf("expected sip-call-2 callId, got %#v", sipMsg["callId"])
+	}
+}
+
 func TestWithCallID(t *testing.T) {
 	opt := WithCallID("primary")
 	data := map[string]interface{}{}

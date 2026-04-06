@@ -41,10 +41,14 @@ function formatSIPDetails(log: ActionLog): string {
     return '';
   }
 
+  const label =
+    log.sipMessage.messageType === 'response' && log.sipMessage.responseCode
+      ? `${log.sipMessage.responseCode}${log.sipMessage.reasonPhrase ? ` ${log.sipMessage.reasonPhrase}` : ''}`
+      : log.sipMessage.method || (log.sipMessage.responseCode ? String(log.sipMessage.responseCode) : '');
+
   const parts = [
     log.sipMessage.direction === 'sent' ? '->' : '<-',
-    log.sipMessage.method,
-    log.sipMessage.responseCode ? String(log.sipMessage.responseCode) : '',
+    label,
     log.sipMessage.callId ? `call=${log.sipMessage.callId}` : '',
     log.sipMessage.note ? `note=${log.sipMessage.note}` : '',
   ].filter(Boolean);
