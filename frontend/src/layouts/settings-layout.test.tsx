@@ -59,12 +59,10 @@ vi.mock('@/lib/i18n/provider', () => ({
         tabs: {
           general: 'General',
           sip: 'SIP',
-          media: 'Media',
         },
         titles: {
           general: 'General',
           sip: mocks.locale === 'en' ? 'SIP Settings' : 'SIP 설정',
-          media: 'Media',
         },
         emptySelection:
           mocks.locale === 'en'

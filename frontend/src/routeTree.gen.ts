@@ -15,7 +15,6 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as SettingsIndexRouteImport } from './routes/settings.index'
 import { Route as FlowIndexRouteImport } from './routes/flow.index'
 import { Route as SettingsSipRouteImport } from './routes/settings.sip'
-import { Route as SettingsMediaRouteImport } from './routes/settings.media'
 import { Route as SettingsGeneralRouteImport } from './routes/settings.general'
 import { Route as FlowIdRouteImport } from './routes/flow.$id'
 
@@ -49,11 +48,6 @@ const SettingsSipRoute = SettingsSipRouteImport.update({
   path: '/sip',
   getParentRoute: () => SettingsRoute,
 } as any)
-const SettingsMediaRoute = SettingsMediaRouteImport.update({
-  id: '/media',
-  path: '/media',
-  getParentRoute: () => SettingsRoute,
-} as any)
 const SettingsGeneralRoute = SettingsGeneralRouteImport.update({
   id: '/general',
   path: '/general',
@@ -71,7 +65,6 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRouteWithChildren
   '/flow/$id': typeof FlowIdRoute
   '/settings/general': typeof SettingsGeneralRoute
-  '/settings/media': typeof SettingsMediaRoute
   '/settings/sip': typeof SettingsSipRoute
   '/flow/': typeof FlowIndexRoute
   '/settings/': typeof SettingsIndexRoute
@@ -80,7 +73,6 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/flow/$id': typeof FlowIdRoute
   '/settings/general': typeof SettingsGeneralRoute
-  '/settings/media': typeof SettingsMediaRoute
   '/settings/sip': typeof SettingsSipRoute
   '/flow': typeof FlowIndexRoute
   '/settings': typeof SettingsIndexRoute
@@ -92,7 +84,6 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRouteWithChildren
   '/flow/$id': typeof FlowIdRoute
   '/settings/general': typeof SettingsGeneralRoute
-  '/settings/media': typeof SettingsMediaRoute
   '/settings/sip': typeof SettingsSipRoute
   '/flow/': typeof FlowIndexRoute
   '/settings/': typeof SettingsIndexRoute
@@ -105,7 +96,6 @@ export interface FileRouteTypes {
     | '/settings'
     | '/flow/$id'
     | '/settings/general'
-    | '/settings/media'
     | '/settings/sip'
     | '/flow/'
     | '/settings/'
@@ -114,7 +104,6 @@ export interface FileRouteTypes {
     | '/'
     | '/flow/$id'
     | '/settings/general'
-    | '/settings/media'
     | '/settings/sip'
     | '/flow'
     | '/settings'
@@ -125,7 +114,6 @@ export interface FileRouteTypes {
     | '/settings'
     | '/flow/$id'
     | '/settings/general'
-    | '/settings/media'
     | '/settings/sip'
     | '/flow/'
     | '/settings/'
@@ -181,13 +169,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsSipRouteImport
       parentRoute: typeof SettingsRoute
     }
-    '/settings/media': {
-      id: '/settings/media'
-      path: '/media'
-      fullPath: '/settings/media'
-      preLoaderRoute: typeof SettingsMediaRouteImport
-      parentRoute: typeof SettingsRoute
-    }
     '/settings/general': {
       id: '/settings/general'
       path: '/general'
@@ -219,14 +200,12 @@ const FlowRouteWithChildren = FlowRoute._addFileChildren(FlowRouteChildren)
 
 interface SettingsRouteChildren {
   SettingsGeneralRoute: typeof SettingsGeneralRoute
-  SettingsMediaRoute: typeof SettingsMediaRoute
   SettingsSipRoute: typeof SettingsSipRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
 }
 
 const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsGeneralRoute: SettingsGeneralRoute,
-  SettingsMediaRoute: SettingsMediaRoute,
   SettingsSipRoute: SettingsSipRoute,
   SettingsIndexRoute: SettingsIndexRoute,
 }
