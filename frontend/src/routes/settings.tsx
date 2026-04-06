@@ -5,9 +5,7 @@ function SettingsRouteComponent() {
   const location = useLocation();
   const activeTab = location.pathname.endsWith('/general')
     ? 'general'
-    : location.pathname.endsWith('/media')
-      ? 'media'
-      : location.pathname.endsWith('/sip')
+    : location.pathname.endsWith('/sip')
         ? 'sip'
         : null;
 

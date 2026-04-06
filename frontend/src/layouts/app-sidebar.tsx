@@ -55,7 +55,7 @@ export function AppSidebar() {
   const isFlowWorkspace = isFlowRoot || isFlowScenarioRoute;
 
   const handleNavigate = async (
-    to: '/flow' | '/settings/general' | '/settings/sip' | '/settings/media'
+    to: '/flow' | '/settings/general' | '/settings/sip'
   ) => {
     if (location.pathname === to) {
       return;
