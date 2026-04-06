@@ -37,6 +37,7 @@ export interface FlowEditorActions {
   addNode: (node: Node) => void;
   addElements: (nodes: Node[], edges: Edge[]) => void;
   removeNode: (nodeId: string) => void;
+  removeEdge: (edgeId: string) => void;
   removeSelectedElements: () => void;
   updateNodeData: (nodeId: string, data: Partial<any>) => void;
   setSelectedNode: (nodeId: string | null) => void;
@@ -428,6 +429,17 @@ export function useFlowEditorController(): FlowEditorContextValue {
         setSelectedNodeId((currentSelectedNodeId) =>
           currentSelectedNodeId === nodeId ? null : currentSelectedNodeId
         );
+        setCurrentScenarioDirty(true);
+      },
+      removeEdge: (edgeId) => {
+        const targetEdge = edgesRef.current.find((edge) => edge.id === edgeId);
+
+        if (!targetEdge) {
+          return;
+        }
+
+        pushHistory();
+        setEdges((currentEdges) => currentEdges.filter((edge) => edge.id !== edgeId));
         setCurrentScenarioDirty(true);
       },
       removeSelectedElements: () => {

@@ -3,7 +3,7 @@ import { useFlowEditorActions } from '../store/flow-editor-context';
 import { useSelect } from './use-select';
 
 export function useDelete() {
-  const { removeNode, removeSelectedElements, setSelectedNode } = useFlowEditorActions();
+  const { removeNode, removeEdge, removeSelectedElements, setSelectedNode } = useFlowEditorActions();
   const { isSelected } = useSelect();
 
   const deleteSelected = useCallback(() => {
@@ -19,5 +19,6 @@ export function useDelete() {
     canDelete: isSelected(),
     deleteSelected,
     deleteNode: removeNode,
+    deleteEdge: removeEdge,
   };
 }
