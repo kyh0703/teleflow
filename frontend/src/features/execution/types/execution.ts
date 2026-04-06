@@ -48,6 +48,7 @@ export interface ActionLogEvent {
   timestamp: number;
   nodeId: string;
   instanceId: string;
+  instanceLabel?: string;
   callId?: string;
   message: string;
   level: 'info' | 'warning' | 'error';
@@ -88,6 +89,7 @@ export interface ActionLog {
   timestamp: number;
   nodeId: string;
   instanceId: string;
+  instanceLabel?: string;
   callId?: string;
   message: string;
   level: 'info' | 'warning' | 'error';
