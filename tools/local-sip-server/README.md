@@ -69,7 +69,7 @@ docker compose -f tools/local-sip-server/compose.yml down -v
 
 ## Important Behavior Note
 
-SIPFLOW는 `MakeCall` 대상 번호가 다른 local SIP Instance DN과 일치하면 PBX를 거치지 않고 앱 내부 loopback URI로 직접 해석합니다.  
-즉, `1000 -> 1001` 같은 번호는 서버를 우회할 수 있습니다.
+SIPFLOW는 번호 기반 `MakeCall`을 source SIP Instance의 PBX 설정으로 해석합니다.  
+대상 번호가 다른 local SIP Instance DN과 일치해도 앱 내부 loopback URI로 PBX를 우회하지 않습니다.
 
-PBX를 반드시 경유해 테스트하려면 `600`, `700`, `701`, `702` 같은 helper extension을 사용하세요.
+`600`, `700`, `701`, `702` 같은 helper extension은 PBX가 제공하는 echo/forward 시나리오를 검증할 때 사용하세요.

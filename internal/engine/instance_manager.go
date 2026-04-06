@@ -675,7 +675,7 @@ func outboundURI(number, host, port, transport string) string {
 	return uri
 }
 
-// ResolveTarget는 번호(DN) 또는 SIP URI를 실제 호출 가능한 SIP URI로 변환한다.
+// ResolveTarget는 legacy fallback target을 실제 호출 가능한 SIP URI로 변환한다.
 func (im *InstanceManager) ResolveTarget(target string) (string, error) {
 	resolved := strings.TrimSpace(target)
 	if resolved == "" {
@@ -685,27 +685,10 @@ func (im *InstanceManager) ResolveTarget(target string) (string, error) {
 		return resolved, nil
 	}
 
-	im.mu.Lock()
-	defer im.mu.Unlock()
-
-	instanceID, exists := im.dnToID[resolved]
-	if !exists {
-		return "", fmt.Errorf("target DN not found: %s", resolved)
-	}
-
-	inst, exists := im.instances[instanceID]
-	if !exists {
-		return "", fmt.Errorf("instance not found for target DN: %s", resolved)
-	}
-
-	resolved = fmt.Sprintf("sip:%s@127.0.0.1:%d", inst.Config.DN, inst.Port)
-	if normalizeTransport(inst.Config.PBXTransport) == "tcp" {
-		resolved += ";transport=tcp"
-	}
-	return resolved, nil
+	return "", fmt.Errorf("target must use sip: URI")
 }
 
-// ResolveOutboundNumber는 source instance 기준으로 local DN 또는 external number를 실제 SIP URI로 변환한다.
+// ResolveOutboundNumber는 source instance 기준으로 번호를 PBX outbound SIP URI로 변환한다.
 func (im *InstanceManager) ResolveOutboundNumber(sourceInstanceID, number string) (string, error) {
 	resolvedNumber := strings.TrimSpace(number)
 	if resolvedNumber == "" {
@@ -715,19 +698,6 @@ func (im *InstanceManager) ResolveOutboundNumber(sourceInstanceID, number string
 	im.mu.Lock()
 	defer im.mu.Unlock()
 
-	if targetInstanceID, exists := im.dnToID[resolvedNumber]; exists {
-		inst, ok := im.instances[targetInstanceID]
-		if !ok {
-			return "", fmt.Errorf("instance not found for target DN: %s", resolvedNumber)
-		}
-
-		resolved := fmt.Sprintf("sip:%s@127.0.0.1:%d", inst.Config.DN, inst.Port)
-		if normalizeTransport(inst.Config.PBXTransport) == "tcp" {
-			resolved += ";transport=tcp"
-		}
-		return resolved, nil
-	}
-
 	sourceInstance, exists := im.instances[sourceInstanceID]
 	if !exists {
 		return "", fmt.Errorf("instance not found: %s", sourceInstanceID)
@@ -735,7 +705,7 @@ func (im *InstanceManager) ResolveOutboundNumber(sourceInstanceID, number string
 
 	host := strings.TrimSpace(sourceInstance.Config.PBXHost)
 	if host == "" {
-		return "", fmt.Errorf("external number requires PBX host")
+		return "", fmt.Errorf("outbound number requires PBX host")
 	}
 
 	return outboundURI(

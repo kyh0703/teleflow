@@ -93,7 +93,7 @@ docker compose -f tools/local-sip-server/compose.yml down -v
 | `701` | 등록된 `1000`로 라우팅 |
 | `702` | 등록된 `1002`로 라우팅 |
 
-중요: SIPFLOW는 `MakeCall` 대상 번호가 다른 local SIP Instance DN과 일치하면 PBX를 거치지 않고 앱 내부 loopback URI로 직접 해석합니다. PBX 경유 경로를 검증하려면 `600`, `700`, `701`, `702` 같은 helper extension을 사용하세요.
+중요: SIPFLOW는 번호 기반 `MakeCall`과 `BlindTransfer`를 항상 source SIP Instance의 PBX 설정으로 해석합니다. 다른 local SIP Instance DN과 번호가 같아도 앱 내부 loopback URI로 직통하지 않습니다. `600`, `700`, `701`, `702` 같은 helper extension은 PBX가 제공하는 echo/forward 시나리오를 검증할 때 사용하세요.
 
 ## 시나리오 작성 가이드
 
@@ -130,7 +130,7 @@ SIP 통화에서 능동적으로 수행하는 동작입니다.
 - 여기서 `number`는 숫자형이 아니라 string field name이며, `4300`, `4300_1`처럼 `_`를 포함한 값도 허용합니다.
 - `Answer`, `Release`, `Hold`, `Retrieve`는 별도 입력 필드가 없는 문맥 노드이며, `Assigned SIP Number`와 그래프 위치가 실행 의미를 결정합니다.
 - 내부 SIP Instance DN 추천과 외부 번호 직접 입력은 같은 `number` 문자열 하나로 저장되는 것으로 정의합니다.
-- 실행 시 `number`가 local DN과 일치하면 loopback local URI를 사용하고, 외부 번호면 source SIP Instance의 PBX 설정으로 outbound SIP URI를 구성합니다.
+- 실행 시 `number`는 local DN 여부와 무관하게 source SIP Instance의 PBX 설정으로 outbound SIP URI를 구성합니다. PBX Host가 없으면 번호 기반 발신은 실패합니다.
 - old scenario의 `targetUri` / `targetUser` / `targetHost`는 실행 호환성 fallback으로만 유지됩니다.
 
 ### 3. Event 노드 (노란색)
