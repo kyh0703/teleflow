@@ -57,7 +57,7 @@ function getRingClassName(status: NodeStatus) {
 const invisibleHandleClassName =
   '!h-3 !w-3 !rounded-full !border-0 !bg-slate-500 transition-colors';
 const selectedShellClassName =
-  'border-dashed border-slate-300/90 dark:border-slate-400 ring-1 ring-slate-200/70 dark:ring-slate-700/80';
+  'border-dashed border-sky-400 bg-sky-50/40 ring-2 ring-sky-200/80 dark:border-sky-300 dark:bg-sky-500/10 dark:ring-sky-400/35';
 
 export function NodeShell({
   nodeId,
