@@ -6,6 +6,7 @@ import {
   useExecutionStatus,
 } from '../store/execution-store';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
+import { usePersistFlowSession } from '@/features/scenario/hooks/use-persist-flow-session';
 import { useEngineApi } from '../hooks/use-engine-api';
 import { useEngineRunningSync } from '../hooks/use-engine-running-sync';
 
@@ -22,6 +23,7 @@ export function ExecutionToolbar() {
   const activeScenarioId = useExecutionActiveScenarioId();
   const { reset } = useExecutionActions();
   const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
+  const persistFlowSession = usePersistFlowSession();
   const { startScenario, stopScenario } = useEngineApi();
   useEngineRunningSync(currentScenarioId);
 
@@ -34,6 +36,11 @@ export function ExecutionToolbar() {
     }
 
     try {
+      const didPersist = await persistFlowSession();
+      if (!didPersist) {
+        return;
+      }
+
       reset();
       await startScenario(currentScenarioId);
     } catch (error) {

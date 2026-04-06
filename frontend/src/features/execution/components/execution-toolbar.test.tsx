@@ -1,0 +1,89 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { ExecutionToolbar } from './execution-toolbar'
+
+const mocks = vi.hoisted(() => ({
+  status: 'idle',
+  activeScenarioId: null as string | null,
+  currentScenarioId: 'scenario-1' as string | null,
+  persistFlowSession: vi.fn<() => Promise<boolean>>(),
+  resetExecution: vi.fn(),
+  startScenario: vi.fn<(scenarioId: string) => Promise<void>>(),
+  stopScenario: vi.fn<() => Promise<void>>(),
+}))
+
+vi.mock('../store/execution-store', () => ({
+  useExecutionStatus: () => mocks.status,
+  useExecutionActiveScenarioId: () => mocks.activeScenarioId,
+  useExecutionActions: () => ({
+    reset: mocks.resetExecution,
+  }),
+}))
+
+vi.mock('@/features/scenario/hooks/use-current-flow-scenario', () => ({
+  useCurrentFlowScenario: () => ({
+    scenarioId: mocks.currentScenarioId,
+    scenarioName: 'Scenario 1',
+    isFlowRoot: false,
+    isFlowScenarioRoute: true,
+  }),
+}))
+
+vi.mock('@/features/scenario/hooks/use-persist-flow-session', () => ({
+  usePersistFlowSession: () => mocks.persistFlowSession,
+}))
+
+vi.mock('../hooks/use-engine-api', () => ({
+  useEngineApi: () => ({
+    startScenario: mocks.startScenario,
+    stopScenario: mocks.stopScenario,
+  }),
+}))
+
+vi.mock('../hooks/use-engine-running-sync', () => ({
+  useEngineRunningSync: () => undefined,
+}))
+
+describe('ExecutionToolbar', () => {
+  afterEach(() => {
+    cleanup()
+  })
+
+  beforeEach(() => {
+    mocks.status = 'idle'
+    mocks.activeScenarioId = null
+    mocks.currentScenarioId = 'scenario-1'
+    mocks.persistFlowSession.mockReset()
+    mocks.persistFlowSession.mockResolvedValue(true)
+    mocks.resetExecution.mockReset()
+    mocks.startScenario.mockReset()
+    mocks.stopScenario.mockReset()
+  })
+
+  it('persists the current flow before starting the current scenario', async () => {
+    render(<ExecutionToolbar />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }))
+
+    await waitFor(() => {
+      expect(mocks.persistFlowSession).toHaveBeenCalledTimes(1)
+      expect(mocks.resetExecution).toHaveBeenCalledTimes(1)
+      expect(mocks.startScenario).toHaveBeenCalledWith('scenario-1')
+    })
+  })
+
+  it('does not start execution when persisting the current flow fails', async () => {
+    mocks.persistFlowSession.mockResolvedValue(false)
+
+    render(<ExecutionToolbar />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }))
+
+    await waitFor(() => {
+      expect(mocks.persistFlowSession).toHaveBeenCalledTimes(1)
+    })
+    expect(mocks.resetExecution).not.toHaveBeenCalled()
+    expect(mocks.startScenario).not.toHaveBeenCalled()
+  })
+})
