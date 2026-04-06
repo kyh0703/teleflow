@@ -51,7 +51,7 @@ func (e *EngineBinding) GetSupportedEvents() []string {
 
 // StartScenario starts a scenario execution
 func (e *EngineBinding) StartScenario(scenarioID string) error {
-	message := fmt.Sprintf("Starting scenario: %s", scenarioID)
+	message := fmt.Sprintf("Starting scenario: %s", e.engine.DescribeScenarioLabel(scenarioID))
 	logbridge.RuntimeInfo(e.ctx, message)
 	if err := e.engine.StartScenario(scenarioID); err != nil {
 		logbridge.RuntimeError(e.ctx, "Failed to start scenario", err)

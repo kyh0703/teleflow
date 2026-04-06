@@ -14,6 +14,23 @@ type ScenarioBinding struct {
 	repo *scenario.Repository
 }
 
+func scenarioLogLabel(name, fallback string) string {
+	if name != "" {
+		return name
+	}
+
+	return fallback
+}
+
+func (s *ScenarioBinding) describeScenario(id string) string {
+	scn, err := s.repo.LoadScenario(id)
+	if err != nil {
+		return id
+	}
+
+	return scenarioLogLabel(scn.Name, id)
+}
+
 // NewScenarioBinding creates a new ScenarioBinding instance
 func NewScenarioBinding(repo *scenario.Repository) *ScenarioBinding {
 	return &ScenarioBinding{
@@ -37,14 +54,15 @@ func (s *ScenarioBinding) CreateScenario(name string) (*ScenarioDTO, error) {
 		return nil, err
 	}
 
-	successMessage := fmt.Sprintf("Scenario created: %s (ID: %s)", name, sc.ID)
+	successMessage := fmt.Sprintf("Scenario created: %s", scenarioLogLabel(sc.Name, name))
 	logbridge.RuntimeInfo(s.ctx, successMessage)
 	return newScenarioDTO(sc), nil
 }
 
 // SaveScenario saves the flow data for an existing scenario
 func (s *ScenarioBinding) SaveScenario(id, flowData string) error {
-	message := fmt.Sprintf("Saving scenario: %s", id)
+	scenarioLabel := s.describeScenario(id)
+	message := fmt.Sprintf("Saving scenario: %s", scenarioLabel)
 	logbridge.RuntimeInfo(s.ctx, message)
 
 	err := s.repo.SaveScenario(id, flowData)
@@ -53,14 +71,15 @@ func (s *ScenarioBinding) SaveScenario(id, flowData string) error {
 		return err
 	}
 
-	successMessage := fmt.Sprintf("Scenario saved: %s", id)
+	successMessage := fmt.Sprintf("Scenario saved: %s", scenarioLabel)
 	logbridge.RuntimeInfo(s.ctx, successMessage)
 	return nil
 }
 
 // LoadScenario loads a scenario by ID
 func (s *ScenarioBinding) LoadScenario(id string) (*ScenarioDTO, error) {
-	message := fmt.Sprintf("Loading scenario: %s", id)
+	scenarioLabel := s.describeScenario(id)
+	message := fmt.Sprintf("Loading scenario: %s", scenarioLabel)
 	logbridge.RuntimeInfo(s.ctx, message)
 
 	sc, err := s.repo.LoadScenario(id)
@@ -69,7 +88,7 @@ func (s *ScenarioBinding) LoadScenario(id string) (*ScenarioDTO, error) {
 		return nil, err
 	}
 
-	successMessage := fmt.Sprintf("Scenario loaded: %s", id)
+	successMessage := fmt.Sprintf("Scenario loaded: %s", scenarioLogLabel(sc.Name, scenarioLabel))
 	logbridge.RuntimeInfo(s.ctx, successMessage)
 	return newScenarioDTO(sc), nil
 }
@@ -96,7 +115,8 @@ func (s *ScenarioBinding) ListScenarios() ([]ScenarioListItemDTO, error) {
 
 // DeleteScenario deletes a scenario by ID
 func (s *ScenarioBinding) DeleteScenario(id string) error {
-	message := fmt.Sprintf("Deleting scenario: %s", id)
+	scenarioLabel := s.describeScenario(id)
+	message := fmt.Sprintf("Deleting scenario: %s", scenarioLabel)
 	logbridge.RuntimeInfo(s.ctx, message)
 
 	err := s.repo.DeleteScenario(id)
@@ -105,14 +125,15 @@ func (s *ScenarioBinding) DeleteScenario(id string) error {
 		return err
 	}
 
-	successMessage := fmt.Sprintf("Scenario deleted: %s", id)
+	successMessage := fmt.Sprintf("Scenario deleted: %s", scenarioLabel)
 	logbridge.RuntimeInfo(s.ctx, successMessage)
 	return nil
 }
 
 // RenameScenario renames a scenario
 func (s *ScenarioBinding) RenameScenario(id, newName string) error {
-	message := fmt.Sprintf("Renaming scenario %s to: %s", id, newName)
+	previousLabel := s.describeScenario(id)
+	message := fmt.Sprintf("Renaming scenario %s -> %s", previousLabel, newName)
 	logbridge.RuntimeInfo(s.ctx, message)
 
 	err := s.repo.RenameScenario(id, newName)
@@ -121,7 +142,7 @@ func (s *ScenarioBinding) RenameScenario(id, newName string) error {
 		return err
 	}
 
-	successMessage := fmt.Sprintf("Scenario renamed: %s -> %s", id, newName)
+	successMessage := fmt.Sprintf("Scenario renamed: %s -> %s", previousLabel, newName)
 	logbridge.RuntimeInfo(s.ctx, successMessage)
 	return nil
 }
