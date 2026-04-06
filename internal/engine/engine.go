@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -13,18 +14,20 @@ import (
 
 // Engine는 시나리오 실행 엔진
 type Engine struct {
-	ctx        context.Context
-	repo       *scenario.Repository
-	emitter    EventEmitter
-	im         *InstanceManager
-	executor   *Executor
-	mu         sync.Mutex
-	running    bool
-	scenarioID string
-	cancelFunc context.CancelFunc
-	runDone    chan struct{}
-	terminal   scenarioTerminalState
-	wg         sync.WaitGroup
+	ctx            context.Context
+	repo           *scenario.Repository
+	emitter        EventEmitter
+	im             *InstanceManager
+	executor       *Executor
+	mu             sync.Mutex
+	running        bool
+	scenarioID     string
+	scenarioName   string
+	instanceLabels map[string]string
+	cancelFunc     context.CancelFunc
+	runDone        chan struct{}
+	terminal       scenarioTerminalState
+	wg             sync.WaitGroup
 }
 
 type scenarioTerminalState string
@@ -54,6 +57,38 @@ func (e *Engine) SetContext(ctx context.Context) {
 // SetEventEmitter는 테스트 등에서 커스텀 EventEmitter를 주입할 수 있도록 한다
 func (e *Engine) SetEventEmitter(emitter EventEmitter) {
 	e.emitter = emitter
+}
+
+func preferLogLabel(primary, fallback string) string {
+	trimmedPrimary := strings.TrimSpace(primary)
+	if trimmedPrimary != "" {
+		return trimmedPrimary
+	}
+
+	return strings.TrimSpace(fallback)
+}
+
+func buildInstanceLogLabels(graph *ExecutionGraph) map[string]string {
+	labels := make(map[string]string, len(graph.Instances))
+	for instanceID, chain := range graph.Instances {
+		labels[instanceID] = preferLogLabel(chain.Config.DN, preferLogLabel(chain.Config.Label, instanceID))
+	}
+
+	return labels
+}
+
+func (e *Engine) DescribeScenarioLabel(scenarioID string) string {
+	fallback := strings.TrimSpace(scenarioID)
+	if fallback == "" || e.repo == nil {
+		return fallback
+	}
+
+	scn, err := e.repo.LoadScenario(scenarioID)
+	if err != nil {
+		return fallback
+	}
+
+	return preferLogLabel(scn.Name, fallback)
 }
 
 // StartScenario는 시나리오 실행을 시작한다
@@ -99,6 +134,8 @@ func (e *Engine) StartScenario(scenarioID string) error {
 
 	e.mu.Lock()
 	e.scenarioID = scenarioID
+	e.scenarioName = preferLogLabel(scn.Name, scenarioID)
+	e.instanceLabels = buildInstanceLogLabels(graph)
 	e.cancelFunc = cancel
 	e.runDone = make(chan struct{})
 	e.terminal = terminalStateRunning
@@ -203,6 +240,8 @@ func (e *Engine) StartScenario(scenarioID string) error {
 		runDone := e.runDone
 		e.running = false
 		e.scenarioID = ""
+		e.scenarioName = ""
+		e.instanceLabels = nil
 		e.cancelFunc = nil
 		e.runDone = nil
 		e.terminal = ""
@@ -266,6 +305,8 @@ func (e *Engine) cleanupOnError() {
 	e.mu.Lock()
 	e.running = false
 	e.scenarioID = ""
+	e.scenarioName = ""
+	e.instanceLabels = nil
 	e.cancelFunc = nil
 	e.runDone = nil
 	e.terminal = ""
