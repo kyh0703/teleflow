@@ -56,7 +56,8 @@ function getRingClassName(status: NodeStatus) {
 
 const invisibleHandleClassName =
   '!h-3 !w-3 !rounded-full !border-0 !bg-slate-500 transition-colors';
-const selectedShellClassName = 'border-dashed border-slate-300 dark:border-slate-700';
+const selectedShellClassName =
+  'border-dashed border-slate-300/90 dark:border-slate-600 ring-1 ring-slate-200/70 dark:ring-slate-700/80';
 
 export function NodeShell({
   nodeId,
@@ -93,7 +94,7 @@ export function NodeShell({
       <div
         data-testid="node-shell"
         className={cn(
-          'relative min-w-[220px] rounded-[18px] border border-border bg-card text-left shadow-[0_1px_2px_rgba(15,23,42,0.06),0_10px_28px_rgba(15,23,42,0.06)] transition-[box-shadow,border-color,transform] duration-150',
+          'relative min-w-[220px] rounded-[14px] border border-border bg-card text-left shadow-[0_1px_2px_rgba(15,23,42,0.06),0_10px_28px_rgba(15,23,42,0.06)] transition-[box-shadow,border-color,transform] duration-150',
           toneTheme?.shellClass,
           selected && selectedShellClassName,
           getRingClassName(status),
@@ -122,7 +123,7 @@ export function NodeShell({
           isConnectableEnd={false}
         />
 
-        <div className="relative z-10 mx-3 my-2 rounded-[14px]">
+        <div className="relative z-10 mx-3 my-2 rounded-[10px]">
           <div
             data-testid="node-shell-header"
             className={cn(
