@@ -19,6 +19,7 @@ import { toast } from 'sonner';
 import { LoadScenario, SaveScenario } from '../../../../../wailsjs/go/binding/ScenarioBinding';
 import { useUndoRedo, type FlowSnapshot } from '../hooks/use-undo-redo';
 import { stripStoredSipInstanceIds } from '../lib/instance-assignment';
+import { applyEventTimeoutDefaults } from '../lib/event-defaults';
 import type { ValidationError } from '../lib/validation';
 import { getHelperLines } from '../lib/helper-line';
 import { buildFlowEdgeID } from '../lib/flow-ids';
@@ -82,7 +83,7 @@ function parseFlowJSON(json: string): FlowSnapshot {
 
   return {
     nodes: Array.isArray(parsed.nodes)
-      ? stripNodeDragHandle(stripStoredSipInstanceIds(parsed.nodes))
+      ? stripNodeDragHandle(applyEventTimeoutDefaults(stripStoredSipInstanceIds(parsed.nodes)))
       : [],
     edges: Array.isArray(parsed.edges)
       ? parsed.edges.map((edge) => ({
@@ -169,7 +170,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
   );
 
   const toFlowJSON = useCallback(() => {
-    const nodesWithPbxSnapshot = stripStoredSipInstanceIds(nodesRef.current).map((node) => {
+    const nodesWithPbxSnapshot = applyEventTimeoutDefaults(stripStoredSipInstanceIds(nodesRef.current)).map((node) => {
       if (node.type !== 'sipInstance') {
         return node;
       }

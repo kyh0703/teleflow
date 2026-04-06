@@ -72,6 +72,24 @@ describe('EventNode', () => {
     expect(state.nodeShellProps[state.nodeShellProps.length - 1]?.summary).toBeNull();
   });
 
+  it('uses the default 10 second timeout when an inline event timeout is missing', () => {
+    render(
+      <EventNode
+        {...({
+          id: 'evt-10s',
+          type: 'event',
+          selected: false,
+          data: {
+            label: 'Incoming',
+            event: 'INCOMING',
+          },
+        } as any)}
+      />
+    );
+
+    expect(screen.getByLabelText('INCOMING delay')).toHaveValue(10000);
+  });
+
   it('clamps non-positive timeout input to 1 millisecond', () => {
     render(
       <EventNode
