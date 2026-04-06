@@ -31,6 +31,20 @@ vi.mock('../../hooks/use-delete', () => ({
   }),
 }));
 
+vi.mock('../builder-delete-context-menu', () => ({
+  BuilderDeleteContextMenu: ({
+    children,
+    onDelete,
+  }: {
+    children: React.ReactNode;
+    onDelete: () => void;
+  }) => (
+    <div data-testid="builder-delete-context-menu" onContextMenu={() => onDelete()}>
+      {children}
+    </div>
+  ),
+}));
+
 vi.mock('../limit-handle', () => ({
   LimitHandle: ({
     className,
@@ -318,6 +332,26 @@ describe('NodeShell side handles', () => {
     );
 
     fireEvent.click(screen.getByTestId('node-shell-delete'));
+
+    expect(deleteNode).toHaveBeenCalledWith('node-1');
+    expect(deleteSelected).not.toHaveBeenCalled();
+  });
+
+  it('deletes the current node from the context menu', () => {
+    deleteSelected.mockReset();
+    deleteNode.mockReset();
+    storeState.connection.inProgress = false;
+    storeState.connection.fromNode = null;
+
+    render(
+      <NodeShell
+        nodeId="node-1"
+        title="Answer"
+        icon={<span>icon</span>}
+      />
+    );
+
+    fireEvent.contextMenu(screen.getByTestId('builder-delete-context-menu'));
 
     expect(deleteNode).toHaveBeenCalledWith('node-1');
     expect(deleteSelected).not.toHaveBeenCalled();

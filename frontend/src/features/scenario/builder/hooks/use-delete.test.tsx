@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDelete } from './use-delete';
 
 const removeNode = vi.fn();
+const removeEdge = vi.fn();
 const removeSelectedElements = vi.fn();
 const setSelectedNode = vi.fn();
 const isSelected = vi.fn();
@@ -11,6 +12,7 @@ const isSelected = vi.fn();
 vi.mock('../store/flow-editor-context', () => ({
   useFlowEditorActions: () => ({
     removeNode,
+    removeEdge,
     removeSelectedElements,
     setSelectedNode,
   }),
@@ -54,6 +56,15 @@ describe('useDelete', () => {
     result.current.deleteNode('node-1');
 
     expect(removeNode).toHaveBeenCalledWith('node-1');
+    expect(removeSelectedElements).not.toHaveBeenCalled();
+  });
+
+  it('deletes a specific edge directly', () => {
+    const { result } = renderHook(() => useDelete());
+
+    result.current.deleteEdge('edge-1');
+
+    expect(removeEdge).toHaveBeenCalledWith('edge-1');
     expect(removeSelectedElements).not.toHaveBeenCalled();
   });
 });

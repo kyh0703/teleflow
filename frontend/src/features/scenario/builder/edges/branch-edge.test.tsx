@@ -5,6 +5,7 @@ import { Position, type EdgeProps } from '@xyflow/react';
 import { BranchEdge } from './branch-edge';
 
 const getBezierPath = vi.fn((_params: unknown) => ['M 16 24 C 32 24 64 96 128 96', 72, 60] as const);
+const deleteEdge = vi.fn();
 
 vi.mock('@xyflow/react', () => ({
   BaseEdge: ({
@@ -39,6 +40,26 @@ vi.mock('@/features/execution/store/execution-store', () => ({
   useExecutionActions: () => ({
     removeEdgeAnimation: vi.fn(),
   }),
+}));
+
+vi.mock('../hooks/use-delete', () => ({
+  useDelete: () => ({
+    deleteEdge,
+  }),
+}));
+
+vi.mock('../components/builder-delete-context-menu', () => ({
+  BuilderDeleteContextMenu: ({
+    children,
+    onDelete,
+  }: {
+    children: React.ReactNode;
+    onDelete: () => void;
+  }) => (
+    <g data-testid="builder-delete-context-menu" onContextMenu={() => onDelete()}>
+      {children}
+    </g>
+  ),
 }));
 
 describe('BranchEdge', () => {
@@ -76,5 +97,29 @@ describe('BranchEdge', () => {
     expect(screen.getByText('ok')).toHaveStyle({
       transform: 'translate(-50%, -50%) translate(72px, 50px)',
     });
+  });
+
+  it('deletes the current edge from the context menu', () => {
+    const props: EdgeProps = {
+      id: 'edge-1',
+      source: 'source-1',
+      target: 'target-1',
+      sourceX: 16,
+      sourceY: 24,
+      sourcePosition: Position.Right,
+      targetX: 128,
+      targetY: 96,
+      targetPosition: Position.Left,
+      selected: false,
+      type: 'branch',
+    };
+
+    render(<BranchEdge {...props} />);
+
+    screen.getByTestId('builder-delete-context-menu').dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true })
+    );
+
+    expect(deleteEdge).toHaveBeenCalledWith('edge-1');
   });
 });
