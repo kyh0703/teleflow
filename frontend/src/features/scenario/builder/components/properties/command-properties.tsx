@@ -4,6 +4,7 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
 import { toast } from 'sonner';
 import { useFlowEditorEdges, useFlowEditorNodes } from '../../store/flow-editor-context';
 import { getAssignedInstanceNode } from '../../lib/instance-assignment';
@@ -53,8 +54,7 @@ export function CommandProperties({ node, onUpdate }: CommandPropertiesProps) {
 
   const playAudioPlaybackMode = data.playbackMode === 'loop' ? 'loop' : 'input_timeout';
   const playAudioDurationValue = data.timeout ?? DEFAULT_PLAY_AUDIO_TIMEOUT;
-  const playAudioDurationLabel =
-    playAudioPlaybackMode === 'loop' ? 'Loop Duration (ms)' : 'User Input Timeout (ms)';
+  const isInputTimeoutMode = playAudioPlaybackMode === 'input_timeout';
 
   return (
     <div className="space-y-4 nodrag">
@@ -96,40 +96,44 @@ export function CommandProperties({ node, onUpdate }: CommandPropertiesProps) {
 
           <div className="space-y-2">
             <Label>Playback Mode</Label>
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant={playAudioPlaybackMode === 'loop' ? 'default' : 'outline'}
-                onClick={() => onUpdate({ playbackMode: 'loop', timeout: playAudioDurationValue })}
-              >
-                Loop
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={playAudioPlaybackMode === 'input_timeout' ? 'default' : 'outline'}
-                onClick={() => onUpdate({ playbackMode: 'input_timeout', timeout: playAudioDurationValue })}
-              >
-                User Input Timeout
-              </Button>
+            <div className="flex items-center justify-between rounded-md border px-3 py-2">
+              <div className="space-y-0.5">
+                <div className="text-sm font-medium">User Input Timeout</div>
+                <p className="text-xs text-muted-foreground">
+                  Turn on to stop playback after a timeout instead of looping.
+                </p>
+              </div>
+              <Switch
+                aria-label="Enable user input timeout"
+                checked={isInputTimeoutMode}
+                onCheckedChange={(checked) =>
+                  onUpdate({
+                    playbackMode: checked ? 'input_timeout' : 'loop',
+                    timeout: playAudioDurationValue,
+                  })
+                }
+              />
             </div>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="playAudioTimeout">{playAudioDurationLabel}</Label>
-            <Input
-              id="playAudioTimeout"
-              aria-label={playAudioDurationLabel}
-              type="number"
-              min={1}
-              step={100}
-              value={playAudioDurationValue}
-              onChange={(event) => onUpdate({ timeout: normalizePositiveMilliseconds(event.target.value) })}
-              placeholder={String(DEFAULT_PLAY_AUDIO_TIMEOUT)}
-            />
-            <p className="text-xs text-muted-foreground">Set the duration in milliseconds for the selected playback mode.</p>
-          </div>
+          {isInputTimeoutMode ? (
+            <div className="space-y-2">
+              <Label htmlFor="playAudioTimeout">User Input Timeout (ms)</Label>
+              <Input
+                id="playAudioTimeout"
+                aria-label="User Input Timeout (ms)"
+                type="number"
+                min={1}
+                step={100}
+                value={playAudioDurationValue}
+                onChange={(event) => onUpdate({ timeout: normalizePositiveMilliseconds(event.target.value) })}
+                placeholder={String(DEFAULT_PLAY_AUDIO_TIMEOUT)}
+              />
+              <p className="text-xs text-muted-foreground">
+                Set the duration in milliseconds before playback stops waiting for user input.
+              </p>
+            </div>
+          ) : null}
         </div>
       )}
 
