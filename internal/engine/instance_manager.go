@@ -227,9 +227,9 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) error {
 
 		options := []diago.DiagoOption{
 			diago.WithTransport(diago.Transport{
-				Transport: transport,
-				BindHost:  bindHost,
-				BindPort:  port,
+				Transport:    transport,
+				BindHost:     bindHost,
+				BindPort:     port,
 				ExternalHost: resolveExternalHost(chain.Config, bindHost),
 				ExternalPort: port,
 			}),
@@ -510,6 +510,49 @@ func buildRegisterClientRequest(inst *ManagedInstance, recipient sip.Uri, opts d
 	}
 
 	return client, req, nil
+}
+
+func buildOutboundInviteOptions(inst *ManagedInstance) (diago.InviteOptions, error) {
+	dn := strings.TrimSpace(inst.Config.DN)
+	if dn == "" {
+		return diago.InviteOptions{}, fmt.Errorf("outbound invite requires DN")
+	}
+
+	fromHost := strings.TrimSpace(inst.Config.PBXHost)
+	if fromHost == "" {
+		fromHost = resolveExternalHost(inst.Config, resolveBindHost(inst.Config))
+	}
+
+	contactURI := sip.Uri{
+		Scheme: "sip",
+		User:   dn,
+		Host:   resolveExternalHost(inst.Config, resolveBindHost(inst.Config)),
+		Port:   inst.Port,
+	}
+	if normalizeTransport(inst.Config.PBXTransport) == "tcp" {
+		contactURI.UriParams = sip.NewParams()
+		contactURI.UriParams.Add("transport", "tcp")
+	}
+
+	fromParams := sip.NewParams()
+	fromParams.Add("tag", sip.GenerateTagN(16))
+
+	return diago.InviteOptions{
+		Headers: []sip.Header{
+			&sip.FromHeader{
+				DisplayName: dn,
+				Address: sip.Uri{
+					Scheme: "sip",
+					User:   dn,
+					Host:   fromHost,
+				},
+				Params: fromParams,
+			},
+			&sip.ContactHeader{
+				Address: contactURI,
+			},
+		},
+	}, nil
 }
 
 func buildRegisterAddressOfRecord(config SipInstanceConfig) (sip.Uri, error) {
