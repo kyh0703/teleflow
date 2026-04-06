@@ -353,6 +353,7 @@ func (ex *Executor) executeMakeCall(ctx context.Context, instanceID string, node
 
 	var (
 		resolvedTargetURI string
+		inviteOpts        diago.InviteOptions
 		err               error
 	)
 	if strings.TrimSpace(node.Number) != "" {
@@ -385,6 +386,12 @@ func (ex *Executor) executeMakeCall(ctx context.Context, instanceID string, node
 	if err != nil {
 		return fmt.Errorf("failed to get instance: %w", err)
 	}
+	if strings.TrimSpace(node.Number) != "" {
+		inviteOpts, err = buildOutboundInviteOptions(instance)
+		if err != nil {
+			return fmt.Errorf("failed to build outbound invite options: %w", err)
+		}
+	}
 
 	// 타임아웃 설정 (기본 30초)
 	timeout := 30 * time.Second
@@ -395,7 +402,7 @@ func (ex *Executor) executeMakeCall(ctx context.Context, instanceID string, node
 	defer cancel()
 
 	// Invite 호출
-	dialog, err := instance.UA.Invite(timeoutCtx, recipient, diago.InviteOptions{})
+	dialog, err := instance.UA.Invite(timeoutCtx, recipient, inviteOpts)
 	if err != nil {
 		return fmt.Errorf("Invite failed: %w", err)
 	}

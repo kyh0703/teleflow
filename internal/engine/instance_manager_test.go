@@ -10,6 +10,7 @@ import (
 
 	"github.com/emiago/diago"
 	"github.com/emiago/diago/media"
+	"github.com/emiago/sipgo/sip"
 )
 
 func TestAllocatePort_Sequential(t *testing.T) {
@@ -512,7 +513,7 @@ func TestResolveOutboundNumber_LocalDNUsesSourcePBX(t *testing.T) {
 			PBXPort:      "5070",
 			PBXTransport: "TCP",
 		},
-		Port:   15100,
+		Port: 15100,
 	}
 	im.instances["target"] = &ManagedInstance{
 		Config: SipInstanceConfig{ID: "target", DN: "200", PBXTransport: "TCP"},
@@ -576,6 +577,53 @@ func TestResolveOutboundNumber_ExternalRequiresPBXHost(t *testing.T) {
 	_, err := im.ResolveOutboundNumber("source", "999")
 	if err == nil {
 		t.Fatal("expected PBX host error")
+	}
+}
+
+func TestBuildOutboundInviteOptions_UsesDNForFromAndContact(t *testing.T) {
+	inst := &ManagedInstance{
+		Config: SipInstanceConfig{
+			DN:           "4604",
+			PBXHost:      "100.100.108.151",
+			PBXTransport: "TCP",
+		},
+		Port: 15060,
+	}
+
+	opts, err := buildOutboundInviteOptions(inst)
+	if err != nil {
+		t.Fatalf("buildOutboundInviteOptions failed: %v", err)
+	}
+
+	req := sip.NewRequest(sip.INVITE, sip.Uri{Scheme: "sip", User: "4603", Host: "100.100.108.151", Port: 5060})
+	for _, header := range opts.Headers {
+		req.AppendHeader(header)
+	}
+
+	if from := req.From(); from == nil || from.Address.User != "4604" || from.Address.Host != "100.100.108.151" {
+		t.Fatalf("unexpected From header: %#v", from)
+	}
+	if contact := req.Contact(); contact == nil || contact.Address.User != "4604" || contact.Address.Port != 15060 {
+		t.Fatalf("unexpected Contact header: %#v", contact)
+	} else {
+		transport, ok := contact.Address.UriParams.Get("transport")
+		if !ok || transport != "tcp" {
+			t.Fatalf("expected tcp contact transport, got %#v", contact)
+		}
+	}
+}
+
+func TestBuildOutboundInviteOptions_RequiresDN(t *testing.T) {
+	inst := &ManagedInstance{
+		Config: SipInstanceConfig{
+			PBXHost: "100.100.108.151",
+		},
+		Port: 15060,
+	}
+
+	_, err := buildOutboundInviteOptions(inst)
+	if err == nil {
+		t.Fatal("expected DN error")
 	}
 }
 
