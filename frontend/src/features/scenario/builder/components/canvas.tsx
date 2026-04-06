@@ -44,6 +44,7 @@ import type { EdgeAnimationMessage } from '@/features/execution/types/execution'
 import { formatEventLabel } from '../lib/event-label';
 import { createFlowNodeID } from '../lib/flow-ids';
 import { getIncomingProgressEdge } from '../lib/execution-progress';
+import { applyEventTimeoutDefault } from '../lib/event-defaults';
 
 export function Canvas() {
   const { screenToFlowPosition } = useReactFlow();
@@ -137,12 +138,12 @@ export function Canvas() {
       nodeData = { label: `${dragType} node` };
     }
 
-    const newNode: Node = {
+    const newNode = applyEventTimeoutDefault({
       id: createFlowNodeID(),
       type: nodeType,
       position,
       data: nodeData,
-    };
+    } as Node);
 
     addNode(newNode);
   };

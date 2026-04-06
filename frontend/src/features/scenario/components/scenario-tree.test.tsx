@@ -249,16 +249,35 @@ describe('ScenarioTree flow persistence', () => {
   })
 
   it('runs a scenario directly from the row action without switching selection', async () => {
+    mocks.isDirty = true
+
     render(<ScenarioTree />)
 
     await screen.findAllByText('Scenario 2')
     fireEvent.click(screen.getAllByTitle('Run scenario')[1])
 
     await waitFor(() => {
+      expect(mocks.saveNow).toHaveBeenCalledTimes(1)
       expect(mocks.resetExecution).toHaveBeenCalled()
       expect(mocks.startScenario).toHaveBeenCalledWith('scenario-2')
     })
     expect(mocks.navigate).not.toHaveBeenCalled()
+  })
+
+  it('does not run a scenario when saving the current flow fails first', async () => {
+    mocks.isDirty = true
+    mocks.saveNow.mockRejectedValue(new Error('save failed'))
+
+    render(<ScenarioTree />)
+
+    await screen.findAllByText('Scenario 2')
+    fireEvent.click(screen.getAllByTitle('Run scenario')[1])
+
+    await waitFor(() => {
+      expect(mocks.saveNow).toHaveBeenCalledTimes(1)
+    })
+    expect(mocks.resetExecution).not.toHaveBeenCalled()
+    expect(mocks.startScenario).not.toHaveBeenCalled()
   })
 
   it('stops the running scenario from the matching row action', async () => {
