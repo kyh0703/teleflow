@@ -38,8 +38,9 @@ export function BranchEdge({
 
   const edgeData = data as BranchEdgeData | undefined;
   const branchType = edgeData?.branchType;
-  const color = branchType === 'failure' ? '#e7a7b3' : '#cbd5e1';
-  const strokeDasharray = selected ? '5 5' : branchType === 'failure' ? '6 6' : undefined;
+  const color = selected ? '#0ea5e9' : branchType === 'failure' ? '#e7a7b3' : '#cbd5e1';
+  const strokeDasharray = selected ? '6 4' : branchType === 'failure' ? '6 6' : undefined;
+  const strokeWidth = selected ? 2.5 : 1.5;
   const label = edgeData?.condition ?? (branchType === 'failure' ? 'failure' : undefined);
 
   useEffect(() => {
@@ -70,7 +71,7 @@ export function BranchEdge({
             style={{
               ...style,
               stroke: color,
-              strokeWidth: 1.5,
+              strokeWidth,
               strokeDasharray,
               strokeLinecap: 'round',
             }}
