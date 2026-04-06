@@ -184,7 +184,7 @@ describe('NodeShell side handles', () => {
       />
     );
 
-    expect(screen.getByTestId('node-shell')).toHaveClass('border-dashed', 'border-slate-300');
+    expect(screen.getByTestId('node-shell')).toHaveClass('border-dashed', 'border-slate-300', 'dark:border-slate-400');
     expect(screen.getByTestId('node-shell')).not.toHaveClass('ring-primary/20', 'ring-emerald-200/80', 'bg-primary/[0.04]');
     expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-slate-700');
     expect(screen.getByTestId('node-shell-icon')).not.toHaveClass('text-primary', 'text-emerald-800');
@@ -208,7 +208,7 @@ describe('NodeShell side handles', () => {
       />
     );
 
-    expect(screen.getByTestId('node-shell')).toHaveClass('border-dashed', 'border-slate-300');
+    expect(screen.getByTestId('node-shell')).toHaveClass('border-dashed', 'border-slate-300', 'dark:border-slate-400');
     expect(screen.getByTestId('node-shell')).not.toHaveClass('border-primary/80', 'ring-primary/20', 'bg-primary/[0.04]', 'border-sky-400', 'ring-sky-200/80');
     expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-sky-700');
   });
