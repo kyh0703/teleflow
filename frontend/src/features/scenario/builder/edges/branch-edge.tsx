@@ -5,6 +5,8 @@ import {
   useExecutionEdgeAnimations,
 } from '@/features/execution/store/execution-store';
 import type { BranchEdgeData } from '../types/scenario';
+import { useDelete } from '../hooks/use-delete';
+import { BuilderDeleteContextMenu } from '../components/builder-delete-context-menu';
 
 export function BranchEdge({
   id,
@@ -24,6 +26,7 @@ export function BranchEdge({
 }: EdgeProps) {
   const edgeAnimations = useExecutionEdgeAnimations(id);
   const { removeEdgeAnimation } = useExecutionActions();
+  const { deleteEdge } = useDelete();
   const [path, labelX, labelY] = getBezierPath({
     sourceX,
     sourceY,
@@ -57,19 +60,30 @@ export function BranchEdge({
 
   return (
     <>
-      <BaseEdge
-        id={id}
-        path={path}
-        markerStart={markerStart}
-        markerEnd={markerEnd}
-        style={{
-          ...style,
-          stroke: color,
-          strokeWidth: 1.5,
-          strokeDasharray,
-          strokeLinecap: 'round',
-        }}
-      />
+      <BuilderDeleteContextMenu onDelete={() => deleteEdge(id)}>
+        <g data-testid="branch-edge-context-trigger">
+          <BaseEdge
+            id={id}
+            path={path}
+            markerStart={markerStart}
+            markerEnd={markerEnd}
+            style={{
+              ...style,
+              stroke: color,
+              strokeWidth: 1.5,
+              strokeDasharray,
+              strokeLinecap: 'round',
+            }}
+          />
+          <path
+            d={path}
+            fill="none"
+            stroke="transparent"
+            strokeWidth="16"
+            className="cursor-context-menu"
+          />
+        </g>
+      </BuilderDeleteContextMenu>
       {!selected && label ? (
         <EdgeLabelRenderer>
           <div
