@@ -15,6 +15,7 @@ import { useFlowEditorActions, useFlowEditorValidationErrors } from '../../store
 import { useExecutionNodeState } from '@/features/execution/store/execution-store';
 import { usesInlineEventEditor } from '../../lib/command-number';
 import { formatEventLabel } from '../../lib/event-label';
+import { DEFAULT_INLINE_EVENT_TIMEOUT_MS } from '../../lib/event-defaults';
 import { NodeShell } from './node-shell';
 
 const EVENT_ICONS = {
@@ -66,7 +67,7 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
   const hasError = validationErrors.some((error) => error.nodeId === id);
   const nodeExecState = useExecutionNodeState(id);
   const usesInlineEditor = usesInlineEventEditor(data.event);
-  const timeoutValue = data.timeout ?? 5000;
+  const timeoutValue = data.timeout ?? DEFAULT_INLINE_EVENT_TIMEOUT_MS;
   const details = [data.callId ? { label: 'Call ID', value: data.callId } : null].filter(Boolean) as Array<{
     label: string;
     value: string;

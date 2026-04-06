@@ -179,6 +179,11 @@ export function ScenarioTree() {
         return;
       }
 
+      const didPersist = await persistFlowSession();
+      if (!didPersist) {
+        return;
+      }
+
       reset();
       await startScenario(scenario.id);
     } catch (error) {
