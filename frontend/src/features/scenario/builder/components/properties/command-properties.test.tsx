@@ -53,7 +53,7 @@ vi.mock('@/components/ui/switch', () => ({
       type="button"
       role="switch"
       aria-label={ariaLabel}
-      aria-checked={String(Boolean(checked))}
+      aria-checked={checked ? 'true' : 'false'}
       onClick={() => onCheckedChange?.(!checked)}
     />
   ),
