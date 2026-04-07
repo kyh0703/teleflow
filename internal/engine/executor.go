@@ -7,9 +7,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
+	"unsafe"
 
 	"github.com/emiago/diago"
 	"github.com/emiago/diago/media/sdp"
@@ -23,6 +25,72 @@ func sessionKey(instanceID, callID string) string {
 }
 
 const answerResponseDelay = 250 * time.Millisecond
+
+type inboundAnswerExecutor interface {
+	answerWithRemoteOffer(opts diago.AnswerOptions) error
+	answerWithoutRemoteOffer(opts diago.AnswerOptions) error
+}
+
+type dialogServerSessionAnswerExecutor struct {
+	session *diago.DialogServerSession
+}
+
+func (e dialogServerSessionAnswerExecutor) answerWithRemoteOffer(opts diago.AnswerOptions) error {
+	return e.session.AnswerOptions(opts)
+}
+
+func (e dialogServerSessionAnswerExecutor) answerWithoutRemoteOffer(opts diago.AnswerOptions) error {
+	applyDialogServerSessionAnswerCallbacks(e.session, opts)
+	return e.session.AnswerLate()
+}
+
+func executeInboundAnswer(executor inboundAnswerExecutor, hasRemoteOffer bool, opts diago.AnswerOptions) error {
+	if hasRemoteOffer {
+		return executor.answerWithRemoteOffer(opts)
+	}
+	return executor.answerWithoutRemoteOffer(opts)
+}
+
+// diago v0.27.0 exposes AnswerLate without callback options, so late-offer answers
+// need a minimal callback install step to preserve existing re-INVITE/REFER handling.
+func applyDialogServerSessionAnswerCallbacks(session *diago.DialogServerSession, opts diago.AnswerOptions) {
+	if session == nil {
+		return
+	}
+
+	sessionValue := reflect.ValueOf(session)
+	if sessionValue.Kind() != reflect.Pointer || sessionValue.IsNil() {
+		return
+	}
+
+	sessionElem := sessionValue.Elem()
+	if !sessionElem.IsValid() {
+		return
+	}
+
+	dialogMediaField := sessionElem.FieldByName("DialogMedia")
+	if dialogMediaField.IsValid() {
+		setUnsafeFuncField(dialogMediaField.FieldByName("onMediaUpdate"), opts.OnMediaUpdate)
+	}
+	setUnsafeFuncField(sessionElem.FieldByName("onReferDialog"), opts.OnRefer)
+}
+
+func setUnsafeFuncField(field reflect.Value, fn any) {
+	if !field.IsValid() || field.Kind() != reflect.Func || !field.CanAddr() {
+		return
+	}
+
+	value := reflect.Zero(field.Type())
+	if fn != nil {
+		fnValue := reflect.ValueOf(fn)
+		if !fnValue.Type().AssignableTo(field.Type()) {
+			return
+		}
+		value = fnValue
+	}
+
+	reflect.NewAt(field.Type(), unsafe.Pointer(field.UnsafeAddr())).Elem().Set(value)
+}
 
 // SessionStore는 활성 SIP 세션을 thread-safe하게 관리한다
 type SessionStore struct {
@@ -483,8 +551,8 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 		return err
 	}
 
-	// AnswerOptions 호출
-	if err := serverSession.AnswerOptions(opts); err != nil {
+	hasRemoteOffer := serverSession.InviteRequest != nil && len(serverSession.InviteRequest.Body()) > 0
+	if err := executeInboundAnswer(dialogServerSessionAnswerExecutor{session: serverSession}, hasRemoteOffer, opts); err != nil {
 		// 코덱 협상 실패 감지 (에러 메시지에 "codec" 또는 "media" 관련 문자열 포함 여부)
 		errMsg := err.Error()
 		if strings.Contains(strings.ToLower(errMsg), "codec") ||
