@@ -40,4 +40,10 @@ describe('NodePalette drag and drop', () => {
       'text-foreground'
     )
   })
+
+  it('shows the Connected event in the event palette', () => {
+    render(<NodePalette />)
+
+    expect(screen.getByText('Connected')).toBeInTheDocument()
+  })
 })

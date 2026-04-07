@@ -41,7 +41,7 @@ type GraphNode struct {
 	FilePath       string                 // PlayAudio WAV 파일 경로 (command 노드 전용)
 	Digits         string                 // SendDTMF 전송할 DTMF digit 문자열 (command 노드 전용)
 	IntervalMs     float64                // SendDTMF digit 간 전송 간격 ms (command 노드 전용)
-	Event          string                 // INCOMING|DISCONNECTED|RINGING|TIMEOUT|DTMFReceived|HELD|RETRIEVED|TRANSFERRED (event 노드 전용)
+	Event          string                 // INCOMING|DISCONNECTED|RINGING|CONNECTED|TIMEOUT|DTMFReceived|HELD|RETRIEVED|TRANSFERRED (event 노드 전용)
 	ExpectedDigit  string                 // DTMFReceived 대기할 특정 digit (event 노드 전용)
 	IncomingNumber string                 // INCOMING 대기 번호 (event 노드 전용)
 	Timeout        time.Duration          // 타임아웃 (기본 10초)

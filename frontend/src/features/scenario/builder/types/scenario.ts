@@ -15,6 +15,7 @@ export const EVENT_TYPES = [
   'INCOMING',
   'DISCONNECTED',
   'RINGING',
+  'CONNECTED',
   'TIMEOUT',
   'HELD',
   'RETRIEVED',
