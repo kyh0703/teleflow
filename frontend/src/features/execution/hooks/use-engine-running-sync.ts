@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useExecutionActions } from '../store/execution-store';
+import { useExecutionActions, useExecutionStore } from '../store/execution-store';
 import { IsRunning } from '../../../../wailsjs/go/binding/EngineBinding';
 
 export function useEngineRunningSync(scenarioId: string | null) {
@@ -7,8 +7,12 @@ export function useEngineRunningSync(scenarioId: string | null) {
 
   useEffect(() => {
     let active = true;
+    let requestId = 0;
 
     const sync = async () => {
+      requestId += 1;
+      const currentRequestId = requestId;
+      const observedEpoch = useExecutionStore.getState().engineSyncEpoch;
       let running = false;
       try {
         running = await IsRunning();
@@ -20,7 +24,11 @@ export function useEngineRunningSync(scenarioId: string | null) {
         return;
       }
 
-      syncEngineRunningState(running, scenarioId);
+      if (currentRequestId !== requestId) {
+        return;
+      }
+
+      syncEngineRunningState(running, scenarioId, observedEpoch);
     };
 
     void sync();
