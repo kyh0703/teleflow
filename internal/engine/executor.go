@@ -418,6 +418,7 @@ func (ex *Executor) executeMakeCall(ctx context.Context, instanceID string, node
 	} else if node.TargetURI != resolvedTargetURI {
 		successMessage = fmt.Sprintf("MakeCall succeeded (%s -> %s)", node.TargetURI, resolvedTargetURI)
 	}
+	ex.engine.emitSIPEvent(instanceID, eventhandler.SIPEventConnected, callIDOrDefault(node))
 	ex.emitNodeActionLog(node, instanceID, successMessage, "info")
 	return nil
 }
@@ -506,6 +507,7 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 	ex.sessions.StoreDialog(instanceID, callID, serverSession)
 
 	// 성공 로그 (SIP 메시지 상세 정보 포함)
+	ex.engine.emitSIPEvent(instanceID, eventhandler.SIPEventConnected, callID)
 	ex.emitNodeActionLog(node, instanceID, "Answer succeeded", "info")
 	return nil
 }
@@ -629,6 +631,8 @@ func (ex *Executor) executeEvent(ctx context.Context, instanceID string, node *G
 		return ex.executeDisconnected(timeoutCtx, instanceID, node, timeout)
 	case string(eventhandler.SIPEventRinging):
 		return ex.executeRinging(timeoutCtx, instanceID, node)
+	case string(eventhandler.SIPEventConnected):
+		return ex.executeConnected(timeoutCtx, instanceID, node, timeout)
 	case string(eventhandler.SIPEventTimeout):
 		// TIMEOUT uses its own timer. Reusing timeoutCtx here races ctx.Done()
 		// against time.After(timeout) at the same deadline and can fail spuriously.
@@ -711,6 +715,20 @@ func (ex *Executor) executeRinging(ctx context.Context, instanceID string, node 
 	// Phase 03에서는 MakeCall 성공 시 이미 180 Ringing을 거쳤으므로 즉시 완료
 	ex.emitNodeActionLog(node, instanceID, "RINGING event (auto-completed in local mode)", "info")
 	return nil
+}
+
+func (ex *Executor) executeConnected(ctx context.Context, instanceID string, node *GraphNode, timeout time.Duration) error {
+	dialog, exists := ex.sessions.GetDialog(instanceID, callIDOrDefault(node))
+	if !exists {
+		return fmt.Errorf("no active dialog for CONNECTED event")
+	}
+
+	if dialogSIP := dialog.DialogSIP(); dialogSIP != nil && dialogSIP.LoadState() >= sip.DialogStateConfirmed {
+		ex.emitNodeActionLog(node, instanceID, "CONNECTED event received (dialog already confirmed)", "info")
+		return nil
+	}
+
+	return ex.executeWaitSIPEvent(ctx, instanceID, node, eventhandler.SIPEventConnected, timeout)
 }
 
 // executeTimeout은 TIMEOUT 이벤트를 처리한다 (단순 딜레이)

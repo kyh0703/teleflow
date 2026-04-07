@@ -10,6 +10,7 @@ import {
   Bell,
   PhoneMissed,
   BellRing,
+  PhoneCall,
   Clock,
   Pause,
   Play,
@@ -168,6 +169,12 @@ export function NodePalette() {
           type="event-RINGING"
           label={formatEventLabel('RINGING')}
           icon={BellRing}
+          colorClass={eventTheme.paletteItemClass}
+        />
+        <PaletteItem
+          type="event-CONNECTED"
+          label={formatEventLabel('CONNECTED')}
+          icon={PhoneCall}
           colorClass={eventTheme.paletteItemClass}
         />
         <PaletteItem
