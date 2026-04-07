@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   activeExecutionScenarioId: null as string | null,
   clearScenarioSession: vi.fn(),
   resetExecution: vi.fn(),
+  syncEngineRunningState: vi.fn<(running: boolean, scenarioId: string | null) => void>(),
   setLastOpenedScenario: vi.fn(),
   setLeftPanel: vi.fn(),
   navigate: vi.fn(),
@@ -75,6 +76,7 @@ vi.mock('@/features/execution/store/execution-store', () => ({
   useExecutionActiveScenarioId: () => mocks.activeExecutionScenarioId,
   useExecutionActions: () => ({
     reset: mocks.resetExecution,
+    syncEngineRunningState: mocks.syncEngineRunningState,
   }),
 }))
 
@@ -113,6 +115,7 @@ describe('ScenarioTree flow persistence', () => {
     mocks.activeExecutionScenarioId = null
     mocks.clearScenarioSession.mockReset()
     mocks.resetExecution.mockReset()
+    mocks.syncEngineRunningState.mockReset()
     mocks.setLastOpenedScenario.mockReset()
     mocks.setLeftPanel.mockReset()
     mocks.navigate.mockReset()
@@ -291,6 +294,7 @@ describe('ScenarioTree flow persistence', () => {
 
     await waitFor(() => {
       expect(mocks.stopScenario).toHaveBeenCalled()
+      expect(mocks.syncEngineRunningState).toHaveBeenCalledWith(false, null)
     })
   })
 

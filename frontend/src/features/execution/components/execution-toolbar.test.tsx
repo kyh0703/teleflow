@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   currentScenarioId: 'scenario-1' as string | null,
   persistFlowSession: vi.fn<() => Promise<boolean>>(),
   resetExecution: vi.fn(),
+  syncEngineRunningState: vi.fn<(running: boolean, scenarioId: string | null) => void>(),
   startScenario: vi.fn<(scenarioId: string) => Promise<void>>(),
   stopScenario: vi.fn<() => Promise<void>>(),
 }))
@@ -18,6 +19,7 @@ vi.mock('../store/execution-store', () => ({
   useExecutionActiveScenarioId: () => mocks.activeScenarioId,
   useExecutionActions: () => ({
     reset: mocks.resetExecution,
+    syncEngineRunningState: mocks.syncEngineRunningState,
   }),
 }))
 
@@ -57,6 +59,7 @@ describe('ExecutionToolbar', () => {
     mocks.persistFlowSession.mockReset()
     mocks.persistFlowSession.mockResolvedValue(true)
     mocks.resetExecution.mockReset()
+    mocks.syncEngineRunningState.mockReset()
     mocks.startScenario.mockReset()
     mocks.stopScenario.mockReset()
   })
@@ -93,5 +96,19 @@ describe('ExecutionToolbar', () => {
     render(<ExecutionToolbar />)
 
     expect(screen.getByText('failed')).toBeInTheDocument()
+  })
+
+  it('clears the running state immediately after stop succeeds', async () => {
+    mocks.status = 'running'
+    mocks.activeScenarioId = 'scenario-1'
+
+    render(<ExecutionToolbar />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+
+    await waitFor(() => {
+      expect(mocks.stopScenario).toHaveBeenCalledTimes(1)
+      expect(mocks.syncEngineRunningState).toHaveBeenCalledWith(false, null)
+    })
   })
 })

@@ -140,6 +140,32 @@ describe('execution-store', () => {
     expect(next.nodeStates).toEqual({});
   });
 
+  it('clears visual execution state when engine sync reports that execution stopped', () => {
+    const { actions } = useExecutionStore.getState();
+
+    useExecutionStore.setState((state) => ({
+      ...state,
+      status: 'running',
+      activeScenarioId: 'scenario-1',
+      nodeStates: {
+        'evt-3': {
+          nodeId: 'evt-3',
+          status: 'running',
+          startedAt: 210,
+        },
+      },
+      edgeAnimations: [{ id: 'edge-2', edgeId: 'edge-2', method: 'progress', timestamp: 211, duration: 1000 }],
+    }));
+
+    actions.syncEngineRunningState(false, null);
+
+    const next = useExecutionStore.getState();
+    expect(next.status).toBe('idle');
+    expect(next.activeScenarioId).toBeNull();
+    expect(next.nodeStates).toEqual({});
+    expect(next.edgeAnimations).toEqual([]);
+  });
+
   it('preserves instance display labels from action log events', () => {
     const { actions } = useExecutionStore.getState();
     actions.startListening();
