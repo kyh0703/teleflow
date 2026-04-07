@@ -493,6 +493,89 @@ func setUnsafeField(field reflect.Value, value any) {
 	reflect.NewAt(field.Type(), unsafe.Pointer(field.UnsafeAddr())).Elem().Set(reflect.ValueOf(value))
 }
 
+func cancelDialogContextForTest(t *testing.T, dialog *diago.DialogServerSession) {
+	t.Helper()
+
+	if dialog == nil || dialog.DialogServerSession == nil {
+		t.Fatal("dialog is nil")
+	}
+
+	sessionValue := reflect.ValueOf(dialog.DialogServerSession).Elem()
+	dialogField := sessionValue.FieldByName("Dialog")
+	cancelField := dialogField.FieldByName("cancel")
+	cancelFn, ok := readUnsafeFuncField(cancelField).Interface().(context.CancelCauseFunc)
+	if !ok || cancelFn == nil {
+		t.Fatal("dialog cancel function is not available")
+	}
+	cancelFn(nil)
+}
+
+func newTestInboundServerDialog(t *testing.T, fromUser, toUser, callID string, body []byte) (*diago.DialogServerSession, *siptest.ServerTxRecorder) {
+	t.Helper()
+
+	ua, err := sipgo.NewUA()
+	if err != nil {
+		t.Fatalf("NewUA failed: %v", err)
+	}
+	t.Cleanup(func() { _ = ua.Close() })
+
+	cli, err := sipgo.NewClient(ua)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	dialogSrv := sipgo.NewDialogServerCache(cli, sip.ContactHeader{
+		Address: sip.Uri{User: toUser, Host: "127.0.0.1", Port: 5099},
+	})
+
+	invite := sip.NewRequest(sip.INVITE, sip.Uri{Scheme: "sip", User: toUser, Host: "127.0.0.1", Port: 5099})
+	invite.SetTransport("udp")
+	invite.SetSource("127.0.0.1:5060")
+
+	via := &sip.ViaHeader{
+		ProtocolName:    "SIP",
+		ProtocolVersion: "2.0",
+		Transport:       "UDP",
+		Host:            "127.0.0.1",
+		Port:            5060,
+		Params:          sip.NewParams(),
+	}
+	via.Params.Add("branch", sip.GenerateBranch())
+	invite.AppendHeader(via)
+
+	from := &sip.FromHeader{
+		Address: sip.Uri{Scheme: "sip", User: fromUser, Host: "127.0.0.1", Port: 5060},
+		Params:  sip.NewParams(),
+	}
+	from.Params.Add("tag", "from-tag")
+	invite.AppendHeader(from)
+	invite.AppendHeader(&sip.ToHeader{
+		Address: sip.Uri{Scheme: "sip", User: toUser, Host: "127.0.0.1", Port: 5099},
+		Params:  sip.NewParams(),
+	})
+	callIDHeader := sip.CallIDHeader(callID)
+	invite.AppendHeader(&callIDHeader)
+	invite.AppendHeader(&sip.CSeqHeader{SeqNo: 1, MethodName: sip.INVITE})
+	invite.AppendHeader(&sip.ContactHeader{
+		Address: sip.Uri{Scheme: "sip", User: fromUser, Host: "127.0.0.1", Port: 5060},
+	})
+	if body != nil {
+		invite.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
+	}
+	invite.SetBody(body)
+
+	tx := siptest.NewServerTxRecorder(invite)
+	serverDialog, err := dialogSrv.ReadInvite(invite, tx)
+	if err != nil {
+		t.Fatalf("ReadInvite failed: %v", err)
+	}
+
+	return &diago.DialogServerSession{
+		DialogServerSession: serverDialog,
+		DialogMedia:         diago.DialogMedia{},
+	}, tx
+}
+
 func TestExecuteAnswerUsesLateAnswerForOfferlessInvite(t *testing.T) {
 	ex, emitter := newTestExecutor(t)
 

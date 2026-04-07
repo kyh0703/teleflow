@@ -733,6 +733,15 @@ func (ex *Executor) executeIncoming(ctx context.Context, instanceID string, node
 			fromUser := inDialog.FromUser()
 			if !matchesIncomingNumber(node.IncomingNumber, fromUser) {
 				ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Ignoring incoming call from %s while waiting for %s", fromUser, node.IncomingNumber), "info")
+				go func(dialog *diago.DialogServerSession, caller string) {
+					dialogCtx := dialog.Context()
+					if dialogCtx == nil || dialogCtx.Err() != nil {
+						return
+					}
+					if err := rejectUnexpectedIncomingDialog(dialog); err != nil {
+						ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Failed to reject unexpected incoming call from %s: %v", caller, err), "warn")
+					}
+				}(inDialog, fromUser)
 				continue
 			}
 
@@ -747,6 +756,16 @@ func (ex *Executor) executeIncoming(ctx context.Context, instanceID string, node
 			return fmt.Errorf("INCOMING event timeout after %v", timeout)
 		}
 	}
+}
+
+func rejectUnexpectedIncomingDialog(dialog *diago.DialogServerSession) error {
+	if dialog == nil {
+		return nil
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return dialog.Hangup(ctx)
 }
 
 func matchesIncomingNumber(expected, fromUser string) bool {
