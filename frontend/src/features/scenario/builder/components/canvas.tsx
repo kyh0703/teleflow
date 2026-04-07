@@ -73,7 +73,7 @@ export function Canvas() {
 
   const status = useExecutionStatus();
   const nodeStates = useExecutionNodeStates();
-  const { addEdgeAnimation, reset } = useExecutionActions();
+  const { addEdgeAnimation, reset, syncEngineRunningState } = useExecutionActions();
   const { startScenario, stopScenario } = useEngineApi();
   const lastAnimatedStateRef = useRef<Record<string, string>>({});
   const incomingEdgesByTarget = useMemo(() => {
@@ -266,6 +266,7 @@ export function Canvas() {
     if (isCurrentScenarioRunning) {
       try {
         await stopScenario();
+        syncEngineRunningState(false, null);
       } catch (error) {
         toast.error('Failed to stop scenario: ' + error);
       }
