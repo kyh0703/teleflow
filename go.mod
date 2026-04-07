@@ -3,8 +3,8 @@ module sipflow
 go 1.24.0
 
 require (
-	github.com/emiago/diago v0.27.0
-	github.com/emiago/sipgo v1.2.0
+	github.com/emiago/diago v0.28.0
+	github.com/emiago/sipgo v1.2.1
 	github.com/go-audio/audio v1.0.0
 	github.com/go-audio/wav v1.1.0
 	github.com/google/uuid v1.6.0
