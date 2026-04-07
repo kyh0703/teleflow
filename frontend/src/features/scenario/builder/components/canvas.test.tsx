@@ -7,12 +7,14 @@ const state = {
   nodes: [] as any[],
   edges: [] as any[],
   executionStatus: 'idle',
+  activeExecutionScenarioId: null as string | null,
   nodeStates: {} as Record<string, { nodeId: string; status: string; startedAt?: number; completedAt?: number }>,
   addEdgeAnimation: vi.fn(),
   saveNow: vi.fn(),
   startScenario: vi.fn(),
   stopScenario: vi.fn(),
   resetExecution: vi.fn(),
+  syncEngineRunningState: vi.fn(),
 };
 
 vi.mock('@xyflow/react/dist/base.css', () => ({}));
@@ -154,12 +156,12 @@ vi.mock('../store/flow-editor-context', () => ({
 }));
 
 vi.mock('@/features/execution/store/execution-store', () => ({
-  useExecutionActiveScenarioId: () => null,
+  useExecutionActiveScenarioId: () => state.activeExecutionScenarioId,
   useExecutionNodeStates: () => state.nodeStates,
   useExecutionActions: () => ({
     addEdgeAnimation: state.addEdgeAnimation,
     reset: state.resetExecution,
-    syncEngineRunningState: vi.fn(),
+    syncEngineRunningState: state.syncEngineRunningState,
   }),
   useExecutionStatus: () => state.executionStatus,
 }));
@@ -215,6 +217,7 @@ describe('Canvas default interaction', () => {
     state.nodes = [];
     state.edges = [];
     state.executionStatus = 'idle';
+    state.activeExecutionScenarioId = null;
     state.nodeStates = {};
     state.saveNow.mockReset();
     state.saveNow.mockResolvedValue(undefined);
@@ -223,6 +226,7 @@ describe('Canvas default interaction', () => {
     state.stopScenario.mockReset();
     state.stopScenario.mockResolvedValue(undefined);
     state.resetExecution.mockReset();
+    state.syncEngineRunningState.mockReset();
     themeState.resolvedTheme = 'light';
   });
 
@@ -348,5 +352,19 @@ describe('Canvas default interaction', () => {
     });
     expect(state.resetExecution).toHaveBeenCalledTimes(1);
     expect(state.startScenario).toHaveBeenCalledWith('scenario-1');
+  });
+
+  it('clears the running state immediately after stopping execution', async () => {
+    state.executionStatus = 'running';
+    state.activeExecutionScenarioId = 'scenario-1';
+
+    render(<Canvas />);
+
+    fireEvent.click(screen.getByTestId('canvas-toolbar-run'));
+
+    await waitFor(() => {
+      expect(state.stopScenario).toHaveBeenCalledTimes(1);
+      expect(state.syncEngineRunningState).toHaveBeenCalledWith(false, null);
+    });
   });
 });

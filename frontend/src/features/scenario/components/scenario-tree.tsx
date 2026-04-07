@@ -37,7 +37,7 @@ export function ScenarioTree() {
   const { setLastOpenedScenario, setLeftPanel } = useWorkspacePanelActions();
   const executionStatus = useExecutionStatus();
   const activeExecutionScenarioId = useExecutionActiveScenarioId();
-  const { reset } = useExecutionActions();
+  const { reset, syncEngineRunningState } = useExecutionActions();
 
   const loadScenarios = async () => {
     try {
@@ -176,6 +176,7 @@ export function ScenarioTree() {
     try {
       if (isRunningThisScenario) {
         await stopScenario();
+        syncEngineRunningState(false, null);
         return;
       }
 

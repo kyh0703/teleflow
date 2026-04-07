@@ -21,7 +21,7 @@ const statusStyles: Record<string, string> = {
 export function ExecutionToolbar() {
   const status = useExecutionStatus();
   const activeScenarioId = useExecutionActiveScenarioId();
-  const { reset } = useExecutionActions();
+  const { reset, syncEngineRunningState } = useExecutionActions();
   const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
   const persistFlowSession = usePersistFlowSession();
   const { startScenario, stopScenario } = useEngineApi();
@@ -53,6 +53,7 @@ export function ExecutionToolbar() {
   const handleStop = async () => {
     try {
       await stopScenario();
+      syncEngineRunningState(false, null);
     } catch (error) {
       toast.error('Failed to stop scenario', {
         description: String(error),
