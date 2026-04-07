@@ -5,13 +5,16 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/emiago/diago"
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
+	"github.com/emiago/sipgo/siptest"
 
 	"sipflow/internal/pkg/eventhandler"
 	"sipflow/internal/scenario"
@@ -298,6 +301,14 @@ type fakeHangupDialog struct {
 	hangupCalled int
 }
 
+type fakeInboundAnswerExecutor struct {
+	answerWithRemoteOfferCalled    int
+	answerWithoutRemoteOfferCalled int
+	answerWithRemoteOfferErr       error
+	answerWithoutRemoteOfferErr    error
+	lastAnswerOptions              diago.AnswerOptions
+}
+
 func (d *fakeTransferDialog) Id() string { return "fake-transfer-dialog" }
 
 func (d *fakeTransferDialog) Context() context.Context { return context.Background() }
@@ -360,6 +371,18 @@ func (d *fakeHangupDialog) Do(ctx context.Context, req *sip.Request) (*sip.Respo
 
 func (d *fakeHangupDialog) Close() error { return nil }
 
+func (f *fakeInboundAnswerExecutor) answerWithRemoteOffer(opts diago.AnswerOptions) error {
+	f.answerWithRemoteOfferCalled++
+	f.lastAnswerOptions = opts
+	return f.answerWithRemoteOfferErr
+}
+
+func (f *fakeInboundAnswerExecutor) answerWithoutRemoteOffer(opts diago.AnswerOptions) error {
+	f.answerWithoutRemoteOfferCalled++
+	f.lastAnswerOptions = opts
+	return f.answerWithoutRemoteOfferErr
+}
+
 func newFakeTransferDialogWithCallID(callID string) *fakeTransferDialog {
 	callIDHeader := sip.CallIDHeader(callID)
 	from := &sip.FromHeader{
@@ -397,6 +420,217 @@ func newFakeHangupDialogWithCallID(callID string) *fakeHangupDialog {
 	}
 	dialog.dialogSIP.InviteRequest.AppendHeader(&callIDHeader)
 	return dialog
+}
+
+func TestExecuteAnswerUsesAnswerOptionsWhenInviteHasSDP(t *testing.T) {
+	fake := &fakeInboundAnswerExecutor{}
+	opts := diago.AnswerOptions{
+		OnMediaUpdate: func(d *diago.DialogMedia) {},
+	}
+
+	if err := executeInboundAnswer(fake, true, opts); err != nil {
+		t.Fatalf("executeInboundAnswer returned error: %v", err)
+	}
+	if fake.answerWithRemoteOfferCalled != 1 {
+		t.Fatalf("expected AnswerOptions path once, got %d", fake.answerWithRemoteOfferCalled)
+	}
+	if fake.answerWithoutRemoteOfferCalled != 0 {
+		t.Fatalf("expected no late-answer path, got %d", fake.answerWithoutRemoteOfferCalled)
+	}
+	if reflect.ValueOf(fake.lastAnswerOptions.OnMediaUpdate).Pointer() != reflect.ValueOf(opts.OnMediaUpdate).Pointer() {
+		t.Fatal("expected AnswerOptions callback to be forwarded")
+	}
+}
+
+func TestExecuteAnswerUsesAnswerLateWhenInviteHasNoSDP(t *testing.T) {
+	fake := &fakeInboundAnswerExecutor{}
+	opts := diago.AnswerOptions{
+		OnRefer: func(referDialog *diago.DialogClientSession) error { return nil },
+	}
+
+	if err := executeInboundAnswer(fake, false, opts); err != nil {
+		t.Fatalf("executeInboundAnswer returned error: %v", err)
+	}
+	if fake.answerWithRemoteOfferCalled != 0 {
+		t.Fatalf("expected no AnswerOptions path, got %d", fake.answerWithRemoteOfferCalled)
+	}
+	if fake.answerWithoutRemoteOfferCalled != 1 {
+		t.Fatalf("expected late-answer path once, got %d", fake.answerWithoutRemoteOfferCalled)
+	}
+	if reflect.ValueOf(fake.lastAnswerOptions.OnRefer).Pointer() != reflect.ValueOf(opts.OnRefer).Pointer() {
+		t.Fatal("expected AnswerLate callback payload to be forwarded")
+	}
+}
+
+func TestAnswerLatePreservesCallbacksForLateAnswer(t *testing.T) {
+	session := &diago.DialogServerSession{}
+	onMediaUpdate := func(d *diago.DialogMedia) {}
+	onRefer := func(referDialog *diago.DialogClientSession) error { return nil }
+
+	applyDialogServerSessionAnswerCallbacks(session, diago.AnswerOptions{
+		OnMediaUpdate: onMediaUpdate,
+		OnRefer:       onRefer,
+	})
+
+	sessionValue := reflect.ValueOf(session).Elem()
+	dialogMediaField := sessionValue.FieldByName("DialogMedia")
+	installedMediaUpdate := readUnsafeFuncField(dialogMediaField.FieldByName("onMediaUpdate"))
+	installedRefer := readUnsafeFuncField(sessionValue.FieldByName("onReferDialog"))
+
+	if reflect.ValueOf(installedMediaUpdate.Interface()).Pointer() != reflect.ValueOf(onMediaUpdate).Pointer() {
+		t.Fatal("expected OnMediaUpdate callback to be installed for late answer")
+	}
+	if reflect.ValueOf(installedRefer.Interface()).Pointer() != reflect.ValueOf(onRefer).Pointer() {
+		t.Fatal("expected OnRefer callback to be installed for late answer")
+	}
+}
+
+func readUnsafeFuncField(field reflect.Value) reflect.Value {
+	return reflect.NewAt(field.Type(), unsafe.Pointer(field.UnsafeAddr())).Elem()
+}
+
+func setUnsafeField(field reflect.Value, value any) {
+	reflect.NewAt(field.Type(), unsafe.Pointer(field.UnsafeAddr())).Elem().Set(reflect.ValueOf(value))
+}
+
+func TestExecuteAnswerUsesLateAnswerForOfferlessInvite(t *testing.T) {
+	ex, emitter := newTestExecutor(t)
+
+	ua, err := sipgo.NewUA()
+	if err != nil {
+		t.Fatalf("NewUA failed: %v", err)
+	}
+	defer ua.Close()
+
+	cli, err := sipgo.NewClient(ua)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+
+	dialogSrv := sipgo.NewDialogServerCache(cli, sip.ContactHeader{
+		Address: sip.Uri{User: "100", Host: "127.0.0.1", Port: 5099},
+	})
+
+	invite := sip.NewRequest(sip.INVITE, sip.Uri{Scheme: "sip", User: "100", Host: "127.0.0.1", Port: 5099})
+	invite.SetTransport("udp")
+	invite.SetSource("127.0.0.1:5060")
+
+	via := &sip.ViaHeader{
+		ProtocolName:    "SIP",
+		ProtocolVersion: "2.0",
+		Transport:       "UDP",
+		Host:            "127.0.0.1",
+		Port:            5060,
+		Params:          sip.NewParams(),
+	}
+	via.Params.Add("branch", sip.GenerateBranch())
+	invite.AppendHeader(via)
+
+	from := &sip.FromHeader{
+		Address: sip.Uri{Scheme: "sip", User: "caller", Host: "127.0.0.1", Port: 5060},
+		Params:  sip.NewParams(),
+	}
+	from.Params.Add("tag", "from-tag")
+	invite.AppendHeader(from)
+	invite.AppendHeader(&sip.ToHeader{
+		Address: sip.Uri{Scheme: "sip", User: "100", Host: "127.0.0.1", Port: 5099},
+		Params:  sip.NewParams(),
+	})
+	callID := sip.CallIDHeader("offerless-answer-call")
+	invite.AppendHeader(&callID)
+	invite.AppendHeader(&sip.CSeqHeader{SeqNo: 1, MethodName: sip.INVITE})
+	invite.AppendHeader(&sip.ContactHeader{
+		Address: sip.Uri{Scheme: "sip", User: "caller", Host: "127.0.0.1", Port: 5060},
+	})
+	invite.SetBody(nil)
+
+	tx := siptest.NewServerTxRecorder(invite)
+	serverDialog, err := dialogSrv.ReadInvite(invite, tx)
+	if err != nil {
+		t.Fatalf("ReadInvite failed: %v", err)
+	}
+
+	dialog := &diago.DialogServerSession{
+		DialogServerSession: serverDialog,
+		DialogMedia:         diago.DialogMedia{},
+	}
+	dialogValue := reflect.ValueOf(dialog).Elem()
+	setUnsafeField(dialogValue.FieldByName("mediaConf"), diago.MediaConfig{
+		Codecs: stringToCodecs([]string{"PCMU", "PCMA"}),
+	})
+
+	ex.sessions.StoreDialog("inst-1", defaultCallID, dialog)
+
+	ackDone := make(chan struct{})
+	go func() {
+		defer close(ackDone)
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			responses := tx.Result()
+			if len(responses) == 0 || responses[len(responses)-1].StatusCode != sip.StatusOK {
+				time.Sleep(10 * time.Millisecond)
+				continue
+			}
+
+			response := responses[len(responses)-1]
+			ack := sip.NewRequest(sip.ACK, invite.Recipient)
+			ack.AppendHeader(&sip.CSeqHeader{SeqNo: invite.CSeq().SeqNo, MethodName: sip.ACK})
+			ack.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
+			ack.SetBody(response.Body())
+			_ = dialog.ReadAck(ack, tx)
+			return
+		}
+	}()
+
+	node := &GraphNode{
+		ID:         "cmd-answer",
+		Type:       "command",
+		InstanceID: "inst-1",
+		Command:    "Answer",
+	}
+	if err := ex.executeAnswer(context.Background(), "inst-1", node); err != nil {
+		t.Fatalf("executeAnswer failed: %v", err)
+	}
+	<-ackDone
+
+	responses := tx.Result()
+	if len(responses) == 0 {
+		t.Fatal("expected 200 OK response from answer")
+	}
+	response := responses[len(responses)-1]
+	if response.StatusCode != sip.StatusOK {
+		t.Fatalf("expected 200 OK, got %d", response.StatusCode)
+	}
+	contentType := response.ContentType()
+	if contentType == nil || contentType.Value() != "application/sdp" {
+		t.Fatalf("expected application/sdp response, got %v", contentType)
+	}
+	if len(response.Body()) == 0 {
+		t.Fatal("expected SDP body in 200 OK")
+	}
+
+	actionLogs := emitter.GetEventsByName(EventActionLog)
+	var sawAnswerIncoming bool
+	var sawAnswerSucceeded bool
+	for _, e := range actionLogs {
+		if e.Data["nodeId"] != "cmd-answer" {
+			continue
+		}
+		message, _ := e.Data["message"].(string)
+		if message == "Answer incoming call" {
+			sawAnswerIncoming = true
+		}
+		if message == "Answer succeeded" {
+			sawAnswerSucceeded = true
+		}
+	}
+
+	if !sawAnswerIncoming {
+		t.Fatal("missing Answer incoming call action log")
+	}
+	if !sawAnswerSucceeded {
+		t.Fatal("missing Answer succeeded action log")
+	}
 }
 
 func TestExecutePlayAudio_NoFilePath(t *testing.T) {
