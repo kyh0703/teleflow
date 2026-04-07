@@ -1,9 +1,40 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  useExecutionSipMessages,
-  useExecutionStatus,
-} from '../store/execution-store';
-import type { SIPMessageDetail } from '../types/execution';
+import { useExecutionSipMessages } from '../store/execution-store';
+import type { ActionLog, SIPMessageDetail } from '../types/execution';
+
+type TimelineLane = {
+  id: string;
+  kind: 'instance' | 'pbx' | 'peer';
+  label: string;
+};
+
+type TimelineRow = {
+  id: string;
+  label: string;
+  meta: string;
+  timestamp: number;
+  sent?: ActionLog;
+  received?: ActionLog;
+};
+
+type CallGroup = {
+  id: string;
+  callIdLabel: string;
+  title: string;
+  status: string;
+  latestTimestamp: number;
+  messageCount: number;
+  lanes: TimelineLane[];
+  rows: TimelineRow[];
+  messages: ActionLog[];
+};
+
+const PBX_LANE_ID = '__pbx__';
+const LANE_WIDTH = 150;
+const MESSAGE_HEIGHT = 40;
+const HEADER_HEIGHT = 30;
+const PADDING = 20;
+const TIMESTAMP_X = 8;
 
 function formatTime(timestamp: number): string {
   try {
@@ -14,9 +45,8 @@ function formatTime(timestamp: number): string {
   }
 }
 
-function formatMessageMeta(callId?: string, note?: string): string {
-  const parts = [callId ? `call=${callId}` : '', note ? `note=${note}` : ''].filter(Boolean);
-  return parts.join(' | ');
+function formatMessageMeta(note?: string): string {
+  return note ? `note=${note}` : '';
 }
 
 function formatMessageLabel(detail?: SIPMessageDetail): string {
@@ -39,43 +69,447 @@ function formatMessageLabel(detail?: SIPMessageDetail): string {
   return '';
 }
 
-const LANE_WIDTH = 150;
-const MESSAGE_HEIGHT = 40;
-const HEADER_HEIGHT = 30;
-const PADDING = 20;
+function getEffectiveCallId(log: ActionLog): string | null {
+  const callId = log.sipMessage?.callId || log.callId || '';
+  const trimmed = callId.trim();
+  return trimmed ? trimmed : null;
+}
+
+function buildInstanceLanes(sipMessages: ActionLog[]): TimelineLane[] {
+  return [...new Set(sipMessages.map((log) => log.instanceId))].map((instanceId) => ({
+    id: instanceId,
+    kind: 'instance',
+    label:
+      sipMessages.find((log) => log.instanceId === instanceId)?.instanceLabel ||
+      instanceId,
+  }));
+}
+
+function buildPrimaryParticipants(messages: ActionLog[]): { from?: string; to?: string } {
+  const invite = messages.find((message) => message.sipMessage?.method === 'INVITE');
+  const detail = invite?.sipMessage || messages.find((message) => message.sipMessage?.from || message.sipMessage?.to)?.sipMessage;
+
+  const from = detail?.from?.trim();
+  const to = detail?.to?.trim();
+
+  return {
+    from: from || undefined,
+    to: to || undefined,
+  };
+}
+
+function inferPeerLabel(messages: ActionLog[], localLane?: TimelineLane): string {
+  const { from, to } = buildPrimaryParticipants(messages);
+  const localLabel = localLane?.label.trim();
+
+  if (localLabel && from && to) {
+    if (localLabel === from) {
+      return to;
+    }
+    if (localLabel === to) {
+      return from;
+    }
+  }
+
+  return to || from || 'Remote';
+}
+
+function buildTimelineLanes(messages: ActionLog[]): TimelineLane[] {
+  const instanceLanes = buildInstanceLanes(messages);
+
+  if (instanceLanes.length >= 2) {
+    const splitIndex = Math.ceil(instanceLanes.length / 2);
+    return [
+      ...instanceLanes.slice(0, splitIndex),
+      { id: PBX_LANE_ID, kind: 'pbx', label: 'PBX' },
+      ...instanceLanes.slice(splitIndex),
+    ];
+  }
+
+  if (instanceLanes.length === 1) {
+    return [
+      instanceLanes[0],
+      { id: PBX_LANE_ID, kind: 'pbx', label: 'PBX' },
+      { id: '__remote__', kind: 'peer', label: inferPeerLabel(messages, instanceLanes[0]) },
+    ];
+  }
+
+  const { from, to } = buildPrimaryParticipants(messages);
+  if (from || to) {
+    return [
+      { id: '__from__', kind: 'peer', label: from || 'Caller' },
+      { id: PBX_LANE_ID, kind: 'pbx', label: 'PBX' },
+      { id: '__to__', kind: 'peer', label: to || 'Callee' },
+    ];
+  }
+
+  return [
+    { id: PBX_LANE_ID, kind: 'pbx', label: 'PBX' },
+  ];
+}
+
+function makeTraceKey(log: ActionLog): string {
+  const detail = log.sipMessage;
+  if (!detail) {
+    return log.id;
+  }
+
+  return [
+    detail.callId || log.callId || '',
+    detail.messageType || '',
+    detail.method || '',
+    detail.responseCode || '',
+    detail.reasonPhrase || '',
+    detail.from || '',
+    detail.to || '',
+  ].join('|');
+}
+
+function messageTypeSortWeight(detail?: SIPMessageDetail): number {
+  if (detail?.messageType === 'request') {
+    return 0;
+  }
+
+  if (detail?.messageType === 'response') {
+    return 1;
+  }
+
+  return 2;
+}
+
+function buildTimelineRows(sipMessages: ActionLog[]): TimelineRow[] {
+  const rows: TimelineRow[] = [];
+  const pendingSent = new Map<string, number[]>();
+  const pendingReceived = new Map<string, number[]>();
+
+  const sortedMessages = sipMessages
+    .map((log, index) => ({ log, index }))
+    .sort((a, b) => {
+      if (a.log.timestamp !== b.log.timestamp) {
+        return a.log.timestamp - b.log.timestamp;
+      }
+
+      const aMessageType = messageTypeSortWeight(a.log.sipMessage);
+      const bMessageType = messageTypeSortWeight(b.log.sipMessage);
+      if (aMessageType !== bMessageType) {
+        return aMessageType - bMessageType;
+      }
+
+      const aDirection = a.log.sipMessage?.direction === 'sent' ? 0 : 1;
+      const bDirection = b.log.sipMessage?.direction === 'sent' ? 0 : 1;
+      if (aDirection !== bDirection) {
+        return aDirection - bDirection;
+      }
+
+      return a.index - b.index;
+    });
+
+  const takePendingIndex = (store: Map<string, number[]>, key: string): number | undefined => {
+    const queue = store.get(key);
+    if (!queue || queue.length === 0) {
+      return undefined;
+    }
+
+    const rowIndex = queue.shift();
+    if (!queue.length) {
+      store.delete(key);
+    }
+    return rowIndex;
+  };
+
+  const pushPendingIndex = (store: Map<string, number[]>, key: string, rowIndex: number) => {
+    const queue = store.get(key);
+    if (queue) {
+      queue.push(rowIndex);
+      return;
+    }
+    store.set(key, [rowIndex]);
+  };
+
+  for (const { log } of sortedMessages) {
+    if (!log.sipMessage) {
+      continue;
+    }
+
+    const key = makeTraceKey(log);
+    const label = formatMessageLabel(log.sipMessage);
+    const meta = formatMessageMeta(log.sipMessage.note);
+    const isSent = log.sipMessage.direction === 'sent';
+    const pendingStore = isSent ? pendingReceived : pendingSent;
+    const ownPendingStore = isSent ? pendingSent : pendingReceived;
+    const matchedIndex = takePendingIndex(pendingStore, key);
+
+    if (matchedIndex !== undefined) {
+      const row = rows[matchedIndex];
+      if (isSent) {
+        row.sent = log;
+      } else {
+        row.received = log;
+      }
+      row.timestamp = Math.min(row.timestamp, log.timestamp);
+      continue;
+    }
+
+    const rowIndex = rows.length;
+    rows.push({
+      id: key ? `${key}:${rowIndex}` : log.id,
+      label,
+      meta,
+      timestamp: log.timestamp,
+      sent: isSent ? log : undefined,
+      received: isSent ? undefined : log,
+    });
+    pushPendingIndex(ownPendingStore, key, rowIndex);
+  }
+
+  return rows;
+}
+
+function buildCallTitle(messages: ActionLog[], lanes: TimelineLane[]): string {
+  const { from, to } = buildPrimaryParticipants(messages);
+
+  if (from && to) {
+    return `${from} -> ${to}`;
+  }
+
+  if (lanes.length === 2) {
+    return `${lanes[0].label} -> ${lanes[1].label}`;
+  }
+
+  if (lanes.length === 1) {
+    return lanes[0].label;
+  }
+
+  return 'Unassigned SIP';
+}
+
+function buildCallStatus(rows: TimelineRow[]): string {
+  const labels = rows.map((row) => row.label);
+
+  if (labels.some((label) => label.startsWith('4') || label.startsWith('5') || label.startsWith('6'))) {
+    const failed = [...labels].reverse().find((label) => label.startsWith('4') || label.startsWith('5') || label.startsWith('6'));
+    return failed || 'Failed';
+  }
+
+  if (labels.includes('ACK') && labels.some((label) => label.startsWith('200 '))) {
+    return 'Connected';
+  }
+
+  if (labels.some((label) => label.startsWith('200 '))) {
+    return 'Answered';
+  }
+
+  if (labels.some((label) => label.startsWith('180 '))) {
+    return 'Ringing';
+  }
+
+  if (labels.some((label) => label.startsWith('100 '))) {
+    return 'Trying';
+  }
+
+  return rows.at(-1)?.label || 'In Progress';
+}
+
+function buildCallGroups(sipMessages: ActionLog[]): CallGroup[] {
+  const groups = new Map<string, ActionLog[]>();
+  const unassigned: ActionLog[] = [];
+
+  for (const message of sipMessages) {
+    const callId = getEffectiveCallId(message);
+    if (!callId) {
+      unassigned.push(message);
+      continue;
+    }
+
+    const existing = groups.get(callId);
+    if (existing) {
+      existing.push(message);
+      continue;
+    }
+    groups.set(callId, [message]);
+  }
+
+  const result: CallGroup[] = [...groups.entries()].map(([callId, messages]) => {
+    const lanes = buildTimelineLanes(messages);
+    const rows = buildTimelineRows(messages);
+    const latestTimestamp = Math.max(...messages.map((message) => message.timestamp));
+
+    return {
+      id: callId,
+      callIdLabel: callId,
+      title: buildCallTitle(messages, lanes.filter((lane) => lane.kind !== 'pbx')),
+      status: buildCallStatus(rows),
+      latestTimestamp,
+      messageCount: messages.length,
+      lanes,
+      rows,
+      messages,
+    };
+  });
+
+  if (unassigned.length) {
+    const lanes = buildTimelineLanes(unassigned);
+    const rows = buildTimelineRows(unassigned);
+    result.push({
+      id: '__unassigned__',
+      callIdLabel: 'No Call-ID',
+      title: 'Unassigned SIP',
+      status: buildCallStatus(rows),
+      latestTimestamp: Math.max(...unassigned.map((message) => message.timestamp)),
+      messageCount: unassigned.length,
+      lanes,
+      rows,
+      messages: unassigned,
+    });
+  }
+
+  return result.sort((a, b) => b.latestTimestamp - a.latestTimestamp);
+}
+
+function getRowColor(detail?: SIPMessageDetail): { stroke: string; marker: string } {
+  const isError = detail?.responseCode && detail.responseCode >= 400;
+  if (isError) {
+    return { stroke: '#ef4444', marker: 'url(#arrowhead-red)' };
+  }
+
+  return { stroke: '#2563eb', marker: 'url(#arrowhead-blue)' };
+}
+
+function getStatusTone(status: string): string {
+  if (status.startsWith('4') || status.startsWith('5') || status.startsWith('6') || status === 'Failed') {
+    return 'border-red-200 bg-red-50 text-red-700';
+  }
+
+  if (status === 'Connected' || status === 'Answered') {
+    return 'border-emerald-200 bg-emerald-50 text-emerald-700';
+  }
+
+  if (status === 'Ringing' || status === 'Trying') {
+    return 'border-sky-200 bg-sky-50 text-sky-700';
+  }
+
+  return 'border-slate-200 bg-slate-50 text-slate-600';
+}
+
+function getStatusSummary(status: string): string {
+  if (status.length <= 22) {
+    return status;
+  }
+
+  if (/^[456]\d\d /.test(status)) {
+    return `${status.slice(0, 3)} Failed`;
+  }
+
+  return status;
+}
+
+function getRowGradientId(detail?: SIPMessageDetail): string {
+  if (detail?.responseCode && detail.responseCode >= 400) {
+    return 'timeline-flow-red';
+  }
+
+  return 'timeline-flow-blue';
+}
+
+function getLaneX(laneIndex: number): number {
+  return PADDING + laneIndex * LANE_WIDTH + LANE_WIDTH / 2;
+}
+
+function resolveRowLaneIds(row: TimelineRow, lanes: TimelineLane[]): { fromLaneId?: string; toLaneId?: string } {
+  const pbxLane = lanes.find((lane) => lane.kind === 'pbx');
+  const peerLane = lanes.find((lane) => lane.kind === 'peer');
+  const instanceLanes = lanes.filter((lane) => lane.kind === 'instance');
+  const fallbackInstance = instanceLanes[0];
+
+  const actualSenderLane = row.sent ? lanes.find((lane) => lane.id === row.sent?.instanceId) : undefined;
+  const actualReceiverLane = row.received ? lanes.find((lane) => lane.id === row.received?.instanceId) : undefined;
+
+  if (actualSenderLane && actualReceiverLane) {
+    return {
+      fromLaneId: actualSenderLane.id,
+      toLaneId: actualReceiverLane.id,
+    };
+  }
+
+  if (actualSenderLane && peerLane) {
+    return {
+      fromLaneId: actualSenderLane.id,
+      toLaneId: peerLane.id,
+    };
+  }
+
+  if (actualReceiverLane && peerLane) {
+    return {
+      fromLaneId: peerLane.id,
+      toLaneId: actualReceiverLane.id,
+    };
+  }
+
+  if (actualSenderLane && pbxLane) {
+    return {
+      fromLaneId: actualSenderLane.id,
+      toLaneId: pbxLane.id,
+    };
+  }
+
+  if (actualReceiverLane && pbxLane) {
+    return {
+      fromLaneId: pbxLane.id,
+      toLaneId: actualReceiverLane.id,
+    };
+  }
+
+  if (fallbackInstance && peerLane) {
+    return row.received
+      ? { fromLaneId: peerLane.id, toLaneId: fallbackInstance.id }
+      : { fromLaneId: fallbackInstance.id, toLaneId: peerLane.id };
+  }
+
+  if (fallbackInstance && pbxLane) {
+    return row.received
+      ? { fromLaneId: pbxLane.id, toLaneId: fallbackInstance.id }
+      : { fromLaneId: fallbackInstance.id, toLaneId: pbxLane.id };
+  }
+
+  return {};
+}
 
 export function ExecutionTimeline() {
   const sipMessages = useExecutionSipMessages();
-  const status = useExecutionStatus();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [isAtBottom, setIsAtBottom] = useState(true);
+  const callGroups = useMemo(() => buildCallGroups(sipMessages), [sipMessages]);
+  const [selectedCallId, setSelectedCallId] = useState<string | null>(null);
 
-  // Compute unique instances (lanes)
-  const lanes = useMemo(() => {
-    return [...new Set(sipMessages.map((log) => log.instanceId))].map((instanceId) => ({
-      id: instanceId,
-      label:
-        sipMessages.find((log) => log.instanceId === instanceId)?.instanceLabel ||
-        instanceId,
-    }));
-  }, [sipMessages]);
+  useEffect(() => {
+    if (!callGroups.length) {
+      setSelectedCallId(null);
+      return;
+    }
 
-  // Check if user is at bottom (for smart auto-scroll)
+    setSelectedCallId((current) => {
+      if (current && callGroups.some((group) => group.id === current)) {
+        return current;
+      }
+      return callGroups[0].id;
+    });
+  }, [callGroups]);
+
+  const selectedGroup = callGroups.find((group) => group.id === selectedCallId) || callGroups[0] || null;
+
   const checkIfAtBottom = () => {
     if (!scrollContainerRef.current) return;
     const { scrollTop, scrollHeight, clientHeight } = scrollContainerRef.current;
     setIsAtBottom(scrollHeight - scrollTop - clientHeight < 10);
   };
 
-  // Auto-scroll to bottom when new messages arrive (only if user is at bottom)
   useEffect(() => {
     if (isAtBottom && scrollContainerRef.current) {
       scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
     }
-  }, [sipMessages, isAtBottom]);
+  }, [selectedGroup, isAtBottom]);
 
-  // Empty state
-  if (sipMessages.length === 0) {
+  if (!callGroups.length) {
     return (
       <div className="flex h-full min-h-[120px] items-center justify-center p-4 text-center text-sm text-muted-foreground">
         No SIP messages yet. Start the scenario to see the message sequence.
@@ -83,198 +517,232 @@ export function ExecutionTimeline() {
     );
   }
 
-  // Single instance case: show simple list instead of ladder diagram
-  if (lanes.length === 1) {
-    return (
-      <div className="flex h-full min-h-0 flex-col">
-        <div className="flex items-center justify-between px-3 py-1 border-b border-border bg-muted/50">
-          <span className="text-xs font-medium">Timeline</span>
-          <span className="text-xs text-muted-foreground">
-            {sipMessages.length} messages (single instance)
-          </span>
-        </div>
-        <div
-          ref={scrollContainerRef}
-          onScroll={checkIfAtBottom}
-          className="min-h-0 flex-1 overflow-y-auto p-2 font-mono text-xs"
-        >
-          {sipMessages.map((msg) => (
-            <div key={msg.id} className="py-0.5 text-foreground">
-              <span className="text-muted-foreground">{formatTime(msg.timestamp)}</span>
-              {' '}
-              <span className="text-purple-600">
-                {msg.sipMessage?.direction === 'sent' ? '->' : '<-'}
-                {' '}
-                {formatMessageLabel(msg.sipMessage)}
-              </span>
-              {msg.sipMessage?.callId || msg.sipMessage?.note ? (
-                <>
-                  {' '}
-                  <span className="text-muted-foreground">
-                    {formatMessageMeta(msg.sipMessage?.callId, msg.sipMessage?.note)}
-                  </span>
-                </>
-              ) : null}
-            </div>
-          ))}
-        </div>
-      </div>
-    );
+  if (!selectedGroup) {
+    return null;
   }
 
-  // Ladder diagram for multiple instances
-  const svgWidth = lanes.length * LANE_WIDTH + 2 * PADDING;
-  const svgHeight = HEADER_HEIGHT + sipMessages.length * MESSAGE_HEIGHT + PADDING;
+  const svgWidth = selectedGroup.lanes.length * LANE_WIDTH + 2 * PADDING;
+  const svgHeight = HEADER_HEIGHT + selectedGroup.rows.length * MESSAGE_HEIGHT + PADDING;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center justify-between px-3 py-1 border-b border-border bg-muted/50">
         <span className="text-xs font-medium">Timeline</span>
         <span className="text-xs text-muted-foreground">
-          {sipMessages.length} messages
+          {callGroups.length} calls
         </span>
       </div>
-      <div
-        ref={scrollContainerRef}
-        onScroll={checkIfAtBottom}
-        className="min-h-0 flex-1 overflow-auto"
-      >
-        <svg width={svgWidth} height={svgHeight} className="bg-background">
-          {/* Arrow marker definitions */}
-          <defs>
-            <marker
-              id="arrowhead-blue"
-              markerWidth="10"
-              markerHeight="10"
-              refX="9"
-              refY="3"
-              orient="auto"
-              markerUnits="strokeWidth"
-            >
-              <polygon points="0 0, 10 3, 0 6" fill="#3b82f6" />
-            </marker>
-            <marker
-              id="arrowhead-red"
-              markerWidth="10"
-              markerHeight="10"
-              refX="9"
-              refY="3"
-              orient="auto"
-              markerUnits="strokeWidth"
-            >
-              <polygon points="0 0, 10 3, 0 6" fill="#ef4444" />
-            </marker>
-          </defs>
-
-          {/* Instance headers and vertical lifelines */}
-          {lanes.map((lane, i) => {
-            const x = PADDING + i * LANE_WIDTH + LANE_WIDTH / 2;
-            return (
-              <g key={lane.id}>
-                {/* Header text */}
-                <text
-                  x={x}
-                  y={HEADER_HEIGHT / 2}
-                  textAnchor="middle"
-                  dominantBaseline="middle"
-                  className="fill-foreground text-xs font-medium"
+      <div className="min-h-0 flex flex-1">
+        <div className="flex w-64 shrink-0 flex-col border-r border-border bg-muted/20">
+          <div className="px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            Calls
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+            {callGroups.map((group) => {
+              const selected = group.id === selectedGroup.id;
+              return (
+                <button
+                  key={group.id}
+                  type="button"
+                  onClick={() => setSelectedCallId(group.id)}
+                  className={`mb-2 w-full rounded-md border px-3 py-2 text-left transition-colors ${
+                    selected
+                      ? 'border-blue-500 bg-blue-500/10'
+                      : 'border-border bg-background hover:bg-muted'
+                  }`}
                 >
-                  {lane.label}
-                </text>
-                {/* Vertical lifeline */}
-                <line
-                  x1={x}
-                  y1={HEADER_HEIGHT}
-                  x2={x}
-                  y2={svgHeight - PADDING}
-                  stroke="currentColor"
-                  strokeWidth={1}
-                  className="stroke-muted-foreground"
-                  strokeDasharray="4,2"
-                />
-              </g>
-            );
-          })}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-[11px] font-semibold text-foreground">{group.title}</span>
+                  </div>
+                  <div className="mt-1 break-all text-[10px] leading-4 text-muted-foreground">
+                    {group.callIdLabel}
+                  </div>
+                  <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+                    <span
+                      title={group.status}
+                      className={`inline-flex min-w-0 max-w-[8.5rem] items-center rounded-full border px-2 py-0.5 whitespace-nowrap ${getStatusTone(group.status)}`}
+                    >
+                      <span className="truncate">{getStatusSummary(group.status)}</span>
+                    </span>
+                    <span>{group.messageCount} msgs</span>
+                  </div>
+                  <div className="mt-1 text-[10px] text-muted-foreground">
+                    {formatTime(group.latestTimestamp)}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
-          {/* Message arrows */}
-          {sipMessages.map((msg, i) => {
-            if (!msg.sipMessage) return null;
-
-            const fromIndex = lanes.findIndex((lane) => lane.id === msg.instanceId);
-            if (fromIndex === -1) return null;
-
-            // Determine target lane based on direction
-            // For simplicity, assume 'sent' goes right, 'received' comes from left
-            // This is a simplification - in real SIP, we'd need actual from/to instance mapping
-            const toIndex = msg.sipMessage.direction === 'sent'
-              ? (fromIndex + 1) % lanes.length
-              : (fromIndex - 1 + lanes.length) % lanes.length;
-
-            const y = HEADER_HEIGHT + i * MESSAGE_HEIGHT + MESSAGE_HEIGHT / 2;
-            const x1 = PADDING + fromIndex * LANE_WIDTH + LANE_WIDTH / 2;
-            const x2 = PADDING + toIndex * LANE_WIDTH + LANE_WIDTH / 2;
-
-            // Determine color: red for error responses (4xx, 5xx, 6xx), blue otherwise
-            const isError = msg.sipMessage.responseCode && msg.sipMessage.responseCode >= 400;
-            const arrowColor = isError ? '#ef4444' : '#3b82f6';
-            const markerId = isError ? 'url(#arrowhead-red)' : 'url(#arrowhead-blue)';
-
-            // Label: method or responseCode
-            const label = formatMessageLabel(msg.sipMessage);
-            const labelX = (x1 + x2) / 2;
-            const labelY = y - 5;
-            const meta = formatMessageMeta(msg.sipMessage.callId, msg.sipMessage.note);
-
-            // Timestamp on the left
-            const timeLabel = formatTime(msg.timestamp);
-
-            return (
-              <g key={msg.id}>
-                {/* Timestamp */}
-                <text
-                  x={5}
-                  y={y}
-                  textAnchor="start"
-                  dominantBaseline="middle"
-                  className="fill-muted-foreground text-[10px]"
-                >
-                  {timeLabel}
-                </text>
-
-                {/* Message arrow */}
-                <line
-                  x1={x1}
-                  y1={y}
-                  x2={x2}
-                  y2={y}
-                  stroke={arrowColor}
-                  strokeWidth={1.5}
-                  markerEnd={markerId}
-                />
-
-                {/* Method/Response label */}
-                <text
-                  x={labelX}
-                  y={labelY}
-                  textAnchor="middle"
-                  className="fill-foreground text-[10px] font-medium"
-                >
-                  {label}
-                </text>
-                {meta ? (
-                  <text
-                    x={labelX}
-                    y={y + 10}
-                    textAnchor="middle"
-                    className="fill-muted-foreground text-[9px]"
+        <div className="min-h-0 flex flex-1 flex-col">
+          <div
+            ref={scrollContainerRef}
+            onScroll={checkIfAtBottom}
+            data-testid="timeline-detail"
+            className="min-h-0 flex-1 overflow-auto"
+          >
+            <svg width={svgWidth} height={svgHeight} className="bg-background">
+                <defs>
+                  <linearGradient id="timeline-flow-blue" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#60a5fa" />
+                    <stop offset="100%" stopColor="#2563eb" />
+                  </linearGradient>
+                  <linearGradient id="timeline-flow-red" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#f87171" />
+                    <stop offset="100%" stopColor="#dc2626" />
+                  </linearGradient>
+                  <marker
+                    id="arrowhead-blue"
+                    markerWidth="8"
+                    markerHeight="8"
+                    refX="7"
+                    refY="2.5"
+                    orient="auto"
+                    markerUnits="strokeWidth"
                   >
-                    {meta}
-                  </text>
-                ) : null}
-              </g>
-            );
-          })}
-        </svg>
+                    <polygon points="0 0, 8 2.5, 0 5" fill="#2563eb" />
+                  </marker>
+                  <marker
+                    id="arrowhead-red"
+                    markerWidth="8"
+                    markerHeight="8"
+                    refX="7"
+                    refY="2.5"
+                    orient="auto"
+                    markerUnits="strokeWidth"
+                  >
+                    <polygon points="0 0, 8 2.5, 0 5" fill="#dc2626" />
+                  </marker>
+                </defs>
+
+                {selectedGroup.lanes.map((lane, i) => {
+                  const x = PADDING + i * LANE_WIDTH + LANE_WIDTH / 2;
+                  const isPbxLane = lane.kind === 'pbx';
+                  return (
+                    <g key={lane.id}>
+                      <rect
+                        x={x - 34}
+                        y={7}
+                        width={68}
+                        height={18}
+                        rx={9}
+                        fill={isPbxLane ? '#fff7ed' : lane.kind === 'peer' ? '#f0fdf4' : '#f8fafc'}
+                        stroke={isPbxLane ? '#fdba74' : lane.kind === 'peer' ? '#99f6e4' : '#cbd5e1'}
+                      />
+                      <text
+                        x={x}
+                        y={16}
+                        textAnchor="middle"
+                        dominantBaseline="middle"
+                        className={
+                          isPbxLane
+                            ? 'fill-amber-700 text-xs font-semibold'
+                            : lane.kind === 'peer'
+                              ? 'fill-teal-700 text-xs font-medium'
+                              : 'fill-slate-700 text-xs font-medium'
+                        }
+                      >
+                        {lane.label}
+                      </text>
+                      <line
+                        x1={x}
+                        y1={HEADER_HEIGHT}
+                        x2={x}
+                        y2={svgHeight - PADDING}
+                        stroke={isPbxLane ? '#f59e0b' : '#94a3b8'}
+                        strokeWidth={isPbxLane ? 1.4 : 1}
+                        strokeDasharray={isPbxLane ? '6,4' : '4,4'}
+                        opacity={isPbxLane ? 0.8 : 0.7}
+                      />
+                    </g>
+                  );
+                })}
+
+                {selectedGroup.rows.map((row, i) => {
+                  const detail = row.sent?.sipMessage || row.received?.sipMessage;
+                  if (!detail) {
+                    return null;
+                  }
+
+                  const { fromLaneId, toLaneId } = resolveRowLaneIds(row, selectedGroup.lanes);
+                  const fromIndex = fromLaneId
+                    ? selectedGroup.lanes.findIndex((lane) => lane.id === fromLaneId)
+                    : -1;
+                  const toIndex = toLaneId
+                    ? selectedGroup.lanes.findIndex((lane) => lane.id === toLaneId)
+                    : -1;
+                  if (fromIndex === -1 || toIndex === -1) {
+                    return null;
+                  }
+
+                  const y = HEADER_HEIGHT + i * MESSAGE_HEIGHT + MESSAGE_HEIGHT / 2;
+                  const pbxIndex = selectedGroup.lanes.findIndex((lane) => lane.id === PBX_LANE_ID);
+                  const pbxX = pbxIndex === -1 ? null : getLaneX(pbxIndex);
+                  const { stroke, marker } = getRowColor(detail);
+                  const fromX = getLaneX(fromIndex);
+                  const toX = getLaneX(toIndex);
+                  const labelX = (fromX + toX) / 2;
+                  const linePath =
+                    pbxX !== null && Math.min(fromX, toX) < pbxX && Math.max(fromX, toX) > pbxX
+                      ? `M ${fromX} ${y} L ${pbxX} ${y} L ${toX} ${y}`
+                      : `M ${fromX} ${y} L ${toX} ${y}`;
+
+                  return (
+                    <g key={row.id} aria-label={row.label}>
+                      <text
+                        x={TIMESTAMP_X}
+                        y={y}
+                        textAnchor="start"
+                        dominantBaseline="middle"
+                        className="fill-muted-foreground text-[10px]"
+                      >
+                        {formatTime(row.timestamp)}
+                      </text>
+
+                      <path
+                        d={linePath}
+                        fill="none"
+                        stroke={stroke}
+                        strokeWidth={1.4}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        opacity={0.45}
+                      />
+                      <path
+                        d={linePath}
+                        fill="none"
+                        stroke={stroke}
+                        strokeWidth={1.9}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        markerEnd={marker}
+                      />
+
+                      <text
+                        x={labelX}
+                        y={y - (row.meta ? 7 : 2)}
+                        textAnchor="middle"
+                        className="fill-foreground text-[10px] font-semibold"
+                      >
+                        {row.label}
+                      </text>
+                      {row.meta ? (
+                        <text
+                          x={labelX}
+                          y={y + 5}
+                          textAnchor="middle"
+                          className="fill-muted-foreground text-[8px]"
+                        >
+                          {row.meta}
+                        </text>
+                      ) : null}
+                    </g>
+                  );
+                })}
+              </svg>
+          </div>
+        </div>
       </div>
     </div>
   );
