@@ -166,4 +166,24 @@ describe('EventNode', () => {
     expect(screen.queryByLabelText('INCOMING delay')).not.toBeInTheDocument();
     expect(screen.getByText('Expect 5')).toBeInTheDocument();
   });
+
+  it('renders the Connected event label without inline controls', () => {
+    render(
+      <EventNode
+        {...({
+          id: 'evt-connected',
+          type: 'event',
+          selected: false,
+          data: {
+            label: 'Connected',
+            event: 'CONNECTED',
+          },
+        } as any)}
+      />
+    );
+
+    expect(screen.getByText('Connected')).toBeInTheDocument();
+    expect(screen.queryByLabelText('TIMEOUT delay')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('INCOMING number')).not.toBeInTheDocument();
+  });
 });

@@ -866,6 +866,26 @@ func TestExecuteEvent_RetrievedSwitch(t *testing.T) {
 	}
 }
 
+func TestExecuteEvent_ConnectedSwitch(t *testing.T) {
+	ex, _ := newTestExecutor(t)
+	ex.sessions.StoreDialog("inst-1", "primary", newFakeTransferDialogWithCallID("sip-call-connected"))
+	node := &GraphNode{
+		ID:         "test-node",
+		Type:       "event",
+		Event:      string(eventhandler.SIPEventConnected),
+		InstanceID: "inst-1",
+		CallID:     "primary",
+		Timeout:    100 * time.Millisecond,
+	}
+	err := ex.executeEvent(context.Background(), "inst-1", node)
+	if err == nil {
+		t.Fatal("expected timeout error")
+	}
+	if !strings.Contains(err.Error(), "CONNECTED event timeout") {
+		t.Errorf("expected 'CONNECTED event timeout' error, got: %v", err)
+	}
+}
+
 // TestExecuteWaitSIPEvent_Success는 이벤트가 제때 발행될 때 executeWaitSIPEvent가 성공하는지 테스트한다
 func TestExecuteWaitSIPEvent_Success(t *testing.T) {
 	ex, _ := newTestExecutor(t)
@@ -956,6 +976,51 @@ func TestExecuteWaitSIPEvent_Timeout(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "timeout") {
 		t.Errorf("expected 'timeout' error, got: %v", err)
+	}
+}
+
+func TestExecuteConnected_UsesConfirmedDialogState(t *testing.T) {
+	ex, _ := newTestExecutor(t)
+	dialog := newFakeTransferDialogWithCallID("sip-call-connected")
+	dialog.dialogSIP.InitWithState(sip.DialogStateConfirmed)
+	ex.sessions.StoreDialog("inst-1", "primary", dialog)
+
+	node := &GraphNode{
+		ID:      "test-node",
+		Type:    "event",
+		Event:   string(eventhandler.SIPEventConnected),
+		CallID:  "primary",
+		Timeout: 100 * time.Millisecond,
+	}
+
+	err := ex.executeConnected(context.Background(), "inst-1", node, 100*time.Millisecond)
+	if err != nil {
+		t.Fatalf("expected confirmed dialog to satisfy CONNECTED, got %v", err)
+	}
+}
+
+func TestExecuteConnected_WaitsForEventWhenDialogNotConfirmed(t *testing.T) {
+	ex, _ := newTestExecutor(t)
+	ex.sessions.StoreDialog("inst-1", "primary", newFakeTransferDialogWithCallID("sip-call-connected"))
+
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		ex.sessions.emitSIPEvent("inst-1", string(eventhandler.SIPEventConnected), "primary")
+	}()
+
+	node := &GraphNode{
+		ID:      "test-node",
+		Type:    "event",
+		Event:   string(eventhandler.SIPEventConnected),
+		CallID:  "primary",
+		Timeout: 2 * time.Second,
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	err := ex.executeConnected(ctx, "inst-1", node, 2*time.Second)
+	if err != nil {
+		t.Fatalf("expected CONNECTED wait to succeed, got %v", err)
 	}
 }
 

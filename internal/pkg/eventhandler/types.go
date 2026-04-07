@@ -8,6 +8,7 @@ const (
 	SIPEventIncoming     SIPEventType = "INCOMING"
 	SIPEventDisconnected SIPEventType = "DISCONNECTED"
 	SIPEventRinging      SIPEventType = "RINGING"
+	SIPEventConnected    SIPEventType = "CONNECTED"
 	SIPEventTimeout      SIPEventType = "TIMEOUT"
 	SIPEventDTMFReceived SIPEventType = "DTMFReceived"
 	SIPEventHeld         SIPEventType = "HELD"
