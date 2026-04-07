@@ -166,6 +166,43 @@ describe('execution-store', () => {
     expect(next.edgeAnimations).toEqual([]);
   });
 
+  it('ignores stale running sync results after stop already reset the execution state', () => {
+    const { actions } = useExecutionStore.getState();
+    const staleEpoch = useExecutionStore.getState().engineSyncEpoch;
+
+    useExecutionStore.setState((state) => ({
+      ...state,
+      status: 'running',
+      activeScenarioId: 'scenario-1',
+      nodeStates: {
+        'evt-4': {
+          nodeId: 'evt-4',
+          status: 'running',
+          startedAt: 220,
+        },
+      },
+    }));
+
+    actions.syncEngineRunningState(false, null);
+    actions.syncEngineRunningState(true, 'scenario-1', staleEpoch);
+
+    const next = useExecutionStore.getState();
+    expect(next.status).toBe('idle');
+    expect(next.activeScenarioId).toBeNull();
+    expect(next.nodeStates).toEqual({});
+  });
+
+  it('accepts running sync results that match the current engine sync epoch', () => {
+    const { actions } = useExecutionStore.getState();
+    const currentEpoch = useExecutionStore.getState().engineSyncEpoch;
+
+    actions.syncEngineRunningState(true, 'scenario-1', currentEpoch);
+
+    const next = useExecutionStore.getState();
+    expect(next.status).toBe('running');
+    expect(next.activeScenarioId).toBe('scenario-1');
+  });
+
   it('preserves instance display labels from action log events', () => {
     const { actions } = useExecutionStore.getState();
     actions.startListening();

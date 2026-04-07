@@ -19,6 +19,7 @@ import { EXECUTION_EVENTS } from '../types/execution';
 interface ExecutionStoreState {
   status: ScenarioExecutionStatus;
   activeScenarioId: string | null;
+  engineSyncEpoch: number;
   nodeStates: Record<string, NodeExecutionState>;
   actionLogs: ActionLog[];
   sipMessages: ActionLog[];
@@ -29,7 +30,11 @@ interface ExecutionStoreState {
 interface ExecutionStoreActions {
   startListening: () => void;
   stopListening: () => void;
-  syncEngineRunningState: (running: boolean, scenarioId: string | null) => void;
+  syncEngineRunningState: (
+    running: boolean,
+    scenarioId: string | null,
+    observedEpoch?: number
+  ) => void;
   updateNodeState: (event: NodeStateEvent) => void;
   addActionLog: (event: ActionLogEvent) => void;
   addEdgeAnimation: (animation: EdgeAnimationMessage) => void;
@@ -60,6 +65,7 @@ function resolveLogSource(event: ActionLogEvent): ActionLogSource {
 function resetExecutionVisualState(state: ExecutionStoreState) {
   state.status = 'idle';
   state.activeScenarioId = null;
+  state.engineSyncEpoch += 1;
   state.nodeStates = {};
   state.edgeAnimations = [];
   state.scenarioError = null;
@@ -69,6 +75,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
   (set, get) => ({
     status: 'idle',
     activeScenarioId: null,
+    engineSyncEpoch: 0,
     nodeStates: {},
     actionLogs: [],
     sipMessages: [],
@@ -123,8 +130,12 @@ export const useExecutionStore = createStore<ExecutionStore>(
           EXECUTION_EVENTS.STOPPED
         );
       },
-      syncEngineRunningState: (running, scenarioId) => {
+      syncEngineRunningState: (running, scenarioId, observedEpoch) => {
         set((state) => {
+          if (observedEpoch !== undefined && observedEpoch !== state.engineSyncEpoch) {
+            return;
+          }
+
           if (running) {
             state.status = 'running';
             if (scenarioId) {
