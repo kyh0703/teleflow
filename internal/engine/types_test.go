@@ -38,6 +38,7 @@ func TestSupportedEvents(t *testing.T) {
 		string(eventhandler.SIPEventIncoming),
 		string(eventhandler.SIPEventDisconnected),
 		string(eventhandler.SIPEventRinging),
+		string(eventhandler.SIPEventConnected),
 		string(eventhandler.SIPEventTimeout),
 		string(eventhandler.SIPEventDTMFReceived),
 		string(eventhandler.SIPEventHeld),
