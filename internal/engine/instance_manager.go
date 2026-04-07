@@ -343,13 +343,40 @@ func (im *InstanceManager) StartServing(ctx context.Context) error {
 		// goroutine으로 Serve 시작 (blocking)
 		go func(i *ManagedInstance, c context.Context) {
 			_ = i.UA.Serve(c, func(inDialog *diago.DialogServerSession) {
-				// incoming 이벤트를 채널로 전달
-				i.incomingCh <- inDialog
+				forwardIncomingDialog(c, i.incomingCh, inDialog)
 			})
 		}(inst, instCtx)
 	}
 
 	return nil
+}
+
+func forwardIncomingDialog(serveCtx context.Context, incomingCh chan<- *diago.DialogServerSession, inDialog *diago.DialogServerSession) {
+	if inDialog == nil {
+		return
+	}
+
+	select {
+	case incomingCh <- inDialog:
+	case <-serveCtx.Done():
+		return
+	case <-inDialog.Context().Done():
+		return
+	}
+
+	waitForIncomingDialogExit(serveCtx, inDialog.Context())
+}
+
+func waitForIncomingDialogExit(serveCtx context.Context, dialogCtx context.Context) {
+	if dialogCtx == nil {
+		<-serveCtx.Done()
+		return
+	}
+
+	select {
+	case <-dialogCtx.Done():
+	case <-serveCtx.Done():
+	}
 }
 
 func (im *InstanceManager) SIPTraceRead(_ string, laddr string, _ string, sipmsg []byte) {

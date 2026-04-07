@@ -265,6 +265,68 @@ func TestManagedInstance_IncomingQueueFIFO(t *testing.T) {
 	}
 }
 
+func TestForwardIncomingDialog_WaitsForDialogContextEnd(t *testing.T) {
+	dialog, _ := newTestInboundServerDialog(t, "4604", "4603", "incoming-forward-wait", nil)
+	incomingCh := make(chan *diago.DialogServerSession, 1)
+	serveCtx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		forwardIncomingDialog(serveCtx, incomingCh, dialog)
+	}()
+
+	select {
+	case got := <-incomingCh:
+		if got != dialog {
+			t.Fatal("expected queued dialog to match original dialog")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timeout waiting for forwarded incoming dialog")
+	}
+
+	select {
+	case <-done:
+		t.Fatal("forwardIncomingDialog returned before dialog ended")
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	cancelDialogContextForTest(t, dialog)
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("forwardIncomingDialog did not return after dialog context ended")
+	}
+}
+
+func TestForwardIncomingDialog_StopsOnServeContextCancel(t *testing.T) {
+	dialog, _ := newTestInboundServerDialog(t, "4604", "4603", "incoming-forward-cancel", nil)
+	incomingCh := make(chan *diago.DialogServerSession, 1)
+	serveCtx, cancel := context.WithCancel(context.Background())
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		forwardIncomingDialog(serveCtx, incomingCh, dialog)
+	}()
+
+	select {
+	case <-incomingCh:
+	case <-time.After(time.Second):
+		t.Fatal("timeout waiting for forwarded incoming dialog")
+	}
+
+	cancel()
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("forwardIncomingDialog did not stop after serve context cancel")
+	}
+}
+
 func TestCleanup(t *testing.T) {
 	im := NewInstanceManager()
 	// 테스트 환경에서 포트 충돌 방지를 위해 높은 포트 사용
