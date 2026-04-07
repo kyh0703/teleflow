@@ -356,20 +356,24 @@ func forwardIncomingDialog(serveCtx context.Context, incomingCh chan<- *diago.Di
 		return
 	}
 
+	dialogCtx := inDialog.Context()
+	if dialogCtx == nil {
+		return
+	}
+
 	select {
 	case incomingCh <- inDialog:
 	case <-serveCtx.Done():
 		return
-	case <-inDialog.Context().Done():
+	case <-dialogCtx.Done():
 		return
 	}
 
-	waitForIncomingDialogExit(serveCtx, inDialog.Context())
+	waitForIncomingDialogExit(serveCtx, dialogCtx)
 }
 
 func waitForIncomingDialogExit(serveCtx context.Context, dialogCtx context.Context) {
 	if dialogCtx == nil {
-		<-serveCtx.Done()
 		return
 	}
 

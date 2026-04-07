@@ -734,6 +734,10 @@ func (ex *Executor) executeIncoming(ctx context.Context, instanceID string, node
 			if !matchesIncomingNumber(node.IncomingNumber, fromUser) {
 				ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Ignoring incoming call from %s while waiting for %s", fromUser, node.IncomingNumber), "info")
 				go func(dialog *diago.DialogServerSession, caller string) {
+					dialogCtx := dialog.Context()
+					if dialogCtx == nil || dialogCtx.Err() != nil {
+						return
+					}
 					if err := rejectUnexpectedIncomingDialog(dialog); err != nil {
 						ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Failed to reject unexpected incoming call from %s: %v", caller, err), "warn")
 					}

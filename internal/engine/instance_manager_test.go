@@ -327,6 +327,20 @@ func TestForwardIncomingDialog_StopsOnServeContextCancel(t *testing.T) {
 	}
 }
 
+func TestWaitForIncomingDialogExit_ReturnsWhenDialogContextMissing(t *testing.T) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		waitForIncomingDialogExit(context.Background(), nil)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("waitForIncomingDialogExit did not return when dialog context was missing")
+	}
+}
+
 func TestCleanup(t *testing.T) {
 	im := NewInstanceManager()
 	// 테스트 환경에서 포트 충돌 방지를 위해 높은 포트 사용
