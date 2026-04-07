@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/emiago/sipgo/sip"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
@@ -83,6 +84,38 @@ func WithSIPMessage(direction, method string, responseCode int, callID, from, to
 			msg["note"] = note[0]
 		}
 		data["sipMessage"] = msg
+	}
+}
+
+func WithSIPTraceMessage(direction string, msg sip.Message) ActionLogOption {
+	return func(data map[string]interface{}) {
+		detail := map[string]interface{}{
+			"direction": direction,
+		}
+
+		if callID := msg.CallID(); callID != nil && callID.Value() != "" {
+			detail["callId"] = callID.Value()
+		}
+
+		if from := msg.From(); from != nil {
+			detail["from"] = from.Address.User
+		}
+
+		switch m := msg.(type) {
+		case *sip.Request:
+			detail["messageType"] = "request"
+			detail["method"] = string(m.Method)
+			detail["to"] = m.Recipient.User
+		case *sip.Response:
+			detail["messageType"] = "response"
+			detail["responseCode"] = m.StatusCode
+			detail["reasonPhrase"] = m.Reason
+			if to := msg.To(); to != nil {
+				detail["to"] = to.Address.User
+			}
+		}
+
+		data["sipMessage"] = detail
 	}
 }
 

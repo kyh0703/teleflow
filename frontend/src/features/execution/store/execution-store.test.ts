@@ -168,4 +168,34 @@ describe('execution-store', () => {
       instanceLabel: '4300',
     });
   });
+
+  it('preserves traced SIP response fields in the store', () => {
+    const { actions } = useExecutionStore.getState();
+    actions.startListening();
+
+    runtimeListeners.get(EXECUTION_EVENTS.ACTION_LOG)?.({
+      timestamp: 301,
+      nodeId: '',
+      instanceId: 'inst-1',
+      instanceLabel: '4604',
+      message: 'SIP received 200 OK',
+      level: 'info',
+      source: 'library',
+      sipMessage: {
+        direction: 'received',
+        messageType: 'response',
+        responseCode: 200,
+        reasonPhrase: 'OK',
+        callId: 'sip-call-1',
+      },
+    });
+
+    const next = useExecutionStore.getState();
+    expect(next.sipMessages[0].sipMessage).toMatchObject({
+      messageType: 'response',
+      responseCode: 200,
+      reasonPhrase: 'OK',
+      callId: 'sip-call-1',
+    });
+  });
 });

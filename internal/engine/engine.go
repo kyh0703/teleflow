@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/emiago/sipgo/sip"
 	"sipflow/internal/pkg/eventhandler"
 	"sipflow/internal/scenario"
 )
@@ -40,11 +41,13 @@ const (
 
 // NewEngine는 새로운 Engine을 생성한다
 func NewEngine(repo *scenario.Repository) *Engine {
-	return &Engine{
+	e := &Engine{
 		repo:    repo,
 		emitter: nil, // SetContext에서 자동 설정
 		im:      NewInstanceManager(),
 	}
+	e.im.SetSIPTraceHandler(e.emitTracedSIPMessage)
+	return e
 }
 
 // SetContext는 Wails runtime context를 설정하고 WailsEventEmitter를 자동 생성한다
@@ -352,6 +355,23 @@ func (e *Engine) emitSIPEvent(instanceID string, eventType eventhandler.SIPEvent
 	if ex != nil {
 		ex.sessions.EmitSIPEvent(instanceID, eventType, callID)
 	}
+}
+
+func (e *Engine) emitTracedSIPMessage(instanceID, direction string, msg sip.Message) {
+	message := "SIP trace"
+	switch m := msg.(type) {
+	case *sip.Request:
+		message = fmt.Sprintf("SIP %s %s", direction, m.Method)
+	case *sip.Response:
+		message = fmt.Sprintf("SIP %s %d %s", direction, m.StatusCode, m.Reason)
+	}
+
+	e.emitActionLog("", instanceID, message, "info",
+		WithSIPTraceMessage(direction, msg),
+		func(data map[string]interface{}) {
+			data["source"] = "library"
+		},
+	)
 }
 
 // IsRunning은 시나리오가 실행 중인지 확인한다
