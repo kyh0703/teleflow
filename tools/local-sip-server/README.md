@@ -14,15 +14,26 @@
 
 ## Start
 
+`docker compose`가 `unknown command`로 실패하면, Compose v2 플러그인이 아니라 standalone `docker-compose`만 설치된 환경입니다. 그런 경우 아래 `docker-compose` 예시를 사용하세요.
+
 ```bash
 docker compose -f tools/local-sip-server/compose.yml up -d --build
 docker compose -f tools/local-sip-server/compose.yml ps
+```
+
+```bash
+docker-compose -f tools/local-sip-server/compose.yml up -d --build
+docker-compose -f tools/local-sip-server/compose.yml ps
 ```
 
 ## Stop
 
 ```bash
 docker compose -f tools/local-sip-server/compose.yml down -v
+```
+
+```bash
+docker-compose -f tools/local-sip-server/compose.yml down -v
 ```
 
 ## SIPFLOW Settings
@@ -51,7 +62,7 @@ docker compose -f tools/local-sip-server/compose.yml down -v
 
 - SIPFLOW에서 `1000`, `1001` 두 SIP Instance를 만든다.
 - 둘 다 위 표의 PBX 정보를 채운다.
-- 실행 후 Asterisk CLI 또는 `docker compose ... logs`에서 REGISTER가 보이는지 확인한다.
+- 실행 후 Asterisk CLI 또는 `docker compose ... logs` / `docker-compose ... logs`에서 REGISTER가 보이는지 확인한다.
 
 ### 2. PBX-routed incoming test
 
