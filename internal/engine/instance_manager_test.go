@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -645,6 +646,60 @@ func TestCreateInstances_DuplicateDN(t *testing.T) {
 	err := im.CreateInstances(graph)
 	if err == nil {
 		t.Fatal("expected duplicate DN error")
+	}
+}
+
+func TestHandleSIPTrace_FiltersToCallMessagesForKnownInstance(t *testing.T) {
+	im := NewInstanceManager()
+	im.instances["inst-1"] = &ManagedInstance{Port: 15060}
+
+	var captured []sip.Message
+	var capturedInstanceID string
+	var capturedDirection string
+	im.SetSIPTraceHandler(func(instanceID, direction string, msg sip.Message) {
+		captured = append(captured, msg)
+		capturedInstanceID = instanceID
+		capturedDirection = direction
+	})
+
+	rawInvite := strings.Join([]string{
+		"INVITE sip:4603@pbx.example.com SIP/2.0",
+		"Via: SIP/2.0/UDP 127.0.0.1:15060;branch=z9hG4bK-123",
+		"From: <sip:4604@pbx.example.com>;tag=from-tag",
+		"To: <sip:4603@pbx.example.com>",
+		"Call-ID: sip-call-1",
+		"CSeq: 1 INVITE",
+		"Content-Length: 0",
+		"",
+		"",
+	}, "\r\n")
+	im.handleSIPTrace("sent", "127.0.0.1:15060", []byte(rawInvite))
+
+	if len(captured) != 1 {
+		t.Fatalf("expected one captured INVITE, got %d", len(captured))
+	}
+	if capturedInstanceID != "inst-1" {
+		t.Fatalf("expected inst-1, got %s", capturedInstanceID)
+	}
+	if capturedDirection != "sent" {
+		t.Fatalf("expected sent direction, got %s", capturedDirection)
+	}
+
+	rawRegister := strings.Join([]string{
+		"REGISTER sip:pbx.example.com SIP/2.0",
+		"Via: SIP/2.0/UDP 127.0.0.1:15060;branch=z9hG4bK-124",
+		"From: <sip:4604@pbx.example.com>;tag=from-tag",
+		"To: <sip:4604@pbx.example.com>",
+		"Call-ID: register-call-1",
+		"CSeq: 2 REGISTER",
+		"Content-Length: 0",
+		"",
+		"",
+	}, "\r\n")
+	im.handleSIPTrace("sent", "127.0.0.1:15060", []byte(rawRegister))
+
+	if len(captured) != 1 {
+		t.Fatalf("expected REGISTER to be filtered out, got %d captured messages", len(captured))
 	}
 }
 

@@ -412,16 +412,13 @@ func (ex *Executor) executeMakeCall(ctx context.Context, instanceID string, node
 
 	// 성공 로그 (SIP 메시지 상세 정보 포함)
 	// Note: diago DialogSession 인터페이스에서 Call-ID 접근이 제한되어 빈 문자열 사용
-	fromURI := instance.Config.DN // 발신자는 인스턴스의 DN
-	toURI := recipient.User       // 수신자는 TargetURI의 User
 	successMessage := "MakeCall succeeded"
 	if strings.TrimSpace(node.Number) != "" {
 		successMessage = fmt.Sprintf("MakeCall succeeded (number %s -> %s)", node.Number, resolvedTargetURI)
 	} else if node.TargetURI != resolvedTargetURI {
 		successMessage = fmt.Sprintf("MakeCall succeeded (%s -> %s)", node.TargetURI, resolvedTargetURI)
 	}
-	ex.emitNodeActionLog(node, instanceID, successMessage, "info",
-		WithSIPMessage("sent", "INVITE", 200, "", fromURI, toURI))
+	ex.emitNodeActionLog(node, instanceID, successMessage, "info")
 	return nil
 }
 
@@ -509,10 +506,7 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 	ex.sessions.StoreDialog(instanceID, callID, serverSession)
 
 	// 성공 로그 (SIP 메시지 상세 정보 포함)
-	fromUser := serverSession.FromUser()
-	toUser := serverSession.ToUser()
-	ex.emitNodeActionLog(node, instanceID, "Answer succeeded", "info",
-		WithSIPMessage("received", "INVITE", 200, "", fromUser, toUser))
+	ex.emitNodeActionLog(node, instanceID, "Answer succeeded", "info")
 	return nil
 }
 
@@ -636,7 +630,9 @@ func (ex *Executor) executeEvent(ctx context.Context, instanceID string, node *G
 	case string(eventhandler.SIPEventRinging):
 		return ex.executeRinging(timeoutCtx, instanceID, node)
 	case string(eventhandler.SIPEventTimeout):
-		return ex.executeTimeout(timeoutCtx, instanceID, node, timeout)
+		// TIMEOUT uses its own timer. Reusing timeoutCtx here races ctx.Done()
+		// against time.After(timeout) at the same deadline and can fail spuriously.
+		return ex.executeTimeout(ctx, instanceID, node, timeout)
 	case string(eventhandler.SIPEventDTMFReceived):
 		return ex.executeDTMFReceived(timeoutCtx, instanceID, node)
 	case string(eventhandler.SIPEventHeld):
@@ -672,9 +668,7 @@ func (ex *Executor) executeIncoming(ctx context.Context, instanceID string, node
 			ex.sessions.StoreDialog(instanceID, callID, inDialog)
 
 			// 성공 로그 (SIP 메시지 상세 정보 포함)
-			toUser := inDialog.ToUser()
-			ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("INCOMING event received from %s (callID: %s)", fromUser, callID), "info",
-				WithSIPMessage("received", "INVITE", 0, "", fromUser, toUser))
+			ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("INCOMING event received from %s (callID: %s)", fromUser, callID), "info")
 			return nil
 		case <-ctx.Done():
 			// 타임아웃
@@ -715,8 +709,7 @@ func (ex *Executor) executeDisconnected(ctx context.Context, instanceID string, 
 // executeRinging은 RINGING 이벤트를 처리한다 (로컬 모드에서는 즉시 완료)
 func (ex *Executor) executeRinging(ctx context.Context, instanceID string, node *GraphNode) error {
 	// Phase 03에서는 MakeCall 성공 시 이미 180 Ringing을 거쳤으므로 즉시 완료
-	ex.emitNodeActionLog(node, instanceID, "RINGING event (auto-completed in local mode)", "info",
-		WithSIPMessage("received", string(eventhandler.SIPEventRinging), 180, "", "", ""))
+	ex.emitNodeActionLog(node, instanceID, "RINGING event (auto-completed in local mode)", "info")
 	return nil
 }
 
