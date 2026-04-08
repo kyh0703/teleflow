@@ -301,6 +301,14 @@ type fakeHangupDialog struct {
 	hangupCalled int
 }
 
+type cleanupAwareDialog struct {
+	dialogSIP    *sipgo.Dialog
+	hangupCalled int
+	closeCalled  int
+	onHangup     func()
+	onClose      func()
+}
+
 type fakeInboundAnswerExecutor struct {
 	answerWithRemoteOfferCalled    int
 	answerWithoutRemoteOfferCalled int
@@ -371,6 +379,34 @@ func (d *fakeHangupDialog) Do(ctx context.Context, req *sip.Request) (*sip.Respo
 
 func (d *fakeHangupDialog) Close() error { return nil }
 
+func (d *cleanupAwareDialog) Id() string { return "cleanup-aware-dialog" }
+
+func (d *cleanupAwareDialog) Context() context.Context { return context.Background() }
+
+func (d *cleanupAwareDialog) Hangup(ctx context.Context) error {
+	d.hangupCalled++
+	if d.onHangup != nil {
+		d.onHangup()
+	}
+	return nil
+}
+
+func (d *cleanupAwareDialog) Media() *diago.DialogMedia { return nil }
+
+func (d *cleanupAwareDialog) DialogSIP() *sipgo.Dialog { return d.dialogSIP }
+
+func (d *cleanupAwareDialog) Do(ctx context.Context, req *sip.Request) (*sip.Response, error) {
+	return nil, nil
+}
+
+func (d *cleanupAwareDialog) Close() error {
+	d.closeCalled++
+	if d.onClose != nil {
+		d.onClose()
+	}
+	return nil
+}
+
 func (f *fakeInboundAnswerExecutor) answerWithRemoteOffer(opts diago.AnswerOptions) error {
 	f.answerWithRemoteOfferCalled++
 	f.lastAnswerOptions = opts
@@ -420,6 +456,84 @@ func newFakeHangupDialogWithCallID(callID string) *fakeHangupDialog {
 	}
 	dialog.dialogSIP.InviteRequest.AppendHeader(&callIDHeader)
 	return dialog
+}
+
+func newCleanupAwareDialogWithCallID(callID string) *cleanupAwareDialog {
+	callIDHeader := sip.CallIDHeader(callID)
+	dialog := &cleanupAwareDialog{
+		dialogSIP: &sipgo.Dialog{
+			InviteRequest:  sip.NewRequest(sip.INVITE, sip.Uri{User: "200", Host: "127.0.0.1"}),
+			InviteResponse: sip.NewResponse(200, "OK"),
+		},
+	}
+	dialog.dialogSIP.InviteRequest.AppendHeader(&callIDHeader)
+	return dialog
+}
+
+func TestSessionStore_HangupAllDoesNotBlockCleanupLookups(t *testing.T) {
+	store := NewSessionStore()
+	dialog := newCleanupAwareDialogWithCallID("sip-call-cleanup-hangup")
+	blocked := make(chan struct{}, 1)
+
+	dialog.onHangup = func() {
+		lookupDone := make(chan struct{})
+		go func() {
+			_, _ = store.GetSIPCallID("inst-1", "primary")
+			close(lookupDone)
+		}()
+
+		select {
+		case <-lookupDone:
+		case <-time.After(50 * time.Millisecond):
+			blocked <- struct{}{}
+		}
+	}
+
+	store.StoreDialog("inst-1", "primary", dialog)
+	store.HangupAll(context.Background())
+
+	select {
+	case <-blocked:
+		t.Fatal("HangupAll held the session store lock while calling dialog.Hangup")
+	default:
+	}
+
+	if dialog.hangupCalled != 1 {
+		t.Fatalf("expected HangupAll to invoke dialog.Hangup once, got %d", dialog.hangupCalled)
+	}
+}
+
+func TestSessionStore_CloseAllDoesNotBlockCleanupLookups(t *testing.T) {
+	store := NewSessionStore()
+	dialog := newCleanupAwareDialogWithCallID("sip-call-cleanup-close")
+	blocked := make(chan struct{}, 1)
+
+	dialog.onClose = func() {
+		lookupDone := make(chan struct{})
+		go func() {
+			_, _ = store.GetSIPCallID("inst-1", "primary")
+			close(lookupDone)
+		}()
+
+		select {
+		case <-lookupDone:
+		case <-time.After(50 * time.Millisecond):
+			blocked <- struct{}{}
+		}
+	}
+
+	store.StoreDialog("inst-1", "primary", dialog)
+	store.CloseAll()
+
+	select {
+	case <-blocked:
+		t.Fatal("CloseAll held the session store lock while calling dialog.Close")
+	default:
+	}
+
+	if dialog.closeCalled != 1 {
+		t.Fatalf("expected CloseAll to invoke dialog.Close once, got %d", dialog.closeCalled)
+	}
 }
 
 func TestExecuteAnswerUsesAnswerOptionsWhenInviteHasSDP(t *testing.T) {
