@@ -429,24 +429,17 @@ func TestCleanup_ReleasesListenPort(t *testing.T) {
 	}
 
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(inst.Port))
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		conn, err := net.ListenPacket("udp", addr)
-		if err != nil {
-			break
-		}
+	conn, err := net.ListenPacket("udp", addr)
+	if err == nil {
 		_ = conn.Close()
-		if time.Now().After(deadline) {
-			t.Fatalf("port %d was not claimed by serve loop in time", inst.Port)
-		}
-		time.Sleep(20 * time.Millisecond)
+		t.Fatalf("expected port %d to be claimed after StartServing returned", inst.Port)
 	}
 
 	if err := im.Cleanup(); err != nil {
 		t.Fatalf("Cleanup failed: %v", err)
 	}
 
-	deadline = time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(2 * time.Second)
 	for {
 		conn, err := net.ListenPacket("udp", addr)
 		if err == nil {
@@ -457,6 +450,56 @@ func TestCleanup_ReleasesListenPort(t *testing.T) {
 			t.Fatalf("port %d was not released after cleanup: %v", inst.Port, err)
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestStartServing_ReturnsErrorWhenListenerPortAlreadyInUse(t *testing.T) {
+	im := NewInstanceManager()
+	im.basePort = 15124
+	im.nextPort = 15124
+
+	graph := &ExecutionGraph{
+		Instances: map[string]*InstanceChain{
+			"instance-test": {
+				Config: SipInstanceConfig{
+					ID:    "instance-test",
+					Label: "Test Instance",
+					DN:    "303",
+				},
+				StartNodes: []*GraphNode{},
+			},
+		},
+		Nodes: map[string]*GraphNode{},
+	}
+
+	if err := im.CreateInstances(graph); err != nil {
+		t.Fatalf("Failed to create instances: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = im.Cleanup()
+	})
+
+	inst, err := im.GetInstance("instance-test")
+	if err != nil {
+		t.Fatalf("Failed to get instance: %v", err)
+	}
+
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(inst.Port))
+	blocker, err := net.ListenPacket("udp", addr)
+	if err != nil {
+		t.Fatalf("failed to occupy port %d: %v", inst.Port, err)
+	}
+	defer blocker.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	err = im.StartServing(ctx)
+	if err == nil {
+		t.Fatal("expected StartServing to return listener startup error")
+	}
+	if !strings.Contains(err.Error(), "failed to start listener") {
+		t.Fatalf("expected startup error wrapper, got %v", err)
 	}
 }
 
