@@ -49,6 +49,9 @@ func NewEngine(repo *scenario.Repository) *Engine {
 		im:      NewInstanceManager(),
 	}
 	e.im.SetSIPTraceHandler(e.emitTracedSIPMessage)
+	e.im.SetCleanupErrorHandler(func(instanceID, message string) {
+		e.emitActionLog("", instanceID, message, "error")
+	})
 	return e
 }
 

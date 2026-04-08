@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"net"
 	"strconv"
 	"strings"
@@ -574,6 +575,49 @@ func TestCleanup_AllowsUnregisterTraceCallbacks(t *testing.T) {
 	}
 	if traces[1].instanceID != "inst-1" || traces[1].direction != "received" || traces[1].responseCode != sip.StatusOK {
 		t.Fatalf("unexpected unregister response trace: %+v", traces[1])
+	}
+}
+
+func TestCleanup_ReportsUnregisterFailure(t *testing.T) {
+	im := NewInstanceManager()
+	im.instances["inst-1"] = &ManagedInstance{
+		Config: SipInstanceConfig{DN: "4603"},
+		Port:   15060,
+	}
+
+	var reportedInstanceID string
+	var reportedMessage string
+	im.SetCleanupErrorHandler(func(instanceID, message string) {
+		reportedInstanceID = instanceID
+		reportedMessage = message
+	})
+
+	closed := false
+	im.instances["inst-1"].registerTx = &cleanupTraceRegisterTransaction{
+		unregister: func(context.Context) error {
+			return errors.New("SIP/2.0 404 Not Found")
+		},
+		close: func() error {
+			closed = true
+			return nil
+		},
+	}
+
+	err := im.Cleanup()
+	if err == nil {
+		t.Fatal("expected cleanup to return unregister failure")
+	}
+	if !strings.Contains(err.Error(), "instance inst-1 unregister failed: SIP/2.0 404 Not Found") {
+		t.Fatalf("unexpected cleanup error: %v", err)
+	}
+	if reportedInstanceID != "inst-1" {
+		t.Fatalf("expected cleanup error for inst-1, got %q", reportedInstanceID)
+	}
+	if reportedMessage != "Unregister failed for DN 4603: SIP/2.0 404 Not Found" {
+		t.Fatalf("unexpected cleanup error message: %q", reportedMessage)
+	}
+	if !closed {
+		t.Fatal("expected register transaction to be closed during cleanup")
 	}
 }
 
