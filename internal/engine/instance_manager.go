@@ -436,7 +436,7 @@ func isTraceableCallMessage(msg sip.Message) bool {
 	switch m := msg.(type) {
 	case *sip.Request:
 		switch m.Method {
-		case sip.INVITE, sip.ACK, sip.BYE, sip.CANCEL, sip.REFER, sip.NOTIFY, sip.INFO, sip.UPDATE, sip.PRACK:
+		case sip.INVITE, sip.ACK, sip.BYE, sip.CANCEL, sip.REFER, sip.NOTIFY, sip.INFO, sip.UPDATE, sip.PRACK, sip.REGISTER:
 			return true
 		default:
 			return false
@@ -444,7 +444,7 @@ func isTraceableCallMessage(msg sip.Message) bool {
 	case *sip.Response:
 		if cseq := m.CSeq(); cseq != nil {
 			switch cseq.MethodName {
-			case sip.INVITE, sip.ACK, sip.BYE, sip.CANCEL, sip.REFER, sip.NOTIFY, sip.INFO, sip.UPDATE, sip.PRACK:
+			case sip.INVITE, sip.ACK, sip.BYE, sip.CANCEL, sip.REFER, sip.NOTIFY, sip.INFO, sip.UPDATE, sip.PRACK, sip.REGISTER:
 				return true
 			}
 		}
