@@ -203,6 +203,22 @@ describe('execution-store', () => {
     expect(next.activeScenarioId).toBe('scenario-1');
   });
 
+  it('replaces edge animations with the current active stream set', () => {
+    const { actions } = useExecutionStore.getState();
+
+    actions.syncEdgeAnimations([
+      { id: 'edge-1', edgeId: 'edge-1', method: 'progress', timestamp: 100, duration: 1200 },
+    ]);
+    actions.syncEdgeAnimations([
+      { id: 'edge-2', edgeId: 'edge-2', method: 'progress', timestamp: 200, duration: 1200 },
+    ]);
+
+    const next = useExecutionStore.getState();
+    expect(next.edgeAnimations).toEqual([
+      { id: 'edge-2', edgeId: 'edge-2', method: 'progress', timestamp: 200, duration: 1200 },
+    ]);
+  });
+
   it('preserves instance display labels from action log events', () => {
     const { actions } = useExecutionStore.getState();
     actions.startListening();
