@@ -17,6 +17,7 @@ interface WorkspacePanelStoreActions {
   setConsoleOpen: (open: boolean) => void;
   setConsolePanelSize: (size: number) => void;
   setBottomTab: (tab: WorkspaceConsoleTab) => void;
+  showExecutionLog: () => void;
   toggleLeftPanel: (panel: Exclude<WorkspaceLeftPanel, 'closed'>) => void;
   setLeftPanel: (panel: WorkspaceLeftPanel) => void;
   resetForFlowRoot: () => void;
@@ -54,6 +55,12 @@ export const useWorkspacePanelStore = createPersistStore<WorkspacePanelStore>(
       setBottomTab: (tab) => {
         set((state) => {
           state.consoleTab = tab;
+        });
+      },
+      showExecutionLog: () => {
+        set((state) => {
+          state.isConsoleOpen = true;
+          state.consoleTab = 'log';
         });
       },
       toggleLeftPanel: (panel) => {

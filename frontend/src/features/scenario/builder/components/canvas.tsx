@@ -16,6 +16,7 @@ import {
 import '@xyflow/react/dist/base.css';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
 import { useScenarioSaveStatus } from '@/features/scenario/store/scenario-store';
+import { useWorkspacePanelActions } from '@/layouts/store/workspace-panel-store';
 import {
   useFlowEditorActions,
   useFlowEditorEdges,
@@ -59,6 +60,7 @@ export function Canvas() {
   useEngineRunningSync(currentScenarioId);
   const saveStatus = useScenarioSaveStatus();
   const activeScenarioId = useExecutionActiveScenarioId();
+  const { showExecutionLog } = useWorkspacePanelActions();
   const horizontalLine = useFlowEditorHorizontalLine();
   const verticalLine = useFlowEditorVerticalLine();
   const {
@@ -280,6 +282,7 @@ export function Canvas() {
 
     try {
       await saveNow();
+      showExecutionLog();
       reset();
       await startScenario(currentScenarioId);
     } catch (error) {

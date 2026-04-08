@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   activeScenarioId: null as string | null,
   currentScenarioId: 'scenario-1' as string | null,
   persistFlowSession: vi.fn<() => Promise<boolean>>(),
+  showExecutionLog: vi.fn(),
   resetExecution: vi.fn(),
   syncEngineRunningState: vi.fn<(running: boolean, scenarioId: string | null) => void>(),
   startScenario: vi.fn<(scenarioId: string) => Promise<void>>(),
@@ -36,6 +37,12 @@ vi.mock('@/features/scenario/hooks/use-persist-flow-session', () => ({
   usePersistFlowSession: () => mocks.persistFlowSession,
 }))
 
+vi.mock('@/layouts/store/workspace-panel-store', () => ({
+  useWorkspacePanelActions: () => ({
+    showExecutionLog: mocks.showExecutionLog,
+  }),
+}))
+
 vi.mock('../hooks/use-engine-api', () => ({
   useEngineApi: () => ({
     startScenario: mocks.startScenario,
@@ -58,6 +65,7 @@ describe('ExecutionToolbar', () => {
     mocks.currentScenarioId = 'scenario-1'
     mocks.persistFlowSession.mockReset()
     mocks.persistFlowSession.mockResolvedValue(true)
+    mocks.showExecutionLog.mockReset()
     mocks.resetExecution.mockReset()
     mocks.syncEngineRunningState.mockReset()
     mocks.startScenario.mockReset()
@@ -71,6 +79,7 @@ describe('ExecutionToolbar', () => {
 
     await waitFor(() => {
       expect(mocks.persistFlowSession).toHaveBeenCalledTimes(1)
+      expect(mocks.showExecutionLog).toHaveBeenCalledTimes(1)
       expect(mocks.resetExecution).toHaveBeenCalledTimes(1)
       expect(mocks.startScenario).toHaveBeenCalledWith('scenario-1')
     })
@@ -86,6 +95,7 @@ describe('ExecutionToolbar', () => {
     await waitFor(() => {
       expect(mocks.persistFlowSession).toHaveBeenCalledTimes(1)
     })
+    expect(mocks.showExecutionLog).not.toHaveBeenCalled()
     expect(mocks.resetExecution).not.toHaveBeenCalled()
     expect(mocks.startScenario).not.toHaveBeenCalled()
   })
@@ -110,5 +120,6 @@ describe('ExecutionToolbar', () => {
       expect(mocks.stopScenario).toHaveBeenCalledTimes(1)
       expect(mocks.syncEngineRunningState).toHaveBeenCalledWith(false, null)
     })
+    expect(mocks.showExecutionLog).not.toHaveBeenCalled()
   })
 })
