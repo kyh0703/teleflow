@@ -371,7 +371,7 @@ func (e *Engine) emitTracedSIPMessage(instanceID, direction string, msg sip.Mess
 	e.emitActionLog("", instanceID, message, "info",
 		WithSIPTraceMessage(direction, msg),
 		func(data map[string]interface{}) {
-			data["source"] = "library"
+			data["source"] = "sip"
 		},
 	)
 }

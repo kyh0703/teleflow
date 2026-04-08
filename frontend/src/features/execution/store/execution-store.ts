@@ -51,11 +51,17 @@ type ExecutionStore = ExecutionStoreState & {
 const MAX_ACTION_LOGS = 500;
 
 function resolveLogSource(event: ActionLogEvent): ActionLogSource {
+  if (event.sipMessage) {
+    if (!event.source || event.source === 'library') {
+      return 'sip';
+    }
+  }
+
   if (event.source) {
     return event.source;
   }
 
-  if (event.nodeId || event.sipMessage) {
+  if (event.nodeId) {
     return 'action';
   }
 

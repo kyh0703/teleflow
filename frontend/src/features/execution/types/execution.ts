@@ -14,7 +14,7 @@ export const EXECUTION_EVENTS = {
   STOPPED: 'scenario:stopped',
 } as const;
 
-export type ActionLogSource = 'action' | 'backend' | 'library';
+export type ActionLogSource = 'action' | 'backend' | 'library' | 'sip';
 
 // SIP 硫붿떆吏 ?곸꽭 ?뺣낫
 export interface SIPMessageDetail {

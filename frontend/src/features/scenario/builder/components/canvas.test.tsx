@@ -13,6 +13,7 @@ const state = {
   saveNow: vi.fn(),
   startScenario: vi.fn(),
   stopScenario: vi.fn(),
+  showExecutionLog: vi.fn(),
   resetExecution: vi.fn(),
   syncEngineRunningState: vi.fn(),
 };
@@ -135,6 +136,12 @@ vi.mock('@/features/scenario/hooks/use-current-flow-scenario', () => ({
   }),
 }));
 
+vi.mock('@/layouts/store/workspace-panel-store', () => ({
+  useWorkspacePanelActions: () => ({
+    showExecutionLog: state.showExecutionLog,
+  }),
+}));
+
 vi.mock('../store/flow-editor-context', () => ({
   useFlowEditorNodes: () => state.nodes,
   useFlowEditorEdges: () => state.edges,
@@ -225,6 +232,7 @@ describe('Canvas default interaction', () => {
     state.startScenario.mockResolvedValue(undefined);
     state.stopScenario.mockReset();
     state.stopScenario.mockResolvedValue(undefined);
+    state.showExecutionLog.mockReset();
     state.resetExecution.mockReset();
     state.syncEngineRunningState.mockReset();
     themeState.resolvedTheme = 'light';
@@ -312,6 +320,7 @@ describe('Canvas default interaction', () => {
 
     await waitFor(() => {
       expect(state.saveNow).toHaveBeenCalledTimes(1);
+      expect(state.showExecutionLog).toHaveBeenCalledTimes(1);
       expect(state.resetExecution).toHaveBeenCalledTimes(1);
       expect(state.startScenario).toHaveBeenCalledWith('scenario-1');
     });
@@ -332,6 +341,7 @@ describe('Canvas default interaction', () => {
     await waitFor(() => {
       expect(state.saveNow).toHaveBeenCalledTimes(1);
     });
+    expect(state.showExecutionLog).not.toHaveBeenCalled();
     expect(state.resetExecution).not.toHaveBeenCalled();
     expect(state.startScenario).not.toHaveBeenCalled();
   });
@@ -350,6 +360,7 @@ describe('Canvas default interaction', () => {
     await waitFor(() => {
       expect(state.saveNow).toHaveBeenCalledTimes(1);
     });
+    expect(state.showExecutionLog).toHaveBeenCalledTimes(1);
     expect(state.resetExecution).toHaveBeenCalledTimes(1);
     expect(state.startScenario).toHaveBeenCalledWith('scenario-1');
   });
@@ -366,5 +377,6 @@ describe('Canvas default interaction', () => {
       expect(state.stopScenario).toHaveBeenCalledTimes(1);
       expect(state.syncEngineRunningState).toHaveBeenCalledWith(false, null);
     });
+    expect(state.showExecutionLog).not.toHaveBeenCalled();
   });
 });
