@@ -1,14 +1,21 @@
 package engine
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/emiago/diago"
+	"github.com/emiago/sipgo/sip"
 
 	"sipflow/internal/scenario"
 )
@@ -1288,6 +1295,152 @@ func TestIntegration_CleanupVerification(t *testing.T) {
 	}
 
 	time.Sleep(500 * time.Millisecond)
+}
+
+func TestIntegration_RegisterCleanupCompletesAfterUnregisterTrace(t *testing.T) {
+	requireUDPNetworking(t)
+
+	eng, repo, te := newTestEngine(t, 22120)
+
+	originalNewRegisterTransaction := newRegisterTransaction
+	newRegisterTransaction = func(ctx context.Context, inst *ManagedInstance, _ sip.Uri, _ diago.RegisterOptions) (registerTransaction, error) {
+		laddr := net.JoinHostPort("127.0.0.1", strconv.Itoa(inst.Port))
+		return &cleanupTraceRegisterTransaction{
+			unregister: func(context.Context) error {
+				rawRegister := strings.Join([]string{
+					"REGISTER sip:pbx.local:5060 SIP/2.0",
+					"Via: SIP/2.0/UDP " + laddr + ";branch=z9hG4bK-unregister",
+					"From: <sip:4300@pbx.local>;tag=from-tag",
+					"To: <sip:4300@pbx.local>",
+					"Call-ID: unregister-cleanup-1",
+					"CSeq: 2 REGISTER",
+					"Contact: *",
+					"Expires: 0",
+					"Content-Length: 0",
+					"",
+					"",
+				}, "\r\n")
+				rawResponse := strings.Join([]string{
+					"SIP/2.0 200 OK",
+					"Via: SIP/2.0/UDP " + laddr + ";branch=z9hG4bK-unregister",
+					"From: <sip:4300@pbx.local>;tag=from-tag",
+					"To: <sip:4300@pbx.local>;tag=to-tag",
+					"Call-ID: unregister-cleanup-1",
+					"CSeq: 2 REGISTER",
+					"Content-Length: 0",
+					"",
+					"",
+				}, "\r\n")
+
+				eng.im.handleSIPTrace("sent", laddr, []byte(rawRegister))
+				eng.im.handleSIPTrace("received", laddr, []byte(rawResponse))
+				return nil
+			},
+		}, nil
+	}
+	t.Cleanup(func() {
+		newRegisterTransaction = originalNewRegisterTransaction
+	})
+
+	nodes := []FlowNode{
+		{
+			ID:   "inst-a",
+			Type: "sipInstance",
+			Data: map[string]interface{}{
+				"label":                   "Cleanup Register UA",
+				"dn":                      "4300",
+				"register":                true,
+				"pbxHost":                 "pbx.local",
+				"pbxPort":                 "5060",
+				"registerIntervalSeconds": 60.0,
+			},
+		},
+		{
+			ID:   "evt-timeout",
+			Type: "event",
+			Data: map[string]interface{}{
+				"sipInstanceId": "inst-a",
+				"event":         "TIMEOUT",
+				"timeout":       100.0,
+			},
+		},
+	}
+
+	edges := []FlowEdge{
+		{ID: "e1", Source: "inst-a", Target: "evt-timeout"},
+	}
+
+	flowData := buildTestFlowData(t, nodes, edges)
+	scn, err := repo.CreateScenario("default", "register-cleanup-completion")
+	if err != nil {
+		t.Fatalf("CreateScenario failed: %v", err)
+	}
+	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+		t.Fatalf("SaveScenario failed: %v", err)
+	}
+
+	if err := eng.StartScenario(scn.ID); err != nil {
+		t.Fatalf("StartScenario failed: %v", err)
+	}
+
+	if !waitForEvent(t, te, EventCompleted, 5*time.Second) {
+		t.Fatal("expected scenario:completed event for register cleanup scenario")
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if !eng.IsRunning() {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if eng.IsRunning() {
+		t.Fatal("engine should be idle after register-enabled cleanup")
+	}
+
+	actionLogs := te.GetEventsByName(EventActionLog)
+	var cleanupStartSequence int64
+	var cleanupCompletedSequence int64
+	for _, e := range actionLogs {
+		message, _ := e.Data["message"].(string)
+		switch message {
+		case "Starting cleanup":
+			cleanupStartSequence = eventTimestampMillis(t, e.Data["sequence"])
+		case "Cleanup completed":
+			cleanupCompletedSequence = eventTimestampMillis(t, e.Data["sequence"])
+		}
+	}
+	if cleanupStartSequence == 0 {
+		t.Fatal("expected Starting cleanup action log")
+	}
+	if cleanupCompletedSequence <= cleanupStartSequence {
+		t.Fatalf("expected Cleanup completed after Starting cleanup, got start=%d completed=%d", cleanupStartSequence, cleanupCompletedSequence)
+	}
+
+	foundUnregisterRequest := false
+	foundUnregisterResponse := false
+	for _, e := range actionLogs {
+		sequence := eventTimestampMillis(t, e.Data["sequence"])
+		if sequence <= cleanupStartSequence {
+			continue
+		}
+		if source, _ := e.Data["source"].(string); source != "sip" {
+			continue
+		}
+		message, _ := e.Data["message"].(string)
+		switch message {
+		case "SIP sent REGISTER":
+			foundUnregisterRequest = true
+		case "SIP received 200 OK":
+			foundUnregisterResponse = true
+		}
+	}
+	if !foundUnregisterRequest {
+		t.Fatal("expected unregister REGISTER request trace during cleanup")
+	}
+	if !foundUnregisterResponse {
+		t.Fatal("expected unregister REGISTER response trace during cleanup")
+	}
 }
 
 // TestIntegration_V1_0_Compatibility tests v1.0 scenario format backward compatibility

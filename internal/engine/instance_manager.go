@@ -876,19 +876,19 @@ func (im *InstanceManager) ResolveOutboundNumber(sourceInstanceID, number string
 // Cleanup은 모든 UA를 정리하고 리소스를 해제한다
 func (im *InstanceManager) Cleanup() error {
 	im.mu.Lock()
-	defer im.mu.Unlock()
-
 	instances := make([]*ManagedInstance, 0, len(im.instances))
 	for _, inst := range im.instances {
 		instances = append(instances, inst)
 	}
+	im.mu.Unlock()
 
 	for _, inst := range instances {
-		if inst.registerTx != nil {
+		tx := inst.registerTx
+		if tx != nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			_ = inst.registerTx.Unregister(ctx)
+			_ = tx.Unregister(ctx)
 			cancel()
-			_ = inst.registerTx.Close()
+			_ = tx.Close()
 			inst.registerTx = nil
 		}
 	}
@@ -906,6 +906,9 @@ func (im *InstanceManager) Cleanup() error {
 			inst.SIPUA = nil
 		}
 	}
+
+	im.mu.Lock()
+	defer im.mu.Unlock()
 
 	im.instances = make(map[string]*ManagedInstance)
 	im.dnToID = make(map[string]string)

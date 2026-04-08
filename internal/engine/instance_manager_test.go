@@ -14,6 +14,29 @@ import (
 	"github.com/emiago/sipgo/sip"
 )
 
+type cleanupTraceRegisterTransaction struct {
+	unregister func(context.Context) error
+	close      func() error
+}
+
+func (tx *cleanupTraceRegisterTransaction) Register(context.Context) error { return nil }
+func (tx *cleanupTraceRegisterTransaction) QualifyLoop(ctx context.Context) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+func (tx *cleanupTraceRegisterTransaction) Unregister(ctx context.Context) error {
+	if tx.unregister != nil {
+		return tx.unregister(ctx)
+	}
+	return nil
+}
+func (tx *cleanupTraceRegisterTransaction) Close() error {
+	if tx.close != nil {
+		return tx.close()
+	}
+	return nil
+}
+
 func TestAllocatePort_Sequential(t *testing.T) {
 	im := NewInstanceManager()
 	// 테스트 환경에서 포트 충돌 방지를 위해 높은 포트 사용
@@ -450,6 +473,107 @@ func TestCleanup_ReleasesListenPort(t *testing.T) {
 			t.Fatalf("port %d was not released after cleanup: %v", inst.Port, err)
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestCleanup_AllowsUnregisterTraceCallbacks(t *testing.T) {
+	im := NewInstanceManager()
+	im.instances["inst-1"] = &ManagedInstance{
+		Config: SipInstanceConfig{DN: "4603"},
+		Port:   15060,
+	}
+	im.dnToID["4603"] = "inst-1"
+
+	var traces []struct {
+		instanceID   string
+		direction    string
+		method       string
+		responseCode int
+	}
+	im.SetSIPTraceHandler(func(instanceID, direction string, msg sip.Message) {
+		trace := struct {
+			instanceID   string
+			direction    string
+			method       string
+			responseCode int
+		}{
+			instanceID: instanceID,
+			direction:  direction,
+		}
+
+		switch m := msg.(type) {
+		case *sip.Request:
+			trace.method = string(m.Method)
+		case *sip.Response:
+			trace.responseCode = m.StatusCode
+		}
+
+		traces = append(traces, trace)
+	})
+
+	closed := false
+	im.instances["inst-1"].registerTx = &cleanupTraceRegisterTransaction{
+		unregister: func(context.Context) error {
+			rawRegister := strings.Join([]string{
+				"REGISTER sip:pbx.local:5060 SIP/2.0",
+				"Via: SIP/2.0/UDP 127.0.0.1:15060;branch=z9hG4bK-unregister",
+				"From: <sip:4603@pbx.local>;tag=from-tag",
+				"To: <sip:4603@pbx.local>",
+				"Call-ID: unregister-call-1",
+				"CSeq: 2 REGISTER",
+				"Contact: *",
+				"Expires: 0",
+				"Content-Length: 0",
+				"",
+				"",
+			}, "\r\n")
+			rawResponse := strings.Join([]string{
+				"SIP/2.0 200 OK",
+				"Via: SIP/2.0/UDP 127.0.0.1:15060;branch=z9hG4bK-unregister",
+				"From: <sip:4603@pbx.local>;tag=from-tag",
+				"To: <sip:4603@pbx.local>;tag=to-tag",
+				"Call-ID: unregister-call-1",
+				"CSeq: 2 REGISTER",
+				"Content-Length: 0",
+				"",
+				"",
+			}, "\r\n")
+
+			im.handleSIPTrace("sent", "127.0.0.1:15060", []byte(rawRegister))
+			im.handleSIPTrace("received", "127.0.0.1:15060", []byte(rawResponse))
+			return nil
+		},
+		close: func() error {
+			closed = true
+			return nil
+		},
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		done <- im.Cleanup()
+	}()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Cleanup failed: %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Cleanup hung while unregister trace re-entered the instance manager")
+	}
+
+	if !closed {
+		t.Fatal("expected register transaction to be closed during cleanup")
+	}
+	if len(traces) != 2 {
+		t.Fatalf("expected 2 unregister trace callbacks, got %d", len(traces))
+	}
+	if traces[0].instanceID != "inst-1" || traces[0].direction != "sent" || traces[0].method != "REGISTER" {
+		t.Fatalf("unexpected unregister request trace: %+v", traces[0])
+	}
+	if traces[1].instanceID != "inst-1" || traces[1].direction != "received" || traces[1].responseCode != sip.StatusOK {
+		t.Fatalf("unexpected unregister response trace: %+v", traces[1])
 	}
 }
 
