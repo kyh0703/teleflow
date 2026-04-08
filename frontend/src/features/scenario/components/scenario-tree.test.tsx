@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   clearScenarioSession: vi.fn(),
   resetExecution: vi.fn(),
   syncEngineRunningState: vi.fn<(running: boolean, scenarioId: string | null) => void>(),
+  showExecutionLog: vi.fn(),
   setLastOpenedScenario: vi.fn(),
   setLeftPanel: vi.fn(),
   navigate: vi.fn(),
@@ -65,6 +66,7 @@ vi.mock('../hooks/use-current-flow-scenario', () => ({
 
 vi.mock('@/layouts/store/workspace-panel-store', () => ({
   useWorkspacePanelActions: () => ({
+    showExecutionLog: mocks.showExecutionLog,
     setLastOpenedScenario: mocks.setLastOpenedScenario,
     setLeftPanel: mocks.setLeftPanel,
   }),
@@ -116,6 +118,7 @@ describe('ScenarioTree flow persistence', () => {
     mocks.clearScenarioSession.mockReset()
     mocks.resetExecution.mockReset()
     mocks.syncEngineRunningState.mockReset()
+    mocks.showExecutionLog.mockReset()
     mocks.setLastOpenedScenario.mockReset()
     mocks.setLeftPanel.mockReset()
     mocks.navigate.mockReset()
@@ -261,6 +264,7 @@ describe('ScenarioTree flow persistence', () => {
 
     await waitFor(() => {
       expect(mocks.saveNow).toHaveBeenCalledTimes(1)
+      expect(mocks.showExecutionLog).toHaveBeenCalledTimes(1)
       expect(mocks.resetExecution).toHaveBeenCalled()
       expect(mocks.startScenario).toHaveBeenCalledWith('scenario-2')
     })
@@ -279,6 +283,7 @@ describe('ScenarioTree flow persistence', () => {
     await waitFor(() => {
       expect(mocks.saveNow).toHaveBeenCalledTimes(1)
     })
+    expect(mocks.showExecutionLog).not.toHaveBeenCalled()
     expect(mocks.resetExecution).not.toHaveBeenCalled()
     expect(mocks.startScenario).not.toHaveBeenCalled()
   })
@@ -296,6 +301,7 @@ describe('ScenarioTree flow persistence', () => {
       expect(mocks.stopScenario).toHaveBeenCalled()
       expect(mocks.syncEngineRunningState).toHaveBeenCalledWith(false, null)
     })
+    expect(mocks.showExecutionLog).not.toHaveBeenCalled()
   })
 
   it('renders per-scenario save status indicators from the store map', async () => {
