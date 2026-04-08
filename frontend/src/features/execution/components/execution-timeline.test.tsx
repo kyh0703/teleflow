@@ -207,24 +207,24 @@ describe('ExecutionTimeline', () => {
     expect(container.textContent).toContain('180 Ringing');
   });
 
-  it('orders requests before responses when traced timestamps are identical', () => {
+  it('uses traced sequence to preserve observed order when timestamps are identical', () => {
     useExecutionStore.setState((state) => ({
       ...state,
       sipMessages: [
         {
           id: 'sip-1',
           timestamp: 100,
+          sequence: 12,
           nodeId: '',
-          instanceId: 'inst-1',
-          instanceLabel: '4604',
-          message: 'SIP received 480 Temporarily Unavailable',
+          instanceId: 'inst-2',
+          instanceLabel: '4603',
+          message: 'SIP sent BYE',
           level: 'info',
           source: 'library',
           sipMessage: {
-            direction: 'received',
-            messageType: 'response',
-            responseCode: 480,
-            reasonPhrase: 'Temporarily unavailable',
+            direction: 'sent',
+            messageType: 'request',
+            method: 'BYE',
             callId: 'very-long-call-id-1',
             from: '4604',
             to: '4603',
@@ -233,16 +233,17 @@ describe('ExecutionTimeline', () => {
         {
           id: 'sip-2',
           timestamp: 100,
+          sequence: 11,
           nodeId: '',
-          instanceId: 'inst-2',
-          instanceLabel: '4603',
-          message: 'SIP received INVITE',
+          instanceId: 'inst-1',
+          instanceLabel: '4604',
+          message: 'SIP received ACK',
           level: 'info',
           source: 'library',
           sipMessage: {
             direction: 'received',
             messageType: 'request',
-            method: 'INVITE',
+            method: 'ACK',
             callId: 'very-long-call-id-1',
             from: '4604',
             to: '4603',
@@ -254,9 +255,9 @@ describe('ExecutionTimeline', () => {
     const { container } = render(<ExecutionTimeline />);
     const textContent = container.querySelector('svg')?.textContent || '';
 
-    expect(textContent.indexOf('INVITE')).toBeGreaterThan(-1);
-    expect(textContent.indexOf('480 Temporarily unavailable')).toBeGreaterThan(-1);
-    expect(textContent.indexOf('INVITE')).toBeLessThan(textContent.indexOf('480 Temporarily unavailable'));
+    expect(textContent.indexOf('ACK')).toBeGreaterThan(-1);
+    expect(textContent.indexOf('BYE')).toBeGreaterThan(-1);
+    expect(textContent.indexOf('ACK')).toBeLessThan(textContent.indexOf('BYE'));
     expect(textContent).not.toContain('very-long-call-id-1');
   });
 

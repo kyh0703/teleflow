@@ -47,6 +47,7 @@ export interface NodeStateEvent {
 }
 
 export interface ActionLogEvent {
+  sequence?: number;
   timestamp: number;
   nodeId: string;
   instanceId: string;
@@ -88,6 +89,7 @@ export interface NodeExecutionState {
 // Store?먯꽌 ?ъ슜?섎뒗 ?≪뀡 濡쒓렇
 export interface ActionLog {
   id: string;  // 怨좎쑀 ID (timestamp + index)
+  sequence?: number;
   timestamp: number;
   nodeId: string;
   instanceId: string;
