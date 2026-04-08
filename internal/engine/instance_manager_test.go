@@ -725,7 +725,7 @@ func TestCreateInstances_DuplicateDN(t *testing.T) {
 	}
 }
 
-func TestHandleSIPTrace_FiltersToCallMessagesForKnownInstance(t *testing.T) {
+func TestHandleSIPTrace_CapturesRegisterMessagesForKnownInstance(t *testing.T) {
 	im := NewInstanceManager()
 	im.instances["inst-1"] = &ManagedInstance{Port: 15060}
 
@@ -774,8 +774,41 @@ func TestHandleSIPTrace_FiltersToCallMessagesForKnownInstance(t *testing.T) {
 	}, "\r\n")
 	im.handleSIPTrace("sent", "127.0.0.1:15060", []byte(rawRegister))
 
-	if len(captured) != 1 {
-		t.Fatalf("expected REGISTER to be filtered out, got %d captured messages", len(captured))
+	if len(captured) != 2 {
+		t.Fatalf("expected REGISTER to be captured, got %d captured messages", len(captured))
+	}
+
+	registerReq, ok := captured[1].(*sip.Request)
+	if !ok {
+		t.Fatalf("expected second captured message to be REGISTER request, got %T", captured[1])
+	}
+	if registerReq.Method != sip.REGISTER {
+		t.Fatalf("expected REGISTER method, got %s", registerReq.Method)
+	}
+
+	rawRegisterResponse := strings.Join([]string{
+		"SIP/2.0 200 OK",
+		"Via: SIP/2.0/UDP 127.0.0.1:15060;branch=z9hG4bK-124",
+		"From: <sip:4604@pbx.example.com>;tag=from-tag",
+		"To: <sip:4604@pbx.example.com>;tag=to-tag",
+		"Call-ID: register-call-1",
+		"CSeq: 2 REGISTER",
+		"Content-Length: 0",
+		"",
+		"",
+	}, "\r\n")
+	im.handleSIPTrace("received", "127.0.0.1:15060", []byte(rawRegisterResponse))
+
+	if len(captured) != 3 {
+		t.Fatalf("expected REGISTER response to be captured, got %d captured messages", len(captured))
+	}
+
+	registerRes, ok := captured[2].(*sip.Response)
+	if !ok {
+		t.Fatalf("expected third captured message to be REGISTER response, got %T", captured[2])
+	}
+	if registerRes.StatusCode != sip.StatusOK {
+		t.Fatalf("expected 200 OK, got %d", registerRes.StatusCode)
 	}
 }
 
