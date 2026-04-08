@@ -330,22 +330,22 @@ func (im *InstanceManager) allocatePort(transport string, bindHost string) (int,
 	return 0, fmt.Errorf("failed to allocate port after %d retries", im.maxRetries)
 }
 
-// StartServing은 모든 인스턴스의 Serve를 시작한다
+// StartServing starts each managed SIP listener and waits until it is ready.
 func (im *InstanceManager) StartServing(ctx context.Context) error {
 	im.mu.Lock()
 	defer im.mu.Unlock()
 
-	for _, inst := range im.instances {
-		// 각 인스턴스에 대해 별도 cancelable context 생성
+	for instanceID, inst := range im.instances {
 		instCtx, instCancel := context.WithCancel(ctx)
 		inst.cancel = instCancel
 
-		// goroutine으로 Serve 시작 (blocking)
-		go func(i *ManagedInstance, c context.Context) {
-			_ = i.UA.Serve(c, func(inDialog *diago.DialogServerSession) {
-				forwardIncomingDialog(c, i.incomingCh, inDialog)
-			})
-		}(inst, instCtx)
+		if err := inst.UA.ServeBackground(instCtx, func(inDialog *diago.DialogServerSession) {
+			forwardIncomingDialog(instCtx, inst.incomingCh, inDialog)
+		}); err != nil {
+			inst.cancel = nil
+			instCancel()
+			return fmt.Errorf("instance %s failed to start listener: %w", instanceID, err)
+		}
 	}
 
 	return nil
