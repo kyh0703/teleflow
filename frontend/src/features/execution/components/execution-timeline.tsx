@@ -165,18 +165,6 @@ function makeTraceKey(log: ActionLog): string {
   ].join('|');
 }
 
-function messageTypeSortWeight(detail?: SIPMessageDetail): number {
-  if (detail?.messageType === 'request') {
-    return 0;
-  }
-
-  if (detail?.messageType === 'response') {
-    return 1;
-  }
-
-  return 2;
-}
-
 function buildTimelineRows(sipMessages: ActionLog[]): TimelineRow[] {
   const rows: TimelineRow[] = [];
   const pendingSent = new Map<string, number[]>();
@@ -189,16 +177,12 @@ function buildTimelineRows(sipMessages: ActionLog[]): TimelineRow[] {
         return a.log.timestamp - b.log.timestamp;
       }
 
-      const aMessageType = messageTypeSortWeight(a.log.sipMessage);
-      const bMessageType = messageTypeSortWeight(b.log.sipMessage);
-      if (aMessageType !== bMessageType) {
-        return aMessageType - bMessageType;
-      }
-
-      const aDirection = a.log.sipMessage?.direction === 'sent' ? 0 : 1;
-      const bDirection = b.log.sipMessage?.direction === 'sent' ? 0 : 1;
-      if (aDirection !== bDirection) {
-        return aDirection - bDirection;
+      if (
+        typeof a.log.sequence === 'number' &&
+        typeof b.log.sequence === 'number' &&
+        a.log.sequence !== b.log.sequence
+      ) {
+        return a.log.sequence - b.log.sequence;
       }
 
       return a.index - b.index;

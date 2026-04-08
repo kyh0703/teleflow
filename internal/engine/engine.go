@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/emiago/sipgo/sip"
@@ -29,6 +30,7 @@ type Engine struct {
 	runDone        chan struct{}
 	terminal       scenarioTerminalState
 	wg             sync.WaitGroup
+	logSequence    atomic.Uint64
 }
 
 type scenarioTerminalState string

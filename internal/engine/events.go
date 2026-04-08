@@ -131,6 +131,10 @@ func (e *Engine) actionLogContext(instanceID string) (string, string) {
 	return scenarioName, e.instanceLabels[instanceID]
 }
 
+func (e *Engine) nextActionLogSequence() int64 {
+	return int64(e.logSequence.Add(1))
+}
+
 func (e *Engine) emitActionLog(nodeID, instanceID, message, level string, opts ...ActionLogOption) {
 	if e.emitter == nil {
 		return
@@ -144,6 +148,7 @@ func (e *Engine) emitActionLog(nodeID, instanceID, message, level string, opts .
 		"level":      level,
 		"source":     "action",
 		"timestamp":  time.Now().UnixMilli(),
+		"sequence":   e.nextActionLogSequence(),
 	}
 	if scenarioName != "" {
 		data["scenarioName"] = scenarioName

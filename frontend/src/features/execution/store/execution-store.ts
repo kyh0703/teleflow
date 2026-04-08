@@ -176,6 +176,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
 
           const newLog: ActionLog = {
             id: `${event.timestamp}-${state.actionLogs.length}`,
+            sequence: event.sequence,
             timestamp: event.timestamp,
             nodeId: event.nodeId,
             instanceId: event.instanceId,

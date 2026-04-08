@@ -164,6 +164,30 @@ func eventTimestampMillis(t *testing.T, value interface{}) int64 {
 	}
 }
 
+func TestEmitActionLog_AssignsMonotonicSequence(t *testing.T) {
+	eng := NewEngine(nil)
+	te := &TestEventEmitter{}
+	eng.SetEventEmitter(te)
+
+	eng.emitActionLog("", "inst-1", "first", "info")
+	eng.emitActionLog("", "inst-1", "second", "info")
+
+	logs := te.GetEventsByName(EventActionLog)
+	if len(logs) != 2 {
+		t.Fatalf("expected 2 action logs, got %d", len(logs))
+	}
+
+	firstSequence := eventTimestampMillis(t, logs[0].Data["sequence"])
+	secondSequence := eventTimestampMillis(t, logs[1].Data["sequence"])
+
+	if firstSequence <= 0 {
+		t.Fatalf("expected first sequence > 0, got %d", firstSequence)
+	}
+	if secondSequence != firstSequence+1 {
+		t.Fatalf("expected second sequence %d, got %d", firstSequence+1, secondSequence)
+	}
+}
+
 func TestIntegration_SipInstanceRegisterAuthPersistence(t *testing.T) {
 	_, repo, _ := newTestEngine(t, 22560)
 

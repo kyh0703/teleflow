@@ -237,6 +237,7 @@ describe('execution-store', () => {
     actions.startListening();
 
     runtimeListeners.get(EXECUTION_EVENTS.ACTION_LOG)?.({
+      sequence: 42,
       timestamp: 301,
       nodeId: '',
       instanceId: 'inst-1',
@@ -254,6 +255,7 @@ describe('execution-store', () => {
     });
 
     const next = useExecutionStore.getState();
+    expect(next.sipMessages[0].sequence).toBe(42);
     expect(next.sipMessages[0].sipMessage).toMatchObject({
       messageType: 'response',
       responseCode: 200,
