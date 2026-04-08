@@ -105,4 +105,42 @@ describe('ExecutionLog', () => {
     expect(screen.queryByText('[system]')).not.toBeInTheDocument()
     expect(screen.queryByText(/SIP sent REGISTER/)).not.toBeInTheDocument()
   })
+
+  it('renders LIB and SIP badges with distinct colors', () => {
+    useExecutionStore.setState((state) => ({
+      ...state,
+      actionLogs: [
+        {
+          id: 'log-4',
+          timestamp: 103,
+          nodeId: 'system',
+          instanceId: 'inst-lib',
+          message: 'Network ready',
+          level: 'info',
+          source: 'library',
+        },
+        {
+          id: 'log-5',
+          timestamp: 104,
+          nodeId: '',
+          instanceId: 'inst-sip',
+          instanceLabel: '4603',
+          message: 'SIP sent REGISTER',
+          level: 'info',
+          source: 'sip',
+          sipMessage: {
+            direction: 'sent',
+            messageType: 'request',
+            method: 'REGISTER',
+            callId: 'sip-call-3',
+          },
+        },
+      ],
+    }))
+
+    render(<ExecutionLog />)
+
+    expect(screen.getByText('LIB')).toHaveClass('bg-orange-500/15', 'text-orange-700')
+    expect(screen.getByText('SIP')).toHaveClass('bg-violet-500/15', 'text-violet-700')
+  })
 })
