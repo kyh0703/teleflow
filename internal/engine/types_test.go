@@ -12,6 +12,7 @@ func TestSupportedCommands(t *testing.T) {
 	expected := []string{
 		string(SIPCommandMakeCall),
 		string(SIPCommandAnswer),
+		string(SIPCommandRespond),
 		string(SIPCommandRelease),
 		string(SIPCommandPlayAudio),
 		string(SIPCommandSendDTMF),

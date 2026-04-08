@@ -118,7 +118,8 @@ SIP 통화에서 능동적으로 수행하는 동작입니다.
 |---------|------|----------|
 | **MakeCall** | 번호 기반 대상에게 SIP INVITE 전송 | `number`, `callId` |
 | **Answer** | 수신 통화 응답 (200 OK) | 문맥 기반 |
-| **Release** | 통화 종료 (BYE) | 문맥 기반 |
+| **Respond** | 수신 통화에 SIP response code 전송 | `responseCode`, `callId` |
+| **Release** | 현재 dialog 종료 | 문맥 기반 |
 | **Hold** | 특정 통화를 보류(sendonly) | 문맥 기반 |
 | **Retrieve** | 보류한 통화를 재개(sendrecv) | 문맥 기반 |
 | **BlindTransfer** | 현재 통화를 다른 번호로 직접 전환 | `number`, `callId` |
@@ -128,6 +129,8 @@ SIP 통화에서 능동적으로 수행하는 동작입니다.
 
 - `MakeCall`과 `BlindTransfer`의 입력 모델은 SIP URI가 아니라 `number: string` 기준입니다.
 - 여기서 `number`는 숫자형이 아니라 string field name이며, `4300`, `4300_1`처럼 `_`를 포함한 값도 허용합니다.
+- `Respond`는 pending inbound dialog에만 사용하며, provisional `100-199` 또는 non-2xx final `300-699` response code만 허용합니다.
+- `Answer`는 `200 OK` answer path 전용입니다. `Respond`로 `2xx`를 보내지는 않습니다.
 - `Answer`, `Release`, `Hold`, `Retrieve`는 별도 입력 필드가 없는 문맥 노드이며, `Assigned SIP Number`와 그래프 위치가 실행 의미를 결정합니다.
 - 내부 SIP Instance DN 추천과 외부 번호 직접 입력은 같은 `number` 문자열 하나로 저장되는 것으로 정의합니다.
 - 실행 시 `number`는 local DN 여부와 무관하게 source SIP Instance의 PBX 설정으로 outbound SIP URI를 구성합니다. PBX Host가 없으면 번호 기반 발신은 실패합니다.

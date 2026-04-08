@@ -76,6 +76,7 @@ SIPFLOW는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는 
 |---------|------------------|------|-----------|
 | MakeCall | `number` | 번호 기반 대상에게 발신 | `Diago.Invite()` |
 | Answer | 없음 | 현재 수신 문맥의 dialog 응답 | `Dialog.AnswerOptions()` |
+| Respond | `responseCode` | 현재 수신 문맥에 SIP provisional/final response 전송 | `Dialog.Respond()` |
 | Release | 없음 | 현재 dialog 종료 | `Dialog.Hangup()` |
 | PlayAudio | `filePath` | 현재 dialog에 WAV 재생 | `dialog.Media().Play*` |
 | SendDTMF | `digits`, `intervalMs` | 현재 dialog에 DTMF 전송 | `dialog.Media().DTMF*` |
@@ -101,7 +102,9 @@ SIPFLOW는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는 
 
 - `v1.6` 기준 `MakeCall`과 `BlindTransfer`는 URI가 아니라 `number`를 공식 입력으로 사용한다.
 - 여기서 `number`는 숫자형이 아니라 string field name이며, `_`를 포함한 식별자도 허용한다.
-- `Answer`, `Release`, `Hold`, `Retrieve`는 개별 설정값이 없는 문맥 노드다.
+- `Respond`는 pending inbound dialog에 대한 `responseCode` 입력을 사용하며, provisional `100-199` 또는 non-2xx final `300-699` 범위만 허용한다.
+- `Answer`는 `200 OK` answer path 전용이다.
+- `Release`, `Hold`, `Retrieve`는 개별 설정값이 없는 문맥 노드다.
 - 추천 DN 선택과 직접 입력 모두 최종 저장값은 동일한 `number` 문자열 하나로 수렴한다.
 - 외부 번호를 어떤 SIP URI로 변환하는지는 Command contract가 아니라 서비스 해석 계층 책임이다.
 - 구현 기준 해석 우선순위는 `local DN -> source SIP Instance PBX config` 이다.

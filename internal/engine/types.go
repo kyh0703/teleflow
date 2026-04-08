@@ -7,6 +7,7 @@ type SIPCommandType string
 const (
 	SIPCommandMakeCall      SIPCommandType = "MakeCall"
 	SIPCommandAnswer        SIPCommandType = "Answer"
+	SIPCommandRespond       SIPCommandType = "Respond"
 	SIPCommandRelease       SIPCommandType = "Release"
 	SIPCommandPlayAudio     SIPCommandType = "PlayAudio"
 	SIPCommandSendDTMF      SIPCommandType = "SendDTMF"
@@ -19,6 +20,7 @@ const (
 var supportedCommands = []string{
 	string(SIPCommandMakeCall),
 	string(SIPCommandAnswer),
+	string(SIPCommandRespond),
 	string(SIPCommandRelease),
 	string(SIPCommandPlayAudio),
 	string(SIPCommandSendDTMF),

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   Phone,
   PhoneIncoming,
+  BellRing,
   PhoneOff,
   Smartphone,
   Volume2,
@@ -9,7 +10,6 @@ import {
   Ear,
   Bell,
   PhoneMissed,
-  BellRing,
   PhoneCall,
   Clock,
   Pause,
@@ -104,6 +104,12 @@ export function NodePalette() {
           type="command-Answer"
           label="Answer"
           icon={PhoneIncoming}
+          colorClass={commandTheme.paletteItemClass}
+        />
+        <PaletteItem
+          type="command-Respond"
+          label="Respond"
+          icon={BellRing}
           colorClass={commandTheme.paletteItemClass}
         />
         <PaletteItem

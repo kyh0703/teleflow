@@ -80,6 +80,7 @@ describe('command-number', () => {
     expect(isNumberFirstCommand('Answer')).toBe(false);
     expect(isContextOnlyCommand('Answer')).toBe(true);
     expect(isContextOnlyCommand('Release')).toBe(true);
+    expect(isContextOnlyCommand('Respond')).toBe(false);
     expect(isContextOnlyCommand('PlayAudio')).toBe(false);
     expect(usesInlineCommandEditor('MakeCall')).toBe(true);
     expect(usesInlineCommandEditor('BlindTransfer')).toBe(true);
@@ -89,6 +90,7 @@ describe('command-number', () => {
     expect(commandHasPropertiesPanel('MakeCall')).toBe(false);
     expect(commandHasPropertiesPanel('BlindTransfer')).toBe(false);
     expect(commandHasPropertiesPanel('SendDTMF')).toBe(false);
+    expect(commandHasPropertiesPanel('Respond')).toBe(true);
     expect(commandHasPropertiesNumberField('MakeCall')).toBe(false);
     expect(commandHasPropertiesNumberField('BlindTransfer')).toBe(false);
   });

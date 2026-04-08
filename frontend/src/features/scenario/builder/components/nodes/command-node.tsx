@@ -1,5 +1,5 @@
 import type { NodeProps } from '@xyflow/react';
-import { Phone, PhoneIncoming, PhoneOff, Volume2, Hash, Pause, Play, ArrowRightLeft } from 'lucide-react';
+import { Phone, PhoneIncoming, BellRing, PhoneOff, Volume2, Hash, Pause, Play, ArrowRightLeft } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import type { CommandNode as CommandNodeType } from '../../types/scenario';
 import { useFlowEditorActions, useFlowEditorValidationErrors } from '../../store/flow-editor-context';
@@ -14,6 +14,7 @@ import { NodeShell } from './node-shell';
 const COMMAND_ICONS = {
   MakeCall: Phone,
   Answer: PhoneIncoming,
+  Respond: BellRing,
   Release: PhoneOff,
   PlayAudio: Volume2,
   SendDTMF: Hash,
@@ -59,6 +60,8 @@ function getCommandSummary(data: CommandNodeType['data']): string | null {
       return getCommandDisplayNumber(data);
     case 'PlayAudio':
       return data.filePath?.split(/[\\/]/).pop() ?? null;
+    case 'Respond':
+      return data.responseCode ? `${data.responseCode}` : null;
     case 'SendDTMF':
       return data.digits ? `Digits ${data.digits}` : null;
     case 'BlindTransfer':
@@ -81,6 +84,7 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
   const usesInlineEditor = usesInlineCommandEditor(data.command);
   const details = [
     data.callId ? { label: 'Call ID', value: data.callId } : null,
+    data.command === 'Respond' && data.responseCode ? { label: 'Code', value: `${data.responseCode}` } : null,
     data.command === 'PlayAudio' ? { label: 'Mode', value: playAudioPlaybackModeLabel } : null,
     data.timeout
       ? {
