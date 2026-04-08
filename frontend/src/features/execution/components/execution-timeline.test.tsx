@@ -261,6 +261,39 @@ describe('ExecutionTimeline', () => {
     expect(textContent).not.toContain('very-long-call-id-1');
   });
 
+  it('renders full local clock time in the timeline instead of minute-second only', () => {
+    const timestamp = new Date(2026, 3, 8, 17, 12, 55, 99).getTime();
+
+    useExecutionStore.setState((state) => ({
+      ...state,
+      sipMessages: [
+        {
+          id: 'sip-time-1',
+          timestamp,
+          nodeId: '',
+          instanceId: 'inst-1',
+          instanceLabel: '4604',
+          message: 'SIP sent REGISTER',
+          level: 'info',
+          source: 'library',
+          sipMessage: {
+            direction: 'sent',
+            messageType: 'request',
+            method: 'REGISTER',
+            callId: 'time-call-1',
+            from: '4604',
+            to: '4604',
+          },
+        },
+      ],
+    }));
+
+    render(<ExecutionTimeline />);
+
+    const expected = '17:12:55.099';
+    expect(screen.getAllByText(expected).length).toBeGreaterThanOrEqual(2);
+  });
+
   it('shows calls grouped by call-id and switches the selected call', () => {
     useExecutionStore.setState((state) => ({
       ...state,
