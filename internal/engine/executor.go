@@ -174,14 +174,10 @@ func (ss *SessionStore) DeleteDialog(instanceID, callID string) {
 
 // HangupAll은 모든 활성 dialog의 Hangup을 호출한다
 func (ss *SessionStore) HangupAll(ctx context.Context) {
-	ss.mu.Lock()
-	defer ss.mu.Unlock()
-
-	// 5초 타임아웃 context
 	hangupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	for _, dialog := range ss.dialogs {
+	for _, dialog := range ss.snapshotDialogs() {
 		_ = dialog.Hangup(hangupCtx)
 	}
 }
@@ -206,12 +202,20 @@ func (ex *Executor) emitNodeActionLog(node *GraphNode, instanceID, message, leve
 
 // CloseAll은 모든 dialog의 Close를 호출한다
 func (ss *SessionStore) CloseAll() {
-	ss.mu.Lock()
-	defer ss.mu.Unlock()
-
-	for _, dialog := range ss.dialogs {
+	for _, dialog := range ss.snapshotDialogs() {
 		_ = dialog.Close()
 	}
+}
+
+func (ss *SessionStore) snapshotDialogs() []diago.DialogSession {
+	ss.mu.RLock()
+	defer ss.mu.RUnlock()
+
+	dialogs := make([]diago.DialogSession, 0, len(ss.dialogs))
+	for _, dialog := range ss.dialogs {
+		dialogs = append(dialogs, dialog)
+	}
+	return dialogs
 }
 
 func (ss *SessionStore) GetSIPCallID(instanceID, callID string) (string, bool) {
