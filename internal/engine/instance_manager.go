@@ -504,11 +504,9 @@ func buildRegisterRecipient(config SipInstanceConfig) (sip.Uri, diago.RegisterOp
 		Expiry:        interval,
 		RetryInterval: interval,
 	}
-	if config.RegisterAuth {
-		opts.Password = config.AuthPassword
-		if strings.TrimSpace(config.AuthID) != "" {
-			opts.Username = strings.TrimSpace(config.AuthID)
-		}
+	if username, password, ok := resolveRegisterDigestAuth(config); ok {
+		opts.Username = username
+		opts.Password = password
 	}
 
 	return recipient, opts, nil
@@ -659,7 +657,7 @@ func buildOutboundInviteOptions(inst *ManagedInstance) (diago.InviteOptions, err
 	fromParams := sip.NewParams()
 	fromParams.Add("tag", sip.GenerateTagN(16))
 
-	return diago.InviteOptions{
+	opts := diago.InviteOptions{
 		Headers: []sip.Header{
 			&sip.FromHeader{
 				DisplayName: dn,
@@ -674,7 +672,28 @@ func buildOutboundInviteOptions(inst *ManagedInstance) (diago.InviteOptions, err
 				Address: contactURI,
 			},
 		},
-	}, nil
+	}
+	if inst.Config.Register {
+		if username, password, ok := resolveRegisterDigestAuth(inst.Config); ok {
+			opts.Username = username
+			opts.Password = password
+		}
+	}
+
+	return opts, nil
+}
+
+func resolveRegisterDigestAuth(config SipInstanceConfig) (string, string, bool) {
+	if !config.RegisterAuth {
+		return "", "", false
+	}
+
+	username := strings.TrimSpace(config.DN)
+	if authID := strings.TrimSpace(config.AuthID); authID != "" {
+		username = authID
+	}
+
+	return username, config.AuthPassword, true
 }
 
 func buildRegisterAddressOfRecord(config SipInstanceConfig) (sip.Uri, error) {
