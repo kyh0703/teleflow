@@ -232,7 +232,7 @@ describe('execution-store', () => {
     });
   });
 
-  it('preserves traced SIP response fields in the store', () => {
+  it('normalizes traced SIP response logs into the SIP source bucket', () => {
     const { actions } = useExecutionStore.getState();
     actions.startListening();
 
@@ -255,7 +255,9 @@ describe('execution-store', () => {
     });
 
     const next = useExecutionStore.getState();
+    expect(next.actionLogs[0].source).toBe('sip');
     expect(next.sipMessages[0].sequence).toBe(42);
+    expect(next.sipMessages[0].source).toBe('sip');
     expect(next.sipMessages[0].sipMessage).toMatchObject({
       messageType: 'response',
       responseCode: 200,

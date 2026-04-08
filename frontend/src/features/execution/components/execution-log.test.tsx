@@ -57,7 +57,7 @@ describe('ExecutionLog', () => {
           instanceLabel: '4604',
           message: 'SIP received 100 Trying',
           level: 'info',
-          source: 'library',
+          source: 'sip',
           sipMessage: {
             direction: 'received',
             messageType: 'response',
@@ -71,6 +71,38 @@ describe('ExecutionLog', () => {
 
     render(<ExecutionLog />)
 
-    expect(screen.getAllByText(/100 Trying/).length).toBeGreaterThan(0)
+    expect(screen.getByText('SIP')).toBeInTheDocument()
+    expect(screen.getByText('[4604]')).toBeInTheDocument()
+    expect(screen.getByText('[Recv] 100 Trying <- call=sip-call-1')).toBeInTheDocument()
+  })
+
+  it('renders traced SIP requests with compact send formatting', () => {
+    useExecutionStore.setState((state) => ({
+      ...state,
+      actionLogs: [
+        {
+          id: 'log-3',
+          timestamp: 102,
+          nodeId: '',
+          instanceId: 'inst-2',
+          instanceLabel: '4603',
+          message: 'SIP sent REGISTER',
+          level: 'info',
+          source: 'sip',
+          sipMessage: {
+            direction: 'sent',
+            messageType: 'request',
+            method: 'REGISTER',
+            callId: 'sip-call-2',
+          },
+        },
+      ],
+    }))
+
+    render(<ExecutionLog />)
+
+    expect(screen.getByText('[Send] REGISTER -> call=sip-call-2')).toBeInTheDocument()
+    expect(screen.queryByText('[system]')).not.toBeInTheDocument()
+    expect(screen.queryByText(/SIP sent REGISTER/)).not.toBeInTheDocument()
   })
 })

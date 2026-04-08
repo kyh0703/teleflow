@@ -15,12 +15,14 @@ const sourceBadgeStyles: Record<ActionLogSource, string> = {
   action: 'bg-emerald-500/15 text-emerald-700',
   backend: 'bg-sky-500/15 text-sky-700',
   library: 'bg-orange-500/15 text-orange-700',
+  sip: 'bg-orange-500/15 text-orange-700',
 };
 
 const sourceBadgeLabels: Record<ActionLogSource, string> = {
   action: 'ACTION',
   backend: 'BACKEND',
   library: 'LIB',
+  sip: 'SIP',
 };
 
 function formatTimestamp(timestamp: number): string {
@@ -41,19 +43,29 @@ function formatSIPDetails(log: ActionLog): string {
     return '';
   }
 
+  const directionLabel = log.sipMessage.direction === 'sent' ? 'Send' : 'Recv';
   const label =
     log.sipMessage.messageType === 'response' && log.sipMessage.responseCode
       ? `${log.sipMessage.responseCode}${log.sipMessage.reasonPhrase ? ` ${log.sipMessage.reasonPhrase}` : ''}`
       : log.sipMessage.method || (log.sipMessage.responseCode ? String(log.sipMessage.responseCode) : '');
 
   const parts = [
-    log.sipMessage.direction === 'sent' ? '->' : '<-',
+    `[${directionLabel}]`,
     label,
+    log.sipMessage.direction === 'sent' ? '->' : '<-',
     log.sipMessage.callId ? `call=${log.sipMessage.callId}` : '',
     log.sipMessage.note ? `note=${log.sipMessage.note}` : '',
   ].filter(Boolean);
 
   return parts.join(' ');
+}
+
+function resolveDisplaySource(log: ActionLog): ActionLogSource {
+  if (log.sipMessage && log.source === 'library') {
+    return 'sip';
+  }
+
+  return log.source;
 }
 
 function formatInstanceBadge(log: ActionLog): string {
@@ -155,40 +167,55 @@ export function ExecutionLog() {
             No execution logs yet.
           </div>
         ) : null}
-        {filteredLogs.map((log) => (
-          <div
-            key={log.id}
-            className={`block w-full py-0.5 text-left ${logLevelStyles[log.level] || logLevelStyles.info}`}
-          >
-            <span className="text-muted-foreground">{formatTimestamp(log.timestamp)}</span>
-            {' '}
-            <span
-              className={`inline-block rounded px-1 py-px text-[10px] font-semibold ${
-                sourceBadgeStyles[log.source]
-              }`}
+        {filteredLogs.map((log) => {
+          const displaySource = resolveDisplaySource(log);
+          const isSIPLog = displaySource === 'sip' && Boolean(log.sipMessage);
+
+          return (
+            <div
+              key={log.id}
+              className={`block w-full py-0.5 text-left ${logLevelStyles[log.level] || logLevelStyles.info}`}
             >
-              {sourceBadgeLabels[log.source]}
-            </span>
-            {' '}
-            <span className="text-blue-600" title={log.instanceId || 'system'}>[{formatInstanceBadge(log)}]</span>
-            {' '}
-            <span className="text-emerald-600">[{log.nodeId || 'system'}]</span>
-            {log.callId ? (
-              <>
-                {' '}
-                <span className="text-fuchsia-600">[call:{log.callId}]</span>
-              </>
-            ) : null}
-            {' '}
-            {log.message}
-            {log.sipMessage && (
-              <span className="text-purple-600">
-                {' '}
-                {formatSIPDetails(log)}
+              <span className="text-muted-foreground">{formatTimestamp(log.timestamp)}</span>
+              {' '}
+              <span
+                className={`inline-block rounded px-1 py-px text-[10px] font-semibold ${
+                  sourceBadgeStyles[displaySource]
+                }`}
+              >
+                {sourceBadgeLabels[displaySource]}
               </span>
-            )}
-          </div>
-        ))}
+              {' '}
+              <span className="text-blue-600" title={log.instanceId || 'system'}>[{formatInstanceBadge(log)}]</span>
+              {!isSIPLog ? (
+                <>
+                  {' '}
+                  <span className="text-emerald-600">[{log.nodeId || 'system'}]</span>
+                </>
+              ) : null}
+              {!isSIPLog && log.callId ? (
+                <>
+                  {' '}
+                  <span className="text-fuchsia-600">[call:{log.callId}]</span>
+                </>
+              ) : null}
+              {' '}
+              {isSIPLog ? (
+                <span className="text-purple-600">{formatSIPDetails(log)}</span>
+              ) : (
+                <>
+                  {log.message}
+                  {log.sipMessage && (
+                    <span className="text-purple-600">
+                      {' '}
+                      {formatSIPDetails(log)}
+                    </span>
+                  )}
+                </>
+              )}
+            </div>
+          );
+        })}
         <div ref={endRef} />
       </div>
     </div>
