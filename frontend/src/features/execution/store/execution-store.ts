@@ -13,16 +13,20 @@ import type {
   ScenarioFailedEvent,
   ScenarioStoppedEvent,
   EdgeAnimationMessage,
+  ExecutionTimelineRun,
+  ExecutionTimelineRunStatus,
 } from '../types/execution';
 import { EXECUTION_EVENTS } from '../types/execution';
 
 interface ExecutionStoreState {
   status: ScenarioExecutionStatus;
   activeScenarioId: string | null;
+  activeTimelineRunId: string | null;
   engineSyncEpoch: number;
   nodeStates: Record<string, NodeExecutionState>;
   actionLogs: ActionLog[];
   sipMessages: ActionLog[];
+  timelineRuns: ExecutionTimelineRun[];
   edgeAnimations: EdgeAnimationMessage[];
   scenarioError: string | null;
 }
@@ -48,6 +52,7 @@ type ExecutionStore = ExecutionStoreState & {
 };
 
 const MAX_ACTION_LOGS = 500;
+const MAX_TIMELINE_RUNS = 12;
 
 function resolveLogSource(event: ActionLogEvent): ActionLogSource {
   if (event.sipMessage) {
@@ -67,9 +72,15 @@ function resolveLogSource(event: ActionLogEvent): ActionLogSource {
   return 'backend';
 }
 
+function trimLabel(label?: string | null): string | undefined {
+  const trimmed = label?.trim();
+  return trimmed ? trimmed : undefined;
+}
+
 function resetExecutionVisualState(state: ExecutionStoreState) {
   state.status = 'idle';
   state.activeScenarioId = null;
+  state.activeTimelineRunId = null;
   state.engineSyncEpoch += 1;
   state.nodeStates = {};
   state.edgeAnimations = [];
@@ -80,14 +91,85 @@ function resetTimelineState(state: ExecutionStoreState) {
   state.sipMessages = [];
 }
 
+function buildTimelineRunId(event: ScenarioStartedEvent): string {
+  return `${event.scenarioId}:${event.timestamp}`;
+}
+
+function findTimelineRun(
+  state: ExecutionStoreState,
+  runId: string | null
+): ExecutionTimelineRun | undefined {
+  if (!runId) {
+    return undefined;
+  }
+
+  return state.timelineRuns.find((run) => run.id === runId);
+}
+
+function trimTimelineRuns(state: ExecutionStoreState) {
+  if (state.timelineRuns.length <= MAX_TIMELINE_RUNS) {
+    return;
+  }
+
+  state.timelineRuns.splice(0, state.timelineRuns.length - MAX_TIMELINE_RUNS);
+}
+
+function finalizeTimelineRun(
+  state: ExecutionStoreState,
+  status: ExecutionTimelineRunStatus,
+  timestamp: number
+) {
+  const run = findTimelineRun(state, state.activeTimelineRunId);
+  if (!run) {
+    state.activeTimelineRunId = null;
+    return;
+  }
+
+  run.status = status;
+  run.completedAt = timestamp;
+  run.latestTimestamp = Math.max(run.latestTimestamp, timestamp);
+  state.activeTimelineRunId = null;
+}
+
+function appendToActionLogs(state: ExecutionStoreState, log: ActionLog) {
+  state.actionLogs.push(log);
+  if (state.actionLogs.length > MAX_ACTION_LOGS) {
+    state.actionLogs.splice(0, state.actionLogs.length - MAX_ACTION_LOGS);
+  }
+}
+
+function appendToCurrentTimeline(state: ExecutionStoreState, log: ActionLog) {
+  state.sipMessages.push(log);
+  if (state.sipMessages.length > MAX_ACTION_LOGS) {
+    state.sipMessages.splice(0, state.sipMessages.length - MAX_ACTION_LOGS);
+  }
+
+  const run = findTimelineRun(state, state.activeTimelineRunId);
+  if (!run) {
+    return;
+  }
+
+  run.sipMessages.push(log);
+  if (run.sipMessages.length > MAX_ACTION_LOGS) {
+    run.sipMessages.splice(0, run.sipMessages.length - MAX_ACTION_LOGS);
+  }
+
+  run.latestTimestamp = Math.max(run.latestTimestamp, log.timestamp);
+  if (log.scenarioName) {
+    run.scenarioLabel = log.scenarioName;
+  }
+}
+
 export const useExecutionStore = createStore<ExecutionStore>(
   (set, get) => ({
     status: 'idle',
     activeScenarioId: null,
+    activeTimelineRunId: null,
     engineSyncEpoch: 0,
     nodeStates: {},
     actionLogs: [],
     sipMessages: [],
+    timelineRuns: [],
     edgeAnimations: [],
     scenarioError: null,
     actions: {
@@ -102,30 +184,46 @@ export const useExecutionStore = createStore<ExecutionStore>(
 
         EventsOn(EXECUTION_EVENTS.STARTED, (event: ScenarioStartedEvent) => {
           set((state) => {
+            const runId = buildTimelineRunId(event);
+            state.timelineRuns.push({
+              id: runId,
+              scenarioId: event.scenarioId,
+              scenarioLabel: trimLabel(event.scenarioName) || event.scenarioId,
+              startedAt: event.timestamp,
+              latestTimestamp: event.timestamp,
+              status: 'running',
+              sipMessages: [],
+            });
+            trimTimelineRuns(state);
             resetTimelineState(state);
             state.status = 'running';
             state.activeScenarioId = event.scenarioId;
+            state.activeTimelineRunId = runId;
             state.scenarioError = null;
           });
         });
 
-        EventsOn(EXECUTION_EVENTS.COMPLETED, (_event: ScenarioCompletedEvent) => {
+        EventsOn(EXECUTION_EVENTS.COMPLETED, (event: ScenarioCompletedEvent) => {
           set((state) => {
+            finalizeTimelineRun(state, 'completed', event.timestamp);
             resetExecutionVisualState(state);
           });
         });
 
         EventsOn(EXECUTION_EVENTS.FAILED, (event: ScenarioFailedEvent) => {
           set((state) => {
+            finalizeTimelineRun(state, 'failed', event.timestamp);
             state.status = 'failed';
             state.activeScenarioId = null;
+            state.activeTimelineRunId = null;
             state.edgeAnimations = [];
             state.scenarioError = event.error;
           });
         });
 
-        EventsOn(EXECUTION_EVENTS.STOPPED, (_event: ScenarioStoppedEvent) => {
+        EventsOn(EXECUTION_EVENTS.STOPPED, (event: ScenarioStoppedEvent) => {
           set((state) => {
+            finalizeTimelineRun(state, 'stopped', event.timestamp);
             resetExecutionVisualState(state);
           });
         });
@@ -155,6 +253,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
           }
 
           if (state.status === 'running') {
+            finalizeTimelineRun(state, 'stopped', Date.now());
             resetExecutionVisualState(state);
           }
         });
@@ -183,6 +282,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
                 callId: event.sipMessage.callId || event.callId,
               }
             : undefined;
+          const scenarioName = trimLabel(event.scenarioName);
 
           const newLog: ActionLog = {
             id: `${event.timestamp}-${state.actionLogs.length}`,
@@ -191,6 +291,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
             nodeId: event.nodeId,
             instanceId: event.instanceId,
             instanceLabel: event.instanceLabel,
+            scenarioName,
             callId: event.callId,
             message: event.message,
             level: event.level,
@@ -198,16 +299,10 @@ export const useExecutionStore = createStore<ExecutionStore>(
             sipMessage,
           };
 
-          state.actionLogs.push(newLog);
-          if (state.actionLogs.length > MAX_ACTION_LOGS) {
-            state.actionLogs.splice(0, state.actionLogs.length - MAX_ACTION_LOGS);
-          }
+          appendToActionLogs(state, newLog);
 
           if (event.sipMessage) {
-            state.sipMessages.push(newLog);
-            if (state.sipMessages.length > MAX_ACTION_LOGS) {
-              state.sipMessages.splice(0, state.sipMessages.length - MAX_ACTION_LOGS);
-            }
+            appendToCurrentTimeline(state, newLog);
           }
         });
       },
@@ -221,6 +316,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
           resetExecutionVisualState(state);
           state.actionLogs = [];
           state.sipMessages = [];
+          state.timelineRuns = [];
         });
       },
       getNodeStatus: (nodeId) => get().nodeStates[nodeId],
@@ -243,6 +339,9 @@ export const useExecutionActionLogs = () =>
 
 export const useExecutionSipMessages = () =>
   useExecutionStore((state) => state.sipMessages);
+
+export const useExecutionTimelineRuns = () =>
+  useExecutionStore((state) => state.timelineRuns);
 
 export const useExecutionScenarioError = () =>
   useExecutionStore((state) => state.scenarioError);

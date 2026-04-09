@@ -9,9 +9,11 @@ describe('ExecutionTimeline', () => {
       ...state,
       status: 'idle',
       activeScenarioId: null,
+      activeTimelineRunId: null,
       nodeStates: {},
       actionLogs: [],
       sipMessages: [],
+      timelineRuns: [],
       edgeAnimations: [],
       scenarioError: null,
     }));
@@ -336,6 +338,125 @@ describe('ExecutionTimeline', () => {
     detailText = screen.getByTestId('timeline-detail').textContent || '';
     expect(detailText).toContain('INVITE');
     expect(detailText).not.toContain('480 Temporarily unavailable');
+  });
+
+  it('shows a scenario selector and switches the timeline by scenario run', () => {
+    useExecutionStore.setState((state) => ({
+      ...state,
+      timelineRuns: [
+        {
+          id: 'scenario-a:100',
+          scenarioId: 'scenario-a',
+          scenarioLabel: 'Scenario A',
+          startedAt: 100,
+          latestTimestamp: 103,
+          status: 'completed',
+          sipMessages: [
+            {
+              id: 'scenario-a-call-1',
+              timestamp: 100,
+              nodeId: '',
+              instanceId: 'inst-1',
+              instanceLabel: '4604',
+              message: 'SIP sent INVITE',
+              level: 'info',
+              source: 'sip',
+              scenarioName: 'Scenario A',
+              sipMessage: {
+                direction: 'sent',
+                messageType: 'request',
+                method: 'INVITE',
+                callId: 'scenario-a-call',
+                from: '4604',
+                to: '4603',
+              },
+            },
+            {
+              id: 'scenario-a-call-2',
+              timestamp: 103,
+              nodeId: '',
+              instanceId: 'inst-2',
+              instanceLabel: '4603',
+              message: 'SIP received 180 Ringing',
+              level: 'info',
+              source: 'sip',
+              scenarioName: 'Scenario A',
+              sipMessage: {
+                direction: 'received',
+                messageType: 'response',
+                responseCode: 180,
+                reasonPhrase: 'Ringing',
+                callId: 'scenario-a-call',
+                from: '4604',
+                to: '4603',
+              },
+            },
+          ],
+        },
+        {
+          id: 'scenario-b:200',
+          scenarioId: 'scenario-b',
+          scenarioLabel: 'Scenario B',
+          startedAt: 200,
+          latestTimestamp: 201,
+          status: 'failed',
+          sipMessages: [
+            {
+              id: 'scenario-b-call-1',
+              timestamp: 200,
+              nodeId: '',
+              instanceId: 'inst-3',
+              instanceLabel: '4700',
+              message: 'SIP sent INVITE',
+              level: 'info',
+              source: 'sip',
+              scenarioName: 'Scenario B',
+              sipMessage: {
+                direction: 'sent',
+                messageType: 'request',
+                method: 'INVITE',
+                callId: 'scenario-b-call',
+                from: '4700',
+                to: '4701',
+              },
+            },
+            {
+              id: 'scenario-b-call-2',
+              timestamp: 201,
+              nodeId: '',
+              instanceId: 'inst-4',
+              instanceLabel: '4701',
+              message: 'SIP received 404 Not Found',
+              level: 'info',
+              source: 'sip',
+              scenarioName: 'Scenario B',
+              sipMessage: {
+                direction: 'received',
+                messageType: 'response',
+                responseCode: 404,
+                reasonPhrase: 'Not Found',
+                callId: 'scenario-b-call',
+                from: '4700',
+                to: '4701',
+              },
+            },
+          ],
+        },
+      ],
+    }));
+
+    render(<ExecutionTimeline />);
+
+    expect(screen.getByRole('button', { name: /Scenario B/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Scenario A/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /4700 -> 4701/i })).toBeInTheDocument();
+    expect(screen.getByTestId('timeline-detail').textContent || '').toContain('404 Not Found');
+
+    fireEvent.click(screen.getByRole('button', { name: /Scenario A/i }));
+
+    expect(screen.getByRole('button', { name: /4604 -> 4603/i })).toBeInTheDocument();
+    expect(screen.getByTestId('timeline-detail').textContent || '').toContain('180 Ringing');
+    expect(screen.getByTestId('timeline-detail').textContent || '').not.toContain('404 Not Found');
   });
 
   it('switches to the latest run when previous run messages are replaced', () => {

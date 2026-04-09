@@ -21,9 +21,11 @@ describe('execution-store', () => {
       ...state,
       status: 'idle',
       activeScenarioId: null,
+      activeTimelineRunId: null,
       nodeStates: {},
       actionLogs: [],
       sipMessages: [],
+      timelineRuns: [],
       edgeAnimations: [],
       scenarioError: null,
     }));
@@ -67,12 +69,18 @@ describe('execution-store', () => {
     const next = useExecutionStore.getState();
     expect(next.status).toBe('idle');
     expect(next.activeScenarioId).toBeNull();
+    expect(next.activeTimelineRunId).toBeNull();
     expect(next.nodeStates).toEqual({});
     expect(next.edgeAnimations).toEqual([]);
     expect(next.actionLogs).toHaveLength(1);
+    expect(next.timelineRuns).toHaveLength(1);
+    expect(next.timelineRuns[0]).toMatchObject({
+      scenarioId: 'scenario-1',
+      status: 'completed',
+    });
   });
 
-  it('clears timeline SIP messages when a new scenario starts', () => {
+  it('starts a new timeline run and clears current SIP messages when a new scenario starts', () => {
     const { actions } = useExecutionStore.getState();
     actions.startListening();
 
@@ -80,6 +88,7 @@ describe('execution-store', () => {
       ...state,
       status: 'idle',
       activeScenarioId: null,
+      activeTimelineRunId: null,
       actionLogs: [
         {
           id: 'log-1',
@@ -109,6 +118,35 @@ describe('execution-store', () => {
           },
         },
       ],
+      timelineRuns: [
+        {
+          id: 'scenario-1:100',
+          scenarioId: 'scenario-1',
+          scenarioLabel: 'Scenario A',
+          startedAt: 100,
+          latestTimestamp: 151,
+          completedAt: 151,
+          status: 'completed',
+          sipMessages: [
+            {
+              id: 'sip-1',
+              timestamp: 151,
+              nodeId: '',
+              instanceId: 'inst-1',
+              instanceLabel: '4604',
+              message: 'old SIP trace',
+              level: 'info',
+              source: 'sip',
+              sipMessage: {
+                direction: 'sent',
+                messageType: 'request',
+                method: 'INVITE',
+                callId: 'old-call',
+              },
+            },
+          ],
+        },
+      ],
       scenarioError: 'old failure',
     }));
 
@@ -123,6 +161,19 @@ describe('execution-store', () => {
     expect(next.scenarioError).toBeNull();
     expect(next.actionLogs).toHaveLength(1);
     expect(next.sipMessages).toEqual([]);
+    expect(next.activeTimelineRunId).toBe('scenario-2:200');
+    expect(next.timelineRuns).toHaveLength(2);
+    expect(next.timelineRuns[0]).toMatchObject({
+      scenarioId: 'scenario-1',
+      status: 'completed',
+    });
+    expect(next.timelineRuns[1]).toMatchObject({
+      id: 'scenario-2:200',
+      scenarioId: 'scenario-2',
+      scenarioLabel: 'scenario-2',
+      status: 'running',
+      sipMessages: [],
+    });
   });
 
   it('preserves failed status and scenario error when the scenario fails', () => {
@@ -133,6 +184,7 @@ describe('execution-store', () => {
       ...state,
       status: 'running',
       activeScenarioId: 'scenario-1',
+      activeTimelineRunId: 'scenario-1:90',
       nodeStates: {
         'evt-1': {
           nodeId: 'evt-1',
@@ -141,6 +193,17 @@ describe('execution-store', () => {
           completedAt: 101,
         },
       },
+      timelineRuns: [
+        {
+          id: 'scenario-1:90',
+          scenarioId: 'scenario-1',
+          scenarioLabel: 'Scenario 1',
+          startedAt: 90,
+          latestTimestamp: 101,
+          status: 'running',
+          sipMessages: [],
+        },
+      ],
       edgeAnimations: [{ id: 'edge-1', edgeId: 'edge-1', method: 'progress', timestamp: 102, duration: 1000 }],
       scenarioError: 'boom',
     }));
@@ -153,6 +216,7 @@ describe('execution-store', () => {
     const next = useExecutionStore.getState();
     expect(next.status).toBe('failed');
     expect(next.activeScenarioId).toBeNull();
+    expect(next.activeTimelineRunId).toBeNull();
     expect(next.nodeStates).toEqual({
       'evt-1': {
         nodeId: 'evt-1',
@@ -163,6 +227,10 @@ describe('execution-store', () => {
     });
     expect(next.edgeAnimations).toEqual([]);
     expect(next.scenarioError).toBe('boom');
+    expect(next.timelineRuns[0]).toMatchObject({
+      status: 'failed',
+      completedAt: 103,
+    });
   });
 
   it('clears visual execution state when the scenario stops', () => {
@@ -173,6 +241,7 @@ describe('execution-store', () => {
       ...state,
       status: 'running',
       activeScenarioId: 'scenario-1',
+      activeTimelineRunId: 'scenario-1:190',
       nodeStates: {
         'evt-2': {
           nodeId: 'evt-2',
@@ -181,6 +250,17 @@ describe('execution-store', () => {
           completedAt: 201,
         },
       },
+      timelineRuns: [
+        {
+          id: 'scenario-1:190',
+          scenarioId: 'scenario-1',
+          scenarioLabel: 'Scenario 1',
+          startedAt: 190,
+          latestTimestamp: 201,
+          status: 'running',
+          sipMessages: [],
+        },
+      ],
     }));
 
     runtimeListeners.get(EXECUTION_EVENTS.STOPPED)?.({
@@ -190,7 +270,12 @@ describe('execution-store', () => {
     const next = useExecutionStore.getState();
     expect(next.status).toBe('idle');
     expect(next.activeScenarioId).toBeNull();
+    expect(next.activeTimelineRunId).toBeNull();
     expect(next.nodeStates).toEqual({});
+    expect(next.timelineRuns[0]).toMatchObject({
+      status: 'stopped',
+      completedAt: 202,
+    });
   });
 
   it('clears visual execution state when engine sync reports that execution stopped', () => {
@@ -215,6 +300,7 @@ describe('execution-store', () => {
     const next = useExecutionStore.getState();
     expect(next.status).toBe('idle');
     expect(next.activeScenarioId).toBeNull();
+    expect(next.activeTimelineRunId).toBeNull();
     expect(next.nodeStates).toEqual({});
     expect(next.edgeAnimations).toEqual([]);
   });
@@ -242,6 +328,7 @@ describe('execution-store', () => {
     const next = useExecutionStore.getState();
     expect(next.status).toBe('idle');
     expect(next.activeScenarioId).toBeNull();
+    expect(next.activeTimelineRunId).toBeNull();
     expect(next.nodeStates).toEqual({});
   });
 
@@ -276,11 +363,16 @@ describe('execution-store', () => {
     const { actions } = useExecutionStore.getState();
     actions.startListening();
 
+    runtimeListeners.get(EXECUTION_EVENTS.STARTED)?.({
+      scenarioId: 'scenario-1',
+      timestamp: 250,
+    });
     runtimeListeners.get(EXECUTION_EVENTS.ACTION_LOG)?.({
       timestamp: 300,
       nodeId: 'evt-1',
       instanceId: 'inst-1',
       instanceLabel: '4300',
+      scenarioName: 'Scenario 1',
       message: 'Registered DN 4300',
       level: 'info',
       sipMessage: {
@@ -294,9 +386,17 @@ describe('execution-store', () => {
     expect(next.actionLogs[0]).toMatchObject({
       instanceId: 'inst-1',
       instanceLabel: '4300',
+      scenarioName: 'Scenario 1',
     });
     expect(next.sipMessages[0]).toMatchObject({
       instanceId: 'inst-1',
+      instanceLabel: '4300',
+    });
+    expect(next.timelineRuns[0]).toMatchObject({
+      scenarioId: 'scenario-1',
+      scenarioLabel: 'Scenario 1',
+    });
+    expect(next.timelineRuns[0].sipMessages[0]).toMatchObject({
       instanceLabel: '4300',
     });
   });
@@ -305,6 +405,10 @@ describe('execution-store', () => {
     const { actions } = useExecutionStore.getState();
     actions.startListening();
 
+    runtimeListeners.get(EXECUTION_EVENTS.STARTED)?.({
+      scenarioId: 'scenario-1',
+      timestamp: 300,
+    });
     runtimeListeners.get(EXECUTION_EVENTS.ACTION_LOG)?.({
       sequence: 42,
       timestamp: 301,
@@ -333,5 +437,6 @@ describe('execution-store', () => {
       reasonPhrase: 'OK',
       callId: 'sip-call-1',
     });
+    expect(next.timelineRuns[0].sipMessages[0].source).toBe('sip');
   });
 });

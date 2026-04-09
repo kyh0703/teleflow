@@ -3,6 +3,7 @@ export type NodeExecutionStatus = 'pending' | 'running' | 'completed' | 'failed'
 
 // ?쒕굹由ъ삤 ?ㅽ뻾 ?곹깭
 export type ScenarioExecutionStatus = 'idle' | 'running' | 'completed' | 'failed' | 'stopped';
+export type ExecutionTimelineRunStatus = 'running' | 'completed' | 'failed' | 'stopped';
 
 // Wails ?대깽???대쫫 ?곸닔
 export const EXECUTION_EVENTS = {
@@ -52,6 +53,7 @@ export interface ActionLogEvent {
   nodeId: string;
   instanceId: string;
   instanceLabel?: string;
+  scenarioName?: string;
   callId?: string;
   message: string;
   level: 'info' | 'warning' | 'error';
@@ -61,11 +63,13 @@ export interface ActionLogEvent {
 
 export interface ScenarioStartedEvent {
   scenarioId: string;
+  scenarioName?: string;
   timestamp: number;
 }
 
 export interface ScenarioCompletedEvent {
   scenarioId: string;
+  scenarioName?: string;
   timestamp: number;
 }
 
@@ -94,9 +98,21 @@ export interface ActionLog {
   nodeId: string;
   instanceId: string;
   instanceLabel?: string;
+  scenarioName?: string;
   callId?: string;
   message: string;
   level: 'info' | 'warning' | 'error';
   source: ActionLogSource;
   sipMessage?: SIPMessageDetail;
+}
+
+export interface ExecutionTimelineRun {
+  id: string;
+  scenarioId: string;
+  scenarioLabel: string;
+  startedAt: number;
+  completedAt?: number;
+  latestTimestamp: number;
+  status: ExecutionTimelineRunStatus;
+  sipMessages: ActionLog[];
 }
