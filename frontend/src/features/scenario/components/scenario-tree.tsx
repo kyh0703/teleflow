@@ -21,7 +21,7 @@ import { useCurrentFlowScenario } from '../hooks/use-current-flow-scenario';
 import { useWorkspacePanelActions, useWorkspaceLastOpenedScenarioId } from '@/layouts/store/workspace-panel-store';
 import { toast } from 'sonner';
 
-type ScenarioSortMode = 'recent' | 'name';
+type ScenarioSortMode = 'updated' | 'name';
 
 export function ScenarioTree() {
   const api = useScenarioApi();
@@ -29,7 +29,7 @@ export function ScenarioTree() {
   const persistFlowSession = usePersistFlowSession();
   const { startScenario, stopScenario } = useEngineApi();
   const [scenarios, setScenarios] = useState<ScenarioListItem[]>([]);
-  const [sortMode, setSortMode] = useState<ScenarioSortMode>('recent');
+  const [sortMode, setSortMode] = useState<ScenarioSortMode>('updated');
   const [loading, setLoading] = useState(false);
 
   const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
@@ -202,28 +202,28 @@ export function ScenarioTree() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="border-b border-border px-2 py-2">
-        <div className="flex items-center gap-1.5">
+      <div className="border-b border-border p-2">
+        <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={handleNewScenario}
-            className={cnScenarioToolbarButton()}
-            title="New scenario"
-            aria-label="New scenario"
+            className={cnScenarioHeaderActionButton(false)}
+            title="New Scenario"
+            aria-label="New Scenario"
           >
-            <SquarePen size={14} aria-hidden="true" />
+            <SquarePen size={15} aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={() => {
-              setSortMode((current) => (current === 'recent' ? 'name' : 'recent'));
+              setSortMode((current) => (current === 'updated' ? 'name' : 'updated'));
             }}
-            className={cnScenarioToolbarButton(sortMode !== 'recent')}
-            title={getScenarioSortTitle(sortMode)}
-            aria-label={getScenarioSortAriaLabel(sortMode)}
-            aria-pressed={sortMode !== 'recent'}
+            className={cnScenarioHeaderActionButton(sortMode === 'name')}
+            title={`Sort scenarios (${sortMode === 'updated' ? 'Recently updated' : 'Name'})`}
+            aria-label="Sort scenarios"
+            aria-pressed={sortMode === 'name'}
           >
-            <ArrowUpDown size={14} aria-hidden="true" />
+            <ArrowUpDown size={15} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -333,12 +333,12 @@ function cnScenarioRow(isActive: boolean) {
   ].join(' ');
 }
 
-function cnScenarioToolbarButton(isActive = false) {
+function cnScenarioHeaderActionButton(isActive: boolean) {
   return [
-    'flex h-8 w-8 items-center justify-center rounded-md border border-border transition-colors',
+    'flex h-8 w-8 items-center justify-center rounded-md border transition-colors',
     isActive
-      ? 'bg-muted text-foreground shadow-sm'
-      : 'bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
+      ? 'border-border bg-muted/70 text-foreground'
+      : 'border-transparent text-muted-foreground hover:border-border hover:bg-muted/70 hover:text-foreground',
   ].join(' ');
 }
 
@@ -386,20 +386,4 @@ function sortScenarios(scenarios: ScenarioListItem[], sortMode: ScenarioSortMode
 function getScenarioSortTimestamp(scenario: ScenarioListItem) {
   const timestamp = Date.parse(scenario.updated_at || scenario.created_at);
   return Number.isNaN(timestamp) ? 0 : timestamp;
-}
-
-function getScenarioSortTitle(sortMode: ScenarioSortMode) {
-  if (sortMode === 'name') {
-    return 'Sort: name';
-  }
-
-  return 'Sort: recent first';
-}
-
-function getScenarioSortAriaLabel(sortMode: ScenarioSortMode) {
-  if (sortMode === 'name') {
-    return 'Sort scenarios. Current order: name';
-  }
-
-  return 'Sort scenarios. Current order: recent first';
 }

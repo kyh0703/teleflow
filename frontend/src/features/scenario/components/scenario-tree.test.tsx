@@ -155,7 +155,7 @@ describe('ScenarioTree flow persistence', () => {
     render(<ScenarioTree />)
 
     await screen.findAllByText('Scenario 2')
-    fireEvent.click(screen.getByRole('button', { name: 'New scenario' }))
+    fireEvent.click(screen.getByRole('button', { name: 'New Scenario' }))
 
     await waitFor(() => {
       expect(mocks.showTextInputModal).toHaveBeenCalledWith({
@@ -177,12 +177,13 @@ describe('ScenarioTree flow persistence', () => {
   it('renders compact header action buttons for create and sort', async () => {
     render(<ScenarioTree />)
 
-    const createButton = await screen.findByRole('button', { name: 'New scenario' })
-    const sortButton = screen.getByRole('button', { name: /Sort scenarios/i })
+    const createButton = await screen.findByRole('button', { name: 'New Scenario' })
+    const sortButton = screen.getByRole('button', { name: 'Sort scenarios' })
 
     expect(createButton.className).toContain('h-8')
     expect(createButton.className).toContain('w-8')
-    expect(createButton.className).toContain('border-border')
+    expect(createButton.className).toContain('border-transparent')
+    expect(createButton.className).toContain('hover:border-border')
     expect(createButton.className).not.toContain('w-full')
     expect(sortButton.className).toContain('h-8')
     expect(sortButton.className).toContain('w-8')
@@ -209,7 +210,7 @@ describe('ScenarioTree flow persistence', () => {
 
     await screen.findByText('Alpha Scenario')
 
-    const sortButton = screen.getByRole('button', { name: /Sort scenarios/i })
+    const sortButton = screen.getByRole('button', { name: 'Sort scenarios' })
     const getScenarioNames = () => screen.getAllByText(/Scenario$/).map((node) => node.textContent)
 
     expect(getScenarioNames()).toEqual(['Zulu Scenario', 'Alpha Scenario'])
@@ -234,7 +235,7 @@ describe('ScenarioTree flow persistence', () => {
     render(<ScenarioTree />)
 
     await screen.findAllByText('Scenario 2')
-    fireEvent.click(screen.getByRole('button', { name: 'New scenario' }))
+    fireEvent.click(screen.getByRole('button', { name: 'New Scenario' }))
 
     await waitFor(() => {
       expect(mocks.saveNow).toHaveBeenCalledTimes(1)
