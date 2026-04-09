@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ExecutionTimeline } from './execution-timeline';
 import { useExecutionStore } from '../store/execution-store';
@@ -336,5 +336,84 @@ describe('ExecutionTimeline', () => {
     detailText = screen.getByTestId('timeline-detail').textContent || '';
     expect(detailText).toContain('INVITE');
     expect(detailText).not.toContain('480 Temporarily unavailable');
+  });
+
+  it('switches to the latest run when previous run messages are replaced', () => {
+    useExecutionStore.setState((state) => ({
+      ...state,
+      sipMessages: [
+        {
+          id: 'run-a-1',
+          timestamp: 100,
+          nodeId: '',
+          instanceId: 'inst-1',
+          instanceLabel: '4604',
+          message: 'SIP sent INVITE',
+          level: 'info',
+          source: 'library',
+          sipMessage: {
+            direction: 'sent',
+            messageType: 'request',
+            method: 'INVITE',
+            callId: 'run-a-call',
+            from: '4604',
+            to: '4603',
+          },
+        },
+      ],
+    }));
+
+    render(<ExecutionTimeline />);
+
+    expect(screen.getByRole('button', { name: /4604 -> 4603/i })).toBeInTheDocument();
+
+    act(() => {
+      useExecutionStore.setState((state) => ({
+        ...state,
+        sipMessages: [
+          {
+            id: 'run-b-1',
+            timestamp: 200,
+            nodeId: '',
+            instanceId: 'inst-3',
+            instanceLabel: '4700',
+            message: 'SIP sent INVITE',
+            level: 'info',
+            source: 'library',
+            sipMessage: {
+              direction: 'sent',
+              messageType: 'request',
+              method: 'INVITE',
+              callId: 'run-b-call',
+              from: '4700',
+              to: '4701',
+            },
+          },
+          {
+            id: 'run-b-2',
+            timestamp: 201,
+            nodeId: '',
+            instanceId: 'inst-4',
+            instanceLabel: '4701',
+            message: 'SIP received 404 Not Found',
+            level: 'info',
+            source: 'library',
+            sipMessage: {
+              direction: 'received',
+              messageType: 'response',
+              responseCode: 404,
+              reasonPhrase: 'Not Found',
+              callId: 'run-b-call',
+              from: '4700',
+              to: '4701',
+            },
+          },
+        ],
+      }));
+    });
+
+    expect(screen.queryByRole('button', { name: /4604 -> 4603/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /4700 -> 4701/i })).toBeInTheDocument();
+    expect(screen.getByTestId('timeline-detail').textContent || '').toContain('404 Not Found');
   });
 });

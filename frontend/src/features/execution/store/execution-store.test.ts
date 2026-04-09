@@ -72,6 +72,59 @@ describe('execution-store', () => {
     expect(next.actionLogs).toHaveLength(1);
   });
 
+  it('clears timeline SIP messages when a new scenario starts', () => {
+    const { actions } = useExecutionStore.getState();
+    actions.startListening();
+
+    useExecutionStore.setState((state) => ({
+      ...state,
+      status: 'idle',
+      activeScenarioId: null,
+      actionLogs: [
+        {
+          id: 'log-1',
+          timestamp: 150,
+          nodeId: 'evt-1',
+          instanceId: 'inst-1',
+          message: 'kept action log',
+          level: 'info',
+          source: 'action',
+        },
+      ],
+      sipMessages: [
+        {
+          id: 'sip-1',
+          timestamp: 151,
+          nodeId: '',
+          instanceId: 'inst-1',
+          instanceLabel: '4604',
+          message: 'old SIP trace',
+          level: 'info',
+          source: 'sip',
+          sipMessage: {
+            direction: 'sent',
+            messageType: 'request',
+            method: 'INVITE',
+            callId: 'old-call',
+          },
+        },
+      ],
+      scenarioError: 'old failure',
+    }));
+
+    runtimeListeners.get(EXECUTION_EVENTS.STARTED)?.({
+      scenarioId: 'scenario-2',
+      timestamp: 200,
+    });
+
+    const next = useExecutionStore.getState();
+    expect(next.status).toBe('running');
+    expect(next.activeScenarioId).toBe('scenario-2');
+    expect(next.scenarioError).toBeNull();
+    expect(next.actionLogs).toHaveLength(1);
+    expect(next.sipMessages).toEqual([]);
+  });
+
   it('preserves failed status and scenario error when the scenario fails', () => {
     const { actions } = useExecutionStore.getState();
     actions.startListening();
