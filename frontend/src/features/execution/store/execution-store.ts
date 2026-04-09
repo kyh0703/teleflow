@@ -76,6 +76,10 @@ function resetExecutionVisualState(state: ExecutionStoreState) {
   state.scenarioError = null;
 }
 
+function resetTimelineState(state: ExecutionStoreState) {
+  state.sipMessages = [];
+}
+
 export const useExecutionStore = createStore<ExecutionStore>(
   (set, get) => ({
     status: 'idle',
@@ -98,6 +102,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
 
         EventsOn(EXECUTION_EVENTS.STARTED, (event: ScenarioStartedEvent) => {
           set((state) => {
+            resetTimelineState(state);
             state.status = 'running';
             state.activeScenarioId = event.scenarioId;
             state.scenarioError = null;
