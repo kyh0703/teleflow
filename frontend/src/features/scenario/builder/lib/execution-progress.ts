@@ -1,7 +1,10 @@
 import type { Edge } from '@xyflow/react';
-import type { NodeExecutionState } from '@/features/execution/types/execution';
+import type {
+  InstanceExecutionState,
+  NodeExecutionState,
+} from '@/features/execution/types/execution';
 
-type InstanceExecutionState = 'running' | 'completed' | 'failed' | null;
+type NodeShellExecutionState = 'running' | 'completed' | 'failed' | null;
 
 function getNodeActivityScore(state?: NodeExecutionState): number {
   if (!state) {
@@ -32,11 +35,11 @@ export function getIncomingProgressEdge(
   })[0] ?? null;
 }
 
-export function getSipInstanceExecutionState(
+function getAssignedChainExecutionState(
   instanceId: string,
   assignedInstanceIds: Map<string, string>,
   nodeStates: Record<string, NodeExecutionState>
-): InstanceExecutionState {
+): NodeShellExecutionState {
   let hasCompleted = false;
   let hasFailed = false;
 
@@ -68,4 +71,25 @@ export function getSipInstanceExecutionState(
   }
 
   return null;
+}
+
+export function getSipInstanceExecutionState(
+  instanceId: string,
+  registerEnabled: boolean,
+  instanceStates: Record<string, InstanceExecutionState>,
+  assignedInstanceIds: Map<string, string>,
+  nodeStates: Record<string, NodeExecutionState>
+): NodeShellExecutionState {
+  if (registerEnabled) {
+    switch (instanceStates[instanceId]?.status) {
+      case 'running':
+      case 'completed':
+      case 'failed':
+        return instanceStates[instanceId].status;
+      default:
+        return null;
+    }
+  }
+
+  return getAssignedChainExecutionState(instanceId, assignedInstanceIds, nodeStates);
 }

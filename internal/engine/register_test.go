@@ -16,11 +16,18 @@ type stubRegisterTransaction struct{}
 
 func (stubRegisterTransaction) Register(context.Context) error   { return nil }
 func (stubRegisterTransaction) Unregister(context.Context) error { return nil }
-func (stubRegisterTransaction) Close() error                    { return nil }
+func (stubRegisterTransaction) Close() error                     { return nil }
 func (stubRegisterTransaction) QualifyLoop(ctx context.Context) error {
 	<-ctx.Done()
 	return ctx.Err()
 }
+
+type failingRegisterTransaction struct{}
+
+func (failingRegisterTransaction) Register(context.Context) error    { return context.DeadlineExceeded }
+func (failingRegisterTransaction) Unregister(context.Context) error  { return nil }
+func (failingRegisterTransaction) Close() error                      { return nil }
+func (failingRegisterTransaction) QualifyLoop(context.Context) error { return nil }
 
 func TestParseScenario_SipInstanceRegisterConfig(t *testing.T) {
 	flowJSON := `{
@@ -407,4 +414,126 @@ func TestStartScenario_RegisterOnlyCanRestartAfterStop(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatal("expected second stopped event")
+}
+
+func TestStartScenario_RegisterOnlyEmitsInstanceRegisterStates(t *testing.T) {
+	requireUDPNetworking(t)
+
+	originalNewRegisterTransaction := newRegisterTransaction
+	newRegisterTransaction = func(ctx context.Context, _ *ManagedInstance, _ sip.Uri, _ diago.RegisterOptions) (registerTransaction, error) {
+		return stubRegisterTransaction{}, nil
+	}
+	t.Cleanup(func() {
+		newRegisterTransaction = originalNewRegisterTransaction
+	})
+
+	eng, repo, te := newTestEngine(t, 15260)
+
+	nodes := []FlowNode{
+		{
+			ID:   "inst-a",
+			Type: "sipInstance",
+			Data: map[string]interface{}{
+				"label":                   "4300",
+				"dn":                      "4300",
+				"register":                true,
+				"pbxHost":                 "pbx.local",
+				"pbxPort":                 "5060",
+				"registerIntervalSeconds": 60.0,
+			},
+		},
+	}
+
+	flowData := buildTestFlowData(t, nodes, nil)
+	scn, err := repo.CreateScenario("default", "register-instance-state")
+	if err != nil {
+		t.Fatalf("CreateScenario failed: %v", err)
+	}
+	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+		t.Fatalf("SaveScenario failed: %v", err)
+	}
+
+	if err := eng.StartScenario(scn.ID); err != nil {
+		t.Fatalf("StartScenario failed: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = eng.StopScenario()
+	})
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		events := te.GetEventsByName(EventInstanceState)
+		if len(events) >= 2 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	events := te.GetEventsByName(EventInstanceState)
+	if len(events) < 2 {
+		t.Fatalf("expected at least 2 instance state events, got %d", len(events))
+	}
+
+	first := events[0].Data
+	if first["instanceId"] != "inst-a" || first["phase"] != instancePhaseRegister || first["newState"] != NodeStateRunning {
+		t.Fatalf("unexpected first instance state event: %#v", first)
+	}
+
+	second := events[1].Data
+	if second["instanceId"] != "inst-a" || second["phase"] != instancePhaseRegister || second["newState"] != NodeStateCompleted {
+		t.Fatalf("unexpected second instance state event: %#v", second)
+	}
+}
+
+func TestStartScenario_RegisterFailureEmitsInstanceFailedState(t *testing.T) {
+	requireUDPNetworking(t)
+
+	originalNewRegisterTransaction := newRegisterTransaction
+	newRegisterTransaction = func(ctx context.Context, _ *ManagedInstance, _ sip.Uri, _ diago.RegisterOptions) (registerTransaction, error) {
+		return failingRegisterTransaction{}, nil
+	}
+	t.Cleanup(func() {
+		newRegisterTransaction = originalNewRegisterTransaction
+	})
+
+	eng, repo, te := newTestEngine(t, 15280)
+
+	nodes := []FlowNode{
+		{
+			ID:   "inst-a",
+			Type: "sipInstance",
+			Data: map[string]interface{}{
+				"label":                   "4300",
+				"dn":                      "4300",
+				"register":                true,
+				"pbxHost":                 "pbx.local",
+				"pbxPort":                 "5060",
+				"registerIntervalSeconds": 60.0,
+			},
+		},
+	}
+
+	flowData := buildTestFlowData(t, nodes, nil)
+	scn, err := repo.CreateScenario("default", "register-instance-fail")
+	if err != nil {
+		t.Fatalf("CreateScenario failed: %v", err)
+	}
+	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+		t.Fatalf("SaveScenario failed: %v", err)
+	}
+
+	err = eng.StartScenario(scn.ID)
+	if err == nil {
+		t.Fatal("expected StartScenario to fail")
+	}
+
+	events := te.GetEventsByName(EventInstanceState)
+	if len(events) < 2 {
+		t.Fatalf("expected at least 2 instance state events, got %d", len(events))
+	}
+
+	last := events[len(events)-1].Data
+	if last["instanceId"] != "inst-a" || last["phase"] != instancePhaseRegister || last["newState"] != NodeStateFailed {
+		t.Fatalf("unexpected failed instance state event: %#v", last)
+	}
 }

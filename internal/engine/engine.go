@@ -41,6 +41,8 @@ const (
 	terminalStateFailed  scenarioTerminalState = "failed"
 )
 
+const instancePhaseRegister = "register"
+
 // NewEngine는 새로운 Engine을 생성한다
 func NewEngine(repo *scenario.Repository) *Engine {
 	e := &Engine{
@@ -167,17 +169,20 @@ func (e *Engine) StartScenario(scenarioID string) error {
 		}
 
 		hasRegistrations = true
+		e.emitInstanceState(instanceID, instancePhaseRegister, NodeStatePending, NodeStateRunning)
 		e.emitActionLog("", instanceID, fmt.Sprintf("Registering DN %s", chain.Config.DN), "info")
 
 		keepAlive := len(chain.StartNodes) > 0
 		regErrCh, err := e.im.StartRegistration(execCtx, instanceID, keepAlive)
 		if err != nil {
+			e.emitInstanceState(instanceID, instancePhaseRegister, NodeStateRunning, NodeStateFailed)
 			cancel()
 			e.cleanupOnError()
 			return fmt.Errorf("instance %s register failed: %w", instanceID, err)
 		}
 
 		e.emitActionLog("", instanceID, fmt.Sprintf("Registered DN %s", chain.Config.DN), "info")
+		e.emitInstanceState(instanceID, instancePhaseRegister, NodeStateRunning, NodeStateCompleted)
 		if regErrCh != nil {
 			registerLoops = append(registerLoops, struct {
 				instanceID string
@@ -221,6 +226,7 @@ func (e *Engine) StartScenario(scenarioID string) error {
 				if err == nil {
 					continue
 				}
+				e.emitInstanceState(instanceID, instancePhaseRegister, NodeStateCompleted, NodeStateFailed)
 				e.markTerminalState(terminalStateFailed)
 				errCh <- fmt.Errorf("instance %s register loop: %w", instanceID, err)
 				cancel()

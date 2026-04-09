@@ -9,12 +9,13 @@ import (
 )
 
 const (
-	EventNodeState = "scenario:node-state"
-	EventActionLog = "scenario:action-log"
-	EventStarted   = "scenario:started"
-	EventCompleted = "scenario:completed"
-	EventFailed    = "scenario:failed"
-	EventStopped   = "scenario:stopped"
+	EventNodeState     = "scenario:node-state"
+	EventInstanceState = "scenario:instance-state"
+	EventActionLog     = "scenario:action-log"
+	EventStarted       = "scenario:started"
+	EventCompleted     = "scenario:completed"
+	EventFailed        = "scenario:failed"
+	EventStopped       = "scenario:stopped"
 )
 
 const (
@@ -45,6 +46,20 @@ func (e *Engine) emitNodeState(nodeID, prevState, newState string) {
 
 	e.emitter.Emit(EventNodeState, map[string]interface{}{
 		"nodeId":        nodeID,
+		"previousState": prevState,
+		"newState":      newState,
+		"timestamp":     time.Now().UnixMilli(),
+	})
+}
+
+func (e *Engine) emitInstanceState(instanceID, phase, prevState, newState string) {
+	if e.emitter == nil {
+		return
+	}
+
+	e.emitter.Emit(EventInstanceState, map[string]interface{}{
+		"instanceId":    instanceID,
+		"phase":         phase,
 		"previousState": prevState,
 		"newState":      newState,
 		"timestamp":     time.Now().UnixMilli(),
