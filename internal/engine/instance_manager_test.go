@@ -3,15 +3,19 @@ package engine
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/emiago/diago"
 	"github.com/emiago/diago/media"
+	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
 )
 
@@ -36,6 +40,71 @@ func (tx *cleanupTraceRegisterTransaction) Close() error {
 		return tx.close()
 	}
 	return nil
+}
+
+type testClientConnRecorder struct {
+	ref atomic.Int32
+}
+
+func (c *testClientConnRecorder) LocalAddr() net.Addr {
+	return nil
+}
+
+func (c *testClientConnRecorder) WriteMsg(sip.Message) error {
+	return nil
+}
+
+func (c *testClientConnRecorder) Ref(i int) int {
+	return int(c.ref.Add(int32(i)))
+}
+
+func (c *testClientConnRecorder) TryClose() (int, error) {
+	newRef := c.ref.Add(int32(-1))
+	return int(newRef), nil
+}
+
+func (c *testClientConnRecorder) Close() error {
+	return nil
+}
+
+type inviteAuthRequester struct {
+	mu       sync.Mutex
+	requests []*sip.Request
+}
+
+func (r *inviteAuthRequester) Request(ctx context.Context, req *sip.Request) (sip.ClientTransaction, error) {
+	key, _ := sip.ClientTxKeyMake(req)
+	tx := sip.NewClientTx(key, req, &testClientConnRecorder{}, slog.Default())
+	if err := tx.Init(); err != nil {
+		return nil, err
+	}
+
+	clonedReq := req.Clone()
+
+	r.mu.Lock()
+	r.requests = append(r.requests, clonedReq)
+	reqIndex := len(r.requests)
+	r.mu.Unlock()
+
+	var res *sip.Response
+	if reqIndex == 1 {
+		res = sip.NewResponseFromRequest(req, sip.StatusUnauthorized, "Unauthorized", nil)
+		res.AppendHeader(sip.NewHeader("WWW-Authenticate", `Digest realm="test", nonce="662d65a084b88c6d2a745a9de086fa91", algorithm=MD5, qop="auth"`))
+	} else {
+		res = sip.NewResponseFromRequest(req, sip.StatusBusyHere, "Busy Here", nil)
+	}
+
+	go tx.Receive(res)
+	return tx, nil
+}
+
+func (r *inviteAuthRequester) snapshot() []*sip.Request {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	out := make([]*sip.Request, len(r.requests))
+	copy(out, r.requests)
+	return out
 }
 
 func TestAllocatePort_Sequential(t *testing.T) {
@@ -898,6 +967,116 @@ func TestBuildOutboundInviteOptions_UsesDNForFromAndContact(t *testing.T) {
 		if !ok || transport != "tcp" {
 			t.Fatalf("expected tcp contact transport, got %#v", contact)
 		}
+	}
+	if opts.Username != "" {
+		t.Fatalf("expected empty invite auth username, got %q", opts.Username)
+	}
+	if opts.Password != "" {
+		t.Fatalf("expected empty invite auth password, got %q", opts.Password)
+	}
+}
+
+func TestBuildOutboundInviteOptions_UsesRegisterAuthCredentialsWhenRegisterEnabled(t *testing.T) {
+	inst := &ManagedInstance{
+		Config: SipInstanceConfig{
+			DN:           "4604",
+			Register:     true,
+			RegisterAuth: true,
+			AuthID:       "alice",
+			AuthPassword: "secret",
+			PBXHost:      "100.100.108.151",
+		},
+		Port: 15060,
+	}
+
+	opts, err := buildOutboundInviteOptions(inst)
+	if err != nil {
+		t.Fatalf("buildOutboundInviteOptions failed: %v", err)
+	}
+
+	if opts.Username != "alice" {
+		t.Fatalf("expected invite auth username alice, got %q", opts.Username)
+	}
+	if opts.Password != "secret" {
+		t.Fatalf("expected invite auth password secret, got %q", opts.Password)
+	}
+}
+
+func TestBuildOutboundInviteOptions_FallsBackToDNWhenAuthIDIsEmpty(t *testing.T) {
+	inst := &ManagedInstance{
+		Config: SipInstanceConfig{
+			DN:           "4604",
+			Register:     true,
+			RegisterAuth: true,
+			AuthPassword: "secret",
+			PBXHost:      "100.100.108.151",
+		},
+		Port: 15060,
+	}
+
+	opts, err := buildOutboundInviteOptions(inst)
+	if err != nil {
+		t.Fatalf("buildOutboundInviteOptions failed: %v", err)
+	}
+
+	if opts.Username != "4604" {
+		t.Fatalf("expected invite auth username fallback to DN, got %q", opts.Username)
+	}
+	if opts.Password != "secret" {
+		t.Fatalf("expected invite auth password secret, got %q", opts.Password)
+	}
+}
+
+func TestBuildOutboundInviteOptions_ReusesRegisterAuthForInviteChallenge(t *testing.T) {
+	requester := &inviteAuthRequester{}
+
+	ua, err := sipgo.NewUA()
+	if err != nil {
+		t.Fatalf("NewUA failed: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = ua.Close()
+	})
+
+	client, err := sipgo.NewClient(ua)
+	if err != nil {
+		t.Fatalf("NewClient failed: %v", err)
+	}
+	client.TxRequester = requester
+
+	diagoUA := diago.NewDiago(ua, diago.WithClient(client))
+	inst := &ManagedInstance{
+		Config: SipInstanceConfig{
+			DN:           "4604",
+			Register:     true,
+			RegisterAuth: true,
+			AuthID:       "alice",
+			AuthPassword: "secret",
+			PBXHost:      "pbx.example.com",
+		},
+		UA:   diagoUA,
+		Port: 15060,
+	}
+
+	opts, err := buildOutboundInviteOptions(inst)
+	if err != nil {
+		t.Fatalf("buildOutboundInviteOptions failed: %v", err)
+	}
+
+	_, err = inst.UA.Invite(context.Background(), sip.Uri{Scheme: "sip", User: "4603", Host: "pbx.example.com"}, opts)
+	if err == nil {
+		t.Fatal("expected invite to stop on final non-success response")
+	}
+
+	requests := requester.snapshot()
+	if len(requests) != 2 {
+		t.Fatalf("expected invite auth retry to send 2 requests, got %d", len(requests))
+	}
+	if requests[0].GetHeader("Authorization") != nil {
+		t.Fatal("expected first INVITE to be sent without Authorization header")
+	}
+	if requests[1].GetHeader("Authorization") == nil {
+		t.Fatal("expected second INVITE to include Authorization header")
 	}
 }
 
