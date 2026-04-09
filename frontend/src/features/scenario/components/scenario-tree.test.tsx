@@ -132,8 +132,18 @@ describe('ScenarioTree flow persistence', () => {
     mocks.showTextInputModal.mockReset()
 
     mocks.listScenarios.mockResolvedValue([
-      { id: 'scenario-1', name: 'Scenario 1' },
-      { id: 'scenario-2', name: 'Scenario 2' },
+      {
+        id: 'scenario-1',
+        name: 'Scenario 1',
+        created_at: '2026-04-08T09:00:00.000Z',
+        updated_at: '2026-04-09T09:00:00.000Z',
+      },
+      {
+        id: 'scenario-2',
+        name: 'Scenario 2',
+        created_at: '2026-04-07T09:00:00.000Z',
+        updated_at: '2026-04-08T09:00:00.000Z',
+      },
     ])
   })
 
@@ -145,7 +155,7 @@ describe('ScenarioTree flow persistence', () => {
     render(<ScenarioTree />)
 
     await screen.findAllByText('Scenario 2')
-    fireEvent.click(screen.getByText('New Scenario'))
+    fireEvent.click(screen.getByRole('button', { name: 'New scenario' }))
 
     await waitFor(() => {
       expect(mocks.showTextInputModal).toHaveBeenCalledWith({
@@ -164,15 +174,56 @@ describe('ScenarioTree flow persistence', () => {
     })
   })
 
-  it('renders the new scenario button with the softened neutral styling', async () => {
+  it('renders compact header action buttons for create and sort', async () => {
     render(<ScenarioTree />)
 
-    const button = await screen.findByRole('button', { name: 'New Scenario' })
+    const createButton = await screen.findByRole('button', { name: 'New scenario' })
+    const sortButton = screen.getByRole('button', { name: /Sort scenarios/i })
 
-    expect(button.className).toContain('border-border')
-    expect(button.className).toContain('bg-muted/40')
-    expect(button.className).toContain('hover:bg-muted/70')
-    expect(button.className).not.toContain('bg-primary')
+    expect(createButton.className).toContain('h-8')
+    expect(createButton.className).toContain('w-8')
+    expect(createButton.className).toContain('border-border')
+    expect(createButton.className).not.toContain('w-full')
+    expect(sortButton.className).toContain('h-8')
+    expect(sortButton.className).toContain('w-8')
+  })
+
+  it('toggles the scenario list order between recent first and name', async () => {
+    mocks.currentScenarioId = 'scenario-a'
+    mocks.listScenarios.mockResolvedValue([
+      {
+        id: 'scenario-a',
+        name: 'Zulu Scenario',
+        created_at: '2026-04-08T09:00:00.000Z',
+        updated_at: '2026-04-10T09:00:00.000Z',
+      },
+      {
+        id: 'scenario-b',
+        name: 'Alpha Scenario',
+        created_at: '2026-04-07T09:00:00.000Z',
+        updated_at: '2026-04-09T09:00:00.000Z',
+      },
+    ])
+
+    render(<ScenarioTree />)
+
+    await screen.findByText('Alpha Scenario')
+
+    const sortButton = screen.getByRole('button', { name: /Sort scenarios/i })
+    const getScenarioNames = () => screen.getAllByText(/Scenario$/).map((node) => node.textContent)
+
+    expect(getScenarioNames()).toEqual(['Zulu Scenario', 'Alpha Scenario'])
+    expect(sortButton).toHaveAttribute('aria-pressed', 'false')
+
+    fireEvent.click(sortButton)
+
+    expect(getScenarioNames()).toEqual(['Alpha Scenario', 'Zulu Scenario'])
+    expect(sortButton).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(sortButton)
+
+    expect(getScenarioNames()).toEqual(['Zulu Scenario', 'Alpha Scenario'])
+    expect(sortButton).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('does not create a new scenario when saving the current one fails', async () => {
@@ -183,7 +234,7 @@ describe('ScenarioTree flow persistence', () => {
     render(<ScenarioTree />)
 
     await screen.findAllByText('Scenario 2')
-    fireEvent.click(screen.getByText('New Scenario'))
+    fireEvent.click(screen.getByRole('button', { name: 'New scenario' }))
 
     await waitFor(() => {
       expect(mocks.saveNow).toHaveBeenCalledTimes(1)
