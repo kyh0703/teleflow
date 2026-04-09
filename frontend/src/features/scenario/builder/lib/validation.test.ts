@@ -130,6 +130,66 @@ describe('validateRequiredFields', () => {
       ])
     );
   });
+
+  it('requires a SIP response code for Respond', () => {
+    const errors = validateRequiredFields([
+      {
+        id: 'respond-missing',
+        type: 'command',
+        position: { x: 0, y: 0 },
+        data: {
+          command: 'Respond',
+        },
+      },
+      {
+        id: 'respond-invalid',
+        type: 'command',
+        position: { x: 0, y: 0 },
+        data: {
+          command: 'Respond',
+          responseCode: 200,
+        },
+      },
+    ]);
+
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          nodeId: 'respond-missing',
+          message: 'Respond command requires responseCode',
+        }),
+        expect.objectContaining({
+          nodeId: 'respond-invalid',
+          message: 'Respond command requires a provisional (100-199) or non-2xx final (300-699) responseCode',
+        }),
+      ])
+    );
+  });
+
+  it('accepts provisional and non-2xx final response codes for Respond', () => {
+    const errors = validateRequiredFields([
+      {
+        id: 'respond-180',
+        type: 'command',
+        position: { x: 0, y: 0 },
+        data: {
+          command: 'Respond',
+          responseCode: 180,
+        },
+      },
+      {
+        id: 'respond-486',
+        type: 'command',
+        position: { x: 0, y: 0 },
+        data: {
+          command: 'Respond',
+          responseCode: 486,
+        },
+      },
+    ]);
+
+    expect(errors).toEqual([]);
+  });
 });
 
 describe('validateInstanceAssignments', () => {

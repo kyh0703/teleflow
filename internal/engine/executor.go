@@ -26,6 +26,111 @@ func sessionKey(instanceID, callID string) string {
 
 const answerResponseDelay = 250 * time.Millisecond
 
+func isSupportedRespondCode(code int) bool {
+	return code >= 100 && code <= 699 && (code < 200 || code >= 300)
+}
+
+func sipResponseReasonPhrase(code int) string {
+	switch code {
+	case sip.StatusTrying:
+		return "Trying"
+	case sip.StatusRinging:
+		return "Ringing"
+	case sip.StatusCallIsForwarded:
+		return "Call Is Being Forwarded"
+	case sip.StatusQueued:
+		return "Queued"
+	case sip.StatusSessionInProgress:
+		return "Session Progress"
+	case sip.StatusMovedPermanently:
+		return "Moved Permanently"
+	case sip.StatusMovedTemporarily:
+		return "Moved Temporarily"
+	case sip.StatusUseProxy:
+		return "Use Proxy"
+	case sip.StatusBadRequest:
+		return "Bad Request"
+	case sip.StatusUnauthorized:
+		return "Unauthorized"
+	case sip.StatusPaymentRequired:
+		return "Payment Required"
+	case sip.StatusForbidden:
+		return "Forbidden"
+	case sip.StatusNotFound:
+		return "Not Found"
+	case sip.StatusMethodNotAllowed:
+		return "Method Not Allowed"
+	case sip.StatusNotAcceptable:
+		return "Not Acceptable"
+	case sip.StatusProxyAuthRequired:
+		return "Proxy Authentication Required"
+	case sip.StatusRequestTimeout:
+		return "Request Timeout"
+	case sip.StatusConflict:
+		return "Conflict"
+	case sip.StatusGone:
+		return "Gone"
+	case sip.StatusRequestEntityTooLarge:
+		return "Request Entity Too Large"
+	case sip.StatusRequestURITooLong:
+		return "Request-URI Too Long"
+	case sip.StatusUnsupportedMediaType:
+		return "Unsupported Media Type"
+	case sip.StatusRequestedRangeNotSatisfiable:
+		return "Requested Range Not Satisfiable"
+	case sip.StatusBadExtension:
+		return "Bad Extension"
+	case sip.StatusExtensionRequired:
+		return "Extension Required"
+	case sip.StatusIntervalToBrief:
+		return "Interval Too Brief"
+	case sip.StatusTemporarilyUnavailable:
+		return "Temporarily unavailable"
+	case sip.StatusCallTransactionDoesNotExists:
+		return "Call/Transaction Does Not Exist"
+	case sip.StatusLoopDetected:
+		return "Loop Detected"
+	case sip.StatusTooManyHops:
+		return "Too Many Hops"
+	case sip.StatusAddressIncomplete:
+		return "Address Incomplete"
+	case sip.StatusAmbiguous:
+		return "Ambiguous"
+	case sip.StatusBusyHere:
+		return "Busy Here"
+	case sip.StatusRequestTerminated:
+		return "Request Terminated"
+	case sip.StatusNotAcceptableHere:
+		return "Not Acceptable Here"
+	case sip.StatusRequestPending:
+		return "Request Pending"
+	case sip.StatusInternalServerError:
+		return "Internal Server Error"
+	case sip.StatusNotImplemented:
+		return "Not Implemented"
+	case sip.StatusBadGateway:
+		return "Bad Gateway"
+	case sip.StatusServiceUnavailable:
+		return "Service Unavailable"
+	case sip.StatusGatewayTimeout:
+		return "Gateway Timeout"
+	case sip.StatusVersionNotSupported:
+		return "Version Not Supported"
+	case sip.StatusMessageTooLarge:
+		return "Message Too Large"
+	case sip.StatusGlobalBusyEverywhere:
+		return "Busy Everywhere"
+	case sip.StatusGlobalDecline:
+		return "Decline"
+	case sip.StatusGlobalDoesNotExistAnywhere:
+		return "Does Not Exist Anywhere"
+	case sip.StatusGlobalNotAcceptable:
+		return "Not Acceptable"
+	default:
+		return "SIP Response"
+	}
+}
+
 type inboundAnswerExecutor interface {
 	answerWithRemoteOffer(opts diago.AnswerOptions) error
 	answerWithoutRemoteOffer(opts diago.AnswerOptions) error
@@ -396,6 +501,8 @@ func (ex *Executor) executeCommand(ctx context.Context, instanceID string, node 
 		return ex.executeMakeCall(ctx, instanceID, node)
 	case string(SIPCommandAnswer):
 		return ex.executeAnswer(ctx, instanceID, node)
+	case string(SIPCommandRespond):
+		return ex.executeRespond(ctx, instanceID, node)
 	case string(SIPCommandRelease):
 		return ex.executeRelease(ctx, instanceID, node)
 	case string(SIPCommandPlayAudio):
@@ -584,6 +691,52 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 	return nil
 }
 
+func (ex *Executor) executeRespond(ctx context.Context, instanceID string, node *GraphNode) error {
+	responseCode := node.ResponseCode
+	if !isSupportedRespondCode(responseCode) {
+		if responseCode >= 200 && responseCode < 300 {
+			return fmt.Errorf("Respond does not support 2xx responseCode %d; use Answer", responseCode)
+		}
+		return fmt.Errorf("Respond requires a provisional (100-199) or non-2xx final (300-699) responseCode")
+	}
+
+	callID := callIDOrDefault(node)
+	dialog, exists := ex.sessions.GetDialog(instanceID, callID)
+	if !exists {
+		return fmt.Errorf("no incoming dialog to respond for instance %s (callID: %s)", instanceID, callID)
+	}
+
+	serverSession, ok := dialog.(*diago.DialogServerSession)
+	if !ok {
+		return fmt.Errorf("Respond requires an incoming dialog for callID %s, got %T", callID, dialog)
+	}
+	if dialogCtx := serverSession.Context(); dialogCtx == nil || dialogCtx.Err() != nil {
+		return fmt.Errorf("incoming dialog already ended for callID %s", callID)
+	}
+	if dialogSIP := serverSession.DialogSIP(); dialogSIP != nil && dialogSIP.LoadState() >= sip.DialogStateConfirmed {
+		return fmt.Errorf("Respond requires a pending incoming dialog for callID %s; use Release for established dialogs", callID)
+	}
+
+	reasonPhrase := sipResponseReasonPhrase(responseCode)
+	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Respond with %d %s", responseCode, reasonPhrase), "info")
+
+	if err := serverSession.Respond(responseCode, reasonPhrase, nil); err != nil {
+		return fmt.Errorf("Respond failed: %w", err)
+	}
+	if responseCode >= 300 {
+		ex.sessions.DeleteDialog(instanceID, callID)
+	}
+
+	ex.emitNodeActionLog(
+		node,
+		instanceID,
+		fmt.Sprintf("Respond succeeded (%d %s)", responseCode, reasonPhrase),
+		"info",
+		WithSIPMessage("sent", "INVITE", responseCode, "", "", ""),
+	)
+	return nil
+}
+
 func waitForAnswerResponseDelay(ctx context.Context) error {
 	timer := time.NewTimer(answerResponseDelay)
 	defer timer.Stop()
@@ -672,6 +825,15 @@ func (ex *Executor) executeRelease(ctx context.Context, instanceID string, node 
 	hangupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
+	releaseMethod := "BYE"
+	releaseResponseCode := sip.StatusOK
+	if serverSession, ok := dialog.(*diago.DialogServerSession); ok {
+		if dialogSIP := serverSession.DialogSIP(); dialogSIP != nil && dialogSIP.LoadState() < sip.DialogStateConfirmed {
+			releaseMethod = "INVITE"
+			releaseResponseCode = sip.StatusTemporarilyUnavailable
+		}
+	}
+
 	if err := dialog.Hangup(hangupCtx); err != nil {
 		// Hangup 실패는 경고만 (이미 종료된 경우 등)
 		ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Hangup warning: %v", err), "warn")
@@ -679,7 +841,7 @@ func (ex *Executor) executeRelease(ctx context.Context, instanceID string, node 
 
 	// 성공 로그 (SIP 메시지 상세 정보 포함)
 	ex.emitNodeActionLog(node, instanceID, "Release succeeded", "info",
-		WithSIPMessage("sent", "BYE", 200, "", "", ""))
+		WithSIPMessage("sent", releaseMethod, releaseResponseCode, "", "", ""))
 	return nil
 }
 

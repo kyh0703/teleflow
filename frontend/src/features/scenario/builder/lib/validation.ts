@@ -247,6 +247,25 @@ export function validateRequiredFields(nodes: Node[]): ValidationError[] {
           });
         }
       }
+
+      if (data.command === 'Respond') {
+        if (!Number.isInteger(data.responseCode)) {
+          errors.push({
+            type: 'required-field',
+            nodeId: node.id,
+            message: 'Respond command requires responseCode',
+          });
+        } else if (
+          (data.responseCode < 100 || data.responseCode > 699) ||
+          (data.responseCode >= 200 && data.responseCode < 300)
+        ) {
+          errors.push({
+            type: 'required-field',
+            nodeId: node.id,
+            message: 'Respond command requires a provisional (100-199) or non-2xx final (300-699) responseCode',
+          });
+        }
+      }
     } else if (node.type === 'event') {
       if (data.event === 'INCOMING') {
         if (!data.number || data.number.trim() === '') {

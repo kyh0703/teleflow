@@ -35,8 +35,9 @@ type GraphNode struct {
 	Type           string // command|event
 	InstanceID     string
 	CallID         string
-	Command        string                 // MakeCall|Answer|Release|PlayAudio|SendDTMF|Hold|Retrieve|BlindTransfer|MuteTransfer (command 노드 전용)
+	Command        string                 // MakeCall|Answer|Respond|Release|PlayAudio|SendDTMF|Hold|Retrieve|BlindTransfer|MuteTransfer (command 노드 전용)
 	Number         string                 // MakeCall / BlindTransfer number-first target
+	ResponseCode   int                    // Respond response code
 	TargetURI      string                 // MakeCall 대상 URI (command 노드 전용)
 	FilePath       string                 // PlayAudio WAV 파일 경로 (command 노드 전용)
 	Digits         string                 // SendDTMF 전송할 DTMF digit 문자열 (command 노드 전용)
@@ -158,6 +159,7 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 					return nil, fmt.Errorf("node %s uses unsupported command %s", node.ID, gnode.Command)
 				}
 				gnode.Number = getStringField(node.Data, "number", "")
+				gnode.ResponseCode = int(getFloatField(node.Data, "responseCode", 0))
 				gnode.TargetURI = getStringField(node.Data, "targetUri", "")
 				gnode.FilePath = getStringField(node.Data, "filePath", "")
 				gnode.Digits = getStringField(node.Data, "digits", "")

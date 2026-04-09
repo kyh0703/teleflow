@@ -166,6 +166,27 @@ describe('CommandNode', () => {
     expect(state.nodeShellProps[0]?.tone).toBe('command');
   });
 
+  it('renders respond summary and details from the response code', () => {
+    render(
+      <CommandNode
+        {...({
+          id: 'cmd-respond',
+          type: 'command',
+          selected: false,
+          data: {
+            label: 'Respond',
+            command: 'Respond',
+            responseCode: 486,
+          },
+        } as any)}
+      />
+    );
+
+    expect(screen.getAllByText('486')).toHaveLength(2);
+    expect(screen.getByText('Code')).toBeInTheDocument();
+    expect(state.nodeShellProps[0]?.tone).toBe('command');
+  });
+
   it('keeps the command tone so only icon accent styling is applied by the shell', () => {
     render(
       <CommandNode
