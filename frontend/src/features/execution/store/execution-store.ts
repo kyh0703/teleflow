@@ -37,8 +37,7 @@ interface ExecutionStoreActions {
   ) => void;
   updateNodeState: (event: NodeStateEvent) => void;
   addActionLog: (event: ActionLogEvent) => void;
-  addEdgeAnimation: (animation: EdgeAnimationMessage) => void;
-  removeEdgeAnimation: (id: string) => void;
+  syncEdgeAnimations: (animations: EdgeAnimationMessage[]) => void;
   reset: () => void;
   getNodeStatus: (nodeId: string) => NodeExecutionState | undefined;
   isRunning: () => boolean;
@@ -207,16 +206,9 @@ export const useExecutionStore = createStore<ExecutionStore>(
           }
         });
       },
-      addEdgeAnimation: (animation) => {
+      syncEdgeAnimations: (animations) => {
         set((state) => {
-          state.edgeAnimations.push(animation);
-        });
-      },
-      removeEdgeAnimation: (id) => {
-        set((state) => {
-          state.edgeAnimations = state.edgeAnimations.filter(
-            (anim: EdgeAnimationMessage) => anim.id !== id
-          );
+          state.edgeAnimations = animations;
         });
       },
       reset: () => {

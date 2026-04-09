@@ -75,9 +75,8 @@ export function Canvas() {
 
   const status = useExecutionStatus();
   const nodeStates = useExecutionNodeStates();
-  const { addEdgeAnimation, reset, syncEngineRunningState } = useExecutionActions();
+  const { syncEdgeAnimations, reset, syncEngineRunningState } = useExecutionActions();
   const { startScenario, stopScenario } = useEngineApi();
-  const lastAnimatedStateRef = useRef<Record<string, string>>({});
   const incomingEdgesByTarget = useMemo(() => {
     const edgeMap = new Map<string, Edge[]>();
 
@@ -168,19 +167,17 @@ export function Canvas() {
     setDirty(true);
   };
 
-  // Trigger progress animations when a node starts running.
+  // Keep running edge streams in sync with the current execution state.
   useEffect(() => {
     if (status !== 'running') {
-      lastAnimatedStateRef.current = {};
+      syncEdgeAnimations([]);
       return;
     }
 
-    const nextAnimatedState: Record<string, string> = {};
+    const nextAnimations = new Map<string, EdgeAnimationMessage>();
 
     Object.entries(nodeStates).forEach(([nodeId, nodeState]) => {
-      nextAnimatedState[nodeId] = nodeState.status;
-
-      if (nodeState.status !== 'running' || lastAnimatedStateRef.current[nodeId] === 'running') {
+      if (nodeState.status !== 'running') {
         return;
       }
 
@@ -189,19 +186,17 @@ export function Canvas() {
         return;
       }
 
-      const animation: EdgeAnimationMessage = {
-        id: crypto.randomUUID(),
+      nextAnimations.set(incomingEdge.id, {
+        id: incomingEdge.id,
         edgeId: incomingEdge.id,
         method: 'progress',
-        timestamp: Date.now(),
-        duration: 1000,
-      };
-
-      addEdgeAnimation(animation);
+        timestamp: nodeState.startedAt ?? Date.now(),
+        duration: 1_200,
+      });
     });
 
-    lastAnimatedStateRef.current = nextAnimatedState;
-  }, [status, nodeStates, incomingEdgesByTarget, addEdgeAnimation]);
+    syncEdgeAnimations([...nextAnimations.values()]);
+  }, [status, nodeStates, incomingEdgesByTarget, syncEdgeAnimations]);
 
   const isValidConnection = (connection: Edge | { source: string; target: string; sourceHandle?: string | null }) => {
     // Prevent self-connections

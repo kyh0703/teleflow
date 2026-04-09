@@ -6,6 +6,9 @@ import { BranchEdge } from './branch-edge';
 
 const getBezierPath = vi.fn((_params: unknown) => ['M 16 24 C 32 24 64 96 128 96', 72, 60] as const);
 const deleteEdge = vi.fn();
+const edgeAnimationState = {
+  animations: [] as Array<{ id: string; edgeId: string; duration: number }>,
+};
 
 vi.mock('@xyflow/react', () => ({
   BaseEdge: ({
@@ -38,10 +41,7 @@ vi.mock('@xyflow/react', () => ({
 }));
 
 vi.mock('@/features/execution/store/execution-store', () => ({
-  useExecutionEdgeAnimations: () => [],
-  useExecutionActions: () => ({
-    removeEdgeAnimation: vi.fn(),
-  }),
+  useExecutionEdgeAnimations: () => edgeAnimationState.animations,
 }));
 
 vi.mock('../hooks/use-delete', () => ({
@@ -65,7 +65,34 @@ vi.mock('../components/builder-delete-context-menu', () => ({
 }));
 
 describe('BranchEdge', () => {
+  it('renders a continuous stream overlay while the edge is active', () => {
+    edgeAnimationState.animations = [{ id: 'edge-1', edgeId: 'edge-1', duration: 1200 }];
+
+    const props: EdgeProps = {
+      id: 'edge-1',
+      source: 'source-1',
+      target: 'target-1',
+      sourceX: 16,
+      sourceY: 24,
+      sourcePosition: Position.Right,
+      targetX: 128,
+      targetY: 96,
+      targetPosition: Position.Left,
+      selected: false,
+      type: 'branch',
+    };
+
+    render(<BranchEdge {...props} />);
+
+    expect(screen.getByTestId('branch-edge-active-stream')).toHaveAttribute(
+      'stroke-dasharray',
+      '8 14'
+    );
+  });
+
   it('renders a bezier path and preserves the arrow marker', () => {
+    edgeAnimationState.animations = [];
+
     const props: EdgeProps = {
       id: 'edge-1',
       source: 'source-1',
@@ -103,6 +130,8 @@ describe('BranchEdge', () => {
   });
 
   it('uses a stronger highlight stroke when selected', () => {
+    edgeAnimationState.animations = [];
+
     const props: EdgeProps = {
       id: 'edge-1',
       source: 'source-1',
@@ -125,6 +154,8 @@ describe('BranchEdge', () => {
   });
 
   it('deletes the current edge from the context menu', () => {
+    edgeAnimationState.animations = [];
+
     const props: EdgeProps = {
       id: 'edge-1',
       source: 'source-1',

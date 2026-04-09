@@ -1,9 +1,5 @@
-import { useEffect } from 'react';
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, type EdgeProps } from '@xyflow/react';
-import {
-  useExecutionActions,
-  useExecutionEdgeAnimations,
-} from '@/features/execution/store/execution-store';
+import { useExecutionEdgeAnimations } from '@/features/execution/store/execution-store';
 import type { BranchEdgeData } from '../types/scenario';
 import { useDelete } from '../hooks/use-delete';
 import { BuilderDeleteContextMenu } from '../components/builder-delete-context-menu';
@@ -11,8 +7,6 @@ import { BuilderDeleteContextMenu } from '../components/builder-delete-context-m
 export function BranchEdge({
   id,
   selected,
-  source,
-  target,
   sourceX,
   sourceY,
   sourcePosition,
@@ -25,7 +19,6 @@ export function BranchEdge({
   style,
 }: EdgeProps) {
   const edgeAnimations = useExecutionEdgeAnimations(id);
-  const { removeEdgeAnimation } = useExecutionActions();
   const { deleteEdge } = useDelete();
   const [path, labelX, labelY] = getBezierPath({
     sourceX,
@@ -42,22 +35,8 @@ export function BranchEdge({
   const strokeDasharray = selected ? '6 4' : branchType === 'failure' ? '6 6' : undefined;
   const strokeWidth = selected ? 2.5 : 1.5;
   const label = edgeData?.condition ?? (branchType === 'failure' ? 'failure' : undefined);
-
-  useEffect(() => {
-    if (edgeAnimations.length === 0) {
-      return;
-    }
-
-    const timers = edgeAnimations.map((animation) =>
-      setTimeout(() => {
-        removeEdgeAnimation(animation.id);
-      }, animation.duration)
-    );
-
-    return () => {
-      timers.forEach((timer) => clearTimeout(timer));
-    };
-  }, [edgeAnimations, removeEdgeAnimation]);
+  const flowStrokeDasharray = selected ? '8 10' : branchType === 'failure' ? '6 12' : '8 14';
+  const flowStrokeWidth = selected ? strokeWidth + 0.75 : strokeWidth + 0.9;
 
   return (
     <>
@@ -99,13 +78,25 @@ export function BranchEdge({
         </EdgeLabelRenderer>
       ) : null}
       {edgeAnimations.map((animation) => (
-        <circle key={animation.id} r="4" fill={color} opacity="0.95">
-          <animateMotion
+        <path
+          key={animation.id}
+          data-testid="branch-edge-active-stream"
+          d={path}
+          fill="none"
+          stroke={color}
+          strokeWidth={flowStrokeWidth}
+          strokeDasharray={flowStrokeDasharray}
+          strokeLinecap="round"
+          opacity="0.95"
+        >
+          <animate
+            attributeName="stroke-dashoffset"
+            from="22"
+            to="0"
             dur={`${animation.duration / 1000}s`}
-            path={path}
-            fill="remove"
+            repeatCount="indefinite"
           />
-        </circle>
+        </path>
       ))}
     </>
   );

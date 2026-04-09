@@ -9,7 +9,7 @@ const state = {
   executionStatus: 'idle',
   activeExecutionScenarioId: null as string | null,
   nodeStates: {} as Record<string, { nodeId: string; status: string; startedAt?: number; completedAt?: number }>,
-  addEdgeAnimation: vi.fn(),
+  syncEdgeAnimations: vi.fn(),
   saveNow: vi.fn(),
   startScenario: vi.fn(),
   stopScenario: vi.fn(),
@@ -166,7 +166,7 @@ vi.mock('@/features/execution/store/execution-store', () => ({
   useExecutionActiveScenarioId: () => state.activeExecutionScenarioId,
   useExecutionNodeStates: () => state.nodeStates,
   useExecutionActions: () => ({
-    addEdgeAnimation: state.addEdgeAnimation,
+    syncEdgeAnimations: state.syncEdgeAnimations,
     reset: state.resetExecution,
     syncEngineRunningState: state.syncEngineRunningState,
   }),
@@ -226,6 +226,7 @@ describe('Canvas default interaction', () => {
     state.executionStatus = 'idle';
     state.activeExecutionScenarioId = null;
     state.nodeStates = {};
+    state.syncEdgeAnimations.mockReset();
     state.saveNow.mockReset();
     state.saveNow.mockResolvedValue(undefined);
     state.startScenario.mockReset();
@@ -280,7 +281,7 @@ describe('Canvas default interaction', () => {
     expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-default', '#94a3b8');
   });
 
-  it('queues an edge animation when a connected node starts running', () => {
+  it('syncs a continuous edge animation while a connected node is running', () => {
     state.nodes = [
       { id: 'sip-1', type: 'sipInstance', data: { dn: '100' } },
       { id: 'cmd-1', type: 'command', data: { command: 'Answer' } },
@@ -297,13 +298,16 @@ describe('Canvas default interaction', () => {
 
     render(<Canvas />);
 
-    expect(state.addEdgeAnimation).toHaveBeenCalledTimes(1);
-    expect(state.addEdgeAnimation).toHaveBeenCalledWith(
-      expect.objectContaining({
-        edgeId: 'edge-1',
-        method: 'progress',
-        duration: 1000,
-      }),
+    expect(state.syncEdgeAnimations).toHaveBeenCalledTimes(1);
+    expect(state.syncEdgeAnimations).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'edge-1',
+          edgeId: 'edge-1',
+          method: 'progress',
+          duration: 1200,
+        }),
+      ]),
     );
   });
 
