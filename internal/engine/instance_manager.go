@@ -116,17 +116,19 @@ type ManagedInstance struct {
 }
 
 type sipTraceHandler func(instanceID, direction string, msg sip.Message)
+type cleanupErrorHandler func(instanceID, message string)
 
 // InstanceManager는 diago SIP UA 인스턴스를 생성하고 관리한다
 type InstanceManager struct {
-	mu         sync.Mutex
-	instances  map[string]*ManagedInstance
-	dnToID     map[string]string
-	basePort   int
-	nextPort   int
-	maxRetries int
-	ctx        context.Context
-	traceFn    sipTraceHandler
+	mu             sync.Mutex
+	instances      map[string]*ManagedInstance
+	dnToID         map[string]string
+	basePort       int
+	nextPort       int
+	maxRetries     int
+	ctx            context.Context
+	traceFn        sipTraceHandler
+	cleanupErrorFn cleanupErrorHandler
 }
 
 // NewInstanceManager는 새로운 InstanceManager를 생성한다
@@ -150,6 +152,12 @@ func (im *InstanceManager) SetSIPTraceHandler(fn sipTraceHandler) {
 	im.mu.Lock()
 	defer im.mu.Unlock()
 	im.traceFn = fn
+}
+
+func (im *InstanceManager) SetCleanupErrorHandler(fn cleanupErrorHandler) {
+	im.mu.Lock()
+	defer im.mu.Unlock()
+	im.cleanupErrorFn = fn
 }
 
 // stringToCodecs는 코덱 이름 문자열 배열을 media.Codec 배열로 변환한다
@@ -875,32 +883,54 @@ func (im *InstanceManager) ResolveOutboundNumber(sourceInstanceID, number string
 
 // Cleanup은 모든 UA를 정리하고 리소스를 해제한다
 func (im *InstanceManager) Cleanup() error {
-	im.mu.Lock()
-	instances := make([]*ManagedInstance, 0, len(im.instances))
-	for _, inst := range im.instances {
-		instances = append(instances, inst)
+	type cleanupTarget struct {
+		instanceID string
+		inst       *ManagedInstance
 	}
+
+	im.mu.Lock()
+	instances := make([]cleanupTarget, 0, len(im.instances))
+	for instanceID, inst := range im.instances {
+		instances = append(instances, cleanupTarget{instanceID: instanceID, inst: inst})
+	}
+	cleanupErrorFn := im.cleanupErrorFn
 	im.mu.Unlock()
 
-	for _, inst := range instances {
+	var cleanupErr error
+
+	for _, target := range instances {
+		inst := target.inst
 		tx := inst.registerTx
 		if tx != nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			_ = tx.Unregister(ctx)
+			err := tx.Unregister(ctx)
 			cancel()
+			if err != nil {
+				wrappedErr := fmt.Errorf("instance %s unregister failed: %w", target.instanceID, err)
+				cleanupErr = errors.Join(cleanupErr, wrappedErr)
+				if cleanupErrorFn != nil {
+					message := fmt.Sprintf("Unregister failed: %v", err)
+					if dn := strings.TrimSpace(inst.Config.DN); dn != "" {
+						message = fmt.Sprintf("Unregister failed for DN %s: %v", dn, err)
+					}
+					cleanupErrorFn(target.instanceID, message)
+				}
+			}
 			_ = tx.Close()
 			inst.registerTx = nil
 		}
 	}
 
 	// 모든 Serve 중지 (context 취소로 정리)
-	for _, inst := range instances {
+	for _, target := range instances {
+		inst := target.inst
 		if inst.cancel != nil {
 			inst.cancel()
 		}
 	}
 
-	for _, inst := range instances {
+	for _, target := range instances {
+		inst := target.inst
 		if inst.SIPUA != nil {
 			_ = inst.SIPUA.Close()
 			inst.SIPUA = nil
@@ -918,7 +948,7 @@ func (im *InstanceManager) Cleanup() error {
 	// nextPort 리셋
 	im.nextPort = im.basePort
 
-	return nil
+	return cleanupErr
 }
 
 // Reset은 Cleanup을 호출한 후 내부 상태를 초기화한다

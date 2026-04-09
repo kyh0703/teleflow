@@ -1443,6 +1443,146 @@ func TestIntegration_RegisterCleanupCompletesAfterUnregisterTrace(t *testing.T) 
 	}
 }
 
+func TestIntegration_RegisterCleanupSurfacesUnregisterFailure(t *testing.T) {
+	requireUDPNetworking(t)
+
+	eng, repo, te := newTestEngine(t, 22140)
+
+	originalNewRegisterTransaction := newRegisterTransaction
+	newRegisterTransaction = func(ctx context.Context, inst *ManagedInstance, _ sip.Uri, _ diago.RegisterOptions) (registerTransaction, error) {
+		laddr := net.JoinHostPort("127.0.0.1", strconv.Itoa(inst.Port))
+		return &cleanupTraceRegisterTransaction{
+			unregister: func(context.Context) error {
+				rawRegister := strings.Join([]string{
+					"REGISTER sip:pbx.local:5060 SIP/2.0",
+					"Via: SIP/2.0/UDP " + laddr + ";branch=z9hG4bK-unregister-fail",
+					"From: <sip:4301@pbx.local>;tag=from-tag",
+					"To: <sip:4301@pbx.local>",
+					"Call-ID: unregister-cleanup-fail-1",
+					"CSeq: 2 REGISTER",
+					"Contact: *",
+					"Expires: 0",
+					"Content-Length: 0",
+					"",
+					"",
+				}, "\r\n")
+				rawResponse := strings.Join([]string{
+					"SIP/2.0 404 Not Found",
+					"Via: SIP/2.0/UDP " + laddr + ";branch=z9hG4bK-unregister-fail",
+					"From: <sip:4301@pbx.local>;tag=from-tag",
+					"To: <sip:4301@pbx.local>;tag=to-tag",
+					"Call-ID: unregister-cleanup-fail-1",
+					"CSeq: 2 REGISTER",
+					"Content-Length: 0",
+					"",
+					"",
+				}, "\r\n")
+
+				eng.im.handleSIPTrace("sent", laddr, []byte(rawRegister))
+				eng.im.handleSIPTrace("received", laddr, []byte(rawResponse))
+				return errors.New("SIP/2.0 404 Not Found")
+			},
+		}, nil
+	}
+	t.Cleanup(func() {
+		newRegisterTransaction = originalNewRegisterTransaction
+	})
+
+	nodes := []FlowNode{
+		{
+			ID:   "inst-a",
+			Type: "sipInstance",
+			Data: map[string]interface{}{
+				"label":                   "Cleanup Register Failure UA",
+				"dn":                      "4301",
+				"register":                true,
+				"pbxHost":                 "pbx.local",
+				"pbxPort":                 "5060",
+				"registerIntervalSeconds": 60.0,
+			},
+		},
+		{
+			ID:   "evt-timeout",
+			Type: "event",
+			Data: map[string]interface{}{
+				"sipInstanceId": "inst-a",
+				"event":         "TIMEOUT",
+				"timeout":       100.0,
+			},
+		},
+	}
+
+	edges := []FlowEdge{
+		{ID: "e1", Source: "inst-a", Target: "evt-timeout"},
+	}
+
+	flowData := buildTestFlowData(t, nodes, edges)
+	scn, err := repo.CreateScenario("default", "register-cleanup-unregister-failure")
+	if err != nil {
+		t.Fatalf("CreateScenario failed: %v", err)
+	}
+	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+		t.Fatalf("SaveScenario failed: %v", err)
+	}
+
+	if err := eng.StartScenario(scn.ID); err != nil {
+		t.Fatalf("StartScenario failed: %v", err)
+	}
+
+	if !waitForEvent(t, te, EventCompleted, 5*time.Second) {
+		t.Fatal("expected scenario:completed event for unregister failure scenario")
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if !eng.IsRunning() {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if eng.IsRunning() {
+		t.Fatal("engine should be idle after register cleanup failure")
+	}
+
+	actionLogs := te.GetEventsByName(EventActionLog)
+	var cleanupStartSequence int64
+	var cleanupCompletedSequence int64
+	var unregisterErrorSequence int64
+	var foundUnregisterError bool
+	var foundUnregister404 bool
+	for _, e := range actionLogs {
+		message, _ := e.Data["message"].(string)
+		switch message {
+		case "Starting cleanup":
+			cleanupStartSequence = eventTimestampMillis(t, e.Data["sequence"])
+		case "Cleanup completed":
+			cleanupCompletedSequence = eventTimestampMillis(t, e.Data["sequence"])
+		case "Unregister failed for DN 4301: SIP/2.0 404 Not Found":
+			if level, _ := e.Data["level"].(string); level == "error" {
+				foundUnregisterError = true
+				unregisterErrorSequence = eventTimestampMillis(t, e.Data["sequence"])
+			}
+		case "SIP received 404 Not Found":
+			foundUnregister404 = true
+		}
+	}
+	if cleanupStartSequence == 0 {
+		t.Fatal("expected Starting cleanup action log")
+	}
+	if cleanupCompletedSequence <= cleanupStartSequence {
+		t.Fatalf("expected Cleanup completed after Starting cleanup, got start=%d completed=%d", cleanupStartSequence, cleanupCompletedSequence)
+	}
+	if !foundUnregister404 {
+		t.Fatal("expected unregister 404 SIP trace during cleanup")
+	}
+	if !foundUnregisterError {
+		t.Fatal("expected unregister failure action log during cleanup")
+	}
+	if unregisterErrorSequence <= cleanupStartSequence || unregisterErrorSequence >= cleanupCompletedSequence {
+		t.Fatalf("expected unregister failure log between cleanup start and completion, got start=%d error=%d completed=%d", cleanupStartSequence, unregisterErrorSequence, cleanupCompletedSequence)
+	}
+}
+
 // TestIntegration_V1_0_Compatibility tests v1.0 scenario format backward compatibility
 func TestIntegration_V1_0_Compatibility(t *testing.T) {
 	eng, repo, te := newTestEngine(t, 16000)
