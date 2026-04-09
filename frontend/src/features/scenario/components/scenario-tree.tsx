@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { ChevronRight, Loader2, Pencil, Play, Plus, Square, Trash2 } from 'lucide-react';
+import { ArrowUpDown, ChevronRight, Loader2, Pencil, Play, Square, SquarePen, Trash2 } from 'lucide-react';
 import { showConfirmModal } from '@/components/modal/confirm-modal';
 import { showTextInputModal } from '@/components/modal/text-input-modal';
 import { useScenarioApi, type ScenarioListItem } from '../hooks/use-scenario-api';
@@ -21,12 +21,15 @@ import { useCurrentFlowScenario } from '../hooks/use-current-flow-scenario';
 import { useWorkspacePanelActions, useWorkspaceLastOpenedScenarioId } from '@/layouts/store/workspace-panel-store';
 import { toast } from 'sonner';
 
+type ScenarioSortMode = 'recent' | 'name';
+
 export function ScenarioTree() {
   const api = useScenarioApi();
   const navigate = useNavigate();
   const persistFlowSession = usePersistFlowSession();
   const { startScenario, stopScenario } = useEngineApi();
   const [scenarios, setScenarios] = useState<ScenarioListItem[]>([]);
+  const [sortMode, setSortMode] = useState<ScenarioSortMode>('recent');
   const [loading, setLoading] = useState(false);
 
   const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
@@ -195,16 +198,34 @@ export function ScenarioTree() {
     }
   };
 
+  const sortedScenarios = sortScenarios(scenarios, sortMode);
+
   return (
     <div className="flex h-full flex-col">
-      <div className="border-b border-border p-2">
-        <button
-          onClick={handleNewScenario}
-          className="flex w-full items-center justify-center gap-1.5 rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-[13px] font-medium text-foreground transition-colors hover:bg-muted/70"
-        >
-          <Plus size={14} />
-          New Scenario
-        </button>
+      <div className="border-b border-border px-2 py-2">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleNewScenario}
+            className={cnScenarioToolbarButton()}
+            title="New scenario"
+            aria-label="New scenario"
+          >
+            <SquarePen size={14} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSortMode((current) => (current === 'recent' ? 'name' : 'recent'));
+            }}
+            className={cnScenarioToolbarButton(sortMode !== 'recent')}
+            title={getScenarioSortTitle(sortMode)}
+            aria-label={getScenarioSortAriaLabel(sortMode)}
+            aria-pressed={sortMode !== 'recent'}
+          >
+            <ArrowUpDown size={14} aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto">
@@ -214,7 +235,7 @@ export function ScenarioTree() {
           <div className="p-2 text-xs text-muted-foreground">No scenarios yet</div>
         ) : (
           <div className="flex flex-col">
-            {scenarios.map((scenario) => {
+            {sortedScenarios.map((scenario) => {
               const isActive = currentScenarioId === scenario.id;
               const saveStatus = saveStatusByScenarioId[scenario.id] ?? 'saved';
               const isRunningThisScenario =
@@ -312,6 +333,15 @@ function cnScenarioRow(isActive: boolean) {
   ].join(' ');
 }
 
+function cnScenarioToolbarButton(isActive = false) {
+  return [
+    'flex h-8 w-8 items-center justify-center rounded-md border border-border transition-colors',
+    isActive
+      ? 'bg-muted text-foreground shadow-sm'
+      : 'bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
+  ].join(' ');
+}
+
 function cnScenarioSaveStatusDot(saveStatus: ScenarioSaveStatus) {
   if (saveStatus === 'modified') {
     return 'h-1.5 w-1.5 flex-shrink-0 rounded-full bg-rose-500';
@@ -334,4 +364,42 @@ function getScenarioSaveStatusLabel(saveStatus: ScenarioSaveStatus) {
   }
 
   return 'saved';
+}
+
+function sortScenarios(scenarios: ScenarioListItem[], sortMode: ScenarioSortMode) {
+  const items = [...scenarios];
+
+  if (sortMode === 'name') {
+    return items.sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: 'base' }));
+  }
+
+  return items.sort((left, right) => {
+    const timeDelta = getScenarioSortTimestamp(right) - getScenarioSortTimestamp(left);
+    if (timeDelta !== 0) {
+      return timeDelta;
+    }
+
+    return left.name.localeCompare(right.name, undefined, { sensitivity: 'base' });
+  });
+}
+
+function getScenarioSortTimestamp(scenario: ScenarioListItem) {
+  const timestamp = Date.parse(scenario.updated_at || scenario.created_at);
+  return Number.isNaN(timestamp) ? 0 : timestamp;
+}
+
+function getScenarioSortTitle(sortMode: ScenarioSortMode) {
+  if (sortMode === 'name') {
+    return 'Sort: name';
+  }
+
+  return 'Sort: recent first';
+}
+
+function getScenarioSortAriaLabel(sortMode: ScenarioSortMode) {
+  if (sortMode === 'name') {
+    return 'Sort scenarios. Current order: name';
+  }
+
+  return 'Sort scenarios. Current order: recent first';
 }
