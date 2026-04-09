@@ -15,7 +15,7 @@ const sourceBadgeStyles: Record<ActionLogSource, string> = {
   action: 'bg-emerald-500/15 text-emerald-700',
   backend: 'bg-sky-500/15 text-sky-700',
   library: 'bg-orange-500/15 text-orange-700',
-  sip: 'bg-orange-500/15 text-orange-700',
+  sip: 'bg-violet-500/15 text-violet-700',
 };
 
 const sourceBadgeLabels: Record<ActionLogSource, string> = {
