@@ -13,6 +13,7 @@ interface MockNodeShellProps {
   tone?: 'sipInstance' | 'command' | 'event';
   selected?: boolean;
   showTargetHandle?: boolean;
+  headerBadge?: ReactNode;
 }
 
 const state = {
@@ -20,6 +21,7 @@ const state = {
   nodes: [] as any[],
   edges: [] as any[],
   nodeStates: {} as Record<string, { nodeId: string; status: string; startedAt?: number; completedAt?: number }>,
+  instanceStates: {} as Record<string, { instanceId: string; phase: 'register'; status: string; startedAt?: number; completedAt?: number }>,
   nodeShellProps: [] as MockNodeShellProps[],
   sipInstances: [
     {
@@ -39,6 +41,8 @@ vi.mock('../../store/flow-editor-context', () => ({
 
 vi.mock('@/features/execution/store/execution-store', () => ({
   useExecutionNodeStates: () => state.nodeStates,
+  useExecutionInstanceStates: () => state.instanceStates,
+  useExecutionInstanceState: (instanceId: string) => state.instanceStates[instanceId],
 }));
 
 vi.mock('@/features/settings/store/app-settings-store', () => ({
@@ -65,6 +69,7 @@ describe('SipInstanceNode', () => {
     state.nodes = [];
     state.edges = [];
     state.nodeStates = {};
+    state.instanceStates = {};
     state.nodeShellProps = [];
   });
 
@@ -98,7 +103,7 @@ describe('SipInstanceNode', () => {
     expect(screen.getByText('pbx.example.com:5070')).toBeInTheDocument();
   });
 
-  it('uses only its assigned chain to derive a running status', () => {
+  it('stays neutral when registration is enabled but no instance runtime state exists yet', () => {
     state.nodes = [
       { id: 'sip-1', type: 'sipInstance', data: { dn: '100' } },
       { id: 'sip-2', type: 'sipInstance', data: { dn: '200' } },
@@ -135,7 +140,48 @@ describe('SipInstanceNode', () => {
     expect(state.nodeShellProps[0]?.status).toBeNull();
   });
 
-  it('marks the instance as completed when its chain completed without failures', () => {
+  it('uses register runtime state ahead of downstream chain failures when registration is enabled', () => {
+    state.nodes = [
+      { id: 'sip-1', type: 'sipInstance', data: { dn: '100' } },
+      { id: 'cmd-1', type: 'command', data: { command: 'Answer' } },
+    ];
+    state.edges = [{ id: 'edge-1', source: 'sip-1', target: 'cmd-1' }];
+    state.nodeStates = {
+      'cmd-1': {
+        nodeId: 'cmd-1',
+        status: 'failed',
+        completedAt: 200,
+      },
+    };
+    state.instanceStates = {
+      'sip-1': {
+        instanceId: 'sip-1',
+        phase: 'register',
+        status: 'completed',
+        startedAt: 100,
+        completedAt: 120,
+      },
+    };
+
+    render(
+      <SipInstanceNode
+        {...({
+          id: 'sip-1',
+          type: 'sipInstance',
+          selected: false,
+          data: {
+            label: '100',
+            dn: '100',
+            register: true,
+          },
+        } as any)}
+      />
+    );
+
+    expect(state.nodeShellProps[0]?.status).toBe('completed');
+  });
+
+  it('falls back to assigned chain status when registration is disabled', () => {
     state.nodes = [
       { id: 'sip-1', type: 'sipInstance', data: { dn: '100' } },
       { id: 'cmd-1', type: 'command', data: { command: 'Answer' } },
@@ -158,7 +204,7 @@ describe('SipInstanceNode', () => {
           data: {
             label: '100',
             dn: '100',
-            register: true,
+            register: false,
           },
         } as any)}
       />

@@ -1,18 +1,20 @@
 import { useShallow } from 'zustand/react/shallow';
 import { createStore } from '@/lib/store';
-import { EventsOn, EventsOff } from '../../../../wailsjs/runtime/runtime';
+import { EventsOff, EventsOn } from '../../../../wailsjs/runtime/runtime';
 import type {
-  ScenarioExecutionStatus,
-  NodeExecutionState,
   ActionLog,
-  NodeStateEvent,
   ActionLogEvent,
   ActionLogSource,
-  ScenarioStartedEvent,
-  ScenarioCompletedEvent,
-  ScenarioFailedEvent,
-  ScenarioStoppedEvent,
   EdgeAnimationMessage,
+  InstanceExecutionState,
+  InstanceStateEvent,
+  NodeExecutionState,
+  NodeStateEvent,
+  ScenarioCompletedEvent,
+  ScenarioExecutionStatus,
+  ScenarioFailedEvent,
+  ScenarioStartedEvent,
+  ScenarioStoppedEvent,
 } from '../types/execution';
 import { EXECUTION_EVENTS } from '../types/execution';
 
@@ -21,6 +23,7 @@ interface ExecutionStoreState {
   activeScenarioId: string | null;
   engineSyncEpoch: number;
   nodeStates: Record<string, NodeExecutionState>;
+  instanceStates: Record<string, InstanceExecutionState>;
   actionLogs: ActionLog[];
   sipMessages: ActionLog[];
   edgeAnimations: EdgeAnimationMessage[];
@@ -36,6 +39,7 @@ interface ExecutionStoreActions {
     observedEpoch?: number
   ) => void;
   updateNodeState: (event: NodeStateEvent) => void;
+  updateInstanceState: (event: InstanceStateEvent) => void;
   addActionLog: (event: ActionLogEvent) => void;
   syncEdgeAnimations: (animations: EdgeAnimationMessage[]) => void;
   reset: () => void;
@@ -72,6 +76,7 @@ function resetExecutionVisualState(state: ExecutionStoreState) {
   state.activeScenarioId = null;
   state.engineSyncEpoch += 1;
   state.nodeStates = {};
+  state.instanceStates = {};
   state.edgeAnimations = [];
   state.scenarioError = null;
 }
@@ -82,6 +87,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
     activeScenarioId: null,
     engineSyncEpoch: 0,
     nodeStates: {},
+    instanceStates: {},
     actionLogs: [],
     sipMessages: [],
     edgeAnimations: [],
@@ -90,6 +96,10 @@ export const useExecutionStore = createStore<ExecutionStore>(
       startListening: () => {
         EventsOn(EXECUTION_EVENTS.NODE_STATE, (event: NodeStateEvent) => {
           get().actions.updateNodeState(event);
+        });
+
+        EventsOn(EXECUTION_EVENTS.INSTANCE_STATE, (event: InstanceStateEvent) => {
+          get().actions.updateInstanceState(event);
         });
 
         EventsOn(EXECUTION_EVENTS.ACTION_LOG, (event: ActionLogEvent) => {
@@ -128,6 +138,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
       stopListening: () => {
         EventsOff(
           EXECUTION_EVENTS.NODE_STATE,
+          EXECUTION_EVENTS.INSTANCE_STATE,
           EXECUTION_EVENTS.ACTION_LOG,
           EXECUTION_EVENTS.STARTED,
           EXECUTION_EVENTS.COMPLETED,
@@ -167,6 +178,23 @@ export const useExecutionStore = createStore<ExecutionStore>(
               event.newState === 'completed' || event.newState === 'failed'
                 ? event.timestamp
                 : existingNode?.completedAt,
+          };
+        });
+      },
+      updateInstanceState: (event) => {
+        set((state) => {
+          const existingInstance = state.instanceStates[event.instanceId];
+          state.instanceStates[event.instanceId] = {
+            instanceId: event.instanceId,
+            phase: event.phase,
+            status: event.newState,
+            startedAt:
+              existingInstance?.startedAt ||
+              (event.newState === 'running' ? event.timestamp : undefined),
+            completedAt:
+              event.newState === 'completed' || event.newState === 'failed'
+                ? event.timestamp
+                : existingInstance?.completedAt,
           };
         });
       },
@@ -247,6 +275,12 @@ export const useExecutionNodeState = (nodeId: string) =>
 
 export const useExecutionNodeStates = () =>
   useExecutionStore((state) => state.nodeStates);
+
+export const useExecutionInstanceState = (instanceId: string) =>
+  useExecutionStore((state) => state.instanceStates[instanceId]);
+
+export const useExecutionInstanceStates = () =>
+  useExecutionStore((state) => state.instanceStates);
 
 export const useExecutionEdgeAnimations = (edgeId: string) =>
   useExecutionStore(

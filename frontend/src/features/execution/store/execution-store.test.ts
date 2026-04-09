@@ -22,6 +22,7 @@ describe('execution-store', () => {
       status: 'idle',
       activeScenarioId: null,
       nodeStates: {},
+      instanceStates: {},
       actionLogs: [],
       sipMessages: [],
       edgeAnimations: [],
@@ -43,13 +44,20 @@ describe('execution-store', () => {
       newState: 'failed',
       timestamp: 101,
     });
+    runtimeListeners.get(EXECUTION_EVENTS.INSTANCE_STATE)?.({
+      instanceId: 'sip-1',
+      phase: 'register',
+      previousState: 'pending',
+      newState: 'completed',
+      timestamp: 102,
+    });
     useExecutionStore.setState((state) => ({
       ...state,
-      edgeAnimations: [{ id: 'edge-1', edgeId: 'edge-1', method: 'progress', timestamp: 102, duration: 1000 }],
+      edgeAnimations: [{ id: 'edge-1', edgeId: 'edge-1', method: 'progress', timestamp: 103, duration: 1000 }],
       actionLogs: [
         {
           id: 'log-1',
-          timestamp: 103,
+          timestamp: 104,
           nodeId: 'evt-1',
           instanceId: 'inst-1',
           message: 'completed',
@@ -61,13 +69,14 @@ describe('execution-store', () => {
 
     runtimeListeners.get(EXECUTION_EVENTS.COMPLETED)?.({
       scenarioId: 'scenario-1',
-      timestamp: 104,
+      timestamp: 105,
     });
 
     const next = useExecutionStore.getState();
     expect(next.status).toBe('idle');
     expect(next.activeScenarioId).toBeNull();
     expect(next.nodeStates).toEqual({});
+    expect(next.instanceStates).toEqual({});
     expect(next.edgeAnimations).toEqual([]);
     expect(next.actionLogs).toHaveLength(1);
   });
@@ -86,6 +95,15 @@ describe('execution-store', () => {
           status: 'failed',
           startedAt: 100,
           completedAt: 101,
+        },
+      },
+      instanceStates: {
+        'sip-1': {
+          instanceId: 'sip-1',
+          phase: 'register',
+          status: 'completed',
+          startedAt: 90,
+          completedAt: 95,
         },
       },
       edgeAnimations: [{ id: 'edge-1', edgeId: 'edge-1', method: 'progress', timestamp: 102, duration: 1000 }],
@@ -108,6 +126,15 @@ describe('execution-store', () => {
         completedAt: 101,
       },
     });
+    expect(next.instanceStates).toEqual({
+      'sip-1': {
+        instanceId: 'sip-1',
+        phase: 'register',
+        status: 'completed',
+        startedAt: 90,
+        completedAt: 95,
+      },
+    });
     expect(next.edgeAnimations).toEqual([]);
     expect(next.scenarioError).toBe('boom');
   });
@@ -128,6 +155,15 @@ describe('execution-store', () => {
           completedAt: 201,
         },
       },
+      instanceStates: {
+        'sip-2': {
+          instanceId: 'sip-2',
+          phase: 'register',
+          status: 'completed',
+          startedAt: 150,
+          completedAt: 180,
+        },
+      },
     }));
 
     runtimeListeners.get(EXECUTION_EVENTS.STOPPED)?.({
@@ -138,6 +174,7 @@ describe('execution-store', () => {
     expect(next.status).toBe('idle');
     expect(next.activeScenarioId).toBeNull();
     expect(next.nodeStates).toEqual({});
+    expect(next.instanceStates).toEqual({});
   });
 
   it('clears visual execution state when engine sync reports that execution stopped', () => {
@@ -154,6 +191,14 @@ describe('execution-store', () => {
           startedAt: 210,
         },
       },
+      instanceStates: {
+        'sip-3': {
+          instanceId: 'sip-3',
+          phase: 'register',
+          status: 'running',
+          startedAt: 205,
+        },
+      },
       edgeAnimations: [{ id: 'edge-2', edgeId: 'edge-2', method: 'progress', timestamp: 211, duration: 1000 }],
     }));
 
@@ -163,6 +208,7 @@ describe('execution-store', () => {
     expect(next.status).toBe('idle');
     expect(next.activeScenarioId).toBeNull();
     expect(next.nodeStates).toEqual({});
+    expect(next.instanceStates).toEqual({});
     expect(next.edgeAnimations).toEqual([]);
   });
 
@@ -181,6 +227,14 @@ describe('execution-store', () => {
           startedAt: 220,
         },
       },
+      instanceStates: {
+        'sip-4': {
+          instanceId: 'sip-4',
+          phase: 'register',
+          status: 'running',
+          startedAt: 215,
+        },
+      },
     }));
 
     actions.syncEngineRunningState(false, null);
@@ -190,6 +244,7 @@ describe('execution-store', () => {
     expect(next.status).toBe('idle');
     expect(next.activeScenarioId).toBeNull();
     expect(next.nodeStates).toEqual({});
+    expect(next.instanceStates).toEqual({});
   });
 
   it('accepts running sync results that match the current engine sync epoch', () => {
@@ -217,6 +272,38 @@ describe('execution-store', () => {
     expect(next.edgeAnimations).toEqual([
       { id: 'edge-2', edgeId: 'edge-2', method: 'progress', timestamp: 200, duration: 1200 },
     ]);
+  });
+
+  it('stores instance register runtime events separately from node execution state', () => {
+    const { actions } = useExecutionStore.getState();
+    actions.startListening();
+
+    runtimeListeners.get(EXECUTION_EVENTS.INSTANCE_STATE)?.({
+      instanceId: 'sip-1',
+      phase: 'register',
+      previousState: 'pending',
+      newState: 'running',
+      timestamp: 250,
+    });
+    runtimeListeners.get(EXECUTION_EVENTS.INSTANCE_STATE)?.({
+      instanceId: 'sip-1',
+      phase: 'register',
+      previousState: 'running',
+      newState: 'completed',
+      timestamp: 275,
+    });
+
+    const next = useExecutionStore.getState();
+    expect(next.instanceStates).toEqual({
+      'sip-1': {
+        instanceId: 'sip-1',
+        phase: 'register',
+        status: 'completed',
+        startedAt: 250,
+        completedAt: 275,
+      },
+    });
+    expect(next.nodeStates).toEqual({});
   });
 
   it('preserves instance display labels from action log events', () => {

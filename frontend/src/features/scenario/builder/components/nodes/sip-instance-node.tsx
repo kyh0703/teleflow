@@ -2,7 +2,11 @@ import { useMemo } from 'react';
 import type { NodeProps } from '@xyflow/react';
 import { Smartphone } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { useExecutionNodeStates } from '@/features/execution/store/execution-store';
+import {
+  useExecutionInstanceState,
+  useExecutionInstanceStates,
+  useExecutionNodeStates,
+} from '@/features/execution/store/execution-store';
 import { usePbxInstances, type PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
 import type { SipInstanceNode } from '../../types/scenario';
 import { DEFAULT_CODECS } from '../../types/scenario';
@@ -23,6 +27,47 @@ function getSipInstanceLabel(instance: PbxInstanceSettings) {
   return 'Unnamed SIP';
 }
 
+function getRegisterRuntimeBadge(
+  registerEnabled: boolean,
+  instanceState?: { phase: 'register'; status: 'pending' | 'running' | 'completed' | 'failed' }
+) {
+  if (!registerEnabled || !instanceState || instanceState.phase !== 'register') {
+    return null;
+  }
+
+  switch (instanceState.status) {
+    case 'running':
+      return (
+        <Badge
+          variant="outline"
+          className="rounded-md border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-700"
+        >
+          Registering
+        </Badge>
+      );
+    case 'completed':
+      return (
+        <Badge
+          variant="outline"
+          className="rounded-md border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] text-emerald-700"
+        >
+          Registered
+        </Badge>
+      );
+    case 'failed':
+      return (
+        <Badge
+          variant="outline"
+          className="rounded-md border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] text-rose-700"
+        >
+          Register Failed
+        </Badge>
+      );
+    default:
+      return null;
+  }
+}
+
 export function SipInstanceNode({ data, id, selected }: NodeProps<SipInstanceNode>) {
   const validationErrors = useFlowEditorValidationErrors();
   const nodes = useFlowEditorNodes();
@@ -30,6 +75,8 @@ export function SipInstanceNode({ data, id, selected }: NodeProps<SipInstanceNod
   const sipInstances = usePbxInstances();
   const hasError = validationErrors.some((error) => error.nodeId === id);
   const nodeStates = useExecutionNodeStates();
+  const instanceStates = useExecutionInstanceStates();
+  const instanceState = useExecutionInstanceState(id);
   const codecs = data.codecs && data.codecs.length > 0 ? data.codecs : DEFAULT_CODECS;
   const selectedPbxInstanceId = data.pbxInstanceId || data.serverId;
   const selectedSipInstance = selectedPbxInstanceId
@@ -51,7 +98,18 @@ export function SipInstanceNode({ data, id, selected }: NodeProps<SipInstanceNod
       icon={<Smartphone className="h-4 w-4" />}
       tone="sipInstance"
       selected={selected}
-      status={hasError ? 'error' : getSipInstanceExecutionState(id, assignedInstanceIds, nodeStates)}
+      status={
+        hasError
+          ? 'error'
+          : getSipInstanceExecutionState(
+              id,
+              Boolean(data.register),
+              instanceStates,
+              assignedInstanceIds,
+              nodeStates
+            )
+      }
+      headerBadge={getRegisterRuntimeBadge(Boolean(data.register), instanceState)}
       showTargetHandle={false}
     >
       <div className="space-y-3">
