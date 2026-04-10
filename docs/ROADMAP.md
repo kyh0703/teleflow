@@ -1,11 +1,12 @@
 # Roadmap
 
 ## Active Version
-- 현재 active version은 `v2`다.
+- 현재 active version은 `v3`다.
 - 현재 active plan은 없다.
 
 ## Completed Versions
 - `v1`: 2026-03-27 기준 강제 close 처리됐다.
+- `v2`: docs closeout까지 마무리되어 닫혔다.
 
 ## Recent Milestones
 - `v1.7.2`: centered toolbar layout patch를 강제 완료 처리했다.
@@ -16,4 +17,4 @@
 
 ## Next Workflow
 - merge된 verified plan closeout이 docs 기준으로 정리됐다.
-- 다음 작업은 `close-version`으로 `v2`를 닫을 준비가 됐는지 확인하는 것이다.
+- 다음 작업은 남은 local branch/worktree 정리가 끝났는지 확인한 뒤 `close-version`으로 `v3` close 준비 여부를 판단하는 것이다.
