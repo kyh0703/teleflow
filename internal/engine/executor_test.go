@@ -921,62 +921,10 @@ func TestExecuteAnswerUsesLateAnswerForOfferlessInvite(t *testing.T) {
 	}
 }
 
-func TestExecuteRespond_SendsProvisionalResponseAndKeepsDialog(t *testing.T) {
+func TestExecuteReject_SendsFailureResponseAndDeletesDialog(t *testing.T) {
 	ex, emitter := newTestExecutor(t)
 
-	dialog, tx := newTestInboundServerDialog(t, "4604", "4603", "respond-provisional", nil)
-	ex.sessions.StoreDialog("inst-1", defaultCallID, dialog)
-
-	node := &GraphNode{
-		ID:           "cmd-respond",
-		Type:         "command",
-		Command:      string(SIPCommandRespond),
-		ResponseCode: sip.StatusRinging,
-	}
-
-	if err := ex.executeRespond(context.Background(), "inst-1", node); err != nil {
-		t.Fatalf("executeRespond failed: %v", err)
-	}
-
-	responses := tx.Result()
-	if len(responses) == 0 {
-		t.Fatal("expected SIP response to be recorded")
-	}
-	response := responses[len(responses)-1]
-	if response.StatusCode != sip.StatusRinging {
-		t.Fatalf("expected 180 Ringing, got %d", response.StatusCode)
-	}
-	if response.Reason != "Ringing" {
-		t.Fatalf("expected Ringing reason, got %q", response.Reason)
-	}
-	if _, exists := ex.sessions.GetDialog("inst-1", defaultCallID); !exists {
-		t.Fatal("expected provisional response to keep the dialog stored")
-	}
-
-	actionLogs := emitter.GetEventsByName(EventActionLog)
-	foundSuccess := false
-	for _, event := range actionLogs {
-		if event.Data["nodeId"] != "cmd-respond" {
-			continue
-		}
-		if event.Data["message"] != "Respond succeeded (180 Ringing)" {
-			continue
-		}
-		sipMsg, _ := event.Data["sipMessage"].(map[string]interface{})
-		if sipMsg["method"] != "INVITE" || sipMsg["responseCode"] != sip.StatusRinging {
-			t.Fatalf("unexpected sipMessage payload: %#v", sipMsg)
-		}
-		foundSuccess = true
-	}
-	if !foundSuccess {
-		t.Fatal("missing Respond success action log")
-	}
-}
-
-func TestExecuteRespond_SendsFinalResponseAndDeletesDialog(t *testing.T) {
-	ex, _ := newTestExecutor(t)
-
-	dialog, tx := newTestInboundServerDialog(t, "4604", "4603", "respond-final", nil)
+	dialog, tx := newTestInboundServerDialog(t, "4604", "4603", "reject-failure", nil)
 	ex.sessions.StoreDialog("inst-1", defaultCallID, dialog)
 	ackDone := make(chan struct{})
 	go func() {
@@ -997,14 +945,14 @@ func TestExecuteRespond_SendsFinalResponseAndDeletesDialog(t *testing.T) {
 	}()
 
 	node := &GraphNode{
-		ID:           "cmd-respond",
+		ID:           "cmd-reject",
 		Type:         "command",
-		Command:      string(SIPCommandRespond),
+		Command:      string(SIPCommandReject),
 		ResponseCode: sip.StatusBusyHere,
 	}
 
-	if err := ex.executeRespond(context.Background(), "inst-1", node); err != nil {
-		t.Fatalf("executeRespond failed: %v", err)
+	if err := ex.executeReject(context.Background(), "inst-1", node); err != nil {
+		t.Fatalf("executeReject failed: %v", err)
 	}
 	<-ackDone
 
@@ -1020,24 +968,43 @@ func TestExecuteRespond_SendsFinalResponseAndDeletesDialog(t *testing.T) {
 		t.Fatalf("expected Busy Here reason, got %q", response.Reason)
 	}
 	if _, exists := ex.sessions.GetDialog("inst-1", defaultCallID); exists {
-		t.Fatal("expected final non-2xx response to delete the stored dialog")
+		t.Fatal("expected failure response to delete the stored dialog")
+	}
+
+	actionLogs := emitter.GetEventsByName(EventActionLog)
+	foundSuccess := false
+	for _, event := range actionLogs {
+		if event.Data["nodeId"] != "cmd-reject" {
+			continue
+		}
+		if event.Data["message"] != "Reject succeeded (486 Busy Here)" {
+			continue
+		}
+		sipMsg, _ := event.Data["sipMessage"].(map[string]interface{})
+		if sipMsg["method"] != "INVITE" || sipMsg["responseCode"] != sip.StatusBusyHere {
+			t.Fatalf("unexpected sipMessage payload: %#v", sipMsg)
+		}
+		foundSuccess = true
+	}
+	if !foundSuccess {
+		t.Fatal("missing Reject success action log")
 	}
 }
 
-func TestExecuteRespond_Rejects2xxResponseCode(t *testing.T) {
+func TestExecuteReject_Rejects2xxResponseCode(t *testing.T) {
 	ex, _ := newTestExecutor(t)
 
-	dialog, _ := newTestInboundServerDialog(t, "4604", "4603", "respond-invalid-2xx", nil)
+	dialog, _ := newTestInboundServerDialog(t, "4604", "4603", "reject-invalid-2xx", nil)
 	ex.sessions.StoreDialog("inst-1", defaultCallID, dialog)
 
 	node := &GraphNode{
-		ID:           "cmd-respond",
+		ID:           "cmd-reject",
 		Type:         "command",
-		Command:      string(SIPCommandRespond),
+		Command:      string(SIPCommandReject),
 		ResponseCode: sip.StatusOK,
 	}
 
-	err := ex.executeRespond(context.Background(), "inst-1", node)
+	err := ex.executeReject(context.Background(), "inst-1", node)
 	if err == nil {
 		t.Fatal("expected 2xx response code to fail")
 	}
@@ -1046,24 +1013,46 @@ func TestExecuteRespond_Rejects2xxResponseCode(t *testing.T) {
 	}
 }
 
-func TestExecuteRespond_RequiresIncomingServerDialog(t *testing.T) {
+func TestExecuteReject_RejectsNonFailureResponseCode(t *testing.T) {
+	ex, _ := newTestExecutor(t)
+
+	dialog, _ := newTestInboundServerDialog(t, "4604", "4603", "reject-invalid-180", nil)
+	ex.sessions.StoreDialog("inst-1", defaultCallID, dialog)
+
+	node := &GraphNode{
+		ID:           "cmd-reject",
+		Type:         "command",
+		Command:      string(SIPCommandReject),
+		ResponseCode: sip.StatusRinging,
+	}
+
+	err := ex.executeReject(context.Background(), "inst-1", node)
+	if err == nil {
+		t.Fatal("expected provisional response code to fail")
+	}
+	if !strings.Contains(err.Error(), "failure responseCode (400-699)") {
+		t.Fatalf("expected failure-range error, got %v", err)
+	}
+}
+
+func TestExecuteReject_RequiresIncomingServerDialog(t *testing.T) {
 	ex, _ := newTestExecutor(t)
 
 	dialog := newFakeTransferDialogWithCallID("sip-call-client")
 	ex.sessions.StoreDialog("inst-1", defaultCallID, dialog)
 
 	node := &GraphNode{
-		ID:           "cmd-respond",
+		ID:           "cmd-reject",
 		Type:         "command",
-		Command:      string(SIPCommandRespond),
+		Command:      string(SIPCommandReject),
 		ResponseCode: sip.StatusBusyHere,
 	}
 
-	err := ex.executeRespond(context.Background(), "inst-1", node)
+	err := ex.executeReject(context.Background(), "inst-1", node)
 	if err == nil {
 		t.Fatal("expected non-server dialog to fail")
 	}
-	if !strings.Contains(err.Error(), "Respond requires an incoming dialog") {
+	if !strings.Contains(err.Error(), "Reject requires an incoming dialog") {
 		t.Fatalf("expected incoming-dialog error, got %v", err)
 	}
 }
@@ -2318,12 +2307,12 @@ func TestExecuteRelease_LogsInviteResponseForPendingInboundDialog(t *testing.T) 
 	}
 }
 
-func TestExecuteCommand_RespondSwitch(t *testing.T) {
+func TestExecuteCommand_RejectSwitch(t *testing.T) {
 	ex, _ := newTestExecutor(t)
 	node := &GraphNode{
 		ID:           "test-node",
 		Type:         "command",
-		Command:      string(SIPCommandRespond),
+		Command:      string(SIPCommandReject),
 		ResponseCode: sip.StatusBusyHere,
 	}
 
@@ -2332,7 +2321,7 @@ func TestExecuteCommand_RespondSwitch(t *testing.T) {
 		t.Fatal("expected error (no incoming dialog)")
 	}
 	if !strings.Contains(err.Error(), "no incoming dialog") {
-		t.Fatalf("expected Respond handler error, got %v", err)
+		t.Fatalf("expected Reject handler error, got %v", err)
 	}
 }
 

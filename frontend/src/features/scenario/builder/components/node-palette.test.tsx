@@ -47,9 +47,9 @@ describe('NodePalette drag and drop', () => {
     expect(screen.getByText('Connected')).toBeInTheDocument()
   })
 
-  it('shows the Respond command in the command palette', () => {
+  it('shows the Reject command in the command palette', () => {
     render(<NodePalette />)
 
-    expect(screen.getByText('Respond')).toBeInTheDocument()
+    expect(screen.getByText('Reject')).toBeInTheDocument()
   })
 })

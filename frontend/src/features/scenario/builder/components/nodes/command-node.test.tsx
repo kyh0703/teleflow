@@ -166,25 +166,56 @@ describe('CommandNode', () => {
     expect(state.nodeShellProps[0]?.tone).toBe('command');
   });
 
-  it('renders respond summary and details from the response code', () => {
+  it('renders reject inline autocomplete and stores parsed response codes', () => {
     render(
       <CommandNode
         {...({
-          id: 'cmd-respond',
+          id: 'cmd-reject',
           type: 'command',
           selected: false,
           data: {
-            label: 'Respond',
-            command: 'Respond',
+            label: 'Reject',
+            command: 'Reject',
             responseCode: 486,
           },
         } as any)}
       />
     );
 
-    expect(screen.getAllByText('486')).toHaveLength(2);
-    expect(screen.getByText('Code')).toBeInTheDocument();
+    expect(screen.getByText('Reject')).toBeInTheDocument();
+
+    const input = screen.getByLabelText('Response Code');
+    expect(input).toHaveValue('486 Busy Here');
+    expect(input).toHaveAttribute('role', 'combobox');
+    expect(input).toHaveAttribute('aria-autocomplete', 'list');
+
+    fireEvent.change(input, { target: { value: '48' } });
+    expect(state.updateNodeData).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: '480' } });
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('cmd-reject', { responseCode: 480 });
     expect(state.nodeShellProps[0]?.tone).toBe('command');
+  });
+
+  it('shows Reject title for legacy Respond nodes', () => {
+    render(
+      <CommandNode
+        {...({
+          id: 'cmd-legacy-respond',
+          type: 'command',
+          selected: false,
+          data: {
+            label: 'Respond',
+            command: 'Respond',
+            responseCode: 603,
+          },
+        } as any)}
+      />
+    );
+
+    expect(screen.getByText('Reject')).toBeInTheDocument();
+    expect(screen.queryByText('Respond')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Response Code')).toHaveValue('603 Decline');
   });
 
   it('keeps the command tone so only icon accent styling is applied by the shell', () => {

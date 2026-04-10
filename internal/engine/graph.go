@@ -35,9 +35,9 @@ type GraphNode struct {
 	Type           string // command|event
 	InstanceID     string
 	CallID         string
-	Command        string                 // MakeCall|Answer|Respond|Release|PlayAudio|SendDTMF|Hold|Retrieve|BlindTransfer|MuteTransfer (command 노드 전용)
+	Command        string                 // MakeCall|Answer|Reject|Release|PlayAudio|SendDTMF|Hold|Retrieve|BlindTransfer|MuteTransfer (command 노드 전용)
 	Number         string                 // MakeCall / BlindTransfer number-first target
-	ResponseCode   int                    // Respond response code
+	ResponseCode   int                    // Reject response code
 	TargetURI      string                 // MakeCall 대상 URI (command 노드 전용)
 	FilePath       string                 // PlayAudio WAV 파일 경로 (command 노드 전용)
 	Digits         string                 // SendDTMF 전송할 DTMF digit 문자열 (command 노드 전용)
@@ -154,7 +154,7 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 			}
 
 			if node.Type == "command" {
-				gnode.Command = getStringField(node.Data, "command", "")
+				gnode.Command = normalizeSIPCommandAlias(getStringField(node.Data, "command", ""))
 				if gnode.Command != "" && !slices.Contains(supportedCommands, gnode.Command) {
 					return nil, fmt.Errorf("node %s uses unsupported command %s", node.ID, gnode.Command)
 				}

@@ -7,7 +7,7 @@ type SIPCommandType string
 const (
 	SIPCommandMakeCall      SIPCommandType = "MakeCall"
 	SIPCommandAnswer        SIPCommandType = "Answer"
-	SIPCommandRespond       SIPCommandType = "Respond"
+	SIPCommandReject        SIPCommandType = "Reject"
 	SIPCommandRelease       SIPCommandType = "Release"
 	SIPCommandPlayAudio     SIPCommandType = "PlayAudio"
 	SIPCommandSendDTMF      SIPCommandType = "SendDTMF"
@@ -17,10 +17,12 @@ const (
 	SIPCommandMuteTransfer  SIPCommandType = "MuteTransfer"
 )
 
+const legacySIPCommandRespond = "Respond"
+
 var supportedCommands = []string{
 	string(SIPCommandMakeCall),
 	string(SIPCommandAnswer),
-	string(SIPCommandRespond),
+	string(SIPCommandReject),
 	string(SIPCommandRelease),
 	string(SIPCommandPlayAudio),
 	string(SIPCommandSendDTMF),
@@ -48,4 +50,12 @@ func SupportedCommands() []string {
 
 func SupportedEvents() []string {
 	return append([]string(nil), supportedEvents...)
+}
+
+func normalizeSIPCommandAlias(command string) string {
+	if command == legacySIPCommandRespond {
+		return string(SIPCommandReject)
+	}
+
+	return command
 }

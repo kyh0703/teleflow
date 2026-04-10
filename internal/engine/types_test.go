@@ -12,7 +12,7 @@ func TestSupportedCommands(t *testing.T) {
 	expected := []string{
 		string(SIPCommandMakeCall),
 		string(SIPCommandAnswer),
-		string(SIPCommandRespond),
+		string(SIPCommandReject),
 		string(SIPCommandRelease),
 		string(SIPCommandPlayAudio),
 		string(SIPCommandSendDTMF),
@@ -29,6 +29,16 @@ func TestSupportedCommands(t *testing.T) {
 		if commands[i] != command {
 			t.Fatalf("expected command[%d]=%s, got %s", i, command, commands[i])
 		}
+	}
+}
+
+func TestNormalizeSIPCommandAlias(t *testing.T) {
+	if got := normalizeSIPCommandAlias(legacySIPCommandRespond); got != string(SIPCommandReject) {
+		t.Fatalf("expected legacy Respond alias to normalize to Reject, got %q", got)
+	}
+
+	if got := normalizeSIPCommandAlias(string(SIPCommandAnswer)); got != string(SIPCommandAnswer) {
+		t.Fatalf("expected non-aliased command to stay unchanged, got %q", got)
 	}
 }
 

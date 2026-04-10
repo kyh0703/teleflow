@@ -11,11 +11,17 @@ import {
 interface NumberComboboxProps {
   id: string;
   label: string;
-  value: string;
+  value: string | null;
   suggestions: string[];
   onChange: (value: string) => void;
+  inputValue?: string;
+  onInputChange?: (value: string) => void;
   placeholder?: string;
   description?: string;
+  emptyMessage?: string;
+  inputClassName?: string;
+  ariaLabel?: string;
+  showTrigger?: boolean;
 }
 
 export function NumberCombobox({
@@ -24,8 +30,14 @@ export function NumberCombobox({
   value,
   suggestions,
   onChange,
+  inputValue,
+  onInputChange,
   placeholder,
   description,
+  emptyMessage,
+  inputClassName,
+  ariaLabel,
+  showTrigger = true,
 }: NumberComboboxProps) {
   return (
     <div className="space-y-2">
@@ -33,15 +45,20 @@ export function NumberCombobox({
       <Combobox
         items={suggestions}
         value={value}
+        inputValue={inputValue}
         onValueChange={(nextValue) => onChange(nextValue ?? '')}
+        onInputValueChange={onInputChange}
         openOnInputClick
       >
         <ComboboxInput
           id={id}
+          aria-label={ariaLabel ?? label}
           placeholder={placeholder}
+          className={inputClassName ?? 'w-full'}
+          showTrigger={showTrigger}
         />
         <ComboboxContent>
-          <ComboboxEmpty>No numbers found.</ComboboxEmpty>
+          <ComboboxEmpty>{emptyMessage ?? 'No numbers found.'}</ComboboxEmpty>
           <ComboboxList>
             {(item: string) => (
               <ComboboxItem key={item} value={item}>

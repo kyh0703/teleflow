@@ -1,19 +1,27 @@
+import { useState } from 'react';
 import type { NodeProps } from '@xyflow/react';
 import { Phone, PhoneIncoming, BellRing, PhoneOff, Volume2, Hash, Pause, Play, ArrowRightLeft } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import type { CommandNode as CommandNodeType } from '../../types/scenario';
 import { useFlowEditorActions, useFlowEditorValidationErrors } from '../../store/flow-editor-context';
 import {
+  getCanonicalCommandName,
   getCommandDisplayNumber,
+  getResponseCodeLabel,
+  getResponseCodeSuggestions,
+  isRejectCommand,
   normalizeCommandNumberUpdate,
+  parseResponseCodeInput,
   usesInlineCommandEditor,
 } from '../../lib/command-number';
 import { useExecutionNodeState } from '@/features/execution/store/execution-store';
 import { NodeShell } from './node-shell';
+import { NumberCombobox } from '../properties/number-combobox';
 
 const COMMAND_ICONS = {
   MakeCall: Phone,
   Answer: PhoneIncoming,
+  Reject: BellRing,
   Respond: BellRing,
   Release: PhoneOff,
   PlayAudio: Volume2,
@@ -55,13 +63,15 @@ function getExecutionState(status?: string): 'running' | 'completed' | 'failed' 
 }
 
 function getCommandSummary(data: CommandNodeType['data']): string | null {
+  if (isRejectCommand(data.command)) {
+    return getResponseCodeLabel(data.responseCode);
+  }
+
   switch (data.command) {
     case 'MakeCall':
       return getCommandDisplayNumber(data);
     case 'PlayAudio':
       return data.filePath?.split(/[\\/]/).pop() ?? null;
-    case 'Respond':
-      return data.responseCode ? `${data.responseCode}` : null;
     case 'SendDTMF':
       return data.digits ? `Digits ${data.digits}` : null;
     case 'BlindTransfer':
@@ -79,12 +89,33 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
   const validationErrors = useFlowEditorValidationErrors();
   const hasError = validationErrors.some((error) => error.nodeId === id);
   const nodeExecState = useExecutionNodeState(id);
+  const canonicalCommand = getCanonicalCommandName(data.command);
+  const isReject = isRejectCommand(data.command);
   const displayNumber = getCommandDisplayNumber(data) ?? '';
+  const [responseCodeInput, setResponseCodeInput] = useState(() => getResponseCodeLabel(data.responseCode) ?? '');
   const playAudioPlaybackModeLabel = getPlayAudioPlaybackModeLabel(data.playbackMode);
   const usesInlineEditor = usesInlineCommandEditor(data.command);
+  const responseCodeSuggestions = getResponseCodeSuggestions();
+  const parsedResponseCodeInput = parseResponseCodeInput(responseCodeInput);
+  const selectedResponseCodeSuggestion =
+    parsedResponseCodeInput !== undefined ? getResponseCodeLabel(parsedResponseCodeInput) : null;
+
+  const handleResponseCodeChange = (nextValue: string) => {
+    setResponseCodeInput(nextValue);
+    updateNodeData(id, { responseCode: parseResponseCodeInput(nextValue) });
+  };
+
+  const handleResponseCodeInputChange = (nextValue: string) => {
+    setResponseCodeInput(nextValue);
+
+    const nextResponseCode = parseResponseCodeInput(nextValue);
+    if (nextValue.trim() === '' || nextResponseCode !== undefined) {
+      updateNodeData(id, { responseCode: nextResponseCode });
+    }
+  };
+
   const details = [
     data.callId ? { label: 'Call ID', value: data.callId } : null,
-    data.command === 'Respond' && data.responseCode ? { label: 'Code', value: `${data.responseCode}` } : null,
     data.command === 'PlayAudio' ? { label: 'Mode', value: playAudioPlaybackModeLabel } : null,
     data.timeout
       ? {
@@ -118,6 +149,22 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
           className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
         />
       </div>
+    ) : isReject ? (
+      <NumberCombobox
+        id={`${id}-responseCode`}
+        label="Response Code"
+        ariaLabel="Response Code"
+        value={selectedResponseCodeSuggestion}
+        inputValue={responseCodeInput}
+        suggestions={responseCodeSuggestions}
+        onChange={handleResponseCodeChange}
+        onInputChange={handleResponseCodeInputChange}
+        placeholder="486 or 603"
+        description="Allowed: failure responses 400-699."
+        emptyMessage="No response codes found."
+        inputClassName="w-full nodrag nopan border-slate-200 bg-background text-sm shadow-none"
+        showTrigger={false}
+      />
     ) : data.command === 'SendDTMF' ? (
       <>
         <div className="space-y-2">
@@ -162,7 +209,7 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
   return (
     <NodeShell
       nodeId={id}
-      title={data.label}
+      title={isReject ? canonicalCommand : data.label}
       icon={<Icon className="h-4 w-4" />}
       tone="command"
       selected={selected}
