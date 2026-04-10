@@ -367,17 +367,19 @@ func newTestExecutor(t *testing.T) (*Executor, *TestEventEmitter) {
 }
 
 type fakeTransferDialog struct {
-	dialogSIP     *sipgo.Dialog
-	remoteContact *sip.ContactHeader
-	hangupCalled  int
-	inviteCalled  int
-	ackCalled     int
-	referCalled   int
-	inviteErr     error
-	ackErr        error
-	referErr      error
-	notifyCodes   []int
-	lastReferTo   *sip.Uri
+	dialogSIP        *sipgo.Dialog
+	remoteContact    *sip.ContactHeader
+	hangupCalled     int
+	inviteCalled     int
+	waitAnswerCalled int
+	ackCalled        int
+	referCalled      int
+	inviteErr        error
+	waitAnswerErr    error
+	ackErr           error
+	referErr         error
+	notifyCodes      []int
+	lastReferTo      *sip.Uri
 }
 
 type fakeHangupDialog struct {
@@ -425,6 +427,11 @@ func (d *fakeTransferDialog) RemoteContact() *sip.ContactHeader { return d.remot
 func (d *fakeTransferDialog) Invite(ctx context.Context, opts diago.InviteClientOptions) error {
 	d.inviteCalled++
 	return d.inviteErr
+}
+
+func (d *fakeTransferDialog) WaitAnswer(ctx context.Context, opts sipgo.AnswerOptions) error {
+	d.waitAnswerCalled++
+	return d.waitAnswerErr
 }
 
 func (d *fakeTransferDialog) Ack(ctx context.Context) error {
@@ -2421,5 +2428,131 @@ func TestExecuteWaitSIPEvent_Transferred_Success(t *testing.T) {
 	err := ex.executeWaitSIPEvent(ctx, "inst-1", node, eventhandler.SIPEventTransferred, 2*time.Second)
 	if err != nil {
 		t.Errorf("expected no error, got: %v", err)
+	}
+}
+
+func TestAwaitOutboundInviteConnected_EmitsConnectedAfterAck(t *testing.T) {
+	ex, _ := newTestExecutor(t)
+	dialog := newFakeTransferDialogWithCallID("sip-call-connected")
+	ex.sessions.StoreDialog("inst-1", "primary", dialog)
+
+	waitNode := &GraphNode{
+		ID:      "evt-connected",
+		Type:    "event",
+		Event:   string(eventhandler.SIPEventConnected),
+		CallID:  "primary",
+		Timeout: time.Second,
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- ex.executeConnected(context.Background(), "inst-1", waitNode, time.Second)
+	}()
+
+	time.Sleep(20 * time.Millisecond)
+	ex.awaitOutboundInviteConnected(context.Background(), "inst-1", &GraphNode{ID: "cmd-make", Type: "command", CallID: "primary"}, dialog, diago.InviteOptions{})
+
+	if err := <-errCh; err != nil {
+		t.Fatalf("expected CONNECTED wait to unblock, got %v", err)
+	}
+	if dialog.waitAnswerCalled != 1 {
+		t.Fatalf("expected WaitAnswer to be called once, got %d", dialog.waitAnswerCalled)
+	}
+	if dialog.ackCalled != 1 {
+		t.Fatalf("expected Ack to be called once, got %d", dialog.ackCalled)
+	}
+}
+
+func TestExecuteMakeCall_CompletesAfterInviteSend(t *testing.T) {
+	ex, emitter := newTestExecutor(t)
+	ex.im.basePort = 25260
+	ex.im.nextPort = 25260
+
+	graph := &ExecutionGraph{
+		Instances: map[string]*InstanceChain{
+			"inst-1": {
+				Config: SipInstanceConfig{
+					ID:           "inst-1",
+					Label:        "Caller",
+					DN:           "4604",
+					Codecs:       []string{"PCMU", "PCMA"},
+					PBXHost:      "127.0.0.1",
+					PBXPort:      "39999",
+					PBXTransport: "UDP",
+				},
+				StartNodes: []*GraphNode{},
+			},
+		},
+		Nodes: map[string]*GraphNode{},
+	}
+
+	if err := ex.im.CreateInstances(graph); err != nil {
+		t.Fatalf("CreateInstances failed: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(func() {
+		cancel()
+		_ = ex.im.Cleanup()
+	})
+
+	if err := ex.im.StartServing(ctx); err != nil {
+		t.Fatalf("StartServing failed: %v", err)
+	}
+
+	node := &GraphNode{
+		ID:         "cmd-make",
+		Type:       "command",
+		InstanceID: "inst-1",
+		Command:    "MakeCall",
+		Number:     "4603",
+		CallID:     "primary",
+		Timeout:    time.Second,
+	}
+
+	start := time.Now()
+	if err := ex.executeMakeCall(ctx, "inst-1", node); err != nil {
+		t.Fatalf("executeMakeCall failed: %v", err)
+	}
+	if time.Since(start) >= 500*time.Millisecond {
+		t.Fatalf("expected MakeCall to complete after INVITE send, got %v", time.Since(start))
+	}
+
+	dialog, exists := ex.sessions.GetDialog("inst-1", "primary")
+	if !exists {
+		t.Fatal("expected MakeCall dialog to be stored immediately")
+	}
+	if dialog.DialogSIP() == nil {
+		t.Fatal("expected stored dialog SIP state")
+	}
+	if dialog.DialogSIP().LoadState() >= sip.DialogStateConfirmed {
+		t.Fatalf("expected dialog to remain unconfirmed before answer, got state %v", dialog.DialogSIP().LoadState())
+	}
+
+	connectedNode := &GraphNode{
+		ID:      "evt-connected",
+		Type:    "event",
+		Event:   string(eventhandler.SIPEventConnected),
+		CallID:  "primary",
+		Timeout: 100 * time.Millisecond,
+	}
+	err := ex.executeConnected(context.Background(), "inst-1", connectedNode, 100*time.Millisecond)
+	if err == nil || !strings.Contains(err.Error(), "CONNECTED event timeout") {
+		t.Fatalf("expected CONNECTED wait timeout before answer, got %v", err)
+	}
+
+	actionLogs := emitter.GetEventsByName(EventActionLog)
+	var sawInviteSuccess bool
+	for _, event := range actionLogs {
+		if event.Data["nodeId"] != "cmd-make" {
+			continue
+		}
+		message, _ := event.Data["message"].(string)
+		if strings.Contains(message, "MakeCall succeeded (INVITE sent") {
+			sawInviteSuccess = true
+		}
+	}
+	if !sawInviteSuccess {
+		t.Fatal("missing MakeCall INVITE sent success log")
 	}
 }

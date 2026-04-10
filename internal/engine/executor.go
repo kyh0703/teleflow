@@ -15,6 +15,7 @@ import (
 
 	"github.com/emiago/diago"
 	"github.com/emiago/diago/media/sdp"
+	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
 
 	"sipflow/internal/pkg/eventhandler"
@@ -422,6 +423,12 @@ type answerReferDialog interface {
 	Ack(ctx context.Context) error
 }
 
+type outboundInviteDialog interface {
+	diago.DialogSession
+	WaitAnswer(ctx context.Context, opts sipgo.AnswerOptions) error
+	Ack(ctx context.Context) error
+}
+
 type referClientTransferDialog interface {
 	diago.DialogSession
 	ReferOptions(ctx context.Context, referTo sip.Uri, opts diago.ReferClientOptions) error
@@ -586,8 +593,13 @@ func (ex *Executor) executeMakeCall(ctx context.Context, instanceID string, node
 	defer cancel()
 
 	// Invite 호출
-	dialog, err := instance.UA.Invite(timeoutCtx, recipient, inviteOpts)
+	dialog, err := instance.UA.NewDialog(recipient, diago.NewDialogOptions{Transport: inviteOpts.Transport})
 	if err != nil {
+		return fmt.Errorf("failed to create outbound dialog: %w", err)
+	}
+
+	if err := sendInitialOutboundInvite(timeoutCtx, dialog, inviteOpts); err != nil {
+		_ = dialog.Close()
 		return fmt.Errorf("Invite failed: %w", err)
 	}
 
@@ -596,18 +608,76 @@ func (ex *Executor) executeMakeCall(ctx context.Context, instanceID string, node
 
 	// 성공 로그 (SIP 메시지 상세 정보 포함)
 	// Note: diago DialogSession 인터페이스에서 Call-ID 접근이 제한되어 빈 문자열 사용
-	successMessage := "MakeCall succeeded"
+	ex.sessions.StoreDialog(instanceID, callIDOrDefault(node), dialog)
+	go ex.awaitOutboundInviteConnected(ctx, instanceID, node, dialog, inviteOpts)
+
+	successMessage := "MakeCall succeeded (INVITE sent)"
 	if strings.TrimSpace(node.Number) != "" {
-		successMessage = fmt.Sprintf("MakeCall succeeded (number %s -> %s)", node.Number, resolvedTargetURI)
+		successMessage = fmt.Sprintf("MakeCall succeeded (INVITE sent: number %s -> %s)", node.Number, resolvedTargetURI)
 	} else if node.TargetURI != resolvedTargetURI {
-		successMessage = fmt.Sprintf("MakeCall succeeded (%s -> %s)", node.TargetURI, resolvedTargetURI)
+		successMessage = fmt.Sprintf("MakeCall succeeded (INVITE sent: %s -> %s)", node.TargetURI, resolvedTargetURI)
 	}
-	ex.engine.emitSIPEvent(instanceID, eventhandler.SIPEventConnected, callIDOrDefault(node))
 	ex.emitNodeActionLog(node, instanceID, successMessage, "info")
 	return nil
 }
 
 // executeAnswer는 Answer 커맨드를 실행한다 (AnswerOptions 기반)
+func sendInitialOutboundInvite(ctx context.Context, dialog *diago.DialogClientSession, inviteOpts diago.InviteOptions) error {
+	if dialog == nil {
+		return fmt.Errorf("outbound dialog is nil")
+	}
+
+	inviteReq := dialog.InviteRequest
+	for _, h := range inviteOpts.Headers {
+		inviteReq.AppendHeader(h)
+	}
+
+	dialogUA := dialog.UA
+	inviteReq.AppendHeader(&dialogUA.ContactHDR)
+	inviteReq.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
+	inviteReq.SetBody(dialog.Media().MediaSession().LocalSDP())
+
+	if fromHDR := inviteReq.From(); fromHDR != nil && !fromHDR.Params.Has("tag") {
+		fromHDR.Params.Add("tag", sip.GenerateTagN(16))
+	}
+
+	if err := sipgo.ClientRequestBuild(dialogUA.Client, inviteReq); err != nil {
+		return err
+	}
+
+	return dialog.DialogClientSession.Invite(ctx, func(c *sipgo.Client, req *sip.Request) error {
+		return nil
+	})
+}
+
+func buildOutboundInviteAnswerOptions(inviteOpts diago.InviteOptions) sipgo.AnswerOptions {
+	return sipgo.AnswerOptions{
+		Username:   inviteOpts.Username,
+		Password:   inviteOpts.Password,
+		OnResponse: inviteOpts.OnResponse,
+	}
+}
+
+func (ex *Executor) awaitOutboundInviteConnected(ctx context.Context, instanceID string, node *GraphNode, dialog outboundInviteDialog, inviteOpts diago.InviteOptions) {
+	if err := dialog.WaitAnswer(ctx, buildOutboundInviteAnswerOptions(inviteOpts)); err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return
+		}
+		ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("MakeCall setup failed after INVITE send: %v", err), "error")
+		return
+	}
+
+	if err := dialog.Ack(ctx); err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return
+		}
+		ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("MakeCall setup failed after INVITE send: %v", err), "error")
+		return
+	}
+
+	ex.sessions.EmitSIPEvent(instanceID, eventhandler.SIPEventConnected, callIDOrDefault(node))
+}
+
 func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *GraphNode) error {
 	// 액션 로그 발행
 	ex.emitNodeActionLog(node, instanceID, "Answer incoming call", "info")
