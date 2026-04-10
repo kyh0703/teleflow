@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { ArrowUpDown, ChevronRight, Loader2, Pencil, Play, Square, SquarePen, Trash2 } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { showConfirmModal } from '@/components/modal/confirm-modal';
 import { showTextInputModal } from '@/components/modal/text-input-modal';
 import { useScenarioApi, type ScenarioListItem } from '../hooks/use-scenario-api';
@@ -21,7 +28,24 @@ import { useCurrentFlowScenario } from '../hooks/use-current-flow-scenario';
 import { useWorkspacePanelActions, useWorkspaceLastOpenedScenarioId } from '@/layouts/store/workspace-panel-store';
 import { toast } from 'sonner';
 
-type ScenarioSortMode = 'updated' | 'name';
+type ScenarioSortMode =
+  | 'name-asc'
+  | 'name-desc'
+  | 'updated-desc'
+  | 'updated-asc'
+  | 'created-desc'
+  | 'created-asc';
+
+const DEFAULT_SCENARIO_SORT_MODE: ScenarioSortMode = 'updated-desc';
+
+const SCENARIO_SORT_OPTIONS: Array<{ value: ScenarioSortMode; label: string }> = [
+  { value: 'name-asc', label: 'Name (A-Z)' },
+  { value: 'name-desc', label: 'Name (Z-A)' },
+  { value: 'updated-desc', label: 'Updated (Newest)' },
+  { value: 'updated-asc', label: 'Updated (Oldest)' },
+  { value: 'created-desc', label: 'Created (Newest)' },
+  { value: 'created-asc', label: 'Created (Oldest)' },
+];
 
 export function ScenarioTree() {
   const api = useScenarioApi();
@@ -29,7 +53,7 @@ export function ScenarioTree() {
   const persistFlowSession = usePersistFlowSession();
   const { startScenario, stopScenario } = useEngineApi();
   const [scenarios, setScenarios] = useState<ScenarioListItem[]>([]);
-  const [sortMode, setSortMode] = useState<ScenarioSortMode>('updated');
+  const [sortMode, setSortMode] = useState<ScenarioSortMode>(DEFAULT_SCENARIO_SORT_MODE);
   const [loading, setLoading] = useState(false);
 
   const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
@@ -199,6 +223,7 @@ export function ScenarioTree() {
   };
 
   const sortedScenarios = sortScenarios(scenarios, sortMode);
+  const activeSortLabel = getScenarioSortLabel(sortMode);
 
   return (
     <div className="flex h-full flex-col">
@@ -213,18 +238,32 @@ export function ScenarioTree() {
           >
             <SquarePen size={15} aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setSortMode((current) => (current === 'updated' ? 'name' : 'updated'));
-            }}
-            className={cnScenarioHeaderActionButton(sortMode === 'name')}
-            title={`Sort scenarios (${sortMode === 'updated' ? 'Recently updated' : 'Name'})`}
-            aria-label="Sort scenarios"
-            aria-pressed={sortMode === 'name'}
-          >
-            <ArrowUpDown size={15} aria-hidden="true" />
-          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className={cnScenarioHeaderActionButton(sortMode !== DEFAULT_SCENARIO_SORT_MODE)}
+                title={`Sort scenarios (${activeSortLabel})`}
+                aria-label="Sort scenarios"
+              >
+                <ArrowUpDown size={15} aria-hidden="true" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-44 rounded-md p-1">
+              <DropdownMenuRadioGroup
+                value={sortMode}
+                onValueChange={(value) => {
+                  setSortMode(value as ScenarioSortMode);
+                }}
+              >
+                {SCENARIO_SORT_OPTIONS.map((option) => (
+                  <DropdownMenuRadioItem key={option.value} value={option.value}>
+                    {option.label}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
@@ -366,24 +405,49 @@ function getScenarioSaveStatusLabel(saveStatus: ScenarioSaveStatus) {
   return 'saved';
 }
 
+function getScenarioSortLabel(sortMode: ScenarioSortMode) {
+  return SCENARIO_SORT_OPTIONS.find((option) => option.value === sortMode)?.label ?? 'Updated (Newest)';
+}
+
 function sortScenarios(scenarios: ScenarioListItem[], sortMode: ScenarioSortMode) {
   const items = [...scenarios];
 
-  if (sortMode === 'name') {
-    return items.sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: 'base' }));
+  switch (sortMode) {
+    case 'name-asc':
+      return items.sort(compareScenarioNames);
+    case 'name-desc':
+      return items.sort((left, right) => compareScenarioNames(right, left));
+    case 'updated-asc':
+      return items.sort((left, right) => compareScenarioTimestamps(left, right, 'updated'));
+    case 'created-desc':
+      return items.sort((left, right) => compareScenarioTimestamps(right, left, 'created'));
+    case 'created-asc':
+      return items.sort((left, right) => compareScenarioTimestamps(left, right, 'created'));
+    case 'updated-desc':
+    default:
+      return items.sort((left, right) => compareScenarioTimestamps(right, left, 'updated'));
   }
-
-  return items.sort((left, right) => {
-    const timeDelta = getScenarioSortTimestamp(right) - getScenarioSortTimestamp(left);
-    if (timeDelta !== 0) {
-      return timeDelta;
-    }
-
-    return left.name.localeCompare(right.name, undefined, { sensitivity: 'base' });
-  });
 }
 
-function getScenarioSortTimestamp(scenario: ScenarioListItem) {
-  const timestamp = Date.parse(scenario.updated_at || scenario.created_at);
+function compareScenarioNames(left: ScenarioListItem, right: ScenarioListItem) {
+  return left.name.localeCompare(right.name, undefined, { sensitivity: 'base' });
+}
+
+function compareScenarioTimestamps(
+  left: ScenarioListItem,
+  right: ScenarioListItem,
+  field: 'updated' | 'created'
+) {
+  const timeDelta = getScenarioSortTimestamp(left, field) - getScenarioSortTimestamp(right, field);
+  if (timeDelta !== 0) {
+    return timeDelta;
+  }
+
+  return compareScenarioNames(left, right);
+}
+
+function getScenarioSortTimestamp(scenario: ScenarioListItem, field: 'updated' | 'created') {
+  const source = field === 'updated' ? scenario.updated_at || scenario.created_at : scenario.created_at;
+  const timestamp = Date.parse(source);
   return Number.isNaN(timestamp) ? 0 : timestamp;
 }
