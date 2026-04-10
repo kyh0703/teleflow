@@ -131,45 +131,18 @@ describe('validateRequiredFields', () => {
     );
   });
 
-  it('requires a SIP response code for Respond', () => {
+  it('requires a SIP response code for Reject', () => {
     const errors = validateRequiredFields([
       {
-        id: 'respond-missing',
+        id: 'reject-missing',
         type: 'command',
         position: { x: 0, y: 0 },
         data: {
-          command: 'Respond',
+          command: 'Reject',
         },
       },
       {
-        id: 'respond-invalid',
-        type: 'command',
-        position: { x: 0, y: 0 },
-        data: {
-          command: 'Respond',
-          responseCode: 200,
-        },
-      },
-    ]);
-
-    expect(errors).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          nodeId: 'respond-missing',
-          message: 'Respond command requires responseCode',
-        }),
-        expect.objectContaining({
-          nodeId: 'respond-invalid',
-          message: 'Respond command requires a provisional (100-199) or non-2xx final (300-699) responseCode',
-        }),
-      ])
-    );
-  });
-
-  it('accepts provisional and non-2xx final response codes for Respond', () => {
-    const errors = validateRequiredFields([
-      {
-        id: 'respond-180',
+        id: 'reject-invalid',
         type: 'command',
         position: { x: 0, y: 0 },
         data: {
@@ -177,13 +150,40 @@ describe('validateRequiredFields', () => {
           responseCode: 180,
         },
       },
+    ]);
+
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          nodeId: 'reject-missing',
+          message: 'Reject command requires responseCode',
+        }),
+        expect.objectContaining({
+          nodeId: 'reject-invalid',
+          message: 'Reject command requires a failure responseCode (400-699)',
+        }),
+      ])
+    );
+  });
+
+  it('accepts failure response codes for Reject and legacy Respond', () => {
+    const errors = validateRequiredFields([
       {
-        id: 'respond-486',
+        id: 'reject-486',
+        type: 'command',
+        position: { x: 0, y: 0 },
+        data: {
+          command: 'Reject',
+          responseCode: 486,
+        },
+      },
+      {
+        id: 'respond-603',
         type: 'command',
         position: { x: 0, y: 0 },
         data: {
           command: 'Respond',
-          responseCode: 486,
+          responseCode: 603,
         },
       },
     ]);

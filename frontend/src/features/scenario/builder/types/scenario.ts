@@ -8,7 +8,7 @@ export const NODE_CATEGORIES = {
 } as const;
 
 // Command types (MVP Phase 2 + v1.2 Hold/Retrieve/BlindTransfer + v1.3 MuteTransfer UI)
-export const COMMAND_TYPES = ['MakeCall', 'Answer', 'Respond', 'Release', 'PlayAudio', 'SendDTMF', 'Hold', 'Retrieve', 'BlindTransfer', 'MuteTransfer'] as const;
+export const COMMAND_TYPES = ['MakeCall', 'Answer', 'Reject', 'Release', 'PlayAudio', 'SendDTMF', 'Hold', 'Retrieve', 'BlindTransfer', 'MuteTransfer'] as const;
 
 // Event types (backend-supported set)
 export const EVENT_TYPES = [
@@ -69,7 +69,7 @@ export interface CommandNodeData extends Record<string, unknown> {
   number?: string; // for MakeCall / BlindTransfer: number-first target identifier
   targetUri?: string; // for MakeCall
   timeout?: number; // milliseconds
-  responseCode?: number; // for Respond: SIP response code to send for pending inbound dialogs
+  responseCode?: number; // for Reject: SIP failure response code to send for pending inbound dialogs
   filePath?: string; // for PlayAudio WAV file absolute path
   playbackMode?: (typeof PLAY_AUDIO_PLAYBACK_MODES)[number]; // for PlayAudio playback intent
   digits?: string; // for SendDTMF: DTMF digit string (e.g. "1234*#")

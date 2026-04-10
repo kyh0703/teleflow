@@ -107,8 +107,8 @@ export function NodePalette() {
           colorClass={commandTheme.paletteItemClass}
         />
         <PaletteItem
-          type="command-Respond"
-          label="Respond"
+          type="command-Reject"
+          label="Reject"
           icon={BellRing}
           colorClass={commandTheme.paletteItemClass}
         />

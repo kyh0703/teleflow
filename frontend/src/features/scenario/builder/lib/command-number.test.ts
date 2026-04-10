@@ -3,12 +3,17 @@ import { describe, expect, it } from 'vitest';
 import {
   commandHasPropertiesNumberField,
   commandHasPropertiesPanel,
+  getCanonicalCommandName,
   getCommandDisplayNumber,
+  getResponseCodeLabel,
+  getResponseCodeSuggestions,
   getSipInstanceNumberSuggestions,
   isContextOnlyCommand,
   isNumberFirstCommand,
+  isRejectCommand,
   normalizeCommandNumberUpdate,
   nodeHasPropertiesPanel,
+  parseResponseCodeInput,
   usesInlineEventEditor,
   usesInlineCommandEditor,
 } from './command-number';
@@ -80,19 +85,34 @@ describe('command-number', () => {
     expect(isNumberFirstCommand('Answer')).toBe(false);
     expect(isContextOnlyCommand('Answer')).toBe(true);
     expect(isContextOnlyCommand('Release')).toBe(true);
-    expect(isContextOnlyCommand('Respond')).toBe(false);
+    expect(isContextOnlyCommand('Reject')).toBe(false);
     expect(isContextOnlyCommand('PlayAudio')).toBe(false);
+    expect(isRejectCommand('Reject')).toBe(true);
+    expect(isRejectCommand('Respond')).toBe(true);
+    expect(getCanonicalCommandName('Respond')).toBe('Reject');
     expect(usesInlineCommandEditor('MakeCall')).toBe(true);
     expect(usesInlineCommandEditor('BlindTransfer')).toBe(true);
     expect(usesInlineCommandEditor('SendDTMF')).toBe(true);
+    expect(usesInlineCommandEditor('Reject')).toBe(true);
+    expect(usesInlineCommandEditor('Respond')).toBe(true);
     expect(usesInlineEventEditor('TIMEOUT')).toBe(true);
     expect(usesInlineEventEditor('INCOMING')).toBe(true);
     expect(commandHasPropertiesPanel('MakeCall')).toBe(false);
     expect(commandHasPropertiesPanel('BlindTransfer')).toBe(false);
     expect(commandHasPropertiesPanel('SendDTMF')).toBe(false);
-    expect(commandHasPropertiesPanel('Respond')).toBe(true);
+    expect(commandHasPropertiesPanel('Reject')).toBe(false);
+    expect(commandHasPropertiesPanel('Respond')).toBe(false);
     expect(commandHasPropertiesNumberField('MakeCall')).toBe(false);
     expect(commandHasPropertiesNumberField('BlindTransfer')).toBe(false);
+  });
+
+  it('formats and parses reject response code suggestions', () => {
+    expect(getResponseCodeLabel(486)).toBe('486 Busy Here');
+    expect(getResponseCodeSuggestions()).toContain('480 Temporarily unavailable');
+    expect(getResponseCodeSuggestions()).not.toContain('180 Ringing');
+    expect(parseResponseCodeInput('480')).toBe(480);
+    expect(parseResponseCodeInput('480 Temporarily unavailable')).toBe(480);
+    expect(parseResponseCodeInput('48')).toBeUndefined();
   });
 
   it('hides the properties panel for inline-editor nodes only', () => {
@@ -120,6 +140,15 @@ describe('command-number', () => {
         type: 'command',
         position: { x: 0, y: 0 },
         data: { label: 'SendDTMF', command: 'SendDTMF' },
+      } as any)
+    ).toBe(false);
+
+    expect(
+      nodeHasPropertiesPanel({
+        id: 'reject',
+        type: 'command',
+        position: { x: 0, y: 0 },
+        data: { label: 'Reject', command: 'Reject' },
       } as any)
     ).toBe(false);
 

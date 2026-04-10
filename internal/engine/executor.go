@@ -26,8 +26,8 @@ func sessionKey(instanceID, callID string) string {
 
 const answerResponseDelay = 250 * time.Millisecond
 
-func isSupportedRespondCode(code int) bool {
-	return code >= 100 && code <= 699 && (code < 200 || code >= 300)
+func isSupportedRejectCode(code int) bool {
+	return code >= 400 && code <= 699
 }
 
 func sipResponseReasonPhrase(code int) string {
@@ -501,8 +501,8 @@ func (ex *Executor) executeCommand(ctx context.Context, instanceID string, node 
 		return ex.executeMakeCall(ctx, instanceID, node)
 	case string(SIPCommandAnswer):
 		return ex.executeAnswer(ctx, instanceID, node)
-	case string(SIPCommandRespond):
-		return ex.executeRespond(ctx, instanceID, node)
+	case string(SIPCommandReject), legacySIPCommandRespond:
+		return ex.executeReject(ctx, instanceID, node)
 	case string(SIPCommandRelease):
 		return ex.executeRelease(ctx, instanceID, node)
 	case string(SIPCommandPlayAudio):
@@ -691,46 +691,44 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 	return nil
 }
 
-func (ex *Executor) executeRespond(ctx context.Context, instanceID string, node *GraphNode) error {
+func (ex *Executor) executeReject(ctx context.Context, instanceID string, node *GraphNode) error {
 	responseCode := node.ResponseCode
-	if !isSupportedRespondCode(responseCode) {
+	if !isSupportedRejectCode(responseCode) {
 		if responseCode >= 200 && responseCode < 300 {
-			return fmt.Errorf("Respond does not support 2xx responseCode %d; use Answer", responseCode)
+			return fmt.Errorf("Reject does not support 2xx responseCode %d; use Answer", responseCode)
 		}
-		return fmt.Errorf("Respond requires a provisional (100-199) or non-2xx final (300-699) responseCode")
+		return fmt.Errorf("Reject requires a failure responseCode (400-699)")
 	}
 
 	callID := callIDOrDefault(node)
 	dialog, exists := ex.sessions.GetDialog(instanceID, callID)
 	if !exists {
-		return fmt.Errorf("no incoming dialog to respond for instance %s (callID: %s)", instanceID, callID)
+		return fmt.Errorf("no incoming dialog to reject for instance %s (callID: %s)", instanceID, callID)
 	}
 
 	serverSession, ok := dialog.(*diago.DialogServerSession)
 	if !ok {
-		return fmt.Errorf("Respond requires an incoming dialog for callID %s, got %T", callID, dialog)
+		return fmt.Errorf("Reject requires an incoming dialog for callID %s, got %T", callID, dialog)
 	}
 	if dialogCtx := serverSession.Context(); dialogCtx == nil || dialogCtx.Err() != nil {
 		return fmt.Errorf("incoming dialog already ended for callID %s", callID)
 	}
 	if dialogSIP := serverSession.DialogSIP(); dialogSIP != nil && dialogSIP.LoadState() >= sip.DialogStateConfirmed {
-		return fmt.Errorf("Respond requires a pending incoming dialog for callID %s; use Release for established dialogs", callID)
+		return fmt.Errorf("Reject requires a pending incoming dialog for callID %s; use Release for established dialogs", callID)
 	}
 
 	reasonPhrase := sipResponseReasonPhrase(responseCode)
-	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Respond with %d %s", responseCode, reasonPhrase), "info")
+	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Reject with %d %s", responseCode, reasonPhrase), "info")
 
 	if err := serverSession.Respond(responseCode, reasonPhrase, nil); err != nil {
-		return fmt.Errorf("Respond failed: %w", err)
+		return fmt.Errorf("Reject failed: %w", err)
 	}
-	if responseCode >= 300 {
-		ex.sessions.DeleteDialog(instanceID, callID)
-	}
+	ex.sessions.DeleteDialog(instanceID, callID)
 
 	ex.emitNodeActionLog(
 		node,
 		instanceID,
-		fmt.Sprintf("Respond succeeded (%d %s)", responseCode, reasonPhrase),
+		fmt.Sprintf("Reject succeeded (%d %s)", responseCode, reasonPhrase),
 		"info",
 		WithSIPMessage("sent", "INVITE", responseCode, "", "", ""),
 	)

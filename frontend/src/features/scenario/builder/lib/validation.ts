@@ -1,5 +1,6 @@
 import type { Node, Edge } from '@xyflow/react';
 import { resolveInstanceAssignments } from './instance-assignment';
+import { isRejectCommand } from './command-number';
 
 export interface ValidationError {
   type: 'cycle' | 'isolated' | 'required-field' | 'instance-assignment';
@@ -248,21 +249,18 @@ export function validateRequiredFields(nodes: Node[]): ValidationError[] {
         }
       }
 
-      if (data.command === 'Respond') {
+      if (isRejectCommand(data.command)) {
         if (!Number.isInteger(data.responseCode)) {
           errors.push({
             type: 'required-field',
             nodeId: node.id,
-            message: 'Respond command requires responseCode',
+            message: 'Reject command requires responseCode',
           });
-        } else if (
-          (data.responseCode < 100 || data.responseCode > 699) ||
-          (data.responseCode >= 200 && data.responseCode < 300)
-        ) {
+        } else if (data.responseCode < 400 || data.responseCode > 699) {
           errors.push({
             type: 'required-field',
             nodeId: node.id,
-            message: 'Respond command requires a provisional (100-199) or non-2xx final (300-699) responseCode',
+            message: 'Reject command requires a failure responseCode (400-699)',
           });
         }
       }

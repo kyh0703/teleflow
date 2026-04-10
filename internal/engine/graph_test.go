@@ -772,7 +772,57 @@ func TestParseScenario_PlayAudioFields(t *testing.T) {
 	}
 }
 
-func TestParseScenario_RespondFields(t *testing.T) {
+func TestParseScenario_RejectFields(t *testing.T) {
+	flowJSON := `{
+  "nodes": [
+    {
+      "id": "inst-a",
+      "type": "sipInstance",
+      "position": {"x": 100, "y": 100},
+      "data": {
+        "label": "Instance A",
+        "dn": "100"
+      }
+    },
+    {
+      "id": "cmd-1",
+      "type": "command",
+      "position": {"x": 100, "y": 250},
+      "data": {
+        "command": "Reject",
+        "sipInstanceId": "inst-a",
+        "responseCode": 486
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-1",
+      "source": "inst-a",
+      "target": "cmd-1",
+      "sourceHandle": "success"
+    }
+  ]
+}`
+
+	graph, err := ParseScenario(flowJSON)
+	if err != nil {
+		t.Fatalf("ParseScenario failed: %v", err)
+	}
+
+	cmd1 := graph.Nodes["cmd-1"]
+	if cmd1 == nil {
+		t.Fatal("cmd-1 not found")
+	}
+	if cmd1.Command != "Reject" {
+		t.Fatalf("expected command Reject, got %q", cmd1.Command)
+	}
+	if cmd1.ResponseCode != 486 {
+		t.Fatalf("expected responseCode 486, got %d", cmd1.ResponseCode)
+	}
+}
+
+func TestParseScenario_LegacyRespondAliasNormalizesToReject(t *testing.T) {
 	flowJSON := `{
   "nodes": [
     {
@@ -814,11 +864,8 @@ func TestParseScenario_RespondFields(t *testing.T) {
 	if cmd1 == nil {
 		t.Fatal("cmd-1 not found")
 	}
-	if cmd1.Command != "Respond" {
-		t.Fatalf("expected command Respond, got %q", cmd1.Command)
-	}
-	if cmd1.ResponseCode != 486 {
-		t.Fatalf("expected responseCode 486, got %d", cmd1.ResponseCode)
+	if cmd1.Command != "Reject" {
+		t.Fatalf("expected legacy Respond to normalize to Reject, got %q", cmd1.Command)
 	}
 }
 

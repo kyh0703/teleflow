@@ -146,31 +146,4 @@ describe('CommandProperties', () => {
     fireEvent.change(screen.getByLabelText('Consult Call ID'), { target: { value: 'consult-next' } });
     expect(onUpdate).toHaveBeenLastCalledWith({ consultCallId: 'consult-next' });
   });
-
-  it('renders and updates response code for Respond commands', () => {
-    const onUpdate = vi.fn();
-
-    render(
-      <CommandProperties
-        node={{
-          id: 'cmd-respond',
-          type: 'command',
-          position: { x: 0, y: 0 },
-          data: {
-            label: 'Respond',
-            command: 'Respond',
-            responseCode: 180,
-          },
-        } as any}
-        onUpdate={onUpdate}
-      />
-    );
-
-    expect(screen.getByText('Assigned SIP Number')).toBeInTheDocument();
-    expect(screen.getByLabelText('Response Code')).toHaveValue(180);
-    expect(screen.getByText('Allowed: provisional 100-199 or final reject 300-699.')).toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText('Response Code'), { target: { value: '486' } });
-    expect(onUpdate).toHaveBeenLastCalledWith({ responseCode: 486 });
-  });
 });
