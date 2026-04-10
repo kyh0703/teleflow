@@ -473,6 +473,101 @@ func TestParseScenario_DoesNotBindIncomingNumberToSipInstanceDN(t *testing.T) {
 	}
 }
 
+func TestParseScenario_PreservesExplicitIncomingMatchModeInNodeData(t *testing.T) {
+	flowJSON := `{
+  "nodes": [
+    {
+      "id": "inst-a",
+      "type": "sipInstance",
+      "data": {
+        "label": "Instance A",
+        "dn": "100"
+      }
+    },
+    {
+      "id": "evt-1",
+      "type": "event",
+      "data": {
+        "event": "INCOMING",
+        "matchMode": "any_caller",
+        "number": "4605"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-1",
+      "source": "inst-a",
+      "target": "evt-1",
+      "sourceHandle": "success"
+    }
+  ]
+}`
+
+	graph, err := ParseScenario(flowJSON)
+	if err != nil {
+		t.Fatalf("expected incoming matchMode to parse, got error: %v", err)
+	}
+
+	node := graph.Nodes["evt-1"]
+	if node == nil {
+		t.Fatal("expected evt-1 node to exist")
+	}
+	if got := getStringField(node.Data, "matchMode", ""); got != incomingMatchModeAnyCaller {
+		t.Fatalf("expected incoming matchMode %q in node data, got %q", incomingMatchModeAnyCaller, got)
+	}
+	if node.IncomingNumber != "4605" {
+		t.Fatalf("expected incoming number 4605, got %q", node.IncomingNumber)
+	}
+}
+
+func TestParseScenario_AllowsIncomingWithoutNumberForAnyCallerMode(t *testing.T) {
+	flowJSON := `{
+  "nodes": [
+    {
+      "id": "inst-a",
+      "type": "sipInstance",
+      "data": {
+        "label": "Instance A",
+        "dn": "100"
+      }
+    },
+    {
+      "id": "evt-1",
+      "type": "event",
+      "data": {
+        "event": "INCOMING",
+        "matchMode": "any_caller"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-1",
+      "source": "inst-a",
+      "target": "evt-1",
+      "sourceHandle": "success"
+    }
+  ]
+}`
+
+	graph, err := ParseScenario(flowJSON)
+	if err != nil {
+		t.Fatalf("expected any-caller incoming node to parse, got error: %v", err)
+	}
+
+	node := graph.Nodes["evt-1"]
+	if node == nil {
+		t.Fatal("expected evt-1 node to exist")
+	}
+	if got := getStringField(node.Data, "matchMode", ""); got != incomingMatchModeAnyCaller {
+		t.Fatalf("expected incoming matchMode %q in node data, got %q", incomingMatchModeAnyCaller, got)
+	}
+	if node.IncomingNumber != "" {
+		t.Fatalf("expected empty incoming number, got %q", node.IncomingNumber)
+	}
+}
+
 func TestParseScenario_RejectsCrossInstanceMerge(t *testing.T) {
 	flowJSON := `{
   "nodes": [

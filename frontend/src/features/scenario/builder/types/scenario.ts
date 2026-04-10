@@ -23,6 +23,9 @@ export const EVENT_TYPES = [
   'DTMFReceived',
 ] as const;
 
+export const INCOMING_MATCH_MODES = ['any_caller', 'caller_number'] as const;
+export type IncomingMatchMode = (typeof INCOMING_MATCH_MODES)[number];
+
 // Instance color presets
 export const INSTANCE_COLORS = [
   '#3b82f6', // blue
@@ -86,10 +89,19 @@ export type CommandNode = Node<CommandNodeData, 'command'>;
 export interface EventNodeData extends Record<string, unknown> {
   label: string;
   event: (typeof EVENT_TYPES)[number];
-  number?: string; // for INCOMING: DN/number to wait for
+  number?: string; // for INCOMING: caller number to match when matchMode = caller_number
+  matchMode?: IncomingMatchMode; // for INCOMING: any caller or specific caller number
   callId?: string;
   timeout?: number; // for TIMEOUT event
   expectedDigit?: string; // for DTMFReceived: specific digit to wait for (empty = any digit)
+}
+
+export function normalizeIncomingMatchMode(matchMode: string | undefined, number: string | undefined): IncomingMatchMode {
+  if (matchMode === 'any_caller' || matchMode === 'caller_number') {
+    return matchMode;
+  }
+
+  return typeof number === 'string' && number.trim() !== '' ? 'caller_number' : 'any_caller';
 }
 
 export type EventNode = Node<EventNodeData, 'event'>;

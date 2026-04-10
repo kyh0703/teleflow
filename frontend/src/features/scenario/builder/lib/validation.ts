@@ -1,6 +1,7 @@
 import type { Node, Edge } from '@xyflow/react';
 import { resolveInstanceAssignments } from './instance-assignment';
 import { isRejectCommand } from './command-number';
+import { normalizeIncomingMatchMode } from '../types/scenario';
 
 export interface ValidationError {
   type: 'cycle' | 'isolated' | 'required-field' | 'instance-assignment';
@@ -266,11 +267,13 @@ export function validateRequiredFields(nodes: Node[]): ValidationError[] {
       }
     } else if (node.type === 'event') {
       if (data.event === 'INCOMING') {
-        if (!data.number || data.number.trim() === '') {
+        const incomingMatchMode = normalizeIncomingMatchMode(data.matchMode, data.number);
+
+        if (incomingMatchMode === 'caller_number' && (!data.number || data.number.trim() === '')) {
           errors.push({
             type: 'required-field',
             nodeId: node.id,
-            message: 'INCOMING event requires a Number',
+            message: 'INCOMING event requires a caller number when caller filter is enabled',
           });
         }
 
