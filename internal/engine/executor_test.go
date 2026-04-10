@@ -104,23 +104,107 @@ func TestSessionStore_MultiDialogIsolation(t *testing.T) {
 
 func TestMatchesIncomingNumber(t *testing.T) {
 	tests := []struct {
-		name     string
-		expected string
-		fromUser string
-		matched  bool
+		name      string
+		matchMode string
+		expected  string
+		fromUser  string
+		matched   bool
 	}{
-		{name: "empty expected accepts any caller", expected: "", fromUser: "4605", matched: true},
-		{name: "exact caller match", expected: "4605", fromUser: "4605", matched: true},
-		{name: "trimmed caller match", expected: "4605", fromUser: " 4605 ", matched: true},
-		{name: "different caller rejected", expected: "4605", fromUser: "9999", matched: false},
+		{name: "legacy empty expected accepts any caller", expected: "", fromUser: "4605", matched: true},
+		{name: "legacy exact caller match", expected: "4605", fromUser: "4605", matched: true},
+		{name: "legacy trimmed caller match", expected: "4605", fromUser: " 4605 ", matched: true},
+		{name: "legacy different caller rejected", expected: "4605", fromUser: "9999", matched: false},
+		{name: "explicit any caller accepts stale number", matchMode: incomingMatchModeAnyCaller, expected: "4605", fromUser: "9999", matched: true},
+		{name: "explicit caller mode rejects missing number", matchMode: incomingMatchModeCallerNumber, expected: "", fromUser: "4605", matched: false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := matchesIncomingNumber(tt.expected, tt.fromUser); got != tt.matched {
-				t.Fatalf("matchesIncomingNumber(%q, %q) = %v, want %v", tt.expected, tt.fromUser, got, tt.matched)
+			if got := matchesIncomingNumber(tt.matchMode, tt.expected, tt.fromUser); got != tt.matched {
+				t.Fatalf("matchesIncomingNumber(%q, %q, %q) = %v, want %v", tt.matchMode, tt.expected, tt.fromUser, got, tt.matched)
 			}
 		})
+	}
+}
+
+func TestIncomingMatchModeForNodeUsesLegacyNumberWhenDataMissing(t *testing.T) {
+	node := &GraphNode{
+		IncomingNumber: "4605",
+	}
+
+	if got := incomingMatchModeForNode(node); got != incomingMatchModeCallerNumber {
+		t.Fatalf("incomingMatchModeForNode() = %q, want %q", got, incomingMatchModeCallerNumber)
+	}
+}
+
+func TestExecuteIncomingSkipsUnexpectedCallerUntilMatchArrives(t *testing.T) {
+	ex, emitter := newTestExecutor(t)
+	ex.im.instances["inst-1"] = &ManagedInstance{
+		Config:     SipInstanceConfig{ID: "inst-1", DN: "4603"},
+		incomingCh: make(chan *diago.DialogServerSession, 2),
+	}
+
+	unexpectedDialog, unexpectedTx := newTestInboundServerDialog(t, "9999", "4603", "incoming-unexpected", nil)
+	matchingDialog, _ := newTestInboundServerDialog(t, "4605", "4603", "incoming-match", nil)
+	ex.im.instances["inst-1"].incomingCh <- unexpectedDialog
+	ex.im.instances["inst-1"].incomingCh <- matchingDialog
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+
+	node := &GraphNode{
+		ID:             "evt-incoming",
+		Type:           "event",
+		Event:          string(eventhandler.SIPEventIncoming),
+		InstanceID:     "inst-1",
+		CallID:         "filtered-call",
+		IncomingNumber: "4605",
+		Data: map[string]interface{}{
+			"matchMode": incomingMatchModeCallerNumber,
+		},
+	}
+
+	if err := ex.executeIncoming(ctx, "inst-1", node, time.Second); err != nil {
+		t.Fatalf("executeIncoming failed: %v", err)
+	}
+
+	storedDialog, exists := ex.sessions.GetDialog("inst-1", "filtered-call")
+	if !exists {
+		t.Fatal("expected matched incoming dialog to be stored")
+	}
+	if storedDialog != matchingDialog {
+		t.Fatalf("expected matched dialog to be stored, got %T", storedDialog)
+	}
+
+	deadline := time.Now().Add(time.Second)
+	for len(unexpectedTx.Result()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	responses := unexpectedTx.Result()
+	if len(responses) == 0 {
+		t.Fatal("expected unexpected incoming dialog to be rejected")
+	}
+	if responses[len(responses)-1].StatusCode != sip.StatusTemporarilyUnavailable {
+		t.Fatalf("expected unexpected incoming dialog to receive 480, got %d", responses[len(responses)-1].StatusCode)
+	}
+
+	var foundIgnoreLog bool
+	var foundSuccessLog bool
+	for _, event := range emitter.GetEventsByName(EventActionLog) {
+		message, _ := event.Data["message"].(string)
+		if strings.Contains(message, "Ignoring incoming call from 9999 while waiting for caller 4605") {
+			foundIgnoreLog = true
+		}
+		if strings.Contains(message, "INCOMING event received from 4605 (callID: filtered-call)") {
+			foundSuccessLog = true
+		}
+	}
+	if !foundIgnoreLog {
+		t.Fatal("missing ignore log for unexpected caller")
+	}
+	if !foundSuccessLog {
+		t.Fatal("missing success log for matching caller")
 	}
 }
 
