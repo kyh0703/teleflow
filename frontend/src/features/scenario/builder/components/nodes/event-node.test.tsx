@@ -88,6 +88,8 @@ describe('EventNode', () => {
     );
 
     expect(screen.getByLabelText('INCOMING delay')).toHaveValue(10000);
+    expect(screen.getByLabelText('INCOMING match mode')).toHaveValue('any_caller');
+    expect(screen.queryByLabelText('INCOMING caller number')).not.toBeInTheDocument();
   });
 
   it('clamps non-positive timeout input to 1 millisecond', () => {
@@ -113,11 +115,51 @@ describe('EventNode', () => {
     });
   });
 
-  it('renders inline editors for incoming number and timeout', () => {
+  it('renders inline editors for incoming caller filter and timeout', () => {
     render(
       <EventNode
         {...({
           id: 'evt-2',
+          type: 'event',
+          selected: false,
+          data: {
+            label: 'Incoming',
+            event: 'INCOMING',
+            matchMode: 'caller_number',
+            number: '4300',
+            timeout: 5000,
+          },
+        } as any)}
+      />
+    );
+
+    expect(screen.getByLabelText('INCOMING match mode')).toHaveValue('caller_number');
+    expect(screen.getByLabelText('INCOMING caller number')).toHaveValue('4300');
+    expect(screen.getByLabelText('INCOMING delay')).toHaveValue(5000);
+
+    fireEvent.change(screen.getByLabelText('INCOMING caller number'), { target: { value: '4605' } });
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('evt-2', {
+      matchMode: 'caller_number',
+      number: '4605',
+    });
+
+    fireEvent.change(screen.getByLabelText('INCOMING match mode'), { target: { value: 'any_caller' } });
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('evt-2', {
+      matchMode: 'any_caller',
+    });
+
+    fireEvent.change(screen.getByLabelText('INCOMING delay'), { target: { value: '1200' } });
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('evt-2', {
+      timeout: 1200,
+    });
+    expect(state.nodeShellProps[state.nodeShellProps.length - 1]?.summary).toBeNull();
+  });
+
+  it('keeps caller-number mode sticky when editing a legacy incoming filter', () => {
+    render(
+      <EventNode
+        {...({
+          id: 'evt-legacy',
           type: 'event',
           selected: false,
           data: {
@@ -130,19 +172,14 @@ describe('EventNode', () => {
       />
     );
 
-    expect(screen.getByLabelText('INCOMING number')).toHaveValue('4300');
-    expect(screen.getByLabelText('INCOMING delay')).toHaveValue(5000);
+    expect(screen.getByLabelText('INCOMING match mode')).toHaveValue('caller_number');
+    expect(screen.getByLabelText('INCOMING caller number')).toHaveValue('4300');
 
-    fireEvent.change(screen.getByLabelText('INCOMING number'), { target: { value: '4605' } });
-    expect(state.updateNodeData).toHaveBeenLastCalledWith('evt-2', {
-      number: '4605',
+    fireEvent.change(screen.getByLabelText('INCOMING caller number'), { target: { value: '' } });
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('evt-legacy', {
+      matchMode: 'caller_number',
+      number: '',
     });
-
-    fireEvent.change(screen.getByLabelText('INCOMING delay'), { target: { value: '1200' } });
-    expect(state.updateNodeData).toHaveBeenLastCalledWith('evt-2', {
-      timeout: 1200,
-    });
-    expect(state.nodeShellProps[state.nodeShellProps.length - 1]?.summary).toBeNull();
   });
 
   it('keeps summary rendering for non-inline events', () => {
@@ -162,7 +199,7 @@ describe('EventNode', () => {
     );
 
     expect(screen.queryByLabelText('TIMEOUT delay')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('INCOMING number')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('INCOMING caller number')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('INCOMING delay')).not.toBeInTheDocument();
     expect(screen.getByText('Expect 5')).toBeInTheDocument();
   });
@@ -184,6 +221,6 @@ describe('EventNode', () => {
 
     expect(screen.getByText('Connected')).toBeInTheDocument();
     expect(screen.queryByLabelText('TIMEOUT delay')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('INCOMING number')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('INCOMING caller number')).not.toBeInTheDocument();
   });
 });

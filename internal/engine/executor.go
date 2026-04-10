@@ -26,6 +26,11 @@ func sessionKey(instanceID, callID string) string {
 
 const answerResponseDelay = 250 * time.Millisecond
 
+const (
+	incomingMatchModeAnyCaller    = "any_caller"
+	incomingMatchModeCallerNumber = "caller_number"
+)
+
 func isSupportedRespondCode(code int) bool {
 	return code >= 100 && code <= 699 && (code < 200 || code >= 300)
 }
@@ -897,8 +902,8 @@ func (ex *Executor) executeIncoming(ctx context.Context, instanceID string, node
 		select {
 		case inDialog := <-instance.incomingCh:
 			fromUser := inDialog.FromUser()
-			if !matchesIncomingNumber(node.IncomingNumber, fromUser) {
-				ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Ignoring incoming call from %s while waiting for %s", fromUser, node.IncomingNumber), "info")
+			if !matchesIncomingNumber(incomingMatchModeForNode(node), node.IncomingNumber, fromUser) {
+				ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Ignoring incoming call from %s while %s", fromUser, describeIncomingExpectation(incomingMatchModeForNode(node), node.IncomingNumber)), "info")
 				go func(dialog *diago.DialogServerSession, caller string) {
 					dialogCtx := dialog.Context()
 					if dialogCtx == nil || dialogCtx.Err() != nil {
@@ -934,13 +939,61 @@ func rejectUnexpectedIncomingDialog(dialog *diago.DialogServerSession) error {
 	return dialog.Hangup(ctx)
 }
 
-func matchesIncomingNumber(expected, fromUser string) bool {
-	expected = strings.TrimSpace(expected)
-	if expected == "" {
+func matchesIncomingNumber(matchMode, expected, fromUser string) bool {
+	switch normalizeIncomingMatchMode(matchMode, expected) {
+	case incomingMatchModeAnyCaller:
 		return true
+	case incomingMatchModeCallerNumber:
+		expected = strings.TrimSpace(expected)
+		if expected == "" {
+			return false
+		}
+		return expected == strings.TrimSpace(fromUser)
+	default:
+		return false
 	}
+}
 
-	return expected == strings.TrimSpace(fromUser)
+func incomingMatchModeForNode(node *GraphNode) string {
+	if node == nil {
+		return normalizeIncomingMatchMode("", "")
+	}
+	if node.Data == nil {
+		return normalizeIncomingMatchMode("", node.IncomingNumber)
+	}
+	return normalizeIncomingMatchMode(getStringField(node.Data, "matchMode", ""), node.IncomingNumber)
+}
+
+func normalizeIncomingMatchMode(rawMode, incomingNumber string) string {
+	switch strings.TrimSpace(rawMode) {
+	case incomingMatchModeAnyCaller:
+		return incomingMatchModeAnyCaller
+	case incomingMatchModeCallerNumber:
+		return incomingMatchModeCallerNumber
+	case "":
+		if strings.TrimSpace(incomingNumber) != "" {
+			return incomingMatchModeCallerNumber
+		}
+		return incomingMatchModeAnyCaller
+	default:
+		if strings.TrimSpace(incomingNumber) != "" {
+			return incomingMatchModeCallerNumber
+		}
+		return incomingMatchModeAnyCaller
+	}
+}
+
+func describeIncomingExpectation(matchMode, expected string) string {
+	switch normalizeIncomingMatchMode(matchMode, expected) {
+	case incomingMatchModeCallerNumber:
+		expected = strings.TrimSpace(expected)
+		if expected == "" {
+			return "waiting for a specific caller"
+		}
+		return fmt.Sprintf("waiting for caller %s", expected)
+	default:
+		return "waiting for any caller"
+	}
 }
 
 // executeDisconnected는 DISCONNECTED 이벤트를 대기한다

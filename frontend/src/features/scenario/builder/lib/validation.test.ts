@@ -131,6 +131,47 @@ describe('validateRequiredFields', () => {
     );
   });
 
+  it('accepts any-caller incoming nodes without a number', () => {
+    const errors = validateRequiredFields([
+      {
+        id: 'incoming-any',
+        type: 'event',
+        position: { x: 0, y: 0 },
+        data: {
+          event: 'INCOMING',
+          matchMode: 'any_caller',
+          timeout: 1000,
+        },
+      },
+    ]);
+
+    expect(errors).toEqual([]);
+  });
+
+  it('requires a caller number only when caller-number mode is selected', () => {
+    const errors = validateRequiredFields([
+      {
+        id: 'incoming-filtered',
+        type: 'event',
+        position: { x: 0, y: 0 },
+        data: {
+          event: 'INCOMING',
+          matchMode: 'caller_number',
+          timeout: 1000,
+        },
+      },
+    ]);
+
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          nodeId: 'incoming-filtered',
+          message: 'INCOMING event requires a caller number when caller filter is enabled',
+        }),
+      ])
+    );
+  });
+
   it('requires a SIP response code for Respond', () => {
     const errors = validateRequiredFields([
       {

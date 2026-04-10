@@ -142,12 +142,16 @@ SIP 통화에서 특정 이벤트를 대기합니다.
 
 | Event | 설명 | 주요 속성 |
 |-------|------|----------|
-| **INCOMING** | 수신 통화 대기 | `callId`, `timeout` |
+| **INCOMING** | 수신 통화 대기 | `callId`, `timeout`, optional `matchMode`, optional `number` |
 | **DISCONNECTED** | 상대방 통화 종료 대기 | `callId`, `timeout` |
 | **RINGING** | 180 Ringing 수신 대기 | `callId` |
 | **HELD / RETRIEVED / TRANSFERRED** | SIP 상태 변화 대기 | `callId`, `timeout` |
 | **TIMEOUT** | 지정 시간만큼 대기 (딜레이) | `timeout` |
 | **DTMFReceived** | DTMF tone 수신 대기 | `callId`, `expectedDigit`, `timeout` |
+
+- `INCOMING`은 연결된 SIP Instance에서 inbound INVITE를 기다리는 이벤트입니다. caller filter를 비우면 아무 발신자나 허용하고, `matchMode: "caller_number"`와 `number`를 주면 해당 caller number만 통과시킵니다.
+- `INCOMING.number`는 called DN이나 SIP Instance ownership을 정하는 값이 아니라 caller filter 값입니다. 어떤 인스턴스가 대기할지는 그래프 연결과 `Assigned SIP Number`가 결정합니다.
+- legacy scenario처럼 `matchMode` 없이 `number`만 저장된 경우에도 기존과 동일하게 caller-number filter로 해석됩니다.
 
 ### 노드 연결
 
@@ -250,7 +254,7 @@ ARS/IVR 시스템에 전화를 걸어 메뉴를 탐색하는 시나리오:
                                    (option1.wav) (retry.wav)
 ```
 
-1. `INCOMING`으로 수신 통화 대기
+1. `INCOMING`으로 수신 통화 대기 (`Any caller` 또는 특정 caller number filter)
 2. `Answer`로 통화 응답
 3. `PlayAudio`로 안내 멘트 재생
 4. `DTMFReceived`로 digit "1" 수신 대기
