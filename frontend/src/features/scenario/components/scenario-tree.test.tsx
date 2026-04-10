@@ -135,14 +135,14 @@ describe('ScenarioTree flow persistence', () => {
       {
         id: 'scenario-1',
         name: 'Scenario 1',
-        created_at: '2026-04-08T09:00:00.000Z',
-        updated_at: '2026-04-09T09:00:00.000Z',
+        created_at: '2026-04-09T09:00:00Z',
+        updated_at: '2026-04-09T11:00:00Z',
       },
       {
         id: 'scenario-2',
         name: 'Scenario 2',
-        created_at: '2026-04-07T09:00:00.000Z',
-        updated_at: '2026-04-08T09:00:00.000Z',
+        created_at: '2026-04-09T09:30:00Z',
+        updated_at: '2026-04-09T10:00:00Z',
       },
     ])
   })
@@ -174,7 +174,7 @@ describe('ScenarioTree flow persistence', () => {
     })
   })
 
-  it('renders compact header action buttons for create and sort', async () => {
+  it('renders the new scenario button as an icon-only action', async () => {
     render(<ScenarioTree />)
 
     const createButton = await screen.findByRole('button', { name: 'New Scenario' })
@@ -183,48 +183,73 @@ describe('ScenarioTree flow persistence', () => {
     expect(createButton.className).toContain('h-8')
     expect(createButton.className).toContain('w-8')
     expect(createButton.className).toContain('border-transparent')
-    expect(createButton.className).toContain('hover:border-border')
-    expect(createButton.className).not.toContain('w-full')
+    expect(createButton.className).toContain('hover:bg-muted/70')
+    expect(createButton).not.toHaveTextContent('New Scenario')
     expect(sortButton.className).toContain('h-8')
     expect(sortButton.className).toContain('w-8')
   })
 
-  it('toggles the scenario list order between recent first and name', async () => {
-    mocks.currentScenarioId = 'scenario-a'
+  it('opens a sort dropdown and applies the selected sort criteria', async () => {
+    mocks.currentScenarioId = 'scenario-1'
     mocks.listScenarios.mockResolvedValue([
       {
-        id: 'scenario-a',
-        name: 'Zulu Scenario',
-        created_at: '2026-04-08T09:00:00.000Z',
-        updated_at: '2026-04-10T09:00:00.000Z',
+        id: 'scenario-1',
+        name: 'Charlie',
+        created_at: '2026-04-09T09:00:00Z',
+        updated_at: '2026-04-09T12:00:00Z',
       },
       {
-        id: 'scenario-b',
-        name: 'Alpha Scenario',
-        created_at: '2026-04-07T09:00:00.000Z',
-        updated_at: '2026-04-09T09:00:00.000Z',
+        id: 'scenario-2',
+        name: 'Alpha',
+        created_at: '2026-04-09T09:30:00Z',
+        updated_at: '2026-04-09T11:00:00Z',
+      },
+      {
+        id: 'scenario-3',
+        name: 'Bravo',
+        created_at: '2026-04-09T10:00:00Z',
+        updated_at: '2026-04-09T10:30:00Z',
       },
     ])
 
     render(<ScenarioTree />)
 
-    await screen.findByText('Alpha Scenario')
-
     const sortButton = screen.getByRole('button', { name: 'Sort scenarios' })
-    const getScenarioNames = () => screen.getAllByText(/Scenario$/).map((node) => node.textContent)
+    await screen.findByText('Charlie')
+    const getScenarioNames = () => screen.getAllByText(/^(Charlie|Alpha|Bravo)$/).map((node) => node.textContent)
 
-    expect(getScenarioNames()).toEqual(['Zulu Scenario', 'Alpha Scenario'])
-    expect(sortButton).toHaveAttribute('aria-pressed', 'false')
+    const openSortMenu = () => {
+      fireEvent.pointerDown(sortButton, { button: 0 })
+    }
 
-    fireEvent.click(sortButton)
+    const selectSortMode = async (label: string) => {
+      openSortMenu()
+      fireEvent.click(await screen.findByRole('menuitemradio', { name: label }))
+    }
 
-    expect(getScenarioNames()).toEqual(['Alpha Scenario', 'Zulu Scenario'])
-    expect(sortButton).toHaveAttribute('aria-pressed', 'true')
+    expect(getScenarioNames()).toEqual(['Charlie', 'Alpha', 'Bravo'])
+    expect(sortButton).toHaveAttribute('title', 'Sort scenarios (Updated (Newest))')
 
-    fireEvent.click(sortButton)
+    openSortMenu()
+    expect(await screen.findByRole('menuitemradio', { name: 'Updated (Newest)' })).toHaveAttribute('data-state', 'checked')
+    expect(screen.getByRole('menuitemradio', { name: 'Created (Oldest)' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Updated (Newest)' }))
 
-    expect(getScenarioNames()).toEqual(['Zulu Scenario', 'Alpha Scenario'])
-    expect(sortButton).toHaveAttribute('aria-pressed', 'false')
+    await selectSortMode('Name (A-Z)')
+    expect(getScenarioNames()).toEqual(['Alpha', 'Bravo', 'Charlie'])
+    expect(sortButton).toHaveAttribute('title', 'Sort scenarios (Name (A-Z))')
+
+    await selectSortMode('Name (Z-A)')
+    expect(getScenarioNames()).toEqual(['Charlie', 'Bravo', 'Alpha'])
+
+    await selectSortMode('Updated (Oldest)')
+    expect(getScenarioNames()).toEqual(['Bravo', 'Alpha', 'Charlie'])
+
+    await selectSortMode('Created (Newest)')
+    expect(getScenarioNames()).toEqual(['Bravo', 'Alpha', 'Charlie'])
+
+    await selectSortMode('Created (Oldest)')
+    expect(getScenarioNames()).toEqual(['Charlie', 'Alpha', 'Bravo'])
   })
 
   it('does not create a new scenario when saving the current one fails', async () => {
