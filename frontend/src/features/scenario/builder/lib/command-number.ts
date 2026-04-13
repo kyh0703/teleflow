@@ -5,7 +5,7 @@ import type { CommandNodeData } from '../types/scenario';
 const NUMBER_COMMANDS = new Set(['MakeCall', 'BlindTransfer']);
 const REJECT_COMMAND_ALIASES = new Set(['Reject', 'Respond']);
 const INLINE_EDITOR_COMMANDS = new Set(['MakeCall', 'BlindTransfer', 'SendDTMF', 'Reject', 'Respond']);
-const INLINE_EDITOR_EVENTS = new Set(['TIMEOUT', 'INCOMING']);
+const INLINE_EDITOR_EVENTS = new Set(['Timeout', 'Incoming']);
 const RESPONSE_CODE_OPTIONS = [
   { code: 400, reasonPhrase: 'Bad Request' },
   { code: 401, reasonPhrase: 'Unauthorized' },

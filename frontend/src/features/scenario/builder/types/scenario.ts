@@ -7,20 +7,20 @@ export const NODE_CATEGORIES = {
   EVENT: 'event',
 } as const;
 
-// Command types (MVP Phase 2 + v1.2 Hold/Retrieve/BlindTransfer + v1.3 MuteTransfer UI)
-export const COMMAND_TYPES = ['MakeCall', 'Answer', 'Reject', 'Release', 'PlayAudio', 'SendDTMF', 'Hold', 'Retrieve', 'BlindTransfer', 'MuteTransfer'] as const;
+// Command types (MVP Phase 2 + inbound ringing + v1.2 Hold/Retrieve/BlindTransfer + v1.3 MuteTransfer UI)
+export const COMMAND_TYPES = ['MakeCall', 'Answer', 'Ringing', 'Reject', 'Release', 'PlayAudio', 'SendDTMF', 'Hold', 'Retrieve', 'BlindTransfer', 'MuteTransfer'] as const;
 
 // Event types (backend-supported set)
 export const EVENT_TYPES = [
-  'INCOMING',
-  'DISCONNECTED',
-  'RINGING',
-  'CONNECTED',
-  'TIMEOUT',
-  'HELD',
-  'RETRIEVED',
-  'TRANSFERRED',
-  'DTMFReceived',
+  'Incoming',
+  'Disconnected',
+  'Alerted',
+  'Connected',
+  'Timeout',
+  'Held',
+  'Retrieved',
+  'Transferred',
+  'DtmfReceived',
 ] as const;
 
 export const INCOMING_MATCH_MODES = ['any_caller', 'caller_number'] as const;
@@ -83,7 +83,7 @@ export interface CommandNodeData extends Record<string, unknown> {
   targetUri?: string; // for MakeCall
   timeout?: number; // milliseconds
   responseCode?: number; // for Reject: SIP failure response code to send for pending inbound dialogs
-  filePath?: string; // for PlayAudio WAV file absolute path
+  filePath?: string; // for PlayAudio / Ringing: WAV file absolute path
   playbackMode?: (typeof PLAY_AUDIO_PLAYBACK_MODES)[number]; // for PlayAudio playback intent
   digits?: string; // for SendDTMF: DTMF digit string (e.g. "1234*#")
   intervalMs?: number; // for SendDTMF: interval between digits in milliseconds (default 100)
@@ -99,11 +99,11 @@ export type CommandNode = Node<CommandNodeData, 'command'>;
 export interface EventNodeData extends Record<string, unknown> {
   label: string;
   event: (typeof EVENT_TYPES)[number];
-  number?: string; // for INCOMING: caller number to match when matchMode = caller_number
-  matchMode?: IncomingMatchMode; // for INCOMING: any caller or specific caller number
+  number?: string; // for Incoming: caller number to match when matchMode = caller_number
+  matchMode?: IncomingMatchMode; // for Incoming: any caller or specific caller number
   callId?: string;
-  timeout?: number; // for TIMEOUT event
-  expectedDigit?: string; // for DTMFReceived: specific digit to wait for (empty = any digit)
+  timeout?: number; // for Timeout event
+  expectedDigit?: string; // for DtmfReceived: specific digit to wait for (empty = any digit)
 }
 
 export function normalizeIncomingMatchMode(matchMode: string | undefined, number: string | undefined): IncomingMatchMode {

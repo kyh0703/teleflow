@@ -99,7 +99,7 @@ describe('PropertiesPanel', () => {
         id: 'evt-1',
         type: 'event',
         position: { x: 0, y: 0 },
-        data: { label: 'Held', event: 'HELD' },
+        data: { label: 'Held', event: 'Held' },
       },
     ];
     state.selectedNodeId = 'evt-1';
@@ -115,7 +115,7 @@ describe('PropertiesPanel', () => {
         id: 'evt-1',
         type: 'event',
         position: { x: 0, y: 0 },
-        data: { label: 'Incoming', event: 'INCOMING', number: '4300' },
+        data: { label: 'Incoming', event: 'Incoming', number: '4300' },
       },
     ];
     state.selectedNodeId = 'evt-1';
@@ -131,7 +131,7 @@ describe('PropertiesPanel', () => {
         id: 'evt-1',
         type: 'event',
         position: { x: 0, y: 0 },
-        data: { label: 'Timeout', event: 'TIMEOUT', timeout: 5000 },
+        data: { label: 'Timeout', event: 'Timeout', timeout: 5000 },
       },
     ];
     state.selectedNodeId = 'evt-1';

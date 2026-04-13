@@ -107,7 +107,7 @@ describe('validateRequiredFields', () => {
         type: 'event',
         position: { x: 0, y: 0 },
         data: {
-          event: 'INCOMING',
+          event: 'Incoming',
           number: '4605',
           timeout: 0,
         },
@@ -118,7 +118,7 @@ describe('validateRequiredFields', () => {
       expect.arrayContaining([
         expect.objectContaining({
           nodeId: 'incoming-1',
-          message: 'INCOMING event requires a positive timeout value',
+          message: 'Incoming event requires a positive timeout value',
         }),
       ])
     );
@@ -138,7 +138,7 @@ describe('validateRequiredFields', () => {
         type: 'event',
         position: { x: 0, y: 0 },
         data: {
-          event: 'INCOMING',
+          event: 'Incoming',
           matchMode: 'any_caller',
           timeout: 1000,
         },
@@ -155,7 +155,7 @@ describe('validateRequiredFields', () => {
         type: 'event',
         position: { x: 0, y: 0 },
         data: {
-          event: 'INCOMING',
+          event: 'Incoming',
           matchMode: 'caller_number',
           timeout: 1000,
         },
@@ -166,7 +166,7 @@ describe('validateRequiredFields', () => {
       expect.arrayContaining([
         expect.objectContaining({
           nodeId: 'incoming-filtered',
-          message: 'INCOMING event requires a caller number when caller filter is enabled',
+          message: 'Incoming event requires a caller number when caller filter is enabled',
         }),
       ])
     );
@@ -231,6 +231,30 @@ describe('validateRequiredFields', () => {
 
     expect(errors).toEqual([]);
   });
+
+  it('accepts Ringing with or without an early media file', () => {
+    const errors = validateRequiredFields([
+      {
+        id: 'ringing-empty',
+        type: 'command',
+        position: { x: 0, y: 0 },
+        data: {
+          command: 'Ringing',
+        },
+      },
+      {
+        id: 'ringing-file',
+        type: 'command',
+        position: { x: 0, y: 0 },
+        data: {
+          command: 'Ringing',
+          filePath: '/tmp/ringback.wav',
+        },
+      },
+    ]);
+
+    expect(errors).toEqual([]);
+  });
 });
 
 describe('validateInstanceAssignments', () => {
@@ -247,7 +271,7 @@ describe('validateInstanceAssignments', () => {
           id: 'evt-1',
           type: 'event',
           position: { x: 0, y: 0 },
-          data: { event: 'INCOMING', number: '100' },
+          data: { event: 'Incoming', number: '100' },
         },
         {
           id: 'cmd-1',

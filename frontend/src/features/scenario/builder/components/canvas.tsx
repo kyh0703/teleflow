@@ -126,7 +126,7 @@ export function Canvas() {
         command: commandName,
       };
     } else if (dragType.startsWith('event-')) {
-      // Parse event name from type string (e.g., 'event-INCOMING' -> 'INCOMING')
+      // Parse event name from type string (e.g., 'event-Incoming' -> 'Incoming')
       const eventName = dragType.replace('event-', '');
       nodeType = 'event';
       nodeData = {

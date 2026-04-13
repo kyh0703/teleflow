@@ -36,7 +36,7 @@ func TestExecuteChain_BasicSuccess(t *testing.T) {
 		ID:         "node2",
 		Type:       "event",
 		InstanceID: "inst1",
-		Event:      string(eventhandler.SIPEventRinging),
+		Event:      string(eventhandler.SIPEventAlerted),
 		Timeout:    5 * time.Second,
 	}
 
@@ -196,7 +196,7 @@ func TestExecuteIncomingSkipsUnexpectedCallerUntilMatchArrives(t *testing.T) {
 		if strings.Contains(message, "Ignoring incoming call from 9999 while waiting for caller 4605") {
 			foundIgnoreLog = true
 		}
-		if strings.Contains(message, "INCOMING event received from 4605 (callID: filtered-call)") {
+		if strings.Contains(message, "Incoming event received from 4605 (callID: filtered-call)") {
 			foundSuccessLog = true
 		}
 	}
@@ -222,7 +222,7 @@ func TestExecuteChain_FailureBranch(t *testing.T) {
 		ID:         "nodeSuccess",
 		Type:       "event",
 		InstanceID: "inst1",
-		Event:      string(eventhandler.SIPEventRinging),
+		Event:      string(eventhandler.SIPEventAlerted),
 	}
 
 	nodeFailure := &GraphNode{
@@ -991,6 +991,125 @@ func TestExecuteReject_SendsFailureResponseAndDeletesDialog(t *testing.T) {
 	}
 }
 
+func TestExecuteRinging_Sends180AndKeepsDialog(t *testing.T) {
+	ex, emitter := newTestExecutor(t)
+
+	dialog, tx := newTestInboundServerDialog(t, "4604", "4603", "ringing-180", nil)
+	ex.sessions.StoreDialog("inst-1", defaultCallID, dialog)
+
+	node := &GraphNode{
+		ID:      "cmd-ringing",
+		Type:    "command",
+		Command: string(SIPCommandRinging),
+	}
+
+	if err := ex.executeRinging(context.Background(), "inst-1", node); err != nil {
+		t.Fatalf("executeRinging failed: %v", err)
+	}
+
+	responses := tx.Result()
+	if len(responses) == 0 {
+		t.Fatal("expected SIP response to be recorded")
+	}
+	response := responses[len(responses)-1]
+	if response.StatusCode != sip.StatusRinging {
+		t.Fatalf("expected 180 Ringing, got %d", response.StatusCode)
+	}
+	if _, exists := ex.sessions.GetDialog("inst-1", defaultCallID); !exists {
+		t.Fatal("expected ringing to keep the stored dialog")
+	}
+
+	foundSuccess := false
+	for _, event := range emitter.GetEventsByName(EventActionLog) {
+		if event.Data["nodeId"] != "cmd-ringing" || event.Data["message"] != "Ringing succeeded (180 Ringing)" {
+			continue
+		}
+		sipMsg, _ := event.Data["sipMessage"].(map[string]interface{})
+		if sipMsg["method"] != "INVITE" || sipMsg["responseCode"] != sip.StatusRinging {
+			t.Fatalf("unexpected sipMessage payload: %#v", sipMsg)
+		}
+		foundSuccess = true
+	}
+	if !foundSuccess {
+		t.Fatal("missing Ringing success action log")
+	}
+}
+
+func TestExecuteRinging_Sends183WithSDPWhenFileSelected(t *testing.T) {
+	ex, emitter := newTestExecutor(t)
+	ex.im.instances["inst-1"] = &ManagedInstance{
+		Config: SipInstanceConfig{
+			ID:     "inst-1",
+			DN:     "4603",
+			Codecs: []string{"PCMU", "PCMA"},
+		},
+	}
+
+	remoteSDP := []byte("v=0\r\n" +
+		"o=- 0 0 IN IP4 127.0.0.1\r\n" +
+		"s=-\r\n" +
+		"c=IN IP4 127.0.0.1\r\n" +
+		"t=0 0\r\n" +
+		"m=audio 4000 RTP/AVP 0 8 101\r\n" +
+		"a=rtpmap:0 PCMU/8000\r\n" +
+		"a=rtpmap:8 PCMA/8000\r\n" +
+		"a=rtpmap:101 telephone-event/8000\r\n" +
+		"a=fmtp:101 0-16\r\n" +
+		"a=sendrecv\r\n")
+
+	dialog, tx := newTestInboundServerDialog(t, "4604", "4603", "ringing-183", remoteSDP)
+	ex.sessions.StoreDialog("inst-1", defaultCallID, dialog)
+
+	node := &GraphNode{
+		ID:       "cmd-ringing-early",
+		Type:     "command",
+		Command:  string(SIPCommandRinging),
+		FilePath: "/home/overthinker/go/pkg/mod/github.com/emiago/diago@v0.28.0/testdata/files/demo-echodone.wav",
+	}
+
+	if err := ex.executeRinging(context.Background(), "inst-1", node); err != nil {
+		t.Fatalf("executeRinging with file failed: %v", err)
+	}
+
+	responses := tx.Result()
+	if len(responses) == 0 {
+		t.Fatal("expected SIP response to be recorded")
+	}
+	response := responses[len(responses)-1]
+	if response.StatusCode != sip.StatusSessionInProgress {
+		t.Fatalf("expected 183 Session Progress, got %d", response.StatusCode)
+	}
+	contentType := response.ContentType()
+	if contentType == nil || contentType.Value() != "application/sdp" {
+		t.Fatalf("expected application/sdp response, got %v", contentType)
+	}
+	if len(response.Body()) == 0 {
+		t.Fatal("expected SDP body in 183 response")
+	}
+	if _, exists := ex.sessions.GetDialog("inst-1", defaultCallID); !exists {
+		t.Fatal("expected early media ringing to keep the stored dialog")
+	}
+
+	foundSuccess := false
+	for _, event := range emitter.GetEventsByName(EventActionLog) {
+		if event.Data["nodeId"] != "cmd-ringing-early" {
+			continue
+		}
+		message, _ := event.Data["message"].(string)
+		if !strings.Contains(message, "Ringing succeeded (183 Session Progress + SDP") {
+			continue
+		}
+		sipMsg, _ := event.Data["sipMessage"].(map[string]interface{})
+		if sipMsg["method"] != "INVITE" || sipMsg["responseCode"] != sip.StatusSessionInProgress {
+			t.Fatalf("unexpected sipMessage payload: %#v", sipMsg)
+		}
+		foundSuccess = true
+	}
+	if !foundSuccess {
+		t.Fatal("missing early media Ringing success action log")
+	}
+}
+
 func TestExecuteReject_Rejects2xxResponseCode(t *testing.T) {
 	ex, _ := newTestExecutor(t)
 
@@ -1200,7 +1319,7 @@ func TestSessionStore_SIPEventBus(t *testing.T) {
 			t.Fatalf("expected sipCallID sip-call-1, got %s", event.SIPCallID)
 		}
 	default:
-		t.Fatal("expected HELD event to be captured")
+		t.Fatal("expected Held event to be captured")
 	}
 
 	store.UnsubscribeSIPEventHandler("sip-call-1", handler)
@@ -1252,7 +1371,7 @@ func TestSessionStore_SIPEventBus_MultipleSubscribers(t *testing.T) {
 				t.Fatalf("expected consult callID on channel %d, got %s", i+1, event.LogicalCallID)
 			}
 		case <-time.After(1 * time.Second):
-			t.Fatalf("timeout waiting for RETRIEVED event on channel %d", i+1)
+			t.Fatalf("timeout waiting for Retrieved event on channel %d", i+1)
 		}
 	}
 }
@@ -1480,7 +1599,7 @@ func TestExecuteCommand_RetrieveSwitch(t *testing.T) {
 	}
 }
 
-// TestExecuteEvent_HeldSwitch는 executeEvent switch가 HELD를 executeWaitSIPEvent로 라우팅하는지 테스트한다
+// TestExecuteEvent_HeldSwitch는 executeEvent switch가 Held를 executeWaitSIPEvent로 라우팅하는지 테스트한다
 func TestExecuteEvent_HeldSwitch(t *testing.T) {
 	ex, _ := newTestExecutor(t)
 	ex.sessions.StoreDialog("inst-1", "primary", newFakeTransferDialogWithCallID("sip-call-held"))
@@ -1497,12 +1616,12 @@ func TestExecuteEvent_HeldSwitch(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected timeout error")
 	}
-	if !strings.Contains(err.Error(), "HELD event timeout") {
-		t.Errorf("expected 'HELD event timeout' error, got: %v", err)
+	if !strings.Contains(err.Error(), "Held event timeout") {
+		t.Errorf("expected 'Held event timeout' error, got: %v", err)
 	}
 }
 
-// TestExecuteEvent_RetrievedSwitch는 executeEvent switch가 RETRIEVED를 executeWaitSIPEvent로 라우팅하는지 테스트한다
+// TestExecuteEvent_RetrievedSwitch는 executeEvent switch가 Retrieved를 executeWaitSIPEvent로 라우팅하는지 테스트한다
 func TestExecuteEvent_RetrievedSwitch(t *testing.T) {
 	ex, _ := newTestExecutor(t)
 	ex.sessions.StoreDialog("inst-1", "consult", newFakeTransferDialogWithCallID("sip-call-retrieved"))
@@ -1519,8 +1638,8 @@ func TestExecuteEvent_RetrievedSwitch(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected timeout error")
 	}
-	if !strings.Contains(err.Error(), "RETRIEVED event timeout") {
-		t.Errorf("expected 'RETRIEVED event timeout' error, got: %v", err)
+	if !strings.Contains(err.Error(), "Retrieved event timeout") {
+		t.Errorf("expected 'Retrieved event timeout' error, got: %v", err)
 	}
 }
 
@@ -1539,8 +1658,8 @@ func TestExecuteEvent_ConnectedSwitch(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected timeout error")
 	}
-	if !strings.Contains(err.Error(), "CONNECTED event timeout") {
-		t.Errorf("expected 'CONNECTED event timeout' error, got: %v", err)
+	if !strings.Contains(err.Error(), "Connected event timeout") {
+		t.Errorf("expected 'Connected event timeout' error, got: %v", err)
 	}
 }
 
@@ -1549,7 +1668,7 @@ func TestExecuteWaitSIPEvent_Success(t *testing.T) {
 	ex, _ := newTestExecutor(t)
 	ex.sessions.StoreDialog("inst-1", "primary", newFakeTransferDialogWithCallID("sip-call-held"))
 
-	// goroutine으로 50ms 후 HELD 이벤트 발행
+	// goroutine으로 50ms 후 Held 이벤트 발행
 	go func() {
 		time.Sleep(50 * time.Millisecond)
 		ex.sessions.emitSIPEvent("inst-1", string(eventhandler.SIPEventHeld), "primary")
@@ -1609,7 +1728,7 @@ func TestExecuteWaitSIPEvent_IgnoresOtherDialogEvent(t *testing.T) {
 			t.Fatalf("expected no error after primary event, got %v", err)
 		}
 	case <-time.After(1 * time.Second):
-		t.Fatal("timeout waiting for primary HELD event result")
+		t.Fatal("timeout waiting for primary Held event result")
 	}
 }
 
@@ -1653,7 +1772,7 @@ func TestExecuteConnected_UsesConfirmedDialogState(t *testing.T) {
 
 	err := ex.executeConnected(context.Background(), "inst-1", node, 100*time.Millisecond)
 	if err != nil {
-		t.Fatalf("expected confirmed dialog to satisfy CONNECTED, got %v", err)
+		t.Fatalf("expected confirmed dialog to satisfy Connected, got %v", err)
 	}
 }
 
@@ -1678,7 +1797,7 @@ func TestExecuteConnected_WaitsForEventWhenDialogNotConfirmed(t *testing.T) {
 
 	err := ex.executeConnected(ctx, "inst-1", node, 2*time.Second)
 	if err != nil {
-		t.Fatalf("expected CONNECTED wait to succeed, got %v", err)
+		t.Fatalf("expected Connected wait to succeed, got %v", err)
 	}
 }
 
@@ -2325,6 +2444,23 @@ func TestExecuteCommand_RejectSwitch(t *testing.T) {
 	}
 }
 
+func TestExecuteCommand_RingingSwitch(t *testing.T) {
+	ex, _ := newTestExecutor(t)
+	node := &GraphNode{
+		ID:      "test-node",
+		Type:    "command",
+		Command: string(SIPCommandRinging),
+	}
+
+	err := ex.executeCommand(context.Background(), "inst-1", node)
+	if err == nil {
+		t.Fatal("expected error (no incoming dialog)")
+	}
+	if !strings.Contains(err.Error(), "no incoming dialog") {
+		t.Fatalf("expected Ringing handler error, got %v", err)
+	}
+}
+
 // TestExecuteCommand_BlindTransferSwitch는 executeCommand switch가 BlindTransfer를 executeBlindTransfer로 라우팅하는지 테스트한다
 func TestExecuteCommand_BlindTransferSwitch(t *testing.T) {
 	ex, _ := newTestExecutor(t)
@@ -2371,7 +2507,7 @@ func TestExecuteCommand_MuteTransferSwitch(t *testing.T) {
 	}
 }
 
-// TestExecuteEvent_TransferredSwitch는 executeEvent switch가 TRANSFERRED를 executeWaitSIPEvent로 라우팅하는지 테스트한다
+// TestExecuteEvent_TransferredSwitch는 executeEvent switch가 Transferred를 executeWaitSIPEvent로 라우팅하는지 테스트한다
 func TestExecuteEvent_TransferredSwitch(t *testing.T) {
 	ex, _ := newTestExecutor(t)
 	ex.sessions.StoreDialog("inst-1", "primary", newFakeTransferDialogWithCallID("sip-call-transferred"))
@@ -2388,17 +2524,17 @@ func TestExecuteEvent_TransferredSwitch(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected timeout error")
 	}
-	if !strings.Contains(err.Error(), "TRANSFERRED event timeout") {
-		t.Errorf("expected 'TRANSFERRED event timeout' error, got: %v", err)
+	if !strings.Contains(err.Error(), "Transferred event timeout") {
+		t.Errorf("expected 'Transferred event timeout' error, got: %v", err)
 	}
 }
 
-// TestExecuteWaitSIPEvent_Transferred_Success는 TRANSFERRED 이벤트가 제때 발행될 때 성공하는지 테스트한다
+// TestExecuteWaitSIPEvent_Transferred_Success는 Transferred 이벤트가 제때 발행될 때 성공하는지 테스트한다
 func TestExecuteWaitSIPEvent_Transferred_Success(t *testing.T) {
 	ex, _ := newTestExecutor(t)
 	ex.sessions.StoreDialog("inst-1", "primary", newFakeTransferDialogWithCallID("sip-call-transferred"))
 
-	// goroutine으로 50ms 후 TRANSFERRED 이벤트 발행
+	// goroutine으로 50ms 후 Transferred 이벤트 발행
 	go func() {
 		time.Sleep(50 * time.Millisecond)
 		ex.sessions.emitSIPEvent("inst-1", string(eventhandler.SIPEventTransferred), "primary")
@@ -2442,7 +2578,7 @@ func TestAwaitOutboundInviteConnected_EmitsConnectedAfterAck(t *testing.T) {
 	ex.awaitOutboundInviteConnected(context.Background(), "inst-1", &GraphNode{ID: "cmd-make", Type: "command", CallID: "primary"}, dialog, diago.InviteOptions{})
 
 	if err := <-errCh; err != nil {
-		t.Fatalf("expected CONNECTED wait to unblock, got %v", err)
+		t.Fatalf("expected Connected wait to unblock, got %v", err)
 	}
 	if dialog.waitAnswerCalled != 1 {
 		t.Fatalf("expected WaitAnswer to be called once, got %d", dialog.waitAnswerCalled)
@@ -2526,8 +2662,8 @@ func TestExecuteMakeCall_CompletesAfterInviteSend(t *testing.T) {
 		Timeout: 100 * time.Millisecond,
 	}
 	err := ex.executeConnected(context.Background(), "inst-1", connectedNode, 100*time.Millisecond)
-	if err == nil || !strings.Contains(err.Error(), "CONNECTED event timeout") {
-		t.Fatalf("expected CONNECTED wait timeout before answer, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "Connected event timeout") {
+		t.Fatalf("expected Connected wait timeout before answer, got %v", err)
 	}
 
 	actionLogs := emitter.GetEventsByName(EventActionLog)

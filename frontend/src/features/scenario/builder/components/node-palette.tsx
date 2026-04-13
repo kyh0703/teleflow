@@ -108,6 +108,12 @@ export function NodePalette() {
           colorClass={commandTheme.paletteItemClass}
         />
         <PaletteItem
+          type="command-Ringing"
+          label="Ringing"
+          icon={BellRing}
+          colorClass={commandTheme.paletteItemClass}
+        />
+        <PaletteItem
           type="command-Reject"
           label="Reject"
           icon={BellRing}
@@ -161,56 +167,56 @@ export function NodePalette() {
 
       <Section title="Events" titleClass={eventTheme.paletteTitleClass}>
         <PaletteItem
-          type="event-INCOMING"
-          label={formatEventLabel('INCOMING')}
+          type="event-Incoming"
+          label={formatEventLabel('Incoming')}
           icon={Bell}
           colorClass={eventTheme.paletteItemClass}
         />
         <PaletteItem
-          type="event-DISCONNECTED"
-          label={formatEventLabel('DISCONNECTED')}
+          type="event-Disconnected"
+          label={formatEventLabel('Disconnected')}
           icon={PhoneMissed}
           colorClass={eventTheme.paletteItemClass}
         />
         <PaletteItem
-          type="event-RINGING"
-          label={formatEventLabel('RINGING')}
+          type="event-Alerted"
+          label={formatEventLabel('Alerted')}
           icon={BellRing}
           colorClass={eventTheme.paletteItemClass}
         />
         <PaletteItem
-          type="event-CONNECTED"
-          label={formatEventLabel('CONNECTED')}
+          type="event-Connected"
+          label={formatEventLabel('Connected')}
           icon={PhoneCall}
           colorClass={eventTheme.paletteItemClass}
         />
         <PaletteItem
-          type="event-TIMEOUT"
-          label={formatEventLabel('TIMEOUT')}
+          type="event-Timeout"
+          label={formatEventLabel('Timeout')}
           icon={Clock}
           colorClass={eventTheme.paletteItemClass}
         />
         <PaletteItem
-          type="event-HELD"
-          label={formatEventLabel('HELD')}
+          type="event-Held"
+          label={formatEventLabel('Held')}
           icon={Pause}
           colorClass={eventTheme.paletteItemClass}
         />
         <PaletteItem
-          type="event-RETRIEVED"
-          label={formatEventLabel('RETRIEVED')}
+          type="event-Retrieved"
+          label={formatEventLabel('Retrieved')}
           icon={Play}
           colorClass={eventTheme.paletteItemClass}
         />
         <PaletteItem
-          type="event-TRANSFERRED"
-          label={formatEventLabel('TRANSFERRED')}
+          type="event-Transferred"
+          label={formatEventLabel('Transferred')}
           icon={ArrowRightLeft}
           colorClass={eventTheme.paletteItemClass}
         />
         <PaletteItem
-          type="event-DTMFReceived"
-          label={formatEventLabel('DTMFReceived')}
+          type="event-DtmfReceived"
+          label={formatEventLabel('DtmfReceived')}
           icon={Ear}
           colorClass={eventTheme.paletteItemClass}
         />

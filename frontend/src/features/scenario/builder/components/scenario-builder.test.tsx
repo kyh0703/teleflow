@@ -159,10 +159,10 @@ describe('ScenarioBuilder properties panel', () => {
   })
 
   it.each([
-    { label: 'Incoming', event: 'INCOMING', data: { number: '4300' } },
-    { label: 'Connected', event: 'CONNECTED', data: {} },
-    { label: 'Timeout', event: 'TIMEOUT', data: { timeout: 5000 } },
-    { label: 'Held', event: 'HELD', data: {} },
+    { label: 'Incoming', event: 'Incoming', data: { number: '4300' } },
+    { label: 'Connected', event: 'Connected', data: {} },
+    { label: 'Timeout', event: 'Timeout', data: { timeout: 5000 } },
+    { label: 'Held', event: 'Held', data: {} },
   ])('hides the properties panel for %s event nodes', ({ label, event, data }) => {
     mocks.selectedNodeId = 'evt-1'
     mocks.nodes = [

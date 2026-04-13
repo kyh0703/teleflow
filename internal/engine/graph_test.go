@@ -3,6 +3,8 @@ package engine
 import (
 	"testing"
 	"time"
+
+	"sipflow/internal/pkg/eventhandler"
 )
 
 // TestParseScenario_BasicTwoInstance tests 2-instance scenario with MakeCall + Incoming + Answer
@@ -46,7 +48,7 @@ func TestParseScenario_BasicTwoInstance(t *testing.T) {
       "type": "event",
       "position": {"x": 400, "y": 250},
       "data": {
-        "event": "INCOMING",
+        "event": "Incoming",
         "sipInstanceId": "inst-b"
       }
     },
@@ -256,7 +258,7 @@ func TestParseScenario_CustomTimeout(t *testing.T) {
       "type": "event",
       "position": {"x": 100, "y": 250},
       "data": {
-        "event": "INCOMING",
+        "event": "Incoming",
         "sipInstanceId": "inst-a",
         "timeout": 5000
       }
@@ -368,7 +370,7 @@ func TestParseScenario_PropagatesInstanceIDThroughChain(t *testing.T) {
       "id": "evt-1",
       "type": "event",
       "data": {
-        "event": "INCOMING",
+        "event": "Incoming",
         "number": "100"
       }
     },
@@ -441,7 +443,7 @@ func TestParseScenario_DoesNotBindIncomingNumberToSipInstanceDN(t *testing.T) {
       "id": "evt-1",
       "type": "event",
       "data": {
-        "event": "INCOMING",
+        "event": "Incoming",
         "number": "4605"
       }
     }
@@ -488,7 +490,7 @@ func TestParseScenario_PreservesExplicitIncomingMatchModeInNodeData(t *testing.T
       "id": "evt-1",
       "type": "event",
       "data": {
-        "event": "INCOMING",
+        "event": "Incoming",
         "matchMode": "any_caller",
         "number": "4605"
       }
@@ -536,7 +538,7 @@ func TestParseScenario_AllowsIncomingWithoutNumberForAnyCallerMode(t *testing.T)
       "id": "evt-1",
       "type": "event",
       "data": {
-        "event": "INCOMING",
+        "event": "Incoming",
         "matchMode": "any_caller"
       }
     }
@@ -917,6 +919,56 @@ func TestParseScenario_RejectFields(t *testing.T) {
 	}
 }
 
+func TestParseScenario_RingingFields(t *testing.T) {
+	flowJSON := `{
+  "nodes": [
+    {
+      "id": "inst-a",
+      "type": "sipInstance",
+      "position": {"x": 100, "y": 100},
+      "data": {
+        "label": "Instance A",
+        "dn": "100"
+      }
+    },
+    {
+      "id": "cmd-1",
+      "type": "command",
+      "position": {"x": 100, "y": 250},
+      "data": {
+        "command": "Ringing",
+        "sipInstanceId": "inst-a",
+        "filePath": "/path/to/ringback.wav"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-1",
+      "source": "inst-a",
+      "target": "cmd-1",
+      "sourceHandle": "success"
+    }
+  ]
+}`
+
+	graph, err := ParseScenario(flowJSON)
+	if err != nil {
+		t.Fatalf("ParseScenario failed: %v", err)
+	}
+
+	cmd1 := graph.Nodes["cmd-1"]
+	if cmd1 == nil {
+		t.Fatal("cmd-1 not found")
+	}
+	if cmd1.Command != "Ringing" {
+		t.Fatalf("expected command Ringing, got %q", cmd1.Command)
+	}
+	if cmd1.FilePath != "/path/to/ringback.wav" {
+		t.Fatalf("expected filePath /path/to/ringback.wav, got %q", cmd1.FilePath)
+	}
+}
+
 func TestParseScenario_LegacyRespondAliasNormalizesToReject(t *testing.T) {
 	flowJSON := `{
   "nodes": [
@@ -961,6 +1013,52 @@ func TestParseScenario_LegacyRespondAliasNormalizesToReject(t *testing.T) {
 	}
 	if cmd1.Command != "Reject" {
 		t.Fatalf("expected legacy Respond to normalize to Reject, got %q", cmd1.Command)
+	}
+}
+
+func TestParseScenario_LegacyRingingEventAliasNormalizesToAlerted(t *testing.T) {
+	flowJSON := `{
+  "nodes": [
+    {
+      "id": "inst-a",
+      "type": "sipInstance",
+      "position": {"x": 100, "y": 100},
+      "data": {
+        "label": "Instance A",
+        "dn": "100"
+      }
+    },
+    {
+      "id": "evt-1",
+      "type": "event",
+      "position": {"x": 100, "y": 250},
+      "data": {
+        "event": "RINGING",
+        "sipInstanceId": "inst-a"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-1",
+      "source": "inst-a",
+      "target": "evt-1",
+      "sourceHandle": "success"
+    }
+  ]
+}`
+
+	graph, err := ParseScenario(flowJSON)
+	if err != nil {
+		t.Fatalf("ParseScenario failed: %v", err)
+	}
+
+	evt1 := graph.Nodes["evt-1"]
+	if evt1 == nil {
+		t.Fatal("evt-1 not found")
+	}
+	if evt1.Event != string(eventhandler.SIPEventAlerted) {
+		t.Fatalf("expected legacy RINGING to normalize to %q, got %q", eventhandler.SIPEventAlerted, evt1.Event)
 	}
 }
 
@@ -1068,7 +1166,7 @@ func TestParseScenario_SendDTMFDefaults(t *testing.T) {
 	}
 }
 
-// TestParseScenario_DTMFReceivedFields tests DTMFReceived event field parsing
+// TestParseScenario_DTMFReceivedFields tests DtmfReceived event field parsing
 func TestParseScenario_DTMFReceivedFields(t *testing.T) {
 	flowJSON := `{
   "nodes": [
@@ -1086,7 +1184,7 @@ func TestParseScenario_DTMFReceivedFields(t *testing.T) {
       "type": "event",
       "position": {"x": 100, "y": 250},
       "data": {
-        "event": "DTMFReceived",
+        "event": "DtmfReceived",
         "sipInstanceId": "inst-a",
         "expectedDigit": "5"
       }
@@ -1112,9 +1210,9 @@ func TestParseScenario_DTMFReceivedFields(t *testing.T) {
 		t.Fatal("evt-1 not found")
 	}
 
-	// 검증: Event == "DTMFReceived"
-	if evt1.Event != "DTMFReceived" {
-		t.Errorf("expected event 'DTMFReceived', got '%s'", evt1.Event)
+	// 검증: Event == "DtmfReceived"
+	if evt1.Event != "DtmfReceived" {
+		t.Errorf("expected event 'DtmfReceived', got '%s'", evt1.Event)
 	}
 
 	// 검증: ExpectedDigit 파싱됨
@@ -1123,7 +1221,7 @@ func TestParseScenario_DTMFReceivedFields(t *testing.T) {
 	}
 }
 
-// TestParseScenario_DTMFReceivedNoExpectedDigit tests DTMFReceived without expectedDigit
+// TestParseScenario_DTMFReceivedNoExpectedDigit tests DtmfReceived without expectedDigit
 func TestParseScenario_DTMFReceivedNoExpectedDigit(t *testing.T) {
 	flowJSON := `{
   "nodes": [
@@ -1141,7 +1239,7 @@ func TestParseScenario_DTMFReceivedNoExpectedDigit(t *testing.T) {
       "type": "event",
       "position": {"x": 100, "y": 250},
       "data": {
-        "event": "DTMFReceived",
+        "event": "DtmfReceived",
         "sipInstanceId": "inst-a"
       }
     }
@@ -1488,7 +1586,7 @@ func TestParseScenario_V1_1_BackwardCompatibility(t *testing.T) {
       "type": "event",
       "position": {"x": 400, "y": 250},
       "data": {
-        "event": "INCOMING",
+        "event": "Incoming",
         "sipInstanceId": "inst-b"
       }
     },
@@ -1527,7 +1625,7 @@ func TestParseScenario_V1_1_BackwardCompatibility(t *testing.T) {
       "type": "event",
       "position": {"x": 400, "y": 550},
       "data": {
-        "event": "DTMFReceived",
+        "event": "DtmfReceived",
         "sipInstanceId": "inst-b",
         "expectedDigit": "9"
       }
@@ -1546,7 +1644,7 @@ func TestParseScenario_V1_1_BackwardCompatibility(t *testing.T) {
       "type": "event",
       "position": {"x": 400, "y": 700},
       "data": {
-        "event": "DISCONNECTED",
+        "event": "Disconnected",
         "sipInstanceId": "inst-b"
       }
     }
@@ -1604,7 +1702,7 @@ func TestParseScenario_V1_1_BackwardCompatibility(t *testing.T) {
 		t.Errorf("expected intervalMs 150, got %f", cmdSendDTMF.IntervalMs)
 	}
 
-	// 검증: DTMFReceived의 ExpectedDigit가 올바르게 파싱됨
+	// 검증: DtmfReceived의 ExpectedDigit가 올바르게 파싱됨
 	evtDTMF := graph.Nodes["evt-dtmf"]
 	if evtDTMF == nil {
 		t.Fatal("evt-dtmf not found")
@@ -1675,7 +1773,7 @@ func TestParseScenario_CustomCallID(t *testing.T) {
       "id": "evt-held",
       "type": "event",
       "data": {
-        "event": "HELD",
+        "event": "Held",
         "sipInstanceId": "inst-a",
         "callId": "primary"
       }

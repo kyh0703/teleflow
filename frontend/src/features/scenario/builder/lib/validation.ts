@@ -1,7 +1,8 @@
 import type { Node, Edge } from '@xyflow/react';
 import { resolveInstanceAssignments } from './instance-assignment';
 import { isRejectCommand } from './command-number';
-import { normalizeIncomingMatchMode, START_NODE_TITLE } from '../types/scenario';
+import { normalizeEventName } from './event-label';
+import { normalizeIncomingMatchMode } from '../types/scenario';
 
 export interface ValidationError {
   type: 'cycle' | 'isolated' | 'required-field' | 'instance-assignment';
@@ -179,7 +180,7 @@ export function validateInstanceAssignments(nodes: Node[], edges: Edge[]): Valid
         return;
       }
 
-      if (node.type === 'event' && data.event === 'INCOMING') {
+      if (node.type === 'event' && normalizeEventName(data.event) === 'Incoming') {
         errors.push({
           type: 'instance-assignment',
           nodeId: node.id,
@@ -202,8 +203,8 @@ export function validateInstanceAssignments(nodes: Node[], edges: Edge[]): Valid
 /**
  * Validate required fields for specific node types.
  * - MakeCall command: requires number
- * - TIMEOUT event: requires timeout
- * - Start: requires dn
+ * - Timeout event: requires timeout
+ * - Start Node: requires dn
  */
 export function validateRequiredFields(nodes: Node[]): ValidationError[] {
   const errors: ValidationError[] = [];
@@ -266,14 +267,16 @@ export function validateRequiredFields(nodes: Node[]): ValidationError[] {
         }
       }
     } else if (node.type === 'event') {
-      if (data.event === 'INCOMING') {
+      const eventName = normalizeEventName(data.event);
+
+      if (eventName === 'Incoming') {
         const incomingMatchMode = normalizeIncomingMatchMode(data.matchMode, data.number);
 
         if (incomingMatchMode === 'caller_number' && (!data.number || data.number.trim() === '')) {
           errors.push({
             type: 'required-field',
             nodeId: node.id,
-            message: 'INCOMING event requires a caller number when caller filter is enabled',
+            message: 'Incoming event requires a caller number when caller filter is enabled',
           });
         }
 
@@ -281,17 +284,17 @@ export function validateRequiredFields(nodes: Node[]): ValidationError[] {
           errors.push({
             type: 'required-field',
             nodeId: node.id,
-            message: 'INCOMING event requires a positive timeout value',
+            message: 'Incoming event requires a positive timeout value',
           });
         }
       }
 
-      if (data.event === 'TIMEOUT') {
+      if (eventName === 'Timeout') {
         if (!data.timeout || data.timeout <= 0) {
           errors.push({
             type: 'required-field',
             nodeId: node.id,
-            message: 'TIMEOUT event requires a positive timeout value',
+            message: 'Timeout event requires a positive timeout value',
           });
         }
       }

@@ -21,6 +21,7 @@ import { NumberCombobox } from '../properties/number-combobox';
 const COMMAND_ICONS = {
   MakeCall: Phone,
   Answer: PhoneIncoming,
+  Ringing: BellRing,
   Reject: BellRing,
   Respond: BellRing,
   Release: PhoneOff,
@@ -70,6 +71,8 @@ function getCommandSummary(data: CommandNodeType['data']): string | null {
   switch (data.command) {
     case 'MakeCall':
       return getCommandDisplayNumber(data);
+    case 'Ringing':
+      return data.filePath?.split(/[\\/]/).pop() ?? '180 Ringing';
     case 'PlayAudio':
       return data.filePath?.split(/[\\/]/).pop() ?? null;
     case 'SendDTMF':

@@ -54,17 +54,17 @@ describe('EventNode', () => {
           selected: false,
           data: {
             label: 'Timeout',
-            event: 'TIMEOUT',
+            event: 'Timeout',
             timeout: 5000,
           },
         } as any)}
       />
     );
 
-    expect(screen.getByLabelText('TIMEOUT delay')).toHaveValue(5000);
-    expect(screen.getByLabelText('TIMEOUT delay')).toHaveAttribute('min', '1');
+    expect(screen.getByLabelText('Timeout delay')).toHaveValue(5000);
+    expect(screen.getByLabelText('Timeout delay')).toHaveAttribute('min', '1');
 
-    fireEvent.change(screen.getByLabelText('TIMEOUT delay'), { target: { value: '750' } });
+    fireEvent.change(screen.getByLabelText('Timeout delay'), { target: { value: '750' } });
 
     expect(state.updateNodeData).toHaveBeenLastCalledWith('evt-1', {
       timeout: 750,
@@ -81,15 +81,15 @@ describe('EventNode', () => {
           selected: false,
           data: {
             label: 'Incoming',
-            event: 'INCOMING',
+            event: 'Incoming',
           },
         } as any)}
       />
     );
 
-    expect(screen.getByLabelText('INCOMING delay')).toHaveValue(10000);
-    expect(screen.getByLabelText('INCOMING match mode')).toHaveValue('any_caller');
-    expect(screen.queryByLabelText('INCOMING caller number')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Incoming delay')).toHaveValue(10000);
+    expect(screen.getByLabelText('Incoming match mode')).toHaveValue('any_caller');
+    expect(screen.queryByLabelText('Incoming caller number')).not.toBeInTheDocument();
   });
 
   it('clamps non-positive timeout input to 1 millisecond', () => {
@@ -101,14 +101,14 @@ describe('EventNode', () => {
           selected: false,
           data: {
             label: 'Timeout',
-            event: 'TIMEOUT',
+            event: 'Timeout',
             timeout: 5000,
           },
         } as any)}
       />
     );
 
-    fireEvent.change(screen.getByLabelText('TIMEOUT delay'), { target: { value: '0' } });
+    fireEvent.change(screen.getByLabelText('Timeout delay'), { target: { value: '0' } });
 
     expect(state.updateNodeData).toHaveBeenLastCalledWith('evt-1', {
       timeout: 1,
@@ -124,7 +124,7 @@ describe('EventNode', () => {
           selected: false,
           data: {
             label: 'Incoming',
-            event: 'INCOMING',
+            event: 'Incoming',
             matchMode: 'caller_number',
             number: '4300',
             timeout: 5000,
@@ -133,22 +133,22 @@ describe('EventNode', () => {
       />
     );
 
-    expect(screen.getByLabelText('INCOMING match mode')).toHaveValue('caller_number');
-    expect(screen.getByLabelText('INCOMING caller number')).toHaveValue('4300');
-    expect(screen.getByLabelText('INCOMING delay')).toHaveValue(5000);
+    expect(screen.getByLabelText('Incoming match mode')).toHaveValue('caller_number');
+    expect(screen.getByLabelText('Incoming caller number')).toHaveValue('4300');
+    expect(screen.getByLabelText('Incoming delay')).toHaveValue(5000);
 
-    fireEvent.change(screen.getByLabelText('INCOMING caller number'), { target: { value: '4605' } });
+    fireEvent.change(screen.getByLabelText('Incoming caller number'), { target: { value: '4605' } });
     expect(state.updateNodeData).toHaveBeenLastCalledWith('evt-2', {
       matchMode: 'caller_number',
       number: '4605',
     });
 
-    fireEvent.change(screen.getByLabelText('INCOMING match mode'), { target: { value: 'any_caller' } });
+    fireEvent.change(screen.getByLabelText('Incoming match mode'), { target: { value: 'any_caller' } });
     expect(state.updateNodeData).toHaveBeenLastCalledWith('evt-2', {
       matchMode: 'any_caller',
     });
 
-    fireEvent.change(screen.getByLabelText('INCOMING delay'), { target: { value: '1200' } });
+    fireEvent.change(screen.getByLabelText('Incoming delay'), { target: { value: '1200' } });
     expect(state.updateNodeData).toHaveBeenLastCalledWith('evt-2', {
       timeout: 1200,
     });
@@ -164,7 +164,7 @@ describe('EventNode', () => {
           selected: false,
           data: {
             label: 'Incoming',
-            event: 'INCOMING',
+            event: 'Incoming',
             number: '4300',
             timeout: 5000,
           },
@@ -172,10 +172,10 @@ describe('EventNode', () => {
       />
     );
 
-    expect(screen.getByLabelText('INCOMING match mode')).toHaveValue('caller_number');
-    expect(screen.getByLabelText('INCOMING caller number')).toHaveValue('4300');
+    expect(screen.getByLabelText('Incoming match mode')).toHaveValue('caller_number');
+    expect(screen.getByLabelText('Incoming caller number')).toHaveValue('4300');
 
-    fireEvent.change(screen.getByLabelText('INCOMING caller number'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Incoming caller number'), { target: { value: '' } });
     expect(state.updateNodeData).toHaveBeenLastCalledWith('evt-legacy', {
       matchMode: 'caller_number',
       number: '',
@@ -191,16 +191,16 @@ describe('EventNode', () => {
           selected: false,
           data: {
             label: 'DTMF Received',
-            event: 'DTMFReceived',
+            event: 'DtmfReceived',
             expectedDigit: '5',
           },
         } as any)}
       />
     );
 
-    expect(screen.queryByLabelText('TIMEOUT delay')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('INCOMING caller number')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('INCOMING delay')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Timeout delay')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Incoming caller number')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Incoming delay')).not.toBeInTheDocument();
     expect(screen.getByText('Expect 5')).toBeInTheDocument();
   });
 
@@ -213,14 +213,48 @@ describe('EventNode', () => {
           selected: false,
           data: {
             label: 'Connected',
-            event: 'CONNECTED',
+            event: 'Connected',
           },
         } as any)}
       />
     );
 
     expect(screen.getByText('Connected')).toBeInTheDocument();
-    expect(screen.queryByLabelText('TIMEOUT delay')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('INCOMING caller number')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Timeout delay')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Incoming caller number')).not.toBeInTheDocument();
+  });
+
+  it('renders Alerted for the canonical and legacy ringing event names', () => {
+    const { rerender } = render(
+      <EventNode
+        {...({
+          id: 'evt-alerted',
+          type: 'event',
+          selected: false,
+          data: {
+            label: 'Alerted',
+            event: 'Alerted',
+          },
+        } as any)}
+      />
+    );
+
+    expect(screen.getByText('Alerted')).toBeInTheDocument();
+
+    rerender(
+      <EventNode
+        {...({
+          id: 'evt-legacy-ringing',
+          type: 'event',
+          selected: false,
+          data: {
+            label: 'Alerted',
+            event: 'RINGING',
+          },
+        } as any)}
+      />
+    );
+
+    expect(screen.getByText('Alerted')).toBeInTheDocument();
   });
 });

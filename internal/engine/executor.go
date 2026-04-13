@@ -513,6 +513,8 @@ func (ex *Executor) executeCommand(ctx context.Context, instanceID string, node 
 		return ex.executeMakeCall(ctx, instanceID, node)
 	case string(SIPCommandAnswer):
 		return ex.executeAnswer(ctx, instanceID, node)
+	case string(SIPCommandRinging):
+		return ex.executeRinging(ctx, instanceID, node)
 	case string(SIPCommandReject), legacySIPCommandRespond:
 		return ex.executeReject(ctx, instanceID, node)
 	case string(SIPCommandRelease):
@@ -532,6 +534,47 @@ func (ex *Executor) executeCommand(ctx context.Context, instanceID string, node 
 	default:
 		return fmt.Errorf("unknown command: %s", node.Command)
 	}
+}
+
+func ensureAudioFileExists(filePath string) error {
+	if strings.TrimSpace(filePath) == "" {
+		return fmt.Errorf("audio file path is empty")
+	}
+
+	if _, err := os.Stat(filePath); err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Errorf("audio file not found: %s", filePath)
+		}
+		return fmt.Errorf("cannot access audio file: %w", err)
+	}
+
+	return nil
+}
+
+func playAudioFile(ctx context.Context, dialog diago.DialogSession, filePath string) (int64, error) {
+	file, err := os.Open(filePath)
+	if err != nil {
+		return 0, fmt.Errorf("failed to open audio file: %w", err)
+	}
+	defer file.Close()
+
+	pb, err := dialog.Media().PlaybackCreate()
+	if err != nil {
+		return 0, fmt.Errorf("PlaybackCreate failed: %w", err)
+	}
+
+	select {
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	default:
+	}
+
+	bytesPlayed, err := pb.Play(file, "audio/wav")
+	if err != nil {
+		return 0, fmt.Errorf("Play failed: %w", err)
+	}
+
+	return bytesPlayed, nil
 }
 
 // executeMakeCall은 MakeCall 커맨드를 실행한다
@@ -715,14 +758,14 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 				localSDP := string(msess.LocalSDP())
 
 				if strings.Contains(localSDP, "a=recvonly") {
-					// 상대방이 Hold 요청 (sendonly) → 우리는 recvonly → HELD 이벤트
+					// 상대방이 Hold 요청 (sendonly) → 우리는 recvonly → Held 이벤트
 					ex.engine.emitSIPEvent(instanceID, eventhandler.SIPEventHeld, callID)
-					ex.emitNodeActionLog(node, instanceID, "Call HELD by remote party", "info",
+					ex.emitNodeActionLog(node, instanceID, "Call Held by remote party", "info",
 						WithSIPMessage("received", "INVITE", 200, "", "", "", "recvonly"))
 				} else if strings.Contains(localSDP, "a=sendrecv") {
-					// 상대방이 Retrieve 요청 (sendrecv) → RETRIEVED 이벤트
+					// 상대방이 Retrieve 요청 (sendrecv) → Retrieved 이벤트
 					ex.engine.emitSIPEvent(instanceID, eventhandler.SIPEventRetrieved, callID)
-					ex.emitNodeActionLog(node, instanceID, "Call RETRIEVED by remote party", "info",
+					ex.emitNodeActionLog(node, instanceID, "Call Retrieved by remote party", "info",
 						WithSIPMessage("received", "INVITE", 200, "", "", "", "sendrecv"))
 				}
 			}()
@@ -763,6 +806,75 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 	// 성공 로그 (SIP 메시지 상세 정보 포함)
 	ex.engine.emitSIPEvent(instanceID, eventhandler.SIPEventConnected, callID)
 	ex.emitNodeActionLog(node, instanceID, "Answer succeeded", "info")
+	return nil
+}
+
+func (ex *Executor) executeRinging(ctx context.Context, instanceID string, node *GraphNode) error {
+	callID := callIDOrDefault(node)
+	dialog, exists := ex.sessions.GetDialog(instanceID, callID)
+	if !exists {
+		return fmt.Errorf("no incoming dialog to ring for instance %s (callID: %s)", instanceID, callID)
+	}
+
+	serverSession, ok := dialog.(*diago.DialogServerSession)
+	if !ok {
+		return fmt.Errorf("Ringing requires an incoming dialog for callID %s, got %T", callID, dialog)
+	}
+	if dialogCtx := serverSession.Context(); dialogCtx == nil || dialogCtx.Err() != nil {
+		return fmt.Errorf("incoming dialog already ended for callID %s", callID)
+	}
+	if dialogSIP := serverSession.DialogSIP(); dialogSIP != nil && dialogSIP.LoadState() >= sip.DialogStateConfirmed {
+		return fmt.Errorf("Ringing requires a pending incoming dialog for callID %s; use Answer or PlayAudio for established dialogs", callID)
+	}
+
+	if strings.TrimSpace(node.FilePath) == "" {
+		ex.emitNodeActionLog(node, instanceID, "Ringing with 180 Ringing", "info")
+		if err := serverSession.Ringing(); err != nil {
+			return fmt.Errorf("Ringing failed: %w", err)
+		}
+
+		ex.emitNodeActionLog(
+			node,
+			instanceID,
+			"Ringing succeeded (180 Ringing)",
+			"info",
+			WithSIPMessage("sent", "INVITE", sip.StatusRinging, "", "", ""),
+		)
+		return nil
+	}
+
+	if err := ensureAudioFileExists(node.FilePath); err != nil {
+		ex.emitNodeActionLog(node, instanceID, err.Error(), "error")
+		return err
+	}
+
+	instance, err := ex.im.GetInstance(instanceID)
+	if err != nil {
+		return fmt.Errorf("Ringing failed to get instance %s: %w", instanceID, err)
+	}
+
+	fileName := filepath.Base(node.FilePath)
+	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Ringing with early media: %s", fileName), "info")
+
+	if err := serverSession.ProgressMediaOptions(diago.ProgressMediaOptions{
+		Codecs: stringToCodecs(instance.Config.Codecs),
+	}); err != nil {
+		return fmt.Errorf("Ringing failed to send 183 Session Progress: %w", err)
+	}
+
+	bytesPlayed, err := playAudioFile(ctx, serverSession, node.FilePath)
+	if err != nil {
+		ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Early media playback failed: %v", err), "error")
+		return fmt.Errorf("Ringing early media failed: %w", err)
+	}
+
+	ex.emitNodeActionLog(
+		node,
+		instanceID,
+		fmt.Sprintf("Ringing succeeded (183 Session Progress + SDP, %d bytes played)", bytesPlayed),
+		"info",
+		WithSIPMessage("sent", "INVITE", sip.StatusSessionInProgress, "", "", "", "early-media"),
+	)
 	return nil
 }
 
@@ -931,17 +1043,17 @@ func (ex *Executor) executeEvent(ctx context.Context, instanceID string, node *G
 	// 액션 로그 발행
 	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Waiting for %s (timeout: %v)", node.Event, timeout), "info")
 
-	switch node.Event {
+	switch normalizeSIPEventAlias(node.Event) {
 	case string(eventhandler.SIPEventIncoming):
 		return ex.executeIncoming(timeoutCtx, instanceID, node, timeout)
 	case string(eventhandler.SIPEventDisconnected):
 		return ex.executeDisconnected(timeoutCtx, instanceID, node, timeout)
-	case string(eventhandler.SIPEventRinging):
-		return ex.executeRinging(timeoutCtx, instanceID, node)
+	case string(eventhandler.SIPEventAlerted):
+		return ex.executeAlerted(timeoutCtx, instanceID, node)
 	case string(eventhandler.SIPEventConnected):
 		return ex.executeConnected(timeoutCtx, instanceID, node, timeout)
 	case string(eventhandler.SIPEventTimeout):
-		// TIMEOUT uses its own timer. Reusing timeoutCtx here races ctx.Done()
+		// Timeout uses its own timer. Reusing timeoutCtx here races ctx.Done()
 		// against time.After(timeout) at the same deadline and can fail spuriously.
 		return ex.executeTimeout(ctx, instanceID, node, timeout)
 	case string(eventhandler.SIPEventDTMFReceived):
@@ -957,7 +1069,7 @@ func (ex *Executor) executeEvent(ctx context.Context, instanceID string, node *G
 	}
 }
 
-// executeIncoming은 INCOMING 이벤트를 대기한다
+// executeIncoming은 Incoming 이벤트를 대기한다
 func (ex *Executor) executeIncoming(ctx context.Context, instanceID string, node *GraphNode, timeout time.Duration) error {
 	// 인스턴스 조회
 	instance, err := ex.im.GetInstance(instanceID)
@@ -988,11 +1100,11 @@ func (ex *Executor) executeIncoming(ctx context.Context, instanceID string, node
 			ex.sessions.StoreDialog(instanceID, callID, inDialog)
 
 			// 성공 로그 (SIP 메시지 상세 정보 포함)
-			ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("INCOMING event received from %s (callID: %s)", fromUser, callID), "info")
+			ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Incoming event received from %s (callID: %s)", fromUser, callID), "info")
 			return nil
 		case <-ctx.Done():
 			// 타임아웃
-			return fmt.Errorf("INCOMING event timeout after %v", timeout)
+			return fmt.Errorf("Incoming event timeout after %v", timeout)
 		}
 	}
 }
@@ -1064,54 +1176,54 @@ func describeIncomingExpectation(matchMode, expected string) string {
 	}
 }
 
-// executeDisconnected는 DISCONNECTED 이벤트를 대기한다
+// executeDisconnected는 Disconnected 이벤트를 대기한다
 func (ex *Executor) executeDisconnected(ctx context.Context, instanceID string, node *GraphNode, timeout time.Duration) error {
 	// Dialog 조회
 	dialog, exists := ex.sessions.GetDialog(instanceID, callIDOrDefault(node))
 	if !exists {
-		return fmt.Errorf("no active dialog for DISCONNECTED event")
+		return fmt.Errorf("no active dialog for Disconnected event")
 	}
 
 	// dialog context Done 대기
 	select {
 	case <-dialog.Context().Done():
 		// 성공 로그
-		ex.emitNodeActionLog(node, instanceID, "DISCONNECTED event received", "info")
+		ex.emitNodeActionLog(node, instanceID, "Disconnected event received", "info")
 		return nil
 	case <-ctx.Done():
 		// 타임아웃
-		return fmt.Errorf("DISCONNECTED event timeout after %v", timeout)
+		return fmt.Errorf("Disconnected event timeout after %v", timeout)
 	}
 }
 
-// executeRinging은 RINGING 이벤트를 처리한다 (로컬 모드에서는 즉시 완료)
-func (ex *Executor) executeRinging(ctx context.Context, instanceID string, node *GraphNode) error {
+// executeAlerted는 Alerted 이벤트를 처리한다 (로컬 모드에서는 즉시 완료)
+func (ex *Executor) executeAlerted(ctx context.Context, instanceID string, node *GraphNode) error {
 	// Phase 03에서는 MakeCall 성공 시 이미 180 Ringing을 거쳤으므로 즉시 완료
-	ex.emitNodeActionLog(node, instanceID, "RINGING event (auto-completed in local mode)", "info")
+	ex.emitNodeActionLog(node, instanceID, "Alerted event (auto-completed in local mode)", "info")
 	return nil
 }
 
 func (ex *Executor) executeConnected(ctx context.Context, instanceID string, node *GraphNode, timeout time.Duration) error {
 	dialog, exists := ex.sessions.GetDialog(instanceID, callIDOrDefault(node))
 	if !exists {
-		return fmt.Errorf("no active dialog for CONNECTED event")
+		return fmt.Errorf("no active dialog for Connected event")
 	}
 
 	if dialogSIP := dialog.DialogSIP(); dialogSIP != nil && dialogSIP.LoadState() >= sip.DialogStateConfirmed {
-		ex.emitNodeActionLog(node, instanceID, "CONNECTED event received (dialog already confirmed)", "info")
+		ex.emitNodeActionLog(node, instanceID, "Connected event received (dialog already confirmed)", "info")
 		return nil
 	}
 
 	return ex.executeWaitSIPEvent(ctx, instanceID, node, eventhandler.SIPEventConnected, timeout)
 }
 
-// executeTimeout은 TIMEOUT 이벤트를 처리한다 (단순 딜레이)
+// executeTimeout은 Timeout 이벤트를 처리한다 (단순 딜레이)
 func (ex *Executor) executeTimeout(ctx context.Context, instanceID string, node *GraphNode, timeout time.Duration) error {
 	// time.After로 딜레이
 	select {
 	case <-time.After(timeout):
 		// 성공 로그
-		ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("TIMEOUT event completed after %v", timeout), "info")
+		ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Timeout event completed after %v", timeout), "info")
 		return nil
 	case <-ctx.Done():
 		// Context 취소
@@ -1128,13 +1240,9 @@ func (ex *Executor) executePlayAudio(ctx context.Context, instanceID string, nod
 	}
 
 	// 파일 존재 확인
-	if _, err := os.Stat(node.FilePath); err != nil {
-		if os.IsNotExist(err) {
-			ex.emitNodeActionLog(node, instanceID,
-				fmt.Sprintf("Audio file not found: %s", node.FilePath), "error")
-			return fmt.Errorf("audio file not found: %s", node.FilePath)
-		}
-		return fmt.Errorf("cannot access audio file: %w", err)
+	if err := ensureAudioFileExists(node.FilePath); err != nil {
+		ex.emitNodeActionLog(node, instanceID, err.Error(), "error")
+		return err
 	}
 
 	// Dialog 조회
@@ -1145,41 +1253,17 @@ func (ex *Executor) executePlayAudio(ctx context.Context, instanceID string, nod
 		return fmt.Errorf("no active dialog for PlayAudio")
 	}
 
-	// WAV 파일 열기
-	file, err := os.Open(node.FilePath)
-	if err != nil {
-		ex.emitNodeActionLog(node, instanceID,
-			fmt.Sprintf("Failed to open audio file: %v", err), "error")
-		return fmt.Errorf("failed to open audio file: %w", err)
-	}
-	defer file.Close()
-
-	// Playback 인스턴스 생성
-	pb, err := dialog.Media().PlaybackCreate()
-	if err != nil {
-		ex.emitNodeActionLog(node, instanceID,
-			fmt.Sprintf("PlaybackCreate failed: %v", err), "error")
-		return fmt.Errorf("PlaybackCreate failed: %w", err)
-	}
-
 	// 파일명 추출
 	fileName := filepath.Base(node.FilePath)
 	ex.emitNodeActionLog(node, instanceID,
 		fmt.Sprintf("Playing audio file: %s", fileName), "info")
 
-	// Context 취소 확인
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	default:
-	}
-
 	// WAV 파일 재생 (blocking until playback completes)
-	bytesPlayed, err := pb.Play(file, "audio/wav")
+	bytesPlayed, err := playAudioFile(ctx, dialog, node.FilePath)
 	if err != nil {
 		ex.emitNodeActionLog(node, instanceID,
 			fmt.Sprintf("Playback failed: %v", err), "error")
-		return fmt.Errorf("Play failed: %w", err)
+		return err
 	}
 
 	// 재생 완료 로그
@@ -1257,7 +1341,7 @@ func (ex *Executor) executeSendDTMF(ctx context.Context, instanceID string, node
 	return nil
 }
 
-// executeDTMFReceived는 DTMFReceived 이벤트를 실행한다
+// executeDTMFReceived는 DtmfReceived 이벤트를 실행한다
 func (ex *Executor) executeDTMFReceived(ctx context.Context, instanceID string, node *GraphNode) error {
 	// ExpectedDigit 파싱 (optional)
 	expectedDigit := node.ExpectedDigit
@@ -1266,8 +1350,8 @@ func (ex *Executor) executeDTMFReceived(ctx context.Context, instanceID string, 
 	dialog, exists := ex.sessions.GetDialog(instanceID, callIDOrDefault(node))
 	if !exists {
 		ex.emitNodeActionLog(node, instanceID,
-			"No active dialog for DTMFReceived (call must be answered first)", "error")
-		return fmt.Errorf("no active dialog for DTMFReceived")
+			"No active dialog for DtmfReceived (call must be answered first)", "error")
+		return fmt.Errorf("no active dialog for DtmfReceived")
 	}
 
 	// DTMF reader 생성
