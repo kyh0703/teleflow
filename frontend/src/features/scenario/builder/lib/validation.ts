@@ -123,7 +123,7 @@ export function detectCycles(nodes: Node[], edges: Edge[]): ValidationError[] {
 }
 
 /**
- * Detect isolated nodes (nodes not reachable from any Start Node entry point).
+ * Detect isolated nodes (nodes not reachable from any Start entry point).
  * Uses BFS from all persisted `sipInstance` start nodes.
  */
 export function detectIsolatedNodes(nodes: Node[], edges: Edge[]): ValidationError[] {
@@ -136,7 +136,7 @@ export function detectIsolatedNodes(nodes: Node[], edges: Edge[]): ValidationErr
       .map((node) => ({
         type: 'isolated',
         nodeId: node.id,
-        message: 'No Start Node found',
+        message: `No ${START_NODE_TITLE} found`,
       }));
   }
 
@@ -153,7 +153,7 @@ export function detectIsolatedNodes(nodes: Node[], edges: Edge[]): ValidationErr
     .map((node) => ({
       type: 'isolated',
       nodeId: node.id,
-      message: 'Node is not connected to any Start Node',
+      message: `Node is not connected to ${START_NODE_TITLE}`,
     }));
 }
 
@@ -171,7 +171,7 @@ export function validateInstanceAssignments(nodes: Node[], edges: Edge[]): Valid
         errors.push({
           type: 'instance-assignment',
           nodeId: node.id,
-          message: `${node.type === 'command' ? 'Command' : 'Event'} node is assigned to multiple Start Nodes`,
+          message: `${node.type === 'command' ? 'Command' : 'Event'} node is assigned to more than one ${START_NODE_TITLE}`,
         });
         return;
       }
@@ -184,7 +184,7 @@ export function validateInstanceAssignments(nodes: Node[], edges: Edge[]): Valid
         errors.push({
           type: 'instance-assignment',
           nodeId: node.id,
-          message: 'Incoming event must connect to a Start Node chain',
+          message: `Incoming event must connect to a ${START_NODE_TITLE} chain`,
         });
         return;
       }
@@ -192,7 +192,7 @@ export function validateInstanceAssignments(nodes: Node[], edges: Edge[]): Valid
       errors.push({
         type: 'instance-assignment',
         nodeId: node.id,
-        message: `${node.type === 'command' ? 'Command' : 'Event'} node must be connected to a Start Node chain`,
+        message: `${node.type === 'command' ? 'Command' : 'Event'} node must be connected to a ${START_NODE_TITLE} chain`,
       });
     }
   });
@@ -303,7 +303,7 @@ export function validateRequiredFields(nodes: Node[]): ValidationError[] {
         errors.push({
           type: 'required-field',
           nodeId: node.id,
-          message: 'Start Node requires Number',
+          message: `${START_NODE_TITLE} requires Number`,
         });
       } else {
         const dn = data.dn.trim();

@@ -77,7 +77,7 @@ describe('validateRequiredFields', () => {
     expect(errors).toEqual([]);
   });
 
-  it('requires Number for Start Node', () => {
+  it('requires Number for Start', () => {
     const errors = validateRequiredFields([
       {
         id: 'sip-a',
@@ -94,7 +94,7 @@ describe('validateRequiredFields', () => {
       expect.arrayContaining([
         expect.objectContaining({
           nodeId: 'sip-a',
-          message: 'Start Node requires Number',
+          message: 'Start requires Number',
         }),
       ])
     );
@@ -125,7 +125,7 @@ describe('validateRequiredFields', () => {
     expect(errors).not.toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          message: 'No Start Node found for number 4605',
+          message: 'No Start found for number 4605',
         }),
       ])
     );
@@ -335,7 +335,7 @@ describe('validateInstanceAssignments', () => {
       expect.arrayContaining([
         expect.objectContaining({
           nodeId: 'cmd-shared',
-          message: 'Command node is assigned to multiple Start Nodes',
+          message: 'Command node is assigned to more than one Start',
         }),
       ])
     );
