@@ -30,6 +30,21 @@ describe('NodePalette drag and drop', () => {
     expect(dragEvent.dataTransfer.effectAllowed).toBe('move')
   })
 
+  it('keeps the Start item in the command palette while preserving the sipInstance payload', () => {
+    render(<NodePalette />)
+
+    expect(screen.queryByRole('button', { name: 'Start' })).not.toBeInTheDocument()
+
+    const item = screen.getByText('Start').closest('[draggable="true"]')
+    expect(item).not.toBeNull()
+
+    const dragEvent = createDragEvent()
+    fireEvent.dragStart(item as Element, dragEvent)
+
+    expect(dragEvent.dataTransfer.getData('application/reactflow')).toBe('sipInstance')
+    expect(dragEvent.dataTransfer.effectAllowed).toBe('move')
+  })
+
   it('uses refreshed command contrast classes for the command palette', () => {
     render(<NodePalette />)
 
