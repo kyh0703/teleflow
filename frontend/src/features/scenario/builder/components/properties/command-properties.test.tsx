@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { SelectWAVFile } from '../../../../../../wailsjs/go/binding/MediaBinding';
 
 import { CommandProperties } from './command-properties';
 
@@ -145,5 +146,32 @@ describe('CommandProperties', () => {
 
     fireEvent.change(screen.getByLabelText('Consult Call ID'), { target: { value: 'consult-next' } });
     expect(onUpdate).toHaveBeenLastCalledWith({ consultCallId: 'consult-next' });
+  });
+
+  it('renders optional early media controls for Ringing', async () => {
+    vi.mocked(SelectWAVFile).mockResolvedValue('/tmp/ringback.wav');
+    const onUpdate = vi.fn();
+
+    render(
+      <CommandProperties
+        node={{
+          id: 'cmd-ringing',
+          type: 'command',
+          position: { x: 0, y: 0 },
+          data: {
+            label: 'Ringing',
+            command: 'Ringing',
+          },
+        } as any}
+        onUpdate={onUpdate}
+      />
+    );
+
+    expect(screen.getByText('Early Media File')).toBeInTheDocument();
+    expect(screen.getByText(/No file sends 180 Ringing/)).toBeInTheDocument();
+    expect(screen.getByText('Assigned Start Number')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select File' }));
+    await waitFor(() => expect(onUpdate).toHaveBeenLastCalledWith({ filePath: '/tmp/ringback.wav' }));
   });
 });

@@ -13,7 +13,7 @@ describe('event-defaults', () => {
       type: 'event',
       position: { x: 0, y: 0 },
       data: {
-        event: 'INCOMING',
+        event: 'Incoming',
         label: 'Incoming',
       },
     } as any);
@@ -28,7 +28,7 @@ describe('event-defaults', () => {
         type: 'event',
         position: { x: 0, y: 0 },
         data: {
-          event: 'TIMEOUT',
+          event: 'Timeout',
           label: 'Timeout',
         },
       },
@@ -43,7 +43,7 @@ describe('event-defaults', () => {
       type: 'event',
       position: { x: 0, y: 0 },
       data: {
-        event: 'INCOMING',
+        event: 'Incoming',
         label: 'Incoming',
         timeout: 1200,
       },
@@ -58,7 +58,7 @@ describe('event-defaults', () => {
       type: 'event',
       position: { x: 0, y: 0 },
       data: {
-        event: 'HELD',
+        event: 'Held',
         label: 'Held',
       },
     } as any);

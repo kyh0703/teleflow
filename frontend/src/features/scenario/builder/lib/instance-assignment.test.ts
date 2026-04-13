@@ -24,7 +24,7 @@ describe('stripStoredSipInstanceIds', () => {
         id: 'evt-1',
         type: 'event',
         position: { x: 0, y: 0 },
-        data: { event: 'INCOMING', sipInstanceId: 'inst-a', number: '100' },
+        data: { event: 'Incoming', sipInstanceId: 'inst-a', number: '100' },
       },
     ]);
 
@@ -48,7 +48,7 @@ describe('resolveInstanceAssignments', () => {
           id: 'evt-1',
           type: 'event',
           position: { x: 0, y: 0 },
-          data: { event: 'INCOMING', number: '100' },
+          data: { event: 'Incoming', number: '100' },
         },
         {
           id: 'cmd-1',
@@ -81,7 +81,7 @@ describe('resolveInstanceAssignments', () => {
           id: 'evt-1',
           type: 'event',
           position: { x: 0, y: 0 },
-          data: { event: 'INCOMING', number: '4300' },
+          data: { event: 'Incoming', number: '4300' },
         },
       ],
       []

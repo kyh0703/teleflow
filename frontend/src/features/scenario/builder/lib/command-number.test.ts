@@ -93,13 +93,15 @@ describe('command-number', () => {
     expect(usesInlineCommandEditor('MakeCall')).toBe(true);
     expect(usesInlineCommandEditor('BlindTransfer')).toBe(true);
     expect(usesInlineCommandEditor('SendDTMF')).toBe(true);
+    expect(usesInlineCommandEditor('Ringing')).toBe(false);
     expect(usesInlineCommandEditor('Reject')).toBe(true);
     expect(usesInlineCommandEditor('Respond')).toBe(true);
-    expect(usesInlineEventEditor('TIMEOUT')).toBe(true);
-    expect(usesInlineEventEditor('INCOMING')).toBe(true);
+    expect(usesInlineEventEditor('Timeout')).toBe(true);
+    expect(usesInlineEventEditor('Incoming')).toBe(true);
     expect(commandHasPropertiesPanel('MakeCall')).toBe(false);
     expect(commandHasPropertiesPanel('BlindTransfer')).toBe(false);
     expect(commandHasPropertiesPanel('SendDTMF')).toBe(false);
+    expect(commandHasPropertiesPanel('Ringing')).toBe(true);
     expect(commandHasPropertiesPanel('Reject')).toBe(false);
     expect(commandHasPropertiesPanel('Respond')).toBe(false);
     expect(commandHasPropertiesNumberField('MakeCall')).toBe(false);
@@ -157,7 +159,7 @@ describe('command-number', () => {
         id: 'incoming',
         type: 'event',
         position: { x: 0, y: 0 },
-        data: { label: 'Incoming', event: 'INCOMING' },
+        data: { label: 'Incoming', event: 'Incoming' },
       } as any)
     ).toBe(false);
 
@@ -166,7 +168,7 @@ describe('command-number', () => {
         id: 'timeout',
         type: 'event',
         position: { x: 0, y: 0 },
-        data: { label: 'Timeout', event: 'TIMEOUT' },
+        data: { label: 'Timeout', event: 'Timeout' },
       } as any)
     ).toBe(false);
 
@@ -175,7 +177,7 @@ describe('command-number', () => {
         id: 'held',
         type: 'event',
         position: { x: 0, y: 0 },
-        data: { label: 'Held', event: 'HELD' },
+        data: { label: 'Held', event: 'Held' },
       } as any)
     ).toBe(false);
   });

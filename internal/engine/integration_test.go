@@ -109,6 +109,23 @@ func newTestEngine(t *testing.T, basePort int) (*Engine, *scenario.Repository, *
 	return eng, repo, te
 }
 
+func nextAvailableUDPPort(t *testing.T) int {
+	t.Helper()
+
+	conn, err := listenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("failed to allocate ephemeral UDP port: %v", err)
+	}
+	defer conn.Close()
+
+	addr, ok := conn.LocalAddr().(*net.UDPAddr)
+	if !ok {
+		t.Fatalf("expected UDPAddr, got %T", conn.LocalAddr())
+	}
+
+	return addr.Port
+}
+
 func requireUDPNetworking(t *testing.T) {
 	t.Helper()
 
@@ -333,7 +350,7 @@ func TestIntegration_TwoPartyCall(t *testing.T) {
 
 	// Build scenario:
 	// Instance A (caller, dn: "100") -> MakeCall
-	// Instance B (callee, dn: "200") -> INCOMING -> Answer
+	// Instance B (callee, dn: "200") -> Incoming -> Answer
 	nodes := []FlowNode{
 		// Instance A
 		{
@@ -364,17 +381,17 @@ func TestIntegration_TwoPartyCall(t *testing.T) {
 				"timeout":       30000.0,             // Increased timeout
 			},
 		},
-		// INCOMING event on B
+		// Incoming event on B
 		{
 			ID:   "evt-incoming",
 			Type: "event",
 			Data: map[string]interface{}{
 				"sipInstanceId": "inst-b",
-				"event":         "INCOMING",
+				"event":         "Incoming",
 				"timeout":       10000.0,
 			},
 		},
-		// Answer on B (immediately after INCOMING)
+		// Answer on B (immediately after Incoming)
 		{
 			ID:   "cmd-answer",
 			Type: "command",
@@ -502,7 +519,7 @@ func TestIntegration_TwoPartyCall(t *testing.T) {
 func TestIntegration_SingleInstance(t *testing.T) {
 	eng, repo, te := newTestEngine(t, 15060)
 
-	// Simple scenario: one instance waiting for an INCOMING event (will timeout)
+	// Simple scenario: one instance waiting for an Incoming event (will timeout)
 	nodes := []FlowNode{
 		{
 			ID:   "inst-a",
@@ -517,7 +534,7 @@ func TestIntegration_SingleInstance(t *testing.T) {
 			Type: "event",
 			Data: map[string]interface{}{
 				"sipInstanceId": "inst-a",
-				"event":         "INCOMING",
+				"event":         "Incoming",
 				"timeout":       1000.0, // 1 second timeout
 			},
 		},
@@ -543,7 +560,7 @@ func TestIntegration_SingleInstance(t *testing.T) {
 		t.Fatalf("StartScenario failed: %v", err)
 	}
 
-	// Wait for scenario to fail (INCOMING will timeout)
+	// Wait for scenario to fail (Incoming will timeout)
 	if !waitForEvent(t, te, EventFailed, 5*time.Second) {
 		t.Fatal("Expected scenario:failed event within 5 seconds")
 	}
@@ -574,7 +591,7 @@ func TestIntegration_SingleInstance(t *testing.T) {
 func TestIntegration_EventTimeout(t *testing.T) {
 	eng, repo, te := newTestEngine(t, 16060)
 
-	// Scenario: Instance waits for INCOMING with 2 second timeout, no caller
+	// Scenario: Instance waits for Incoming with 2 second timeout, no caller
 	nodes := []FlowNode{
 		{
 			ID:   "inst-a",
@@ -589,7 +606,7 @@ func TestIntegration_EventTimeout(t *testing.T) {
 			Type: "event",
 			Data: map[string]interface{}{
 				"sipInstanceId": "inst-a",
-				"event":         "INCOMING",
+				"event":         "Incoming",
 				"timeout":       2000.0, // 2 second timeout
 			},
 		},
@@ -638,7 +655,7 @@ func TestIntegration_EventTimeout(t *testing.T) {
 func TestIntegration_FailureBranch(t *testing.T) {
 	eng, repo, te := newTestEngine(t, 17060)
 
-	// Scenario: INCOMING timeout (1s) -> failure branch -> TIMEOUT event (success)
+	// Scenario: Incoming timeout (1s) -> failure branch -> Timeout event (success)
 	// This tests that when an event fails, the failure branch is executed
 	nodes := []FlowNode{
 		{
@@ -654,7 +671,7 @@ func TestIntegration_FailureBranch(t *testing.T) {
 			Type: "event",
 			Data: map[string]interface{}{
 				"sipInstanceId": "inst-a",
-				"event":         "INCOMING",
+				"event":         "Incoming",
 				"timeout":       1000.0, // 1 second timeout - will fail
 			},
 		},
@@ -663,7 +680,7 @@ func TestIntegration_FailureBranch(t *testing.T) {
 			Type: "event",
 			Data: map[string]interface{}{
 				"sipInstanceId": "inst-a",
-				"event":         "TIMEOUT",
+				"event":         "Timeout",
 				"timeout":       500.0, // 500ms delay in failure branch
 			},
 		},
@@ -691,7 +708,7 @@ func TestIntegration_FailureBranch(t *testing.T) {
 	}
 
 	// Wait for scenario to complete (failure branch should handle the error)
-	// INCOMING will timeout after 1s, then TIMEOUT event executes (500ms), total ~2s
+	// Incoming will timeout after 1s, then Timeout event executes (500ms), total ~2s
 	if !waitForEvent(t, te, EventCompleted, 5*time.Second) {
 		// Print events for debugging if it doesn't complete
 		allEvents := te.GetEvents()
@@ -724,7 +741,7 @@ func TestIntegration_FailureBranch(t *testing.T) {
 func TestIntegration_StopScenario(t *testing.T) {
 	eng, repo, te := newTestEngine(t, 18060)
 
-	// Scenario: long-running INCOMING wait (60 seconds) that will be stopped
+	// Scenario: long-running Incoming wait (60 seconds) that will be stopped
 	nodes := []FlowNode{
 		{
 			ID:   "inst-a",
@@ -739,7 +756,7 @@ func TestIntegration_StopScenario(t *testing.T) {
 			Type: "event",
 			Data: map[string]interface{}{
 				"sipInstanceId": "inst-a",
-				"event":         "INCOMING",
+				"event":         "Incoming",
 				"timeout":       60000.0, // 60 second timeout (effectively infinite)
 			},
 		},
@@ -816,7 +833,7 @@ func TestIntegration_ConcurrentStartPrevention(t *testing.T) {
 			Type: "event",
 			Data: map[string]interface{}{
 				"sipInstanceId": "inst-a",
-				"event":         "INCOMING",
+				"event":         "Incoming",
 				"timeout":       30000.0, // 30 second timeout
 			},
 		},
@@ -877,14 +894,14 @@ func TestIntegration_ConcurrentStartPrevention(t *testing.T) {
 	time.Sleep(500 * time.Millisecond)
 }
 
-// TestIntegration_TwoPartyCallSimulation tests a two-instance scenario with TIMEOUT events
+// TestIntegration_TwoPartyCallSimulation tests a two-instance scenario with Timeout events
 // This tests parallel execution of multiple instances in simulation mode
 func TestIntegration_TwoPartyCallSimulation(t *testing.T) {
 	eng, repo, te := newTestEngine(t, 20060)
 
 	// Build scenario:
-	// Instance A (dn: "100") -> TIMEOUT(500ms) -> TIMEOUT(500ms)
-	// Instance B (dn: "200") -> TIMEOUT(500ms)
+	// Instance A (dn: "100") -> Timeout(500ms) -> Timeout(500ms)
+	// Instance B (dn: "200") -> Timeout(500ms)
 	// Both instances execute in parallel
 	nodes := []FlowNode{
 		// Instance A
@@ -901,7 +918,7 @@ func TestIntegration_TwoPartyCallSimulation(t *testing.T) {
 			Type: "event",
 			Data: map[string]interface{}{
 				"sipInstanceId": "inst-a",
-				"event":         "TIMEOUT",
+				"event":         "Timeout",
 				"timeout":       500.0, // 500ms delay
 			},
 		},
@@ -910,7 +927,7 @@ func TestIntegration_TwoPartyCallSimulation(t *testing.T) {
 			Type: "event",
 			Data: map[string]interface{}{
 				"sipInstanceId": "inst-a",
-				"event":         "TIMEOUT",
+				"event":         "Timeout",
 				"timeout":       500.0, // 500ms delay
 			},
 		},
@@ -928,7 +945,7 @@ func TestIntegration_TwoPartyCallSimulation(t *testing.T) {
 			Type: "event",
 			Data: map[string]interface{}{
 				"sipInstanceId": "inst-b",
-				"event":         "TIMEOUT",
+				"event":         "Timeout",
 				"timeout":       500.0, // 500ms delay
 			},
 		},
@@ -999,7 +1016,7 @@ func TestIntegration_TwoPartyCallSimulation(t *testing.T) {
 func TestIntegration_EventStreamVerification(t *testing.T) {
 	eng, repo, te := newTestEngine(t, 21060)
 
-	// Simple scenario: one instance with single TIMEOUT event
+	// Simple scenario: one instance with single Timeout event
 	nodes := []FlowNode{
 		{
 			ID:   "inst-a",
@@ -1014,7 +1031,7 @@ func TestIntegration_EventStreamVerification(t *testing.T) {
 			Type: "event",
 			Data: map[string]interface{}{
 				"sipInstanceId": "inst-a",
-				"event":         "TIMEOUT",
+				"event":         "Timeout",
 				"timeout":       500.0, // 500ms delay
 			},
 		},
@@ -1170,7 +1187,7 @@ func TestIntegration_EventStreamVerification(t *testing.T) {
 func TestIntegration_CleanupVerification(t *testing.T) {
 	eng, repo, te := newTestEngine(t, 22060)
 
-	// Simple scenario: one instance with single TIMEOUT event
+	// Simple scenario: one instance with single Timeout event
 	nodes := []FlowNode{
 		{
 			ID:   "inst-a",
@@ -1185,7 +1202,7 @@ func TestIntegration_CleanupVerification(t *testing.T) {
 			Type: "event",
 			Data: map[string]interface{}{
 				"sipInstanceId": "inst-a",
-				"event":         "TIMEOUT",
+				"event":         "Timeout",
 				"timeout":       500.0, // 500ms delay
 			},
 		},
@@ -1300,7 +1317,7 @@ func TestIntegration_CleanupVerification(t *testing.T) {
 func TestIntegration_RegisterCleanupCompletesAfterUnregisterTrace(t *testing.T) {
 	requireUDPNetworking(t)
 
-	eng, repo, te := newTestEngine(t, 22120)
+	eng, repo, te := newTestEngine(t, nextAvailableUDPPort(t))
 
 	originalNewRegisterTransaction := newRegisterTransaction
 	newRegisterTransaction = func(ctx context.Context, inst *ManagedInstance, _ sip.Uri, _ diago.RegisterOptions) (registerTransaction, error) {
@@ -1360,7 +1377,7 @@ func TestIntegration_RegisterCleanupCompletesAfterUnregisterTrace(t *testing.T) 
 			Type: "event",
 			Data: map[string]interface{}{
 				"sipInstanceId": "inst-a",
-				"event":         "TIMEOUT",
+				"event":         "Timeout",
 				"timeout":       100.0,
 			},
 		},
@@ -1506,7 +1523,7 @@ func TestIntegration_RegisterCleanupSurfacesUnregisterFailure(t *testing.T) {
 			Type: "event",
 			Data: map[string]interface{}{
 				"sipInstanceId": "inst-a",
-				"event":         "TIMEOUT",
+				"event":         "Timeout",
 				"timeout":       100.0,
 			},
 		},
@@ -1671,7 +1688,7 @@ func TestIntegration_V1_0_MakeCallAnswerRelease_Parse(t *testing.T) {
       "type": "event",
       "position": {"x": 400, "y": 250},
       "data": {
-        "event": "INCOMING",
+        "event": "Incoming",
         "sipInstanceId": "inst-b"
       }
     },

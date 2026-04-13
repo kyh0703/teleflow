@@ -41,15 +41,15 @@ describe('NodePalette drag and drop', () => {
     )
   })
 
-  it('shows the Connected event in the event palette', () => {
+  it('shows the Alerted event in the event palette', () => {
     render(<NodePalette />)
 
-    expect(screen.getByText('Connected')).toBeInTheDocument()
+    expect(screen.getByText('Alerted')).toBeInTheDocument()
   })
 
-  it('shows the Reject command in the command palette', () => {
+  it('shows the Ringing command in the command palette', () => {
     render(<NodePalette />)
 
-    expect(screen.getByText('Reject')).toBeInTheDocument()
+    expect(screen.getByText('Ringing')).toBeInTheDocument()
   })
 })

@@ -15,20 +15,20 @@ import { normalizeIncomingMatchMode, type EventNode as EventNodeType } from '../
 import { useFlowEditorActions, useFlowEditorValidationErrors } from '../../store/flow-editor-context';
 import { useExecutionNodeState } from '@/features/execution/store/execution-store';
 import { usesInlineEventEditor } from '../../lib/command-number';
-import { formatEventLabel } from '../../lib/event-label';
+import { formatEventLabel, normalizeEventName } from '../../lib/event-label';
 import { DEFAULT_INLINE_EVENT_TIMEOUT_MS } from '../../lib/event-defaults';
 import { NodeShell } from './node-shell';
 
 const EVENT_ICONS = {
-  INCOMING: Bell,
-  DISCONNECTED: PhoneMissed,
-  RINGING: BellRing,
-  CONNECTED: PhoneCall,
-  TIMEOUT: Clock,
-  HELD: Pause,
-  RETRIEVED: Play,
-  TRANSFERRED: ArrowRightLeft,
-  DTMFReceived: Ear,
+  Incoming: Bell,
+  Disconnected: PhoneMissed,
+  Alerted: BellRing,
+  Connected: PhoneCall,
+  Timeout: Clock,
+  Held: Pause,
+  Retrieved: Play,
+  Transferred: ArrowRightLeft,
+  DtmfReceived: Ear,
 } as const;
 
 function getExecutionState(status?: string): 'running' | 'completed' | 'failed' | null {
@@ -45,12 +45,14 @@ function getExecutionState(status?: string): 'running' | 'completed' | 'failed' 
 }
 
 function getEventSummary(data: EventNodeType['data']): string | null {
-  switch (data.event) {
-    case 'TIMEOUT':
+  const eventName = normalizeEventName(data.event);
+
+  switch (eventName) {
+    case 'Timeout':
       return data.timeout ? `Wait ${data.timeout}ms` : 'Waiting for timeout';
-    case 'DTMFReceived':
+    case 'DtmfReceived':
       return data.expectedDigit ? `Expect ${data.expectedDigit}` : 'Expect any digit';
-    case 'INCOMING':
+    case 'Incoming':
       return normalizeIncomingMatchMode(data.matchMode, data.number) === 'caller_number' && data.number
         ? `Wait for caller ${data.number}`
         : 'Wait for any caller';
@@ -65,12 +67,13 @@ function normalizeTimeoutValue(value: string): number | undefined {
 }
 
 export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
-  const Icon = EVENT_ICONS[data.event as keyof typeof EVENT_ICONS] ?? Bell;
+  const eventName = normalizeEventName(data.event);
+  const Icon = EVENT_ICONS[eventName as keyof typeof EVENT_ICONS] ?? Bell;
   const { updateNodeData } = useFlowEditorActions();
   const validationErrors = useFlowEditorValidationErrors();
   const hasError = validationErrors.some((error) => error.nodeId === id);
   const nodeExecState = useExecutionNodeState(id);
-  const usesInlineEditor = usesInlineEventEditor(data.event);
+  const usesInlineEditor = usesInlineEventEditor(eventName);
   const timeoutValue = data.timeout ?? DEFAULT_INLINE_EVENT_TIMEOUT_MS;
   const incomingMatchMode = normalizeIncomingMatchMode(data.matchMode, data.number);
   const details = [data.callId ? { label: 'Call ID', value: data.callId } : null].filter(Boolean) as Array<{
@@ -90,11 +93,11 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
     </div>
   ) : null;
   const inlineEditor =
-    data.event === 'TIMEOUT' ? (
+    eventName === 'Timeout' ? (
       <div className="space-y-2">
         <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Timeout (ms)</div>
         <Input
-          aria-label="TIMEOUT delay"
+          aria-label="Timeout delay"
           type="number"
           min={1}
           value={timeoutValue}
@@ -106,12 +109,12 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
           className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
         />
       </div>
-    ) : data.event === 'INCOMING' ? (
+    ) : eventName === 'Incoming' ? (
       <div className="space-y-3">
         <div className="space-y-2">
           <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Caller Filter</div>
           <select
-            aria-label="INCOMING match mode"
+            aria-label="Incoming match mode"
             value={incomingMatchMode}
             onChange={(event) => {
               updateNodeData(id, {
@@ -128,7 +131,7 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
           <div className="space-y-2">
             <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Caller Number</div>
             <Input
-              aria-label="INCOMING caller number"
+              aria-label="Incoming caller number"
               value={data.number ?? ''}
               onChange={(event) => {
                 updateNodeData(id, {
@@ -143,7 +146,7 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
         <div className="space-y-2">
           <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Timeout (ms)</div>
           <Input
-            aria-label="INCOMING delay"
+            aria-label="Incoming delay"
             type="number"
             min={1}
             value={timeoutValue}

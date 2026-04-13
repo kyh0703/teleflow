@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"time"
+
+	"sipflow/internal/pkg/eventhandler"
 )
 
 // FlowData는 프론트엔드에서 저장하는 JSON 구조를 파싱하기 위한 타입
@@ -35,16 +37,16 @@ type GraphNode struct {
 	Type           string // command|event
 	InstanceID     string
 	CallID         string
-	Command        string                 // MakeCall|Answer|Reject|Release|PlayAudio|SendDTMF|Hold|Retrieve|BlindTransfer|MuteTransfer (command 노드 전용)
+	Command        string                 // MakeCall|Answer|Ringing|Reject|Release|PlayAudio|SendDTMF|Hold|Retrieve|BlindTransfer|MuteTransfer (command 노드 전용)
 	Number         string                 // MakeCall / BlindTransfer number-first target
 	ResponseCode   int                    // Reject response code
 	TargetURI      string                 // MakeCall 대상 URI (command 노드 전용)
-	FilePath       string                 // PlayAudio WAV 파일 경로 (command 노드 전용)
+	FilePath       string                 // PlayAudio / Ringing WAV 파일 경로 (command 노드 전용)
 	Digits         string                 // SendDTMF 전송할 DTMF digit 문자열 (command 노드 전용)
 	IntervalMs     float64                // SendDTMF digit 간 전송 간격 ms (command 노드 전용)
-	Event          string                 // INCOMING|DISCONNECTED|RINGING|CONNECTED|TIMEOUT|DTMFReceived|HELD|RETRIEVED|TRANSFERRED (event 노드 전용)
-	ExpectedDigit  string                 // DTMFReceived 대기할 특정 digit (event 노드 전용)
-	IncomingNumber string                 // INCOMING 대기 번호 (event 노드 전용)
+	Event          string                 // Incoming|Disconnected|Alerted|Connected|Timeout|DtmfReceived|Held|Retrieved|Transferred (event 노드 전용)
+	ExpectedDigit  string                 // DtmfReceived 대기할 특정 digit (event 노드 전용)
+	IncomingNumber string                 // Incoming 대기 번호 (event 노드 전용)
 	Timeout        time.Duration          // 타임아웃 (기본 10초)
 	TransferTarget string                 // 레거시 (Phase 10 대비)
 	TargetUser     string                 // BlindTransfer 대상 user 부분 (Phase 11)
@@ -136,7 +138,7 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 		if node.Type == "command" || node.Type == "event" {
 			sipInstanceID := getStringField(node.Data, "sipInstanceId", "")
 			incomingNumber := ""
-			if node.Type == "event" && getStringField(node.Data, "event", "") == "INCOMING" {
+			if node.Type == "event" && normalizeSIPEventAlias(getStringField(node.Data, "event", "")) == string(eventhandler.SIPEventIncoming) {
 				incomingNumber = getStringField(node.Data, "number", "")
 			}
 			if sipInstanceID != "" {
@@ -172,7 +174,7 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 				timeoutMs := getFloatField(node.Data, "timeout", 10000)
 				gnode.Timeout = time.Duration(timeoutMs) * time.Millisecond
 			} else if node.Type == "event" {
-				gnode.Event = getStringField(node.Data, "event", "")
+				gnode.Event = normalizeSIPEventAlias(getStringField(node.Data, "event", ""))
 				if gnode.Event != "" && !slices.Contains(supportedEvents, gnode.Event) {
 					return nil, fmt.Errorf("node %s uses unsupported event %s", node.ID, gnode.Event)
 				}

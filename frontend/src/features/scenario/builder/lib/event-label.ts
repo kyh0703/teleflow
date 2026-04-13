@@ -1,7 +1,7 @@
-const EVENT_LABEL_OVERRIDES: Record<string, string> = {
+const EVENT_NAME_ALIASES: Record<string, string> = {
   INCOMING: 'Incoming',
-  DISCONNECTED: 'Disconnect',
-  RINGING: 'Ringing',
+  DISCONNECTED: 'Disconnected',
+  RINGING: 'Alerted',
   CONNECTED: 'Connected',
   TIMEOUT: 'Timeout',
   HELD: 'Held',
@@ -10,6 +10,10 @@ const EVENT_LABEL_OVERRIDES: Record<string, string> = {
   DTMFReceived: 'DtmfReceived',
 };
 
+export function normalizeEventName(eventName: string): string {
+  return EVENT_NAME_ALIASES[eventName] ?? eventName;
+}
+
 export function formatEventLabel(eventName: string): string {
-  return EVENT_LABEL_OVERRIDES[eventName] ?? eventName;
+  return normalizeEventName(eventName);
 }

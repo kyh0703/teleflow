@@ -7,6 +7,7 @@ type SIPCommandType string
 const (
 	SIPCommandMakeCall      SIPCommandType = "MakeCall"
 	SIPCommandAnswer        SIPCommandType = "Answer"
+	SIPCommandRinging       SIPCommandType = "Ringing"
 	SIPCommandReject        SIPCommandType = "Reject"
 	SIPCommandRelease       SIPCommandType = "Release"
 	SIPCommandPlayAudio     SIPCommandType = "PlayAudio"
@@ -19,9 +20,22 @@ const (
 
 const legacySIPCommandRespond = "Respond"
 
+var legacySIPEventAliases = map[string]string{
+	"INCOMING":     string(eventhandler.SIPEventIncoming),
+	"DISCONNECTED": string(eventhandler.SIPEventDisconnected),
+	"RINGING":      string(eventhandler.SIPEventAlerted),
+	"CONNECTED":    string(eventhandler.SIPEventConnected),
+	"TIMEOUT":      string(eventhandler.SIPEventTimeout),
+	"HELD":         string(eventhandler.SIPEventHeld),
+	"RETRIEVED":    string(eventhandler.SIPEventRetrieved),
+	"TRANSFERRED":  string(eventhandler.SIPEventTransferred),
+	"DTMFReceived": string(eventhandler.SIPEventDTMFReceived),
+}
+
 var supportedCommands = []string{
 	string(SIPCommandMakeCall),
 	string(SIPCommandAnswer),
+	string(SIPCommandRinging),
 	string(SIPCommandReject),
 	string(SIPCommandRelease),
 	string(SIPCommandPlayAudio),
@@ -35,7 +49,7 @@ var supportedCommands = []string{
 var supportedEvents = []string{
 	string(eventhandler.SIPEventIncoming),
 	string(eventhandler.SIPEventDisconnected),
-	string(eventhandler.SIPEventRinging),
+	string(eventhandler.SIPEventAlerted),
 	string(eventhandler.SIPEventConnected),
 	string(eventhandler.SIPEventTimeout),
 	string(eventhandler.SIPEventDTMFReceived),
@@ -58,4 +72,12 @@ func normalizeSIPCommandAlias(command string) string {
 	}
 
 	return command
+}
+
+func normalizeSIPEventAlias(event string) string {
+	if normalized, exists := legacySIPEventAliases[event]; exists {
+		return normalized
+	}
+
+	return event
 }

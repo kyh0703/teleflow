@@ -166,6 +166,44 @@ describe('CommandNode', () => {
     expect(state.nodeShellProps[0]?.tone).toBe('command');
   });
 
+  it('shows 180 Ringing summary when no early media file is selected', () => {
+    render(
+      <CommandNode
+        {...({
+          id: 'cmd-ringing',
+          type: 'command',
+          selected: false,
+          data: {
+            label: 'Ringing',
+            command: 'Ringing',
+          },
+        } as any)}
+      />
+    );
+
+    expect(screen.getByText('Ringing')).toBeInTheDocument();
+    expect(screen.getByText('180 Ringing')).toBeInTheDocument();
+  });
+
+  it('shows the selected early media filename for Ringing', () => {
+    render(
+      <CommandNode
+        {...({
+          id: 'cmd-ringing-file',
+          type: 'command',
+          selected: false,
+          data: {
+            label: 'Ringing',
+            command: 'Ringing',
+            filePath: '/tmp/ringback.wav',
+          },
+        } as any)}
+      />
+    );
+
+    expect(screen.getByText('ringback.wav')).toBeInTheDocument();
+  });
+
   it('renders reject inline autocomplete and stores parsed response codes', () => {
     render(
       <CommandNode

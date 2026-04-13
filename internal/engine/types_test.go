@@ -12,6 +12,7 @@ func TestSupportedCommands(t *testing.T) {
 	expected := []string{
 		string(SIPCommandMakeCall),
 		string(SIPCommandAnswer),
+		string(SIPCommandRinging),
 		string(SIPCommandReject),
 		string(SIPCommandRelease),
 		string(SIPCommandPlayAudio),
@@ -48,7 +49,7 @@ func TestSupportedEvents(t *testing.T) {
 	expected := []string{
 		string(eventhandler.SIPEventIncoming),
 		string(eventhandler.SIPEventDisconnected),
-		string(eventhandler.SIPEventRinging),
+		string(eventhandler.SIPEventAlerted),
 		string(eventhandler.SIPEventConnected),
 		string(eventhandler.SIPEventTimeout),
 		string(eventhandler.SIPEventDTMFReceived),
@@ -64,5 +65,19 @@ func TestSupportedEvents(t *testing.T) {
 		if events[i] != event {
 			t.Fatalf("expected event[%d]=%s, got %s", i, event, events[i])
 		}
+	}
+}
+
+func TestNormalizeSIPEventAlias(t *testing.T) {
+	if got := normalizeSIPEventAlias("RINGING"); got != string(eventhandler.SIPEventAlerted) {
+		t.Fatalf("expected legacy RINGING alias to normalize to Alerted, got %q", got)
+	}
+
+	if got := normalizeSIPEventAlias("INCOMING"); got != string(eventhandler.SIPEventIncoming) {
+		t.Fatalf("expected legacy INCOMING alias to normalize to Incoming, got %q", got)
+	}
+
+	if got := normalizeSIPEventAlias(string(eventhandler.SIPEventConnected)); got != string(eventhandler.SIPEventConnected) {
+		t.Fatalf("expected non-aliased event to stay unchanged, got %q", got)
 	}
 }

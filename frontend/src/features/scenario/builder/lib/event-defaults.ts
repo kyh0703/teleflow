@@ -1,8 +1,9 @@
 import type { Node } from '@xyflow/react';
+import { normalizeEventName } from './event-label';
 
 export const DEFAULT_INLINE_EVENT_TIMEOUT_MS = 10000;
 
-const EVENTS_WITH_DEFAULT_TIMEOUT = new Set(['INCOMING', 'TIMEOUT']);
+const EVENTS_WITH_DEFAULT_TIMEOUT = new Set(['Incoming', 'Timeout']);
 
 export function applyEventTimeoutDefault<T extends Node>(node: T): T {
   if (node.type !== 'event') {
@@ -11,7 +12,7 @@ export function applyEventTimeoutDefault<T extends Node>(node: T): T {
 
   const data = node.data as Record<string, unknown> | undefined;
   const eventName = typeof data?.event === 'string' ? data.event : '';
-  if (!EVENTS_WITH_DEFAULT_TIMEOUT.has(eventName)) {
+  if (!EVENTS_WITH_DEFAULT_TIMEOUT.has(normalizeEventName(eventName))) {
     return node;
   }
 
