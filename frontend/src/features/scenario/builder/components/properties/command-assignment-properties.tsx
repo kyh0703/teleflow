@@ -25,7 +25,7 @@ export function CommandAssignmentProperties({ node }: CommandAssignmentPropertie
         <div className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
           {assignedInstanceNode
             ? getInstanceDisplayName(assignedInstanceNode)
-            : 'Connect this node to a Start Node chain from the canvas.'}
+            : 'Connect this node to Start from the canvas.'}
         </div>
       </div>
 

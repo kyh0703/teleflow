@@ -212,7 +212,7 @@ describe('NodeShell side handles', () => {
     render(
       <NodeShell
         nodeId="node-1"
-        title="Start Node"
+        title="Start"
         icon={<span>icon</span>}
         tone="sipInstance"
         selected

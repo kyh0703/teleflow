@@ -63,11 +63,11 @@ export function useValidation() {
           break;
         case 'isolated':
           title = 'Isolated nodes';
-          description = `${count} node${count > 1 ? 's are' : ' is'} not connected to a Start Node`;
+          description = `${count} node${count > 1 ? 's are' : ' is'} not connected to Start`;
           break;
         case 'instance-assignment':
-          title = 'Missing start node assignment';
-          description = `${count} node${count > 1 ? 's need' : ' needs'} to be assigned to a Start Node`;
+          title = 'Missing start assignment';
+          description = `${count} node${count > 1 ? 's need' : ' needs'} to be assigned to Start`;
           break;
         case 'required-field':
           title = 'Required fields missing';
