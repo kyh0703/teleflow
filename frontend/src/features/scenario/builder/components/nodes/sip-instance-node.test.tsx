@@ -93,7 +93,7 @@ describe('SipInstanceNode', () => {
 
     expect(state.nodeShellProps[0]).toEqual(
       expect.objectContaining({
-        title: 'Start Node',
+        title: 'Start',
         tone: 'sipInstance',
         selected: true,
         showTargetHandle: false,

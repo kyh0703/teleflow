@@ -21,6 +21,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { formatEventLabel } from '../lib/event-label';
 import { NODE_CATEGORY_THEMES } from '../lib/node-category-theme';
+import { START_NODE_TITLE } from '../types/scenario';
 
 interface PaletteItemProps {
   type: string;
@@ -82,10 +83,10 @@ export function NodePalette() {
 
   return (
     <div className="space-y-3">
-      <Section title="Start Node" titleClass={sipTheme.paletteTitleClass}>
+      <Section title={START_NODE_TITLE} titleClass={sipTheme.paletteTitleClass}>
         <PaletteItem
           type="sipInstance"
-          label="Start Node"
+          label={START_NODE_TITLE}
           icon={Smartphone}
           colorClass={sipTheme.paletteItemClass}
         />
