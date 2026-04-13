@@ -122,8 +122,8 @@ export function detectCycles(nodes: Node[], edges: Edge[]): ValidationError[] {
 }
 
 /**
- * Detect isolated nodes (nodes not reachable from any SIP Instance start point).
- * Uses BFS from all SIP Instance nodes.
+ * Detect isolated nodes (nodes not reachable from any Start Node entry point).
+ * Uses BFS from all persisted `sipInstance` start nodes.
  */
 export function detectIsolatedNodes(nodes: Node[], edges: Edge[]): ValidationError[] {
   const sipInstanceIds = nodes.filter((node) => node.type === 'sipInstance').map((node) => node.id);
@@ -135,7 +135,7 @@ export function detectIsolatedNodes(nodes: Node[], edges: Edge[]): ValidationErr
       .map((node) => ({
         type: 'isolated',
         nodeId: node.id,
-        message: 'No SIP Instance found',
+        message: 'No Start Node found',
       }));
   }
 
@@ -152,7 +152,7 @@ export function detectIsolatedNodes(nodes: Node[], edges: Edge[]): ValidationErr
     .map((node) => ({
       type: 'isolated',
       nodeId: node.id,
-      message: 'Node is not connected to any SIP Instance',
+      message: 'Node is not connected to any Start Node',
     }));
 }
 
@@ -170,7 +170,7 @@ export function validateInstanceAssignments(nodes: Node[], edges: Edge[]): Valid
         errors.push({
           type: 'instance-assignment',
           nodeId: node.id,
-          message: `${node.type === 'command' ? 'Command' : 'Event'} node is assigned to multiple SIP Instances`,
+          message: `${node.type === 'command' ? 'Command' : 'Event'} node is assigned to multiple Start Nodes`,
         });
         return;
       }
@@ -183,7 +183,7 @@ export function validateInstanceAssignments(nodes: Node[], edges: Edge[]): Valid
         errors.push({
           type: 'instance-assignment',
           nodeId: node.id,
-          message: 'Incoming event must connect to a SIP Instance chain',
+          message: 'Incoming event must connect to a Start Node chain',
         });
         return;
       }
@@ -191,7 +191,7 @@ export function validateInstanceAssignments(nodes: Node[], edges: Edge[]): Valid
       errors.push({
         type: 'instance-assignment',
         nodeId: node.id,
-        message: `${node.type === 'command' ? 'Command' : 'Event'} node must be connected to a SIP Instance chain`,
+        message: `${node.type === 'command' ? 'Command' : 'Event'} node must be connected to a Start Node chain`,
       });
     }
   });
@@ -203,7 +203,7 @@ export function validateInstanceAssignments(nodes: Node[], edges: Edge[]): Valid
  * Validate required fields for specific node types.
  * - MakeCall command: requires number
  * - TIMEOUT event: requires timeout
- * - SIP Instance: requires dn
+ * - Start Node: requires dn
  */
 export function validateRequiredFields(nodes: Node[]): ValidationError[] {
   const errors: ValidationError[] = [];
@@ -300,7 +300,7 @@ export function validateRequiredFields(nodes: Node[]): ValidationError[] {
         errors.push({
           type: 'required-field',
           nodeId: node.id,
-          message: 'SIP Instance requires Number',
+          message: 'Start Node requires Number',
         });
       } else {
         const dn = data.dn.trim();

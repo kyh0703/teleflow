@@ -10,6 +10,7 @@ import {
 import { usePbxInstances, type PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
 import type { SipInstanceNode } from '../../types/scenario';
 import { DEFAULT_CODECS } from '../../types/scenario';
+import { START_NODE_TITLE } from '../../types/scenario';
 import { useFlowEditorEdges, useFlowEditorNodes, useFlowEditorValidationErrors } from '../../store/flow-editor-context';
 import { getSipInstanceExecutionState } from '../../lib/execution-progress';
 import { resolveInstanceAssignments } from '../../lib/instance-assignment';
@@ -86,7 +87,7 @@ export function SipInstanceNode({ data, id, selected }: NodeProps<SipInstanceNod
     () => resolveInstanceAssignments(nodes, edges).assignedInstanceIds,
     [nodes, edges]
   );
-  const sipLabel = selectedSipInstance ? getSipInstanceLabel(selectedSipInstance) : 'No SIP instance';
+  const sipLabel = selectedSipInstance ? getSipInstanceLabel(selectedSipInstance) : 'No SIP settings';
   const sipEndpoint = selectedSipInstance?.host
     ? `${selectedSipInstance.host}:${selectedSipInstance.port || '5060'}`
     : null;
@@ -94,7 +95,7 @@ export function SipInstanceNode({ data, id, selected }: NodeProps<SipInstanceNod
   return (
     <NodeShell
       nodeId={id}
-      title="SIP Instance"
+      title={START_NODE_TITLE}
       icon={<Smartphone className="h-4 w-4" />}
       tone="sipInstance"
       selected={selected}
@@ -139,14 +140,14 @@ export function SipInstanceNode({ data, id, selected }: NodeProps<SipInstanceNod
           </span>
         </div>
         <div className="flex items-center justify-between gap-3 text-xs">
-          <span className="text-muted-foreground">PBX</span>
+          <span className="text-muted-foreground">SIP Config</span>
           <span className="max-w-[148px] truncate font-medium text-card-foreground" title={sipLabel}>
             {sipLabel}
           </span>
         </div>
         {sipEndpoint ? (
           <div className="flex items-center justify-between gap-3 text-xs">
-            <span className="text-muted-foreground">SIP</span>
+            <span className="text-muted-foreground">Endpoint</span>
             <span className="max-w-[148px] truncate font-medium text-card-foreground" title={sipEndpoint}>
               {sipEndpoint}
             </span>

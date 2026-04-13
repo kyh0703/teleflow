@@ -63,11 +63,11 @@ export function useValidation() {
           break;
         case 'isolated':
           title = 'Isolated nodes';
-          description = `${count} node${count > 1 ? 's are' : ' is'} not connected to a SIP Instance`;
+          description = `${count} node${count > 1 ? 's are' : ' is'} not connected to a Start Node`;
           break;
         case 'instance-assignment':
-          title = 'Missing instance assignment';
-          description = `${count} node${count > 1 ? 's need' : ' needs'} to be assigned to a SIP Instance`;
+          title = 'Missing start node assignment';
+          description = `${count} node${count > 1 ? 's need' : ' needs'} to be assigned to a Start Node`;
           break;
         case 'required-field':
           title = 'Required fields missing';

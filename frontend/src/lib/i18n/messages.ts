@@ -48,10 +48,14 @@ export const translations = {
       deleteTitle: 'Delete',
     },
     sipInstanceProperties: {
-      basicInfoTitle: 'Basic Information',
+      basicInfoTitle: 'Start Node',
+      basicInfoDescription: 'Set the number and register behavior for this start point.',
       registerAuthLabel: 'Use authentication',
-      connectionTitle: 'Connection Settings',
-      noSipInstanceHint: 'Add a SIP instance first in Settings.',
+      connectionTitle: 'Referenced SIP Settings',
+      connectionDescription: 'This Start Node uses the selected SIP settings when the chain runs.',
+      sipSettingsLabel: 'SIP Settings',
+      sipSettingsPlaceholder: 'Select SIP settings...',
+      noSipInstanceHint: 'Add SIP settings first in Settings to connect this Start Node.',
       codecsTitle: 'Codec Priority',
     },
   },
@@ -102,10 +106,14 @@ export const translations = {
       deleteTitle: '삭제',
     },
     sipInstanceProperties: {
-      basicInfoTitle: '기본 정보',
+      basicInfoTitle: '시작 노드',
+      basicInfoDescription: '이 시작점에서 사용할 번호와 register 동작을 설정합니다.',
       registerAuthLabel: '인증 사용',
-      connectionTitle: '연결 설정',
-      noSipInstanceHint: 'Settings에서 SIP 인스턴스를 먼저 추가해 주세요.',
+      connectionTitle: '참조 SIP 설정',
+      connectionDescription: '이 Start Node는 실행 시 선택한 SIP 설정을 사용합니다.',
+      sipSettingsLabel: 'SIP 설정',
+      sipSettingsPlaceholder: 'SIP 설정을 선택해 주세요.',
+      noSipInstanceHint: 'Settings에서 SIP 설정을 먼저 추가한 뒤 이 Start Node에 연결해 주세요.',
       codecsTitle: '코덱 우선순위',
     },
   },
@@ -144,8 +152,12 @@ export const translations = {
   };
   sipInstanceProperties: {
     basicInfoTitle: string;
+    basicInfoDescription: string;
     registerAuthLabel: string;
     connectionTitle: string;
+    connectionDescription: string;
+    sipSettingsLabel: string;
+    sipSettingsPlaceholder: string;
     noSipInstanceHint: string;
     codecsTitle: string;
   };

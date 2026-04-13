@@ -77,7 +77,7 @@ describe('validateRequiredFields', () => {
     expect(errors).toEqual([]);
   });
 
-  it('requires Number for SIP Instance', () => {
+  it('requires Number for Start Node', () => {
     const errors = validateRequiredFields([
       {
         id: 'sip-a',
@@ -94,7 +94,7 @@ describe('validateRequiredFields', () => {
       expect.arrayContaining([
         expect.objectContaining({
           nodeId: 'sip-a',
-          message: 'SIP Instance requires Number',
+          message: 'Start Node requires Number',
         }),
       ])
     );
@@ -125,7 +125,7 @@ describe('validateRequiredFields', () => {
     expect(errors).not.toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          message: 'No SIP Instance found for number 4605',
+          message: 'No Start Node found for number 4605',
         }),
       ])
     );
@@ -311,7 +311,7 @@ describe('validateInstanceAssignments', () => {
       expect.arrayContaining([
         expect.objectContaining({
           nodeId: 'cmd-shared',
-          message: 'Command node is assigned to multiple SIP Instances',
+          message: 'Command node is assigned to multiple Start Nodes',
         }),
       ])
     );

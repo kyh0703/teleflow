@@ -82,10 +82,10 @@ export function NodePalette() {
 
   return (
     <div className="space-y-3">
-      <Section title="SIP Instance" titleClass={sipTheme.paletteTitleClass}>
+      <Section title="Start Node" titleClass={sipTheme.paletteTitleClass}>
         <PaletteItem
           type="sipInstance"
-          label="SIP Instance"
+          label="Start Node"
           icon={Smartphone}
           colorClass={sipTheme.paletteItemClass}
         />

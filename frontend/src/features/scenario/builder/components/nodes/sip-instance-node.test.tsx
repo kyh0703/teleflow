@@ -93,7 +93,7 @@ describe('SipInstanceNode', () => {
 
     expect(state.nodeShellProps[0]).toEqual(
       expect.objectContaining({
-        title: 'SIP Instance',
+        title: 'Start Node',
         tone: 'sipInstance',
         selected: true,
         showTargetHandle: false,
@@ -101,6 +101,8 @@ describe('SipInstanceNode', () => {
     );
     expect(screen.getByText('HQ SIP')).toBeInTheDocument();
     expect(screen.getByText('pbx.example.com:5070')).toBeInTheDocument();
+    expect(screen.getByText('SIP Config')).toBeInTheDocument();
+    expect(screen.getByText('Endpoint')).toBeInTheDocument();
   });
 
   it('stays neutral when registration is enabled but no instance runtime state exists yet', () => {

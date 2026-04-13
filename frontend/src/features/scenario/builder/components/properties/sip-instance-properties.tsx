@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { usePbxInstances, type PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
 import { useI18n } from '@/lib/i18n/provider';
 import type { SipInstanceNode } from '../../types/scenario';
-import { DEFAULT_CODECS } from '../../types/scenario';
+import { DEFAULT_CODECS, isDefaultStartNodeLabel } from '../../types/scenario';
 import { CodecListItem } from './codec-list-item';
 
 interface SipInstancePropertiesProps {
@@ -31,7 +31,8 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
   const sipInstances = usePbxInstances();
   const { messages } = useI18n();
   const copy = messages.sipInstanceProperties;
-  const numberValue = data.dn || (data.label && data.label !== 'SIP Instance' ? data.label : '');
+  const nodeLabel = typeof data.label === 'string' ? data.label.trim() : '';
+  const numberValue = data.dn || (nodeLabel && !isDefaultStartNodeLabel(nodeLabel) ? nodeLabel : '');
   const selectedPbxInstanceId = data.pbxInstanceId || data.serverId || 'none';
   const registerEnabled = Boolean(data.register);
   const registerAuthEnabled = registerEnabled && Boolean(data.registerAuth);
@@ -51,6 +52,7 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
       <section className="space-y-3">
         <div className="space-y-1">
           <h4 className="text-base font-semibold text-foreground">{copy.basicInfoTitle}</h4>
+          <p className="text-sm text-muted-foreground">{copy.basicInfoDescription}</p>
         </div>
 
         <div className="space-y-2">
@@ -146,10 +148,11 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
       <section className="space-y-3">
         <div className="space-y-1">
           <h4 className="text-base font-semibold text-foreground">{copy.connectionTitle}</h4>
+          <p className="text-sm text-muted-foreground">{copy.connectionDescription}</p>
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="pbxInstanceId">SIP Instance</Label>
+          <Label htmlFor="pbxInstanceId">{copy.sipSettingsLabel}</Label>
           <Select
             value={selectedPbxInstanceId}
             onValueChange={(value) =>
@@ -160,7 +163,7 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
             }
           >
             <SelectTrigger id="pbxInstanceId">
-              <SelectValue placeholder="Select SIP instance..." />
+              <SelectValue placeholder={copy.sipSettingsPlaceholder} />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="none">None</SelectItem>
