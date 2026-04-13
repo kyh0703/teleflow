@@ -43,8 +43,17 @@ export const AVAILABLE_CODECS = ['PCMU', 'PCMA'] as const;
 export const DEFAULT_CODECS: string[] = ['PCMU', 'PCMA'];
 export const DEFAULT_CALL_ID = 'call-1';
 export const PLAY_AUDIO_PLAYBACK_MODES = ['loop', 'input_timeout'] as const;
+export const START_NODE_TITLE = 'Start Node';
+export const LEGACY_SIP_INSTANCE_TITLE = 'SIP Instance';
 
-// SIP Instance Node
+// Builder start nodes keep the legacy persisted type for scenario/runtime compatibility.
+export const START_NODE_TYPE = NODE_CATEGORIES.SIP_INSTANCE;
+
+export function isDefaultStartNodeLabel(label: string | undefined): boolean {
+  return label === '' || label === START_NODE_TITLE || label === LEGACY_SIP_INSTANCE_TITLE;
+}
+
+// Start Node (persisted as legacy `sipInstance`)
 export interface SipInstanceNodeData extends Record<string, unknown> {
   label: string;
   dn?: string;
