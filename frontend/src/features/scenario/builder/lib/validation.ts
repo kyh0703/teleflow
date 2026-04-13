@@ -2,7 +2,7 @@ import type { Node, Edge } from '@xyflow/react';
 import { resolveInstanceAssignments } from './instance-assignment';
 import { isRejectCommand } from './command-number';
 import { normalizeEventName } from './event-label';
-import { normalizeIncomingMatchMode } from '../types/scenario';
+import { normalizeIncomingMatchMode, START_NODE_TITLE } from '../types/scenario';
 
 export interface ValidationError {
   type: 'cycle' | 'isolated' | 'required-field' | 'instance-assignment';

@@ -77,24 +77,18 @@ function Section({ title, children, defaultOpen = true, titleClass }: SectionPro
 }
 
 export function NodePalette() {
-  const sipTheme = NODE_CATEGORY_THEMES.sipInstance;
   const commandTheme = NODE_CATEGORY_THEMES.command;
   const eventTheme = NODE_CATEGORY_THEMES.event;
 
   return (
     <div className="space-y-3">
-      <Section title={START_NODE_TITLE} titleClass={sipTheme.paletteTitleClass}>
+      <Section title="Commands" titleClass={commandTheme.paletteTitleClass}>
         <PaletteItem
           type="sipInstance"
           label={START_NODE_TITLE}
           icon={Smartphone}
-          colorClass={sipTheme.paletteItemClass}
+          colorClass={commandTheme.paletteItemClass}
         />
-      </Section>
-
-      <Separator />
-
-      <Section title="Commands" titleClass={commandTheme.paletteTitleClass}>
         <PaletteItem
           type="command-MakeCall"
           label="MakeCall"
