@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import type { NodeProps } from '@xyflow/react';
 import { Phone, PhoneIncoming, BellRing, PhoneOff, Volume2, Hash, Pause, Play, ArrowRightLeft } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { toast } from 'sonner';
 import type { CommandNode as CommandNodeType } from '../../types/scenario';
 import { useFlowEditorActions, useFlowEditorValidationErrors } from '../../store/flow-editor-context';
 import {
@@ -17,6 +20,7 @@ import {
 import { useExecutionNodeState } from '@/features/execution/store/execution-store';
 import { NodeShell } from './node-shell';
 import { NumberCombobox } from '../properties/number-combobox';
+import { SelectWAVFile } from '../../../../../../wailsjs/go/binding/MediaBinding';
 
 const COMMAND_ICONS = {
   MakeCall: Phone,
@@ -72,7 +76,7 @@ function getCommandSummary(data: CommandNodeType['data']): string | null {
     case 'MakeCall':
       return getCommandDisplayNumber(data);
     case 'Ringing':
-      return data.filePath?.split(/[\\/]/).pop() ?? '180 Ringing';
+      return null;
     case 'PlayAudio':
       return data.filePath?.split(/[\\/]/).pop() ?? null;
     case 'SendDTMF':
@@ -98,10 +102,12 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
   const [responseCodeInput, setResponseCodeInput] = useState(() => getResponseCodeLabel(data.responseCode) ?? '');
   const playAudioPlaybackModeLabel = getPlayAudioPlaybackModeLabel(data.playbackMode);
   const usesInlineEditor = usesInlineCommandEditor(data.command);
+  const showsInlineBodyEditor = usesInlineEditor || data.command === 'Ringing';
   const responseCodeSuggestions = getResponseCodeSuggestions();
   const parsedResponseCodeInput = parseResponseCodeInput(responseCodeInput);
   const selectedResponseCodeSuggestion =
     parsedResponseCodeInput !== undefined ? getResponseCodeLabel(parsedResponseCodeInput) : null;
+  const [isSelectingAudioFile, setIsSelectingAudioFile] = useState(false);
 
   const handleResponseCodeChange = (nextValue: string) => {
     setResponseCodeInput(nextValue);
@@ -114,6 +120,23 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
     const nextResponseCode = parseResponseCodeInput(nextValue);
     if (nextValue.trim() === '' || nextResponseCode !== undefined) {
       updateNodeData(id, { responseCode: nextResponseCode });
+    }
+  };
+
+  const handleSelectRingingFile = async () => {
+    setIsSelectingAudioFile(true);
+    try {
+      const filePath = await SelectWAVFile();
+      if (!filePath) {
+        return;
+      }
+
+      updateNodeData(id, { filePath });
+      toast.success('Early media file selected');
+    } catch (err: any) {
+      toast.error(`Invalid WAV file: ${err?.message || err}`);
+    } finally {
+      setIsSelectingAudioFile(false);
     }
   };
 
@@ -197,10 +220,55 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
           <p className="text-xs text-muted-foreground">Delay between each digit (min: 50ms, default: 100ms)</p>
         </div>
       </>
+    ) : data.command === 'Ringing' ? (
+      <div className="space-y-2">
+        <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Early Media</div>
+        {data.filePath ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="outline" title={data.filePath} className="max-w-[160px] truncate">
+              {data.filePath.split(/[\\/]/).pop()}
+            </Badge>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="nodrag nopan h-8 px-2"
+              onClick={() => {
+                void handleSelectRingingFile();
+              }}
+              disabled={isSelectingAudioFile}
+            >
+              Change
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="nodrag nopan h-8 px-2"
+              onClick={() => updateNodeData(id, { filePath: undefined })}
+            >
+              Clear
+            </Button>
+          </div>
+        ) : (
+          <Button
+            type="button"
+            size="sm"
+            className="nodrag nopan h-8"
+            onClick={() => {
+              void handleSelectRingingFile();
+            }}
+            disabled={isSelectingAudioFile}
+          >
+            {isSelectingAudioFile ? 'Selecting...' : 'Select File'}
+          </Button>
+        )}
+        <p className="text-xs text-muted-foreground">Optional WAV file for early media.</p>
+      </div>
     ) : null;
 
   const body =
-    usesInlineEditor ? (
+    showsInlineBodyEditor ? (
       <div className="space-y-3">
         {inlineEditor}
         {detailRows}
