@@ -221,3 +221,23 @@ func TestDefaultProjectCreated(t *testing.T) {
 		t.Errorf("expected default project name 'Default Project', got '%s'", name)
 	}
 }
+
+func TestNewRepository_UsesWALJournalMode(t *testing.T) {
+	tmpDir := t.TempDir()
+	dbPath := filepath.Join(tmpDir, "test.db")
+
+	repo, err := NewRepository(dbPath)
+	if err != nil {
+		t.Fatalf("failed to create repository: %v", err)
+	}
+	defer repo.Close()
+
+	var journalMode string
+	if err := repo.db.QueryRow("PRAGMA journal_mode").Scan(&journalMode); err != nil {
+		t.Fatalf("failed to query journal_mode: %v", err)
+	}
+
+	if journalMode != "wal" {
+		t.Fatalf("expected journal_mode wal, got %q", journalMode)
+	}
+}

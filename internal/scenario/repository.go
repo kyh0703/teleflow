@@ -16,7 +16,7 @@ type Repository struct {
 
 // NewRepository creates a new scenario repository with the given database path
 func NewRepository(dbPath string) (*Repository, error) {
-	dsn := fmt.Sprintf("file:%s?_pragma=foreign_keys(1)", dbPath)
+	dsn := fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)", dbPath)
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
