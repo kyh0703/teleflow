@@ -309,7 +309,7 @@ export function ScenarioTree() {
                         data-save-status={saveStatus}
                       />
                       <span
-                        className={isActive ? 'truncate text-[13px] font-medium' : 'truncate text-[13px]'}
+                        className={isActive ? 'truncate text-[13px] font-semibold' : 'truncate text-[13px]'}
                         title={scenario.name}
                       >
                         {scenario.name}
