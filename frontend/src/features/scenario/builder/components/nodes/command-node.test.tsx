@@ -1,10 +1,21 @@
 // @vitest-environment jsdom
 
 import type { ReactNode } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CommandNode } from './command-node';
+
+vi.mock('../../../../../../wailsjs/go/binding/MediaBinding', () => ({
+  SelectWAVFile: vi.fn(),
+}));
+
+vi.mock('sonner', () => ({
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+  },
+}));
 
 interface MockNodeShellProps {
   title: string;
@@ -166,7 +177,7 @@ describe('CommandNode', () => {
     expect(state.nodeShellProps[0]?.tone).toBe('command');
   });
 
-  it('shows 180 Ringing summary when no early media file is selected', () => {
+  it('renders inline ringing file controls without a 180 summary', () => {
     render(
       <CommandNode
         {...({
@@ -182,7 +193,8 @@ describe('CommandNode', () => {
     );
 
     expect(screen.getByText('Ringing')).toBeInTheDocument();
-    expect(screen.getByText('180 Ringing')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Select File' })).toBeInTheDocument();
+    expect(screen.queryByText('180 Ringing')).not.toBeInTheDocument();
   });
 
   it('shows the selected early media filename for Ringing', () => {
@@ -202,6 +214,50 @@ describe('CommandNode', () => {
     );
 
     expect(screen.getByText('ringback.wav')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear' })).toBeInTheDocument();
+  });
+
+  it('selects and clears the ringing early media file inline', async () => {
+    const { SelectWAVFile } = await import('../../../../../../wailsjs/go/binding/MediaBinding');
+    vi.mocked(SelectWAVFile).mockResolvedValue('/tmp/early-media.wav');
+
+    render(
+      <CommandNode
+        {...({
+          id: 'cmd-ringing-inline',
+          type: 'command',
+          selected: false,
+          data: {
+            label: 'Ringing',
+            command: 'Ringing',
+          },
+        } as any)}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select File' }));
+    await waitFor(() =>
+      expect(state.updateNodeData).toHaveBeenLastCalledWith('cmd-ringing-inline', { filePath: '/tmp/early-media.wav' })
+    );
+
+    render(
+      <CommandNode
+        {...({
+          id: 'cmd-ringing-inline',
+          type: 'command',
+          selected: false,
+          data: {
+            label: 'Ringing',
+            command: 'Ringing',
+            filePath: '/tmp/early-media.wav',
+          },
+        } as any)}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('cmd-ringing-inline', { filePath: undefined });
   });
 
   it('renders reject inline autocomplete and stores parsed response codes', () => {
