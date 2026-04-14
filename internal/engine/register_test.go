@@ -3,6 +3,8 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"net"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -198,6 +200,74 @@ func TestBuildRegisterClientRequest_UsesRegistrarURIAndAOR(t *testing.T) {
 	}
 	if contact := req.Contact(); contact == nil || contact.Address.User != "3200" || contact.Address.Port != 15068 {
 		t.Fatalf("unexpected Contact header: %#v", contact)
+	}
+}
+
+func TestRegisterClientRequest_SendSucceedsWhenListenerPortAlreadyInUse(t *testing.T) {
+	requireUDPNetworking(t)
+
+	listener, err := listenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("failed to occupy listener port: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = listener.Close()
+	})
+
+	listenerAddr, ok := listener.LocalAddr().(*net.UDPAddr)
+	if !ok {
+		t.Fatalf("expected UDP listener addr, got %T", listener.LocalAddr())
+	}
+
+	registrar, err := listenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("failed to open registrar socket: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = registrar.Close()
+	})
+
+	registrarAddr, ok := registrar.LocalAddr().(*net.UDPAddr)
+	if !ok {
+		t.Fatalf("expected UDP registrar addr, got %T", registrar.LocalAddr())
+	}
+
+	inst := &ManagedInstance{
+		Config: SipInstanceConfig{
+			DN:           "3200",
+			PBXHost:      "127.0.0.1",
+			PBXPort:      strconv.Itoa(registrarAddr.Port),
+			PBXTransport: "UDP",
+		},
+		SIPUA: mustNewUA(t),
+		Port:  listenerAddr.Port,
+	}
+	t.Cleanup(func() {
+		_ = inst.SIPUA.Close()
+	})
+
+	recipient, opts, err := buildRegisterRecipient(inst.Config)
+	if err != nil {
+		t.Fatalf("buildRegisterRecipient failed: %v", err)
+	}
+
+	client, req, err := buildRegisterClientRequest(inst, recipient, opts)
+	if err != nil {
+		t.Fatalf("buildRegisterClientRequest failed: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = client.Close()
+	})
+
+	if err := client.WriteRequest(req, sipgo.ClientRequestRegisterBuild); err != nil {
+		t.Fatalf("expected register send to avoid listener bind conflict, got %v", err)
+	}
+
+	if contact := req.Contact(); contact == nil || contact.Address.Port != listenerAddr.Port {
+		t.Fatalf("expected register Contact to keep listener port %d, got %#v", listenerAddr.Port, contact)
+	}
+	if via := req.Via(); via == nil || via.Port != listenerAddr.Port {
+		t.Fatalf("expected Via port to keep listener port %d, got %#v", listenerAddr.Port, via)
 	}
 }
 
