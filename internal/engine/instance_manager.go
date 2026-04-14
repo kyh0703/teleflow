@@ -580,7 +580,6 @@ func buildRegisterClientRequest(inst *ManagedInstance, recipient sip.Uri, opts d
 	contactHost := resolveExternalHost(inst.Config, resolveBindHost(inst.Config))
 	clientOpts := []sipgo.ClientOption{
 		sipgo.WithClientNAT(),
-		sipgo.WithClientConnectionAddr(net.JoinHostPort(contactHost, strconv.Itoa(inst.Port))),
 		sipgo.WithClientHostname(contactHost),
 		sipgo.WithClientPort(inst.Port),
 	}
