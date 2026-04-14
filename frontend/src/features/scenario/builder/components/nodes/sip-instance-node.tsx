@@ -69,6 +69,11 @@ function getRegisterRuntimeBadge(
   }
 }
 
+const registerSummaryBadgeClassName =
+  'rounded-md border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] text-emerald-700';
+const authSummaryBadgeClassName =
+  'rounded-md border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] text-sky-700';
+
 export function SipInstanceNode({ data, id, selected }: NodeProps<SipInstanceNode>) {
   const validationErrors = useFlowEditorValidationErrors();
   const nodes = useFlowEditorNodes();
@@ -115,18 +120,17 @@ export function SipInstanceNode({ data, id, selected }: NodeProps<SipInstanceNod
     >
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge
-            variant={data.register ? 'default' : 'secondary'}
-            className="rounded-md px-1.5 py-0.5 text-[10px]"
-          >
-            {data.register ? 'Register On' : 'Register Off'}
-          </Badge>
           {data.register ? (
             <Badge
-              variant={data.registerAuth ? 'secondary' : 'outline'}
-              className="rounded-md px-1.5 py-0.5 text-[10px]"
+              variant="outline"
+              className={registerSummaryBadgeClassName}
             >
-              {data.registerAuth ? 'Auth On' : 'Auth Off'}
+              Register
+            </Badge>
+          ) : null}
+          {data.register && data.registerAuth ? (
+            <Badge variant="outline" className={authSummaryBadgeClassName}>
+              Auth
             </Badge>
           ) : null}
         </div>
