@@ -252,6 +252,16 @@ describe('ScenarioTree flow persistence', () => {
     expect(getScenarioNames()).toEqual(['Charlie', 'Alpha', 'Bravo'])
   })
 
+  it('renders the selected scenario name with stronger font weight', async () => {
+    render(<ScenarioTree />)
+
+    const activeScenario = await screen.findByText('Scenario 1')
+    const inactiveScenario = screen.getByText('Scenario 2')
+
+    expect(activeScenario.className).toContain('font-semibold')
+    expect(inactiveScenario.className).not.toContain('font-semibold')
+  })
+
   it('does not create a new scenario when saving the current one fails', async () => {
     mocks.isDirty = true
     mocks.saveNow.mockRejectedValue(new Error('save failed'))
