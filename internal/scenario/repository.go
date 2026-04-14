@@ -3,6 +3,8 @@ package scenario
 import (
 	"database/sql"
 	"fmt"
+	"net/url"
+	"path/filepath"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,9 +16,25 @@ type Repository struct {
 	db *sql.DB
 }
 
+func sqliteDSN(dbPath string) string {
+	path := filepath.ToSlash(dbPath)
+	if filepath.IsAbs(dbPath) && len(path) > 0 && path[0] != '/' {
+		path = "/" + path
+	}
+
+	dsn := &url.URL{Scheme: "file", Path: path}
+	query := dsn.Query()
+	query.Add("_pragma", "foreign_keys(1)")
+	query.Add("_pragma", "journal_mode(WAL)")
+	query.Add("_pragma", "synchronous(NORMAL)")
+	query.Add("_pragma", "busy_timeout(5000)")
+	dsn.RawQuery = query.Encode()
+	return dsn.String()
+}
+
 // NewRepository creates a new scenario repository with the given database path
 func NewRepository(dbPath string) (*Repository, error) {
-	dsn := fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)", dbPath)
+	dsn := sqliteDSN(dbPath)
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)

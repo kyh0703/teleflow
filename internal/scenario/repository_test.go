@@ -2,6 +2,7 @@ package scenario
 
 import (
 	"database/sql"
+	"net/url"
 	"path/filepath"
 	"testing"
 )
@@ -239,5 +240,63 @@ func TestNewRepository_UsesWALJournalMode(t *testing.T) {
 
 	if journalMode != "wal" {
 		t.Fatalf("expected journal_mode wal, got %q", journalMode)
+	}
+
+	var synchronousMode int
+	if err := repo.db.QueryRow("PRAGMA synchronous").Scan(&synchronousMode); err != nil {
+		t.Fatalf("failed to query synchronous: %v", err)
+	}
+
+	if synchronousMode != 1 {
+		t.Fatalf("expected synchronous NORMAL (1), got %d", synchronousMode)
+	}
+
+	var busyTimeout int
+	if err := repo.db.QueryRow("PRAGMA busy_timeout").Scan(&busyTimeout); err != nil {
+		t.Fatalf("failed to query busy_timeout: %v", err)
+	}
+
+	if busyTimeout != 5000 {
+		t.Fatalf("expected busy_timeout 5000, got %d", busyTimeout)
+	}
+}
+
+func TestSQLiteDSN_EscapesSpecialCharactersInPath(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "scenario?#db.db")
+
+	dsn := sqliteDSN(dbPath)
+	parsed, err := url.Parse(dsn)
+	if err != nil {
+		t.Fatalf("failed to parse dsn: %v", err)
+	}
+
+	if parsed.Scheme != "file" {
+		t.Fatalf("expected file scheme, got %q", parsed.Scheme)
+	}
+	if parsed.Path != filepath.ToSlash(dbPath) {
+		t.Fatalf("expected path %q, got %q", filepath.ToSlash(dbPath), parsed.Path)
+	}
+
+	query := parsed.Query()
+	if query.Get("_pragma") != "foreign_keys(1)" {
+		t.Fatalf("expected first pragma to be foreign_keys(1), got %q", query.Get("_pragma"))
+	}
+
+	pragmas := query["_pragma"]
+	expected := map[string]bool{
+		"foreign_keys(1)":   false,
+		"journal_mode(WAL)": false,
+		"synchronous(NORMAL)": false,
+		"busy_timeout(5000)": false,
+	}
+	for _, pragma := range pragmas {
+		if _, ok := expected[pragma]; ok {
+			expected[pragma] = true
+		}
+	}
+	for pragma, seen := range expected {
+		if !seen {
+			t.Fatalf("expected pragma %q to be present in DSN", pragma)
+		}
 	}
 }
