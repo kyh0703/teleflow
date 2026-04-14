@@ -103,6 +103,34 @@ describe('SipInstanceNode', () => {
     expect(screen.getByText('pbx.example.com:5070')).toBeInTheDocument();
     expect(screen.getByText('SIP Config')).toBeInTheDocument();
     expect(screen.getByText('Endpoint')).toBeInTheDocument();
+    expect(screen.getByText('Register')).toBeInTheDocument();
+    expect(screen.queryByText('Auth')).not.toBeInTheDocument();
+    expect(screen.queryByText('Register On')).not.toBeInTheDocument();
+    expect(screen.queryByText('Auth Off')).not.toBeInTheDocument();
+  });
+
+  it('renders register and auth summary badges with distinct colors only when enabled', () => {
+    render(
+      <SipInstanceNode
+        {...({
+          id: 'sip-1',
+          type: 'sipInstance',
+          selected: false,
+          data: {
+            label: '4300',
+            dn: '4300',
+            pbxInstanceId: 'pbx-1',
+            register: true,
+            registerAuth: true,
+          },
+        } as any)}
+      />
+    );
+
+    expect(screen.getByText('Register')).toHaveClass('border-emerald-200', 'bg-emerald-50', 'text-emerald-700');
+    expect(screen.getByText('Auth')).toHaveClass('border-sky-200', 'bg-sky-50', 'text-sky-700');
+    expect(screen.queryByText('Register Off')).not.toBeInTheDocument();
+    expect(screen.queryByText('Auth On')).not.toBeInTheDocument();
   });
 
   it('stays neutral when registration is enabled but no instance runtime state exists yet', () => {
@@ -213,5 +241,7 @@ describe('SipInstanceNode', () => {
     );
 
     expect(state.nodeShellProps[0]?.status).toBe('completed');
+    expect(screen.queryByText('Register')).not.toBeInTheDocument();
+    expect(screen.queryByText('Auth')).not.toBeInTheDocument();
   });
 });
