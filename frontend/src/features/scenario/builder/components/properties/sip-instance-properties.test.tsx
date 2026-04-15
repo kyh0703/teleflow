@@ -25,10 +25,10 @@ vi.mock('@/lib/i18n/provider', () => ({
   useI18n: () => ({
     messages: {
       sipInstanceProperties: {
-        basicInfoTitle: 'Start',
+        basicInfoTitle: 'Number Settings',
         basicInfoDescription: 'Set the number and register behavior for this start point.',
         registerAuthLabel: 'Use authentication',
-        connectionTitle: 'Referenced SIP Settings',
+        connectionTitle: 'PBX Settings',
         connectionDescription: 'This Start uses the selected SIP settings when the chain runs.',
         sipSettingsLabel: 'SIP Settings',
         sipSettingsPlaceholder: 'Select SIP settings...',
@@ -88,10 +88,10 @@ describe('SipInstanceProperties', () => {
       />
     );
 
-    expect(screen.getByText('Start')).toBeInTheDocument();
-    expect(screen.getByText('Set the number and register behavior for this start point.')).toBeInTheDocument();
-    expect(screen.getByText('Referenced SIP Settings')).toBeInTheDocument();
-    expect(screen.getByText('This Start uses the selected SIP settings when the chain runs.')).toBeInTheDocument();
+    expect(screen.getByText('Number Settings')).toBeInTheDocument();
+    expect(screen.queryByText('Set the number and register behavior for this start point.')).not.toBeInTheDocument();
+    expect(screen.getByText('PBX Settings')).toBeInTheDocument();
+    expect(screen.queryByText('This Start uses the selected SIP settings when the chain runs.')).not.toBeInTheDocument();
     expect(screen.getByText('Codec Priority')).toBeInTheDocument();
     expect(screen.getByLabelText('SIP Settings')).toBeInTheDocument();
 
