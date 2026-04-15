@@ -209,6 +209,16 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) error {
 		}
 
 		bindHost := resolveBindHost(chain.Config)
+		// When bindHost is "0.0.0.0", diago internally resolves the real outbound
+		// interface IP via ResolveInterfacesIP and passes it to sipgo's client as
+		// WithClientConnectionAddr(resolvedIP:bindPort). This causes a bind conflict
+		// because the wildcard listen socket (0.0.0.0:port) already owns that
+		// interface:port combination. Fix: pin BindHost to the actual outbound IP
+		// so the listen socket and client transport share the same address.
+		externalHost := resolveExternalHost(chain.Config, bindHost)
+		if bindHost == "0.0.0.0" && externalHost != "" && externalHost != "0.0.0.0" {
+			bindHost = externalHost
+		}
 
 		port, err := im.allocatePort(transport, bindHost)
 		if err != nil {
@@ -247,7 +257,7 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) error {
 				Transport:    transport,
 				BindHost:     bindHost,
 				BindPort:     port,
-				ExternalHost: resolveExternalHost(chain.Config, bindHost),
+				ExternalHost: externalHost,
 				ExternalPort: port,
 			}),
 			diago.WithMediaConfig(diago.MediaConfig{
