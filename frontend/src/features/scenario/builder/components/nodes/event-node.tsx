@@ -123,8 +123,8 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
             }}
             className="nodrag nopan flex h-9 w-full rounded-md border border-slate-200 bg-background px-3 text-sm shadow-none outline-none"
           >
-            <option value="any_caller">Any caller</option>
-            <option value="caller_number">Specific caller number</option>
+            <option value="any_caller">Any</option>
+            <option value="caller_number">Specific</option>
           </select>
         </div>
         {incomingMatchMode === 'caller_number' ? (

@@ -134,6 +134,8 @@ describe('EventNode', () => {
     );
 
     expect(screen.getByLabelText('Incoming match mode')).toHaveValue('caller_number');
+    expect(screen.getByRole('option', { name: 'Any' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Specific' })).toBeInTheDocument();
     expect(screen.getByLabelText('Incoming caller number')).toHaveValue('4300');
     expect(screen.getByLabelText('Incoming delay')).toHaveValue(5000);
 
