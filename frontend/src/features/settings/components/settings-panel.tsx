@@ -26,6 +26,27 @@ import {
   type SIPTransport,
 } from '../store/app-settings-store';
 
+function isValidIPv4(value: string): boolean {
+  const trimmedValue = value.trim();
+  if (trimmedValue === '') {
+    return true;
+  }
+
+  const octets = trimmedValue.split('.');
+  if (octets.length !== 4) {
+    return false;
+  }
+
+  return octets.every((octet) => {
+    if (!/^\d+$/.test(octet)) {
+      return false;
+    }
+
+    const number = Number(octet);
+    return number >= 0 && number <= 255;
+  });
+}
+
 export function SettingsPanel() {
   const pbxInstances = usePbxInstances();
   const { addPbxInstance, updatePbxInstance, removePbxInstance } = useAppSettingsActions();
@@ -78,79 +99,91 @@ export function SettingsPanel() {
           </TableHeader>
           <TableBody>
             {pbxInstances.length > 0 ? (
-              pbxInstances.map((instance) => (
-                <TableRow key={instance.id}>
-                  <TableCell>
-                    <Input
-                      value={instance.name}
-                      onChange={(event) =>
-                        updatePbxInstance(instance.id, { name: event.target.value })
-                      }
-                      placeholder="SIP 1"
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Input
-                      value={instance.host}
-                      onChange={(event) =>
-                        updatePbxInstance(instance.id, { host: event.target.value })
-                      }
-                      placeholder="sip.example.com"
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Input
-                      value={instance.port}
-                      onChange={(event) =>
-                        updatePbxInstance(instance.id, {
-                          port: event.target.value.replace(/[^\d]/g, ''),
-                        })
-                      }
-                      placeholder="5060"
-                      inputMode="numeric"
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Select
-                      value={instance.transport}
-                      onValueChange={(value) => handleTransportChange(instance.id, value)}
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="UDP">UDP</SelectItem>
-                        <SelectItem value="TCP">TCP</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </TableCell>
-                  <TableCell>
-                    <Input
-                      value={instance.registerInterval}
-                      onChange={(event) =>
-                        updatePbxInstance(instance.id, {
-                          registerInterval: event.target.value.replace(/[^\d]/g, ''),
-                        })
-                      }
-                      placeholder="300"
-                      inputMode="numeric"
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                      onClick={() => handleRemoveInstance(instance)}
-                      aria-label={copy.deleteLabel}
-                      title={copy.deleteTitle}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))
+              pbxInstances.map((instance) => {
+                const isAddressValid = isValidIPv4(instance.host);
+
+                return (
+                  <TableRow key={instance.id}>
+                    <TableCell>
+                      <Input
+                        value={instance.name}
+                        onChange={(event) =>
+                          updatePbxInstance(instance.id, { name: event.target.value })
+                        }
+                        placeholder="SIP 1"
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <div className="space-y-1">
+                        <Input
+                          value={instance.host}
+                          onChange={(event) =>
+                            updatePbxInstance(instance.id, { host: event.target.value })
+                          }
+                          placeholder={copy.addressPlaceholder}
+                          aria-invalid={!isAddressValid}
+                        />
+                        {!isAddressValid ? (
+                          <p className="text-xs text-destructive">
+                            {copy.addressValidationMessage}
+                          </p>
+                        ) : null}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Input
+                        value={instance.port}
+                        onChange={(event) =>
+                          updatePbxInstance(instance.id, {
+                            port: event.target.value.replace(/[^\d]/g, ''),
+                          })
+                        }
+                        placeholder="5060"
+                        inputMode="numeric"
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Select
+                        value={instance.transport}
+                        onValueChange={(value) => handleTransportChange(instance.id, value)}
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="UDP">UDP</SelectItem>
+                          <SelectItem value="TCP">TCP</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </TableCell>
+                    <TableCell>
+                      <Input
+                        value={instance.registerInterval}
+                        onChange={(event) =>
+                          updatePbxInstance(instance.id, {
+                            registerInterval: event.target.value.replace(/[^\d]/g, ''),
+                          })
+                        }
+                        placeholder="300"
+                        inputMode="numeric"
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        onClick={() => handleRemoveInstance(instance)}
+                        aria-label={copy.deleteLabel}
+                        title={copy.deleteTitle}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                );
+              })
             ) : (
               <TableRow>
                 <TableCell colSpan={6} className="h-28 text-center text-sm text-muted-foreground">
