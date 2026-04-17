@@ -52,7 +52,6 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
       <section className="space-y-3">
         <div className="space-y-1">
           <h4 className="text-base font-semibold text-foreground">{copy.basicInfoTitle}</h4>
-          <p className="text-sm text-muted-foreground">{copy.basicInfoDescription}</p>
         </div>
 
         <div className="space-y-2">
@@ -148,7 +147,6 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
       <section className="space-y-3">
         <div className="space-y-1">
           <h4 className="text-base font-semibold text-foreground">{copy.connectionTitle}</h4>
-          <p className="text-sm text-muted-foreground">{copy.connectionDescription}</p>
         </div>
 
         <div className="space-y-2">
