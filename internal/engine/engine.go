@@ -245,8 +245,10 @@ func (e *Engine) StartScenario(scenarioID string) error {
 			<-execCtx.Done()
 		}
 
-		cancel()
+		// Let cleanup send REGISTER Expires: 0 while the execution-bound SIP transport is
+		// still alive. Canceling first tears down the listener/client port before unregister.
 		e.cleanup()
+		cancel()
 
 		e.mu.Lock()
 		currentScenarioID := e.scenarioID
