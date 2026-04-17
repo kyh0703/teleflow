@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useExecutionSipMessages } from '../store/execution-store';
+import {
+  useExecutionCallMessages,
+  useExecutionRegisterMessages,
+  useExecutionSipMessages,
+} from '../store/execution-store';
 import type { ActionLog, SIPMessageDetail } from '../types/execution';
 
 type TimelineLane = {
@@ -22,7 +26,7 @@ type TimelineGroupKind = 'register' | 'call' | 'unassigned';
 type TimelineGroup = {
   id: string;
   kind: TimelineGroupKind;
-  callIdLabel: string;
+  metaLabel: string;
   title: string;
   status: string;
   latestTimestamp: number;
@@ -352,7 +356,120 @@ function buildRegisterTitle(messages: ActionLog[], lanes: TimelineLane[]): strin
   return `${primaryInstance || from || 'Unknown'} Register`;
 }
 
-function buildTimelineGroups(sipMessages: ActionLog[]): TimelineGroup[] {
+function buildRegisterLanes(messages: ActionLog[]): TimelineLane[] {
+  const instanceLanes = buildInstanceLanes(messages);
+  if (instanceLanes.length > 0) {
+    return [
+      instanceLanes[0],
+      { id: PBX_LANE_ID, kind: 'pbx', label: 'PBX' },
+    ];
+  }
+
+  const { from } = buildPrimaryParticipants(messages);
+  return [
+    { id: '__register__', kind: 'instance', label: from || 'Unknown' },
+    { id: PBX_LANE_ID, kind: 'pbx', label: 'PBX' },
+  ];
+}
+
+function buildRegisterGroups(registerMessages: ActionLog[]): TimelineGroup[] {
+  const groups = new Map<string, ActionLog[]>();
+
+  for (const message of registerMessages) {
+    const key = message.instanceId.trim() || message.instanceLabel?.trim() || '__unknown_register__';
+    const existing = groups.get(key);
+    if (existing) {
+      existing.push(message);
+      continue;
+    }
+    groups.set(key, [message]);
+  }
+
+  return [...groups.entries()]
+    .map(([instanceKey, messages]) => {
+      const lanes = buildRegisterLanes(messages);
+      const rows = buildTimelineRows(messages);
+      const latestTimestamp = Math.max(...messages.map((message) => message.timestamp));
+      const primaryInstanceLabel =
+        messages.find((message) => message.instanceLabel?.trim())?.instanceLabel?.trim() ||
+        lanes.find((lane) => lane.kind === 'instance')?.label ||
+        instanceKey;
+
+      return {
+        id: `register:${instanceKey}`,
+        kind: 'register' as const,
+        metaLabel:
+          primaryInstanceLabel === instanceKey ? instanceKey : `${primaryInstanceLabel} · ${instanceKey}`,
+        title: buildRegisterTitle(messages, lanes),
+        status: buildRegisterStatus(rows),
+        latestTimestamp,
+        messageCount: messages.length,
+        lanes,
+        rows,
+        messages,
+      };
+    })
+    .sort((a, b) => b.latestTimestamp - a.latestTimestamp);
+}
+
+function buildCallGroups(sipMessages: ActionLog[]): TimelineGroup[] {
+  const groups = new Map<string, ActionLog[]>();
+  const unassigned: ActionLog[] = [];
+
+  for (const message of sipMessages) {
+    const callId = getEffectiveCallId(message);
+    if (!callId) {
+      unassigned.push(message);
+      continue;
+    }
+
+    const existing = groups.get(callId);
+    if (existing) {
+      existing.push(message);
+      continue;
+    }
+    groups.set(callId, [message]);
+  }
+
+  const result: TimelineGroup[] = [...groups.entries()].map(([callId, messages]) => {
+    const lanes = buildTimelineLanes(messages);
+    const rows = buildTimelineRows(messages);
+    const latestTimestamp = Math.max(...messages.map((message) => message.timestamp));
+    return {
+      id: callId,
+      kind: 'call',
+      metaLabel: callId,
+      title: buildCallTitle(messages, lanes.filter((lane) => lane.kind !== 'pbx')),
+      status: buildCallStatus(rows),
+      latestTimestamp,
+      messageCount: messages.length,
+      lanes,
+      rows,
+      messages,
+    };
+  });
+
+  if (unassigned.length) {
+    const lanes = buildTimelineLanes(unassigned);
+    const rows = buildTimelineRows(unassigned);
+    result.push({
+      id: '__unassigned__',
+      kind: 'unassigned',
+      metaLabel: 'No Call-ID',
+      title: 'Unassigned SIP',
+      status: buildCallStatus(rows),
+      latestTimestamp: Math.max(...unassigned.map((message) => message.timestamp)),
+      messageCount: unassigned.length,
+      lanes,
+      rows,
+      messages: unassigned,
+    });
+  }
+
+  return result.sort((a, b) => b.latestTimestamp - a.latestTimestamp);
+}
+
+function buildLegacyTimelineGroups(sipMessages: ActionLog[]): TimelineGroup[] {
   const groups = new Map<string, ActionLog[]>();
   const unassigned: ActionLog[] = [];
 
@@ -380,7 +497,7 @@ function buildTimelineGroups(sipMessages: ActionLog[]): TimelineGroup[] {
     return {
       id: callId,
       kind,
-      callIdLabel: callId,
+      metaLabel: callId,
       title:
         kind === 'register'
           ? buildRegisterTitle(messages, lanes)
@@ -400,7 +517,7 @@ function buildTimelineGroups(sipMessages: ActionLog[]): TimelineGroup[] {
     result.push({
       id: '__unassigned__',
       kind: 'unassigned',
-      callIdLabel: 'No Call-ID',
+      metaLabel: 'No Call-ID',
       title: 'Unassigned SIP',
       status: buildCallStatus(rows),
       latestTimestamp: Math.max(...unassigned.map((message) => message.timestamp)),
@@ -532,17 +649,33 @@ function resolveRowLaneIds(row: TimelineRow, lanes: TimelineLane[]): { fromLaneI
 
 export function ExecutionTimeline() {
   const sipMessages = useExecutionSipMessages();
+  const registerMessages = useExecutionRegisterMessages();
+  const callMessages = useExecutionCallMessages();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [isAtBottom, setIsAtBottom] = useState(true);
-  const timelineGroups = useMemo(() => buildTimelineGroups(sipMessages), [sipMessages]);
   const [selectedCallId, setSelectedCallId] = useState<string | null>(null);
+  const useSeparatedStreams = registerMessages.length > 0 || callMessages.length > 0 || sipMessages.length === 0;
+  const legacyTimelineGroups = useMemo(
+    () => (useSeparatedStreams ? [] : buildLegacyTimelineGroups(sipMessages)),
+    [sipMessages, useSeparatedStreams]
+  );
   const registerGroups = useMemo(
-    () => timelineGroups.filter((group) => group.kind === 'register'),
-    [timelineGroups]
+    () =>
+      useSeparatedStreams
+        ? buildRegisterGroups(registerMessages)
+        : legacyTimelineGroups.filter((group) => group.kind === 'register'),
+    [legacyTimelineGroups, registerMessages, useSeparatedStreams]
   );
   const callGroups = useMemo(
-    () => timelineGroups.filter((group) => group.kind !== 'register'),
-    [timelineGroups]
+    () =>
+      useSeparatedStreams
+        ? buildCallGroups(callMessages)
+        : legacyTimelineGroups.filter((group) => group.kind !== 'register'),
+    [callMessages, legacyTimelineGroups, useSeparatedStreams]
+  );
+  const timelineGroups = useMemo(
+    () => [...registerGroups, ...callGroups].sort((a, b) => b.latestTimestamp - a.latestTimestamp),
+    [callGroups, registerGroups]
   );
 
   useEffect(() => {
@@ -623,7 +756,7 @@ export function ExecutionTimeline() {
                     <span className="truncate text-[11px] font-semibold text-foreground">{group.title}</span>
                   </div>
                   <div className="mt-1 break-all text-[10px] leading-4 text-muted-foreground">
-                    {group.callIdLabel}
+                    {group.metaLabel}
                   </div>
                   <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
                     <span
@@ -662,7 +795,7 @@ export function ExecutionTimeline() {
                     <span className="truncate text-[11px] font-semibold text-foreground">{group.title}</span>
                   </div>
                   <div className="mt-1 break-all text-[10px] leading-4 text-muted-foreground">
-                    {group.callIdLabel}
+                    {group.metaLabel}
                   </div>
                   <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
                     <span

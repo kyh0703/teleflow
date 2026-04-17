@@ -125,6 +125,9 @@ func WithSIPTraceMessage(direction string, msg sip.Message) ActionLogOption {
 			detail["messageType"] = "response"
 			detail["responseCode"] = m.StatusCode
 			detail["reasonPhrase"] = m.Reason
+			if cseq := m.CSeq(); cseq != nil {
+				detail["method"] = string(cseq.MethodName)
+			}
 			if to := msg.To(); to != nil {
 				detail["to"] = to.Address.User
 			}

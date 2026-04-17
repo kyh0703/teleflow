@@ -9,9 +9,12 @@ describe('ExecutionTimeline', () => {
       ...state,
       status: 'idle',
       activeScenarioId: null,
+      timelinePrimedForRun: false,
       nodeStates: {},
       actionLogs: [],
       sipMessages: [],
+      registerMessages: [],
+      callMessages: [],
       edgeAnimations: [],
       scenarioError: null,
     }));
@@ -464,6 +467,126 @@ describe('ExecutionTimeline', () => {
     expect(screen.getByRole('button', { name: /1000 Register/i })).toBeInTheDocument();
     expect(screen.getByTestId('timeline-detail').textContent || '').toContain('REGISTER');
     expect(screen.getByTestId('timeline-detail').textContent || '').toContain('401 Unauthorized');
+  });
+
+  it('groups separated register traces by instance instead of call-id', () => {
+    const registerMessages = [
+      {
+        id: 'register-1000-1',
+        timestamp: 100,
+        nodeId: '',
+        instanceId: 'inst-1000',
+        instanceLabel: '1000',
+        message: 'SIP sent REGISTER',
+        level: 'info',
+        source: 'sip' as const,
+        sipMessage: {
+          direction: 'sent' as const,
+          messageType: 'request' as const,
+          method: 'REGISTER',
+          callId: 'register-1000-call-a',
+          from: '1000',
+        },
+      },
+      {
+        id: 'register-1000-2',
+        timestamp: 101,
+        nodeId: '',
+        instanceId: 'inst-1000',
+        instanceLabel: '1000',
+        message: 'SIP received 200 OK',
+        level: 'info',
+        source: 'sip' as const,
+        sipMessage: {
+          direction: 'received' as const,
+          messageType: 'response' as const,
+          method: 'REGISTER',
+          responseCode: 200,
+          reasonPhrase: 'OK',
+          callId: 'register-1000-call-a',
+          from: '1000',
+        },
+      },
+      {
+        id: 'register-1001-1',
+        timestamp: 102,
+        nodeId: '',
+        instanceId: 'inst-1001',
+        instanceLabel: '1001',
+        message: 'SIP sent REGISTER',
+        level: 'info',
+        source: 'sip' as const,
+        sipMessage: {
+          direction: 'sent' as const,
+          messageType: 'request' as const,
+          method: 'REGISTER',
+          callId: 'register-1001-call-b',
+          from: '1001',
+        },
+      },
+      {
+        id: 'register-1001-2',
+        timestamp: 103,
+        nodeId: '',
+        instanceId: 'inst-1001',
+        instanceLabel: '1001',
+        message: 'SIP received 401 Unauthorized',
+        level: 'info',
+        source: 'sip' as const,
+        sipMessage: {
+          direction: 'received' as const,
+          messageType: 'response' as const,
+          method: 'REGISTER',
+          responseCode: 401,
+          reasonPhrase: 'Unauthorized',
+          callId: 'register-1001-call-b',
+          from: '1001',
+        },
+      },
+    ];
+
+    const callMessages = [
+      {
+        id: 'call-1',
+        timestamp: 200,
+        nodeId: '',
+        instanceId: 'inst-1000',
+        instanceLabel: '1000',
+        message: 'SIP sent INVITE',
+        level: 'info',
+        source: 'sip' as const,
+        sipMessage: {
+          direction: 'sent' as const,
+          messageType: 'request' as const,
+          method: 'INVITE',
+          callId: 'call-1',
+          from: '1000',
+          to: '1001',
+        },
+      },
+    ];
+
+    useExecutionStore.setState((state) => ({
+      ...state,
+      sipMessages: [...registerMessages, ...callMessages],
+      registerMessages,
+      callMessages,
+    }));
+
+    render(<ExecutionTimeline />);
+
+    expect(screen.getByText('Register')).toBeInTheDocument();
+    expect(screen.getByText('Calls')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /1000 Register/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /1001 Register/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /1000 -> 1001/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /1001 Register/i }));
+
+    const detailText = screen.getByTestId('timeline-detail').textContent || '';
+    expect(detailText).toContain('REGISTER');
+    expect(detailText).toContain('401 Unauthorized');
+    expect(detailText).not.toContain('INVITE');
   });
 
   it('does not treat REGISTER auth challenge 401 as a failed register status', () => {

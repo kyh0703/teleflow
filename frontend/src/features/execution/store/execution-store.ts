@@ -22,10 +22,13 @@ interface ExecutionStoreState {
   status: ScenarioExecutionStatus;
   activeScenarioId: string | null;
   engineSyncEpoch: number;
+  timelinePrimedForRun: boolean;
   nodeStates: Record<string, NodeExecutionState>;
   instanceStates: Record<string, InstanceExecutionState>;
   actionLogs: ActionLog[];
   sipMessages: ActionLog[];
+  registerMessages: ActionLog[];
+  callMessages: ActionLog[];
   edgeAnimations: EdgeAnimationMessage[];
   scenarioError: string | null;
 }
@@ -53,6 +56,14 @@ type ExecutionStore = ExecutionStoreState & {
 
 const MAX_ACTION_LOGS = 500;
 
+function getSipMethod(log: Pick<ActionLog, 'sipMessage'> | Pick<ActionLogEvent, 'sipMessage'>): string {
+  return log.sipMessage?.method?.trim().toUpperCase() || '';
+}
+
+function isRegisterTimelineMessage(log: Pick<ActionLog, 'sipMessage'> | Pick<ActionLogEvent, 'sipMessage'>): boolean {
+  return getSipMethod(log) === 'REGISTER';
+}
+
 function resolveLogSource(event: ActionLogEvent): ActionLogSource {
   if (event.sipMessage) {
     if (!event.source || event.source === 'library') {
@@ -75,6 +86,7 @@ function resetExecutionVisualState(state: ExecutionStoreState) {
   state.status = 'idle';
   state.activeScenarioId = null;
   state.engineSyncEpoch += 1;
+  state.timelinePrimedForRun = false;
   state.nodeStates = {};
   state.instanceStates = {};
   state.edgeAnimations = [];
@@ -83,6 +95,24 @@ function resetExecutionVisualState(state: ExecutionStoreState) {
 
 function resetTimelineState(state: ExecutionStoreState) {
   state.sipMessages = [];
+  state.registerMessages = [];
+  state.callMessages = [];
+}
+
+function prepareTimelineForRun(state: ExecutionStoreState) {
+  if (state.timelinePrimedForRun) {
+    return;
+  }
+
+  resetTimelineState(state);
+  state.timelinePrimedForRun = true;
+}
+
+function pushBoundedLog(target: ActionLog[], log: ActionLog) {
+  target.push(log);
+  if (target.length > MAX_ACTION_LOGS) {
+    target.splice(0, target.length - MAX_ACTION_LOGS);
+  }
 }
 
 export const useExecutionStore = createStore<ExecutionStore>(
@@ -90,10 +120,13 @@ export const useExecutionStore = createStore<ExecutionStore>(
     status: 'idle',
     activeScenarioId: null,
     engineSyncEpoch: 0,
+    timelinePrimedForRun: false,
     nodeStates: {},
     instanceStates: {},
     actionLogs: [],
     sipMessages: [],
+    registerMessages: [],
+    callMessages: [],
     edgeAnimations: [],
     scenarioError: null,
     actions: {
@@ -112,7 +145,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
 
         EventsOn(EXECUTION_EVENTS.STARTED, (event: ScenarioStartedEvent) => {
           set((state) => {
-            resetTimelineState(state);
+            prepareTimelineForRun(state);
             state.status = 'running';
             state.activeScenarioId = event.scenarioId;
             state.scenarioError = null;
@@ -205,6 +238,10 @@ export const useExecutionStore = createStore<ExecutionStore>(
       },
       addActionLog: (event) => {
         set((state) => {
+          if (event.sipMessage && state.status === 'idle' && state.activeScenarioId === null) {
+            prepareTimelineForRun(state);
+          }
+
           const sipMessage = event.sipMessage
             ? {
                 ...event.sipMessage,
@@ -226,15 +263,14 @@ export const useExecutionStore = createStore<ExecutionStore>(
             sipMessage,
           };
 
-          state.actionLogs.push(newLog);
-          if (state.actionLogs.length > MAX_ACTION_LOGS) {
-            state.actionLogs.splice(0, state.actionLogs.length - MAX_ACTION_LOGS);
-          }
+          pushBoundedLog(state.actionLogs, newLog);
 
           if (event.sipMessage) {
-            state.sipMessages.push(newLog);
-            if (state.sipMessages.length > MAX_ACTION_LOGS) {
-              state.sipMessages.splice(0, state.sipMessages.length - MAX_ACTION_LOGS);
+            pushBoundedLog(state.sipMessages, newLog);
+            if (isRegisterTimelineMessage(newLog)) {
+              pushBoundedLog(state.registerMessages, newLog);
+            } else {
+              pushBoundedLog(state.callMessages, newLog);
             }
           }
         });
@@ -248,7 +284,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
         set((state) => {
           resetExecutionVisualState(state);
           state.actionLogs = [];
-          state.sipMessages = [];
+          resetTimelineState(state);
         });
       },
       getNodeStatus: (nodeId) => get().nodeStates[nodeId],
@@ -271,6 +307,12 @@ export const useExecutionActionLogs = () =>
 
 export const useExecutionSipMessages = () =>
   useExecutionStore((state) => state.sipMessages);
+
+export const useExecutionRegisterMessages = () =>
+  useExecutionStore((state) => state.registerMessages);
+
+export const useExecutionCallMessages = () =>
+  useExecutionStore((state) => state.callMessages);
 
 export const useExecutionScenarioError = () =>
   useExecutionStore((state) => state.scenarioError);

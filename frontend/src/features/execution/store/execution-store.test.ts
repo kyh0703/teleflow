@@ -21,10 +21,13 @@ describe('execution-store', () => {
       ...state,
       status: 'idle',
       activeScenarioId: null,
+      timelinePrimedForRun: false,
       nodeStates: {},
       instanceStates: {},
       actionLogs: [],
       sipMessages: [],
+      registerMessages: [],
+      callMessages: [],
       edgeAnimations: [],
       scenarioError: null,
     }));
@@ -118,6 +121,25 @@ describe('execution-store', () => {
           },
         },
       ],
+      registerMessages: [],
+      callMessages: [
+        {
+          id: 'sip-1',
+          timestamp: 151,
+          nodeId: '',
+          instanceId: 'inst-1',
+          instanceLabel: '4604',
+          message: 'old SIP trace',
+          level: 'info',
+          source: 'sip',
+          sipMessage: {
+            direction: 'sent',
+            messageType: 'request',
+            method: 'INVITE',
+            callId: 'old-call',
+          },
+        },
+      ],
       scenarioError: 'old failure',
     }));
 
@@ -132,6 +154,41 @@ describe('execution-store', () => {
     expect(next.scenarioError).toBeNull();
     expect(next.actionLogs).toHaveLength(1);
     expect(next.sipMessages).toEqual([]);
+    expect(next.callMessages).toEqual([]);
+    expect(next.registerMessages).toEqual([]);
+  });
+
+  it('preserves pre-start register traces when scenario started arrives after SIP trace collection', () => {
+    const { actions } = useExecutionStore.getState();
+    actions.startListening();
+
+    runtimeListeners.get(EXECUTION_EVENTS.ACTION_LOG)?.({
+      timestamp: 190,
+      nodeId: '',
+      instanceId: 'inst-1',
+      instanceLabel: '1000',
+      message: 'SIP sent REGISTER',
+      level: 'info',
+      source: 'library',
+      sipMessage: {
+        direction: 'sent',
+        messageType: 'request',
+        method: 'REGISTER',
+        callId: 'register-call-1',
+      },
+    });
+
+    runtimeListeners.get(EXECUTION_EVENTS.STARTED)?.({
+      scenarioId: 'scenario-3',
+      timestamp: 200,
+    });
+
+    const next = useExecutionStore.getState();
+    expect(next.status).toBe('running');
+    expect(next.timelinePrimedForRun).toBe(true);
+    expect(next.sipMessages).toHaveLength(1);
+    expect(next.registerMessages).toHaveLength(1);
+    expect(next.callMessages).toEqual([]);
   });
 
   it('preserves failed status and scenario error when the scenario fails', () => {
@@ -386,6 +443,10 @@ describe('execution-store', () => {
       instanceId: 'inst-1',
       instanceLabel: '4300',
     });
+    expect(next.registerMessages[0]).toMatchObject({
+      instanceId: 'inst-1',
+      instanceLabel: '4300',
+    });
   });
 
   it('normalizes traced SIP response logs into the SIP source bucket', () => {
@@ -404,6 +465,7 @@ describe('execution-store', () => {
       sipMessage: {
         direction: 'received',
         messageType: 'response',
+        method: 'INVITE',
         responseCode: 200,
         reasonPhrase: 'OK',
         callId: 'sip-call-1',
@@ -416,9 +478,15 @@ describe('execution-store', () => {
     expect(next.sipMessages[0].source).toBe('sip');
     expect(next.sipMessages[0].sipMessage).toMatchObject({
       messageType: 'response',
+      method: 'INVITE',
       responseCode: 200,
       reasonPhrase: 'OK',
       callId: 'sip-call-1',
+    });
+    expect(next.callMessages[0].sipMessage).toMatchObject({
+      messageType: 'response',
+      method: 'INVITE',
+      responseCode: 200,
     });
   });
 });

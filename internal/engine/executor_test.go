@@ -1502,6 +1502,9 @@ func TestWithSIPTraceMessage_Response(t *testing.T) {
 	if sipMsg["messageType"] != "response" {
 		t.Fatalf("expected response message type, got %#v", sipMsg["messageType"])
 	}
+	if sipMsg["method"] != "INVITE" {
+		t.Fatalf("expected INVITE response method, got %#v", sipMsg["method"])
+	}
 	if sipMsg["responseCode"] != sip.StatusTrying {
 		t.Fatalf("expected 100 response code, got %#v", sipMsg["responseCode"])
 	}
