@@ -48,6 +48,8 @@ vi.mock('@/lib/i18n/provider', () => ({
         addButton: '추가',
         pendingTitle: 'SIP 설정을 불러오는 중...',
         pendingDescription: 'SIP 설정 화면을 준비하고 있습니다.',
+        addressPlaceholder: '127.0.0.1',
+        addressValidationMessage: '유효한 IPv4 주소를 입력해 주세요.',
         addSuccess: '새 SIP 인스턴스를 추가했습니다.',
         removeConfirm: '"{name}" 인스턴스를 삭제할까요?',
         unnamedInstance: '이름 없는 SIP',
@@ -74,6 +76,16 @@ describe('SettingsPanel delete confirmation', () => {
   })
 
   beforeEach(() => {
+    mocks.pbxInstances = [
+      {
+        id: 'pbx-1',
+        name: 'SIP 1',
+        host: '127.0.0.1',
+        port: '5060',
+        transport: 'UDP',
+        registerInterval: '300',
+      },
+    ]
     mocks.removePbxInstance.mockReset()
     mocks.showConfirmModal.mockReset()
     mocks.toastSuccess.mockReset()
@@ -101,5 +113,23 @@ describe('SettingsPanel delete confirmation', () => {
     await waitFor(() => {
       expect(mocks.removePbxInstance).toHaveBeenCalledWith('pbx-1')
     })
+  })
+
+  it('shows an inline error when the address is not a valid IPv4 value', () => {
+    mocks.pbxInstances = [
+      {
+        id: 'pbx-1',
+        name: 'SIP 1',
+        host: '999.999.0.1',
+        port: '5060',
+        transport: 'UDP',
+        registerInterval: '300',
+      },
+    ]
+
+    render(<SettingsPanel />)
+
+    expect(screen.getByDisplayValue('999.999.0.1')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText('유효한 IPv4 주소를 입력해 주세요.')).toBeTruthy()
   })
 })

@@ -39,6 +39,8 @@ export const translations = {
       addButton: 'Add',
       pendingTitle: 'Loading SIP settings...',
       pendingDescription: 'Preparing the SIP settings screen.',
+      addressPlaceholder: '127.0.0.1',
+      addressValidationMessage: 'Enter a valid IPv4 address.',
       addSuccess: 'Added a new SIP instance.',
       removeConfirm: 'Delete "{name}" instance?',
       unnamedInstance: 'Unnamed SIP',
@@ -97,6 +99,8 @@ export const translations = {
       addButton: '추가',
       pendingTitle: 'SIP 설정을 불러오는 중...',
       pendingDescription: 'SIP 설정 화면을 준비하고 있습니다.',
+      addressPlaceholder: '127.0.0.1',
+      addressValidationMessage: '유효한 IPv4 주소를 입력해 주세요.',
       addSuccess: '새 SIP 인스턴스를 추가했습니다.',
       removeConfirm: '"{name}" 인스턴스를 삭제할까요?',
       unnamedInstance: '이름 없는 SIP',
@@ -142,6 +146,8 @@ export const translations = {
     addButton: string;
     pendingTitle: string;
     pendingDescription: string;
+    addressPlaceholder: string;
+    addressValidationMessage: string;
     addSuccess: string;
     removeConfirm: string;
     unnamedInstance: string;
