@@ -338,6 +338,134 @@ describe('ExecutionTimeline', () => {
     expect(detailText).not.toContain('480 Temporarily unavailable');
   });
 
+  it('separates register groups from call groups in the timeline list', () => {
+    useExecutionStore.setState((state) => ({
+      ...state,
+      sipMessages: [
+        {
+          id: 'register-1',
+          timestamp: 100,
+          nodeId: '',
+          instanceId: 'inst-1',
+          instanceLabel: '1000',
+          message: 'SIP sent REGISTER',
+          level: 'info',
+          source: 'library',
+          sipMessage: {
+            direction: 'sent',
+            messageType: 'request',
+            method: 'REGISTER',
+            callId: 'register-call-1',
+            from: '1000',
+            to: 'pbx',
+          },
+        },
+        {
+          id: 'register-2',
+          timestamp: 101,
+          nodeId: '',
+          instanceId: 'inst-1',
+          instanceLabel: '1000',
+          message: 'SIP received 200 OK',
+          level: 'info',
+          source: 'library',
+          sipMessage: {
+            direction: 'received',
+            messageType: 'response',
+            responseCode: 200,
+            reasonPhrase: 'OK',
+            callId: 'register-call-1',
+            from: '1000',
+            to: 'pbx',
+          },
+        },
+        {
+          id: 'call-1',
+          timestamp: 200,
+          nodeId: '',
+          instanceId: 'inst-1',
+          instanceLabel: '1000',
+          message: 'SIP sent INVITE',
+          level: 'info',
+          source: 'library',
+          sipMessage: {
+            direction: 'sent',
+            messageType: 'request',
+            method: 'INVITE',
+            callId: 'call-1',
+            from: '1000',
+            to: '1001',
+          },
+        },
+      ],
+    }));
+
+    render(<ExecutionTimeline />);
+
+    expect(screen.getByText('Register')).toBeInTheDocument();
+    expect(screen.getByText('Calls')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /1000 Register/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /1000 -> 1001/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /1000 Register/i }));
+
+    const detailText = screen.getByTestId('timeline-detail').textContent || '';
+    expect(detailText).toContain('REGISTER');
+    expect(detailText).toContain('200 OK');
+    expect(detailText).not.toContain('INVITE');
+  });
+
+  it('treats REGISTER traces without explicit messageType as register groups', () => {
+    useExecutionStore.setState((state) => ({
+      ...state,
+      sipMessages: [
+        {
+          id: 'register-no-type-1',
+          timestamp: 100,
+          nodeId: '',
+          instanceId: 'inst-1',
+          instanceLabel: '1000',
+          message: 'SIP sent REGISTER',
+          level: 'info',
+          source: 'library',
+          sipMessage: {
+            direction: 'sent',
+            method: 'REGISTER',
+            callId: 'register-call-no-type',
+            from: '1000',
+            to: 'pbx',
+          },
+        },
+        {
+          id: 'register-no-type-2',
+          timestamp: 101,
+          nodeId: '',
+          instanceId: 'inst-1',
+          instanceLabel: '1000',
+          message: 'SIP received 401 Unauthorized',
+          level: 'info',
+          source: 'library',
+          sipMessage: {
+            direction: 'received',
+            responseCode: 401,
+            reasonPhrase: 'Unauthorized',
+            callId: 'register-call-no-type',
+            from: '1000',
+            to: 'pbx',
+          },
+        },
+      ],
+    }));
+
+    render(<ExecutionTimeline />);
+
+    expect(screen.getByText('Register')).toBeInTheDocument();
+    expect(screen.queryByText('Calls')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /1000 Register/i })).toBeInTheDocument();
+    expect(screen.getByTestId('timeline-detail').textContent || '').toContain('REGISTER');
+    expect(screen.getByTestId('timeline-detail').textContent || '').toContain('401 Unauthorized');
+  });
+
   it('switches to the latest run when previous run messages are replaced', () => {
     useExecutionStore.setState((state) => ({
       ...state,
