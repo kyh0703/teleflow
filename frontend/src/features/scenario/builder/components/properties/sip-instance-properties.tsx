@@ -117,7 +117,7 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
             {registerAuthEnabled ? (
               <div className="space-y-3">
                 <div className="space-y-2">
-                  <Label htmlFor="authId">ID</Label>
+                  <Label htmlFor="authId">아이디</Label>
                   <Input
                     id="authId"
                     value={data.authId || ''}
@@ -127,7 +127,7 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="authPassword">PWD</Label>
+                  <Label htmlFor="authPassword">패스워드</Label>
                   <Input
                     id="authPassword"
                     type="password"
