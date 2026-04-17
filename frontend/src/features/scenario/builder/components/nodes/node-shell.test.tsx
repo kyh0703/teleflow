@@ -145,9 +145,9 @@ describe('NodeShell side handles', () => {
       />
     );
 
-    expect(screen.getByTestId('node-shell')).not.toHaveClass('border-amber-200/80');
-    expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-slate-700');
-    expect(screen.getByTestId('node-shell-icon')).not.toHaveClass('text-amber-700');
+    expect(screen.getByTestId('node-shell')).toHaveClass('border-[#f3e1c2]');
+    expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-[#99620c]');
+    expect(screen.getByTestId('node-shell-icon')).not.toHaveClass('text-slate-700');
   });
 
   it('keeps command nodes on the neutral shell and icon container', () => {
@@ -164,9 +164,9 @@ describe('NodeShell side handles', () => {
       />
     );
 
-    expect(screen.getByTestId('node-shell')).not.toHaveClass('border-emerald-300/80');
-    expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-slate-700');
-    expect(screen.getByTestId('node-shell-icon')).not.toHaveClass('text-emerald-800');
+    expect(screen.getByTestId('node-shell')).toHaveClass('border-[#f4d9e4]');
+    expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-[#a04375]');
+    expect(screen.getByTestId('node-shell-icon')).not.toHaveClass('text-slate-700');
   });
 
   it('uses a stronger shared selection shell when selected', () => {
@@ -186,18 +186,18 @@ describe('NodeShell side handles', () => {
 
     expect(screen.getByTestId('node-shell')).toHaveClass(
       'border-dashed',
-      'border-sky-400',
-      'bg-sky-50/40',
+      'border-primary/55',
+      'bg-primary/[0.08]',
       'ring-2',
-      'dark:border-sky-300',
-      'dark:bg-sky-500/10'
+      'dark:border-primary/45',
+      'dark:bg-primary/12'
     );
     expect(screen.getByTestId('node-shell')).not.toHaveClass(
-      'ring-primary/20',
+      'border-sky-400',
       'ring-emerald-200/80',
-      'bg-primary/[0.04]'
+      'bg-sky-50/40'
     );
-    expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-slate-700');
+    expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-[#a04375]');
     expect(screen.getByTestId('node-shell-icon')).not.toHaveClass('text-primary', 'text-emerald-800');
     expect(screen.getByTestId('target-target')).toHaveAttribute('data-class', expect.not.stringContaining('!bg-primary'));
     expect(screen.getByTestId('source-source')).toHaveAttribute('data-class', expect.not.stringContaining('!bg-primary'));
@@ -221,16 +221,16 @@ describe('NodeShell side handles', () => {
 
     expect(screen.getByTestId('node-shell')).toHaveClass(
       'border-dashed',
-      'border-sky-400',
+      'border-primary/55',
       'ring-2',
-      'dark:border-sky-300'
+      'dark:border-primary/45'
     );
     expect(screen.getByTestId('node-shell')).not.toHaveClass(
       'border-primary/80',
-      'ring-primary/20',
+      'ring-sky-200/80',
       'bg-primary/[0.04]'
     );
-    expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-sky-700');
+    expect(screen.getByTestId('node-shell-icon')).toHaveClass('text-[#116868]');
   });
 
   it('uses a tighter shell radius to better align with the XYFlow selection frame', () => {
@@ -246,10 +246,10 @@ describe('NodeShell side handles', () => {
       />
     );
 
-    expect(screen.getByTestId('node-shell')).toHaveClass('rounded-[14px]');
+    expect(screen.getByTestId('node-shell')).toHaveClass('rounded-[18px]');
   });
 
-  it('renders the title in a compact header strip with a divider', () => {
+  it('renders the title in a compact header strip without forcing uppercase', () => {
     deleteSelected.mockReset();
     storeState.connection.inProgress = false;
     storeState.connection.fromNode = null;
@@ -262,7 +262,8 @@ describe('NodeShell side handles', () => {
       />
     );
 
-    expect(screen.getByText('Answer')).toHaveClass('text-[11px]', 'uppercase');
+    expect(screen.getByText('Answer')).toHaveClass('text-[11px]');
+    expect(screen.getByText('Answer')).not.toHaveClass('uppercase');
     expect(screen.queryByTestId('node-shell-delete')).not.toBeInTheDocument();
     expect(screen.getByTestId('node-shell-header')).not.toHaveClass('border-b');
   });

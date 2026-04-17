@@ -40,7 +40,7 @@ function PaletteItem({ type, label, icon: Icon, colorClass }: PaletteItemProps) 
     <div
       draggable
       onDragStart={onDragStart}
-      className={`flex cursor-grab items-center gap-2 rounded-md border px-3 py-2 transition-colors active:cursor-grabbing ${colorClass}`}
+      className={`flex cursor-grab items-center gap-2 rounded-xl border px-3 py-2.5 transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-out active:cursor-grabbing motion-safe:hover:-translate-y-0.5 ${colorClass}`}
     >
       <Icon className="h-4 w-4" />
       <span className="text-xs font-medium">{label}</span>
@@ -59,10 +59,10 @@ function Section({ title, children, defaultOpen = true, titleClass }: SectionPro
   const [isOpen, setIsOpen] = useState(defaultOpen);
 
   return (
-    <div className="mb-3">
+    <div className="mb-4">
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className={`mb-2 flex w-full items-center gap-1 text-sm font-semibold transition-colors ${titleClass}`}
+        className={`mb-2 flex w-full items-center gap-1 text-[11px] font-semibold tracking-[0.12em] transition-colors ${titleClass}`}
       >
         {isOpen ? (
           <ChevronDown className="h-3 w-3" />
@@ -71,7 +71,7 @@ function Section({ title, children, defaultOpen = true, titleClass }: SectionPro
         )}
         {title}
       </button>
-      {isOpen && <div className="space-y-1.5">{children}</div>}
+      {isOpen && <div className="space-y-2">{children}</div>}
     </div>
   );
 }
@@ -81,7 +81,7 @@ export function NodePalette() {
   const eventTheme = NODE_CATEGORY_THEMES.event;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4 rounded-[20px] border border-border/70 bg-card/75 p-3 shadow-[0_16px_36px_rgba(28,28,30,0.06)] backdrop-blur-sm dark:bg-card/80">
       <Section title="Commands" titleClass={commandTheme.paletteTitleClass}>
         <PaletteItem
           type="sipInstance"
@@ -157,7 +157,7 @@ export function NodePalette() {
         />
       </Section>
 
-      <Separator />
+      <Separator className="bg-border/70" />
 
       <Section title="Events" titleClass={eventTheme.paletteTitleClass}>
         <PaletteItem

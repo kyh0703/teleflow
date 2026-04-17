@@ -13,7 +13,7 @@ interface CanvasToolbarProps {
 }
 
 const toolbarButtonChrome =
-  'rounded-lg border border-slate-200/80 bg-white/75 shadow-xs transition-[transform,box-shadow,background-color,border-color,color] duration-200 ease-out motion-safe:transform-gpu enabled:motion-safe:hover:-translate-y-0.5 enabled:motion-safe:hover:scale-[1.02] enabled:hover:shadow-sm enabled:hover:bg-white/95 dark:border-slate-800/80 dark:bg-slate-950/75 dark:enabled:hover:bg-slate-900/90';
+  'rounded-xl border border-white/80 bg-white/88 shadow-[0_10px_24px_rgba(28,28,30,0.08)] backdrop-blur-sm transition-[transform,box-shadow,background-color,border-color,color] duration-200 ease-out motion-safe:transform-gpu enabled:motion-safe:hover:-translate-y-0.5 enabled:motion-safe:hover:scale-[1.02] enabled:hover:shadow-[0_14px_30px_rgba(28,28,30,0.11)] dark:border-white/10 dark:bg-slate-950/78 dark:shadow-[0_10px_24px_rgba(0,0,0,0.28)]';
 const toolbarIconMotion =
   'transition-transform duration-200 ease-out motion-safe:transform-gpu group-enabled:motion-safe:group-hover:scale-110';
 
@@ -23,14 +23,14 @@ function getSaveButtonTone(canSave: boolean, saveStatus: ScenarioSaveStatus) {
   }
 
   if (saveStatus === 'modified') {
-    return 'text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300';
+    return 'border-rose-200/80 bg-rose-50/90 text-rose-600 hover:bg-rose-100 dark:border-rose-500/25 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/15';
   }
 
   if (saveStatus === 'saving') {
-    return 'text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300';
+    return 'border-amber-200/80 bg-amber-50/90 text-amber-700 hover:bg-amber-100 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-200 dark:hover:bg-amber-400/15';
   }
 
-  return 'text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300';
+  return 'border-emerald-200/80 bg-emerald-50/90 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-400/25 dark:bg-emerald-400/10 dark:text-emerald-200 dark:hover:bg-emerald-400/15';
 }
 
 function getSaveStatusLabel(saveStatus: ScenarioSaveStatus) {
@@ -54,7 +54,7 @@ function getRunButtonTone(canRun: boolean, isRunning: boolean) {
     return 'border-slate-300/90 bg-slate-100/90 text-slate-950 hover:bg-slate-100 dark:border-slate-700/90 dark:bg-slate-900 dark:text-slate-50 dark:hover:bg-slate-900';
   }
 
-  return 'text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-slate-50';
+  return 'border-primary/15 bg-primary text-primary-foreground hover:bg-primary/92 hover:text-primary-foreground shadow-[0_12px_28px_rgba(91,118,254,0.20)] dark:border-primary/10 dark:bg-primary dark:text-primary-foreground';
 }
 
 export function CanvasToolbar({

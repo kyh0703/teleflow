@@ -31,10 +31,10 @@ function AppActionButton({
       title={label}
       aria-label={label}
       className={cn(
-        'mx-auto flex h-8 w-8 items-center justify-center rounded-lg transition-colors',
+        'mx-auto flex h-9 w-9 items-center justify-center rounded-xl border transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-out motion-safe:hover:-translate-y-0.5',
         isActive
-          ? 'bg-primary text-primary-foreground shadow-sm'
-          : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+          ? 'border-primary/15 bg-primary text-primary-foreground shadow-[0_10px_24px_rgba(91,118,254,0.22)]'
+          : 'border-transparent text-muted-foreground hover:border-border/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
       )}
     >
       <Icon className="h-4 w-4" />
@@ -115,8 +115,8 @@ export function AppSidebar() {
   const isPalettePanelActive = isFlowWorkspace && leftPanel === 'palette';
 
   return (
-    <aside className="flex w-12 shrink-0 flex-col border-r border-border bg-background px-1.5 py-2">
-      <nav className="mt-1 flex flex-col gap-1">
+    <aside className="flex w-14 shrink-0 flex-col border-r border-sidebar-border bg-sidebar/95 px-2 py-3 backdrop-blur-sm">
+      <nav className="mt-1 flex flex-col gap-1.5">
         <AppActionButton
           label="Tree"
           icon={FolderTree}
@@ -135,7 +135,7 @@ export function AppSidebar() {
         />
       </nav>
 
-      <div className="mt-auto flex flex-col items-center gap-1">
+      <div className="mt-auto flex flex-col items-center gap-1.5">
         <AppActionButton
           label="Console"
           icon={SquareTerminal}
