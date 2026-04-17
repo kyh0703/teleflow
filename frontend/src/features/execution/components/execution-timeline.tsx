@@ -17,8 +17,11 @@ type TimelineRow = {
   received?: ActionLog;
 };
 
-type CallGroup = {
+type TimelineGroupKind = 'register' | 'call' | 'unassigned';
+
+type TimelineGroup = {
   id: string;
+  kind: TimelineGroupKind;
   callIdLabel: string;
   title: string;
   status: string;
@@ -294,7 +297,23 @@ function buildCallStatus(rows: TimelineRow[]): string {
   return rows.at(-1)?.label || 'In Progress';
 }
 
-function buildCallGroups(sipMessages: ActionLog[]): CallGroup[] {
+function isRegisterGroup(messages: ActionLog[]): boolean {
+  const requestMethods = [...new Set(
+    messages
+      .map((message) => message.sipMessage?.method?.trim().toUpperCase())
+      .filter((method): method is string => Boolean(method))
+  )];
+
+  return requestMethods.length > 0 && requestMethods.every((method) => method === 'REGISTER');
+}
+
+function buildRegisterTitle(messages: ActionLog[], lanes: TimelineLane[]): string {
+  const primaryInstance = lanes.find((lane) => lane.kind === 'instance')?.label;
+  const { from } = buildPrimaryParticipants(messages);
+  return `${primaryInstance || from || 'Unknown'} Register`;
+}
+
+function buildTimelineGroups(sipMessages: ActionLog[]): TimelineGroup[] {
   const groups = new Map<string, ActionLog[]>();
   const unassigned: ActionLog[] = [];
 
@@ -313,15 +332,20 @@ function buildCallGroups(sipMessages: ActionLog[]): CallGroup[] {
     groups.set(callId, [message]);
   }
 
-  const result: CallGroup[] = [...groups.entries()].map(([callId, messages]) => {
+  const result: TimelineGroup[] = [...groups.entries()].map(([callId, messages]) => {
     const lanes = buildTimelineLanes(messages);
     const rows = buildTimelineRows(messages);
     const latestTimestamp = Math.max(...messages.map((message) => message.timestamp));
+    const kind: TimelineGroupKind = isRegisterGroup(messages) ? 'register' : 'call';
 
     return {
       id: callId,
+      kind,
       callIdLabel: callId,
-      title: buildCallTitle(messages, lanes.filter((lane) => lane.kind !== 'pbx')),
+      title:
+        kind === 'register'
+          ? buildRegisterTitle(messages, lanes)
+          : buildCallTitle(messages, lanes.filter((lane) => lane.kind !== 'pbx')),
       status: buildCallStatus(rows),
       latestTimestamp,
       messageCount: messages.length,
@@ -336,6 +360,7 @@ function buildCallGroups(sipMessages: ActionLog[]): CallGroup[] {
     const rows = buildTimelineRows(unassigned);
     result.push({
       id: '__unassigned__',
+      kind: 'unassigned',
       callIdLabel: 'No Call-ID',
       title: 'Unassigned SIP',
       status: buildCallStatus(rows),
@@ -462,24 +487,32 @@ export function ExecutionTimeline() {
   const sipMessages = useExecutionSipMessages();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [isAtBottom, setIsAtBottom] = useState(true);
-  const callGroups = useMemo(() => buildCallGroups(sipMessages), [sipMessages]);
+  const timelineGroups = useMemo(() => buildTimelineGroups(sipMessages), [sipMessages]);
   const [selectedCallId, setSelectedCallId] = useState<string | null>(null);
+  const registerGroups = useMemo(
+    () => timelineGroups.filter((group) => group.kind === 'register'),
+    [timelineGroups]
+  );
+  const callGroups = useMemo(
+    () => timelineGroups.filter((group) => group.kind !== 'register'),
+    [timelineGroups]
+  );
 
   useEffect(() => {
-    if (!callGroups.length) {
+    if (!timelineGroups.length) {
       setSelectedCallId(null);
       return;
     }
 
     setSelectedCallId((current) => {
-      if (current && callGroups.some((group) => group.id === current)) {
+      if (current && timelineGroups.some((group) => group.id === current)) {
         return current;
       }
-      return callGroups[0].id;
+      return timelineGroups[0].id;
     });
-  }, [callGroups]);
+  }, [timelineGroups]);
 
-  const selectedGroup = callGroups.find((group) => group.id === selectedCallId) || callGroups[0] || null;
+  const selectedGroup = timelineGroups.find((group) => group.id === selectedCallId) || timelineGroups[0] || null;
 
   const checkIfAtBottom = () => {
     if (!scrollContainerRef.current) return;
@@ -493,7 +526,7 @@ export function ExecutionTimeline() {
     }
   }, [selectedGroup, isAtBottom]);
 
-  if (!callGroups.length) {
+  if (!timelineGroups.length) {
     return (
       <div className="flex h-full min-h-[120px] items-center justify-center p-4 text-center text-sm text-muted-foreground">
         No SIP messages yet. Start the scenario to see the message sequence.
@@ -513,15 +546,58 @@ export function ExecutionTimeline() {
       <div className="flex items-center justify-between px-3 py-1 border-b border-border bg-muted/50">
         <span className="text-xs font-medium">Timeline</span>
         <span className="text-xs text-muted-foreground">
-          {callGroups.length} calls
+          {registerGroups.length > 0
+            ? `${registerGroups.length} register · ${callGroups.length} calls`
+            : `${callGroups.length} calls`}
         </span>
       </div>
       <div className="min-h-0 flex flex-1">
         <div className="flex w-64 shrink-0 flex-col border-r border-border bg-muted/20">
-          <div className="px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            Calls
-          </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+            {registerGroups.length > 0 ? (
+              <div className="px-1 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                Register
+              </div>
+            ) : null}
+            {registerGroups.map((group) => {
+              const selected = group.id === selectedGroup.id;
+              return (
+                <button
+                  key={group.id}
+                  type="button"
+                  onClick={() => setSelectedCallId(group.id)}
+                  className={`mb-2 w-full rounded-md border px-3 py-2 text-left transition-colors ${
+                    selected
+                      ? 'border-blue-500 bg-blue-500/10'
+                      : 'border-border bg-background hover:bg-muted'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-[11px] font-semibold text-foreground">{group.title}</span>
+                  </div>
+                  <div className="mt-1 break-all text-[10px] leading-4 text-muted-foreground">
+                    {group.callIdLabel}
+                  </div>
+                  <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+                    <span
+                      title={group.status}
+                      className={`inline-flex min-w-0 max-w-[8.5rem] items-center rounded-full border px-2 py-0.5 whitespace-nowrap ${getStatusTone(group.status)}`}
+                    >
+                      <span className="truncate">{getStatusSummary(group.status)}</span>
+                    </span>
+                    <span>{group.messageCount} msgs</span>
+                  </div>
+                  <div className="mt-1 text-[10px] text-muted-foreground">
+                    {formatTime(group.latestTimestamp)}
+                  </div>
+                </button>
+              );
+            })}
+            {callGroups.length > 0 ? (
+              <div className="px-1 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                Calls
+              </div>
+            ) : null}
             {callGroups.map((group) => {
               const selected = group.id === selectedGroup.id;
               return (
