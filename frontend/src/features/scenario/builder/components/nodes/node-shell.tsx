@@ -57,7 +57,7 @@ function getRingClassName(status: NodeStatus) {
 const invisibleHandleClassName =
   '!h-3 !w-3 !rounded-full !border-0 !bg-slate-500 transition-colors';
 const selectedShellClassName =
-  'border-dashed border-sky-400 bg-sky-50/40 ring-2 ring-sky-200/80 dark:border-sky-300 dark:bg-sky-500/10 dark:ring-sky-400/35';
+  'border-dashed border-primary/55 bg-primary/[0.08] ring-2 ring-primary/20 dark:border-primary/45 dark:bg-primary/12 dark:ring-primary/30';
 
 export function NodeShell({
   nodeId,
@@ -94,7 +94,7 @@ export function NodeShell({
       <div
         data-testid="node-shell"
         className={cn(
-          'relative min-w-[220px] rounded-[14px] border border-border bg-card text-left shadow-[0_1px_2px_rgba(15,23,42,0.06),0_10px_28px_rgba(15,23,42,0.06)] transition-[box-shadow,border-color,transform] duration-150',
+          'relative min-w-[228px] rounded-[18px] border border-white/80 bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(250,250,248,0.92))] text-left shadow-[0_12px_34px_rgba(28,28,30,0.08)] backdrop-blur-sm transition-[box-shadow,border-color,transform] duration-150 dark:border-white/8 dark:bg-[linear-gradient(180deg,rgba(27,33,48,0.96),rgba(20,26,37,0.96))] dark:shadow-[0_16px_40px_rgba(0,0,0,0.24)]',
           toneTheme?.shellClass,
           selected && selectedShellClassName,
           getRingClassName(status),
@@ -127,7 +127,7 @@ export function NodeShell({
           <div
             data-testid="node-shell-header"
             className={cn(
-              'px-4 py-2',
+              'px-4 py-2.5',
               hasBody && 'border-b border-border/80',
               toneTheme?.shellDividerClass
             )}
@@ -137,14 +137,14 @@ export function NodeShell({
                 <div
                   data-testid="node-shell-icon"
                   className={cn(
-                    'flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-700 transition-colors',
+                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] border border-black/5 bg-white/85 text-[#555a6a] shadow-[inset_0_1px_0_rgba(255,255,255,0.7)] transition-colors dark:border-white/10 dark:bg-white/5 dark:text-slate-200',
                     toneTheme?.iconClass,
                     selected && !toneTheme && 'border-primary/30 bg-primary/10 text-primary'
                   )}
                 >
                   {icon}
                 </div>
-                <div className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                <div className="min-w-0 truncate text-[11px] font-semibold tracking-[0.08em] text-muted-foreground">
                   {title}
                 </div>
               </div>

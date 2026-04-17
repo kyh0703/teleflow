@@ -46,22 +46,22 @@ export function FlowConsolePanel({ children }: { children: React.ReactNode }) {
         minSize="20%"
         maxSize="50%"
       >
-        <div className="flex h-full min-h-0 flex-col border-t border-border bg-background">
-          <div className="flex items-center gap-1 border-b border-border bg-muted/50 px-3 py-1">
+        <div className="flex h-full min-h-0 flex-col border-t border-border/80 bg-card/95 backdrop-blur-sm">
+          <div className="flex items-center gap-1 border-b border-border/70 bg-muted/45 px-3 py-1.5">
             <button
               onClick={() => setBottomTab('log')}
-              className={`px-2 py-0.5 text-xs font-medium rounded transition-colors ${consoleTab === 'log'
-                  ? 'bg-background text-foreground'
-                  : 'text-muted-foreground hover:text-foreground'
+              className={`rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${consoleTab === 'log'
+                  ? 'bg-background text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:bg-background/70 hover:text-foreground'
                 }`}
             >
               Log
             </button>
             <button
               onClick={() => setBottomTab('timeline')}
-              className={`px-2 py-0.5 text-xs font-medium rounded transition-colors ${consoleTab === 'timeline'
-                  ? 'bg-background text-foreground'
-                  : 'text-muted-foreground hover:text-foreground'
+              className={`rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${consoleTab === 'timeline'
+                  ? 'bg-background text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:bg-background/70 hover:text-foreground'
                 }`}
             >
               Timeline

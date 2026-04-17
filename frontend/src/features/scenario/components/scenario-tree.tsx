@@ -226,8 +226,8 @@ export function ScenarioTree() {
   const activeSortLabel = getScenarioSortLabel(sortMode);
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="border-b border-border p-2">
+    <div className="flex h-full flex-col bg-sidebar/55">
+      <div className="border-b border-border/70 bg-background/70 p-2.5 backdrop-blur-sm">
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -249,7 +249,7 @@ export function ScenarioTree() {
                 <ArrowUpDown size={15} aria-hidden="true" />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-44 rounded-md p-1">
+              <DropdownMenuContent align="start" className="w-44 rounded-xl border-border/80 p-1.5 shadow-lg">
               <DropdownMenuRadioGroup
                 value={sortMode}
                 onValueChange={(value) => {
@@ -267,11 +267,11 @@ export function ScenarioTree() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto px-1.5 py-2">
         {loading ? (
-          <div className="p-2 text-xs text-muted-foreground">Loading...</div>
+          <div className="rounded-xl border border-dashed border-border/80 bg-card/70 p-3 text-xs text-muted-foreground">Loading...</div>
         ) : scenarios.length === 0 ? (
-          <div className="p-2 text-xs text-muted-foreground">No scenarios yet</div>
+          <div className="rounded-xl border border-dashed border-border/80 bg-card/70 p-3 text-xs text-muted-foreground">No scenarios yet</div>
         ) : (
           <div className="flex flex-col">
             {sortedScenarios.map((scenario) => {
@@ -322,7 +322,7 @@ export function ScenarioTree() {
                       onClick={(e) => {
                         void handleRunScenario(scenario, e);
                       }}
-                      className="rounded p-1 hover:bg-background disabled:cursor-not-allowed disabled:opacity-40"
+                      className="rounded-lg p-1 transition-colors hover:bg-background disabled:cursor-not-allowed disabled:opacity-40"
                       title={isRunningThisScenario ? 'Stop scenario' : 'Run scenario'}
                       disabled={isAnotherScenarioRunning}
                     >
@@ -338,7 +338,7 @@ export function ScenarioTree() {
                       onClick={(e) => {
                         void handleRename(scenario, e);
                       }}
-                      className="rounded p-1 hover:bg-background"
+                      className="rounded-lg p-1 transition-colors hover:bg-background"
                       title="Rename"
                     >
                       <Pencil size={12} className="text-muted-foreground" />
@@ -347,7 +347,7 @@ export function ScenarioTree() {
                       onClick={(e) => {
                         void handleDelete(scenario, e);
                       }}
-                      className="rounded p-1 hover:bg-background"
+                      className="rounded-lg p-1 transition-colors hover:bg-background"
                       title="Delete"
                     >
                       <Trash2 size={12} className="text-destructive" />
@@ -365,19 +365,19 @@ export function ScenarioTree() {
 
 function cnScenarioRow(isActive: boolean) {
   return [
-    'group flex cursor-pointer items-center justify-between px-2 py-1.5',
-    'border-b border-border last:border-b-0',
-    'hover:bg-accent transition-colors',
-    isActive ? 'bg-accent' : '',
+    'group mb-1 flex cursor-pointer items-center justify-between rounded-xl border px-2.5 py-2 transition-colors',
+    isActive
+      ? 'border-primary/15 bg-primary/[0.08] shadow-[0_8px_20px_rgba(91,118,254,0.10)]'
+      : 'border-transparent hover:border-border/80 hover:bg-card/80',
   ].join(' ');
 }
 
 function cnScenarioHeaderActionButton(isActive: boolean) {
   return [
-    'flex h-8 w-8 items-center justify-center rounded-md border transition-colors',
+    'flex h-8 w-8 items-center justify-center rounded-xl border transition-colors',
     isActive
-      ? 'border-border bg-muted/70 text-foreground'
-      : 'border-transparent text-muted-foreground hover:border-border hover:bg-muted/70 hover:text-foreground',
+      ? 'border-primary/15 bg-primary/[0.08] text-primary'
+      : 'border-transparent text-muted-foreground hover:border-border/80 hover:bg-card/80 hover:text-foreground',
   ].join(' ');
 }
 
