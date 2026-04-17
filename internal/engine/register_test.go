@@ -6,6 +6,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -30,6 +31,27 @@ func (failingRegisterTransaction) Register(context.Context) error    { return co
 func (failingRegisterTransaction) Unregister(context.Context) error  { return nil }
 func (failingRegisterTransaction) Close() error                      { return nil }
 func (failingRegisterTransaction) QualifyLoop(context.Context) error { return nil }
+
+type observingRegisterTransaction struct {
+	startCtx               context.Context
+	unregisterCalled       atomic.Bool
+	unregisterSawCancelled atomic.Bool
+}
+
+func (t *observingRegisterTransaction) Register(context.Context) error { return nil }
+
+func (t *observingRegisterTransaction) Unregister(context.Context) error {
+	t.unregisterCalled.Store(true)
+	t.unregisterSawCancelled.Store(t.startCtx.Err() != nil)
+	return nil
+}
+
+func (t *observingRegisterTransaction) Close() error { return nil }
+
+func (t *observingRegisterTransaction) QualifyLoop(ctx context.Context) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
 
 func TestParseScenario_SipInstanceRegisterConfig(t *testing.T) {
 	flowJSON := `{
@@ -484,6 +506,88 @@ func TestStartScenario_RegisterOnlyCanRestartAfterStop(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatal("expected second stopped event")
+}
+
+func TestStartScenario_NaturalCompletionUnregistersBeforeExecutionContextCancel(t *testing.T) {
+	requireUDPNetworking(t)
+
+	var observedTx *observingRegisterTransaction
+	originalNewRegisterTransaction := newRegisterTransaction
+	newRegisterTransaction = func(ctx context.Context, _ *ManagedInstance, _ sip.Uri, _ diago.RegisterOptions) (registerTransaction, error) {
+		observedTx = &observingRegisterTransaction{startCtx: ctx}
+		return observedTx, nil
+	}
+	t.Cleanup(func() {
+		newRegisterTransaction = originalNewRegisterTransaction
+	})
+
+	eng, repo, te := newTestEngine(t, 15250)
+
+	nodes := []FlowNode{
+		{
+			ID:   "inst-a",
+			Type: "sipInstance",
+			Data: map[string]interface{}{
+				"label":                   "4300",
+				"dn":                      "4300",
+				"register":                true,
+				"pbxHost":                 "pbx.local",
+				"pbxPort":                 "5060",
+				"registerIntervalSeconds": 60.0,
+			},
+		},
+		{
+			ID:   "evt-timeout",
+			Type: "event",
+			Data: map[string]interface{}{
+				"sipInstanceId": "inst-a",
+				"event":         "Timeout",
+				"timeout":       100.0,
+			},
+		},
+	}
+
+	edges := []FlowEdge{
+		{ID: "e1", Source: "inst-a", Target: "evt-timeout"},
+	}
+
+	flowData := buildTestFlowData(t, nodes, edges)
+	scn, err := repo.CreateScenario("default", "register-cleanup-ordering")
+	if err != nil {
+		t.Fatalf("CreateScenario failed: %v", err)
+	}
+	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+		t.Fatalf("SaveScenario failed: %v", err)
+	}
+
+	if err := eng.StartScenario(scn.ID); err != nil {
+		t.Fatalf("StartScenario failed: %v", err)
+	}
+
+	if !waitForEvent(t, te, EventCompleted, 5*time.Second) {
+		t.Fatal("expected completed event")
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if !eng.IsRunning() {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if eng.IsRunning() {
+		t.Fatal("engine should be idle after cleanup")
+	}
+
+	if observedTx == nil {
+		t.Fatal("expected register transaction to be created")
+	}
+	if !observedTx.unregisterCalled.Load() {
+		t.Fatal("expected cleanup to call unregister")
+	}
+	if observedTx.unregisterSawCancelled.Load() {
+		t.Fatal("expected unregister to run before execution context cancellation")
+	}
 }
 
 func TestStartScenario_RegisterOnlyEmitsInstanceRegisterStates(t *testing.T) {
