@@ -270,11 +270,28 @@ function buildCallTitle(messages: ActionLog[], lanes: TimelineLane[]): string {
   return 'Unassigned SIP';
 }
 
+function isFailureLabel(label: string): boolean {
+  return label.startsWith('4') || label.startsWith('5') || label.startsWith('6');
+}
+
+function isRegisterAuthChallengeRow(rows: TimelineRow[], rowIndex: number): boolean {
+  const row = rows[rowIndex];
+  const detail = row.sent?.sipMessage || row.received?.sipMessage;
+  const responseCode = detail?.responseCode;
+  if (responseCode !== 401 && responseCode !== 407) {
+    return false;
+  }
+
+  const sawRegisterBefore = rows.slice(0, rowIndex).some((candidate) => candidate.label === 'REGISTER');
+  const sawRegisterAfter = rows.slice(rowIndex + 1).some((candidate) => candidate.label === 'REGISTER');
+  return sawRegisterBefore && sawRegisterAfter;
+}
+
 function buildCallStatus(rows: TimelineRow[]): string {
   const labels = rows.map((row) => row.label);
 
-  if (labels.some((label) => label.startsWith('4') || label.startsWith('5') || label.startsWith('6'))) {
-    const failed = [...labels].reverse().find((label) => label.startsWith('4') || label.startsWith('5') || label.startsWith('6'));
+  if (labels.some((label) => isFailureLabel(label))) {
+    const failed = [...labels].reverse().find((label) => isFailureLabel(label));
     return failed || 'Failed';
   }
 
@@ -295,6 +312,28 @@ function buildCallStatus(rows: TimelineRow[]): string {
   }
 
   return rows.at(-1)?.label || 'In Progress';
+}
+
+function buildRegisterStatus(rows: TimelineRow[]): string {
+  const effectiveRows = rows.filter((_, index) => !isRegisterAuthChallengeRow(rows, index));
+  const labels = effectiveRows.map((row) => row.label);
+
+  if (labels.some((label) => isFailureLabel(label))) {
+    const failed = [...labels].reverse().find((label) => isFailureLabel(label));
+    return failed || 'Failed';
+  }
+
+  const success = [...effectiveRows].reverse().find((row) => /^2\d\d /.test(row.label));
+  if (success) {
+    return success.label;
+  }
+
+  const provisional = [...effectiveRows].reverse().find((row) => /^1\d\d /.test(row.label));
+  if (provisional) {
+    return provisional.label;
+  }
+
+  return effectiveRows.at(-1)?.label || rows.at(-1)?.label || 'In Progress';
 }
 
 function isRegisterGroup(messages: ActionLog[]): boolean {
@@ -346,7 +385,7 @@ function buildTimelineGroups(sipMessages: ActionLog[]): TimelineGroup[] {
         kind === 'register'
           ? buildRegisterTitle(messages, lanes)
           : buildCallTitle(messages, lanes.filter((lane) => lane.kind !== 'pbx')),
-      status: buildCallStatus(rows),
+      status: kind === 'register' ? buildRegisterStatus(rows) : buildCallStatus(rows),
       latestTimestamp,
       messageCount: messages.length,
       lanes,
@@ -375,7 +414,11 @@ function buildTimelineGroups(sipMessages: ActionLog[]): TimelineGroup[] {
   return result.sort((a, b) => b.latestTimestamp - a.latestTimestamp);
 }
 
-function getRowColor(detail?: SIPMessageDetail): { stroke: string; marker: string } {
+function getRowColor(detail?: SIPMessageDetail, treatAsChallenge = false): { stroke: string; marker: string } {
+  if (treatAsChallenge) {
+    return { stroke: '#2563eb', marker: 'url(#arrowhead-blue)' };
+  }
+
   const isError = detail?.responseCode && detail.responseCode >= 400;
   if (isError) {
     return { stroke: '#ef4444', marker: 'url(#arrowhead-red)' };
@@ -389,11 +432,11 @@ function getStatusTone(status: string): string {
     return 'border-red-200 bg-red-50 text-red-700';
   }
 
-  if (status === 'Connected' || status === 'Answered') {
+  if (status === 'Connected' || status === 'Answered' || /^2\d\d /.test(status)) {
     return 'border-emerald-200 bg-emerald-50 text-emerald-700';
   }
 
-  if (status === 'Ringing' || status === 'Trying') {
+  if (status === 'Ringing' || status === 'Trying' || /^1\d\d /.test(status)) {
     return 'border-sky-200 bg-sky-50 text-sky-700';
   }
 
@@ -412,7 +455,11 @@ function getStatusSummary(status: string): string {
   return status;
 }
 
-function getRowGradientId(detail?: SIPMessageDetail): string {
+function getRowGradientId(detail?: SIPMessageDetail, treatAsChallenge = false): string {
+  if (treatAsChallenge) {
+    return 'timeline-flow-blue';
+  }
+
   if (detail?.responseCode && detail.responseCode >= 400) {
     return 'timeline-flow-red';
   }
@@ -724,6 +771,8 @@ export function ExecutionTimeline() {
                   if (!detail) {
                     return null;
                   }
+                  const isRegisterAuthChallenge =
+                    selectedGroup.kind === 'register' && isRegisterAuthChallengeRow(selectedGroup.rows, i);
 
                   const { fromLaneId, toLaneId } = resolveRowLaneIds(row, selectedGroup.lanes);
                   const fromIndex = fromLaneId
@@ -739,7 +788,7 @@ export function ExecutionTimeline() {
                   const y = HEADER_HEIGHT + i * MESSAGE_HEIGHT + MESSAGE_HEIGHT / 2;
                   const pbxIndex = selectedGroup.lanes.findIndex((lane) => lane.id === PBX_LANE_ID);
                   const pbxX = pbxIndex === -1 ? null : getLaneX(pbxIndex);
-                  const { stroke, marker } = getRowColor(detail);
+                  const { stroke, marker } = getRowColor(detail, isRegisterAuthChallenge);
                   const fromX = getLaneX(fromIndex);
                   const toX = getLaneX(toIndex);
                   const labelX = (fromX + toX) / 2;

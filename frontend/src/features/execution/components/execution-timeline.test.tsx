@@ -466,6 +466,94 @@ describe('ExecutionTimeline', () => {
     expect(screen.getByTestId('timeline-detail').textContent || '').toContain('401 Unauthorized');
   });
 
+  it('does not treat REGISTER auth challenge 401 as a failed register status', () => {
+    useExecutionStore.setState((state) => ({
+      ...state,
+      sipMessages: [
+        {
+          id: 'register-auth-1',
+          timestamp: 100,
+          nodeId: '',
+          instanceId: 'inst-1',
+          instanceLabel: '1000',
+          message: 'SIP sent REGISTER',
+          level: 'info',
+          source: 'library',
+          sipMessage: {
+            direction: 'sent',
+            method: 'REGISTER',
+            callId: 'register-auth-call-1',
+            from: '1000',
+            to: 'pbx',
+          },
+        },
+        {
+          id: 'register-auth-2',
+          timestamp: 101,
+          nodeId: '',
+          instanceId: 'inst-1',
+          instanceLabel: '1000',
+          message: 'SIP received 401 Unauthorized',
+          level: 'info',
+          source: 'library',
+          sipMessage: {
+            direction: 'received',
+            responseCode: 401,
+            reasonPhrase: 'Unauthorized',
+            callId: 'register-auth-call-1',
+            from: '1000',
+            to: 'pbx',
+          },
+        },
+        {
+          id: 'register-auth-3',
+          timestamp: 102,
+          nodeId: '',
+          instanceId: 'inst-1',
+          instanceLabel: '1000',
+          message: 'SIP sent REGISTER',
+          level: 'info',
+          source: 'library',
+          sipMessage: {
+            direction: 'sent',
+            method: 'REGISTER',
+            callId: 'register-auth-call-1',
+            from: '1000',
+            to: 'pbx',
+          },
+        },
+        {
+          id: 'register-auth-4',
+          timestamp: 103,
+          nodeId: '',
+          instanceId: 'inst-1',
+          instanceLabel: '1000',
+          message: 'SIP received 200 OK',
+          level: 'info',
+          source: 'library',
+          sipMessage: {
+            direction: 'received',
+            responseCode: 200,
+            reasonPhrase: 'OK',
+            callId: 'register-auth-call-1',
+            from: '1000',
+            to: 'pbx',
+          },
+        },
+      ],
+    }));
+
+    const { container } = render(<ExecutionTimeline />);
+
+    const registerButton = screen.getByRole('button', { name: /1000 Register/i });
+    expect(registerButton).toHaveTextContent('200 OK');
+    expect(registerButton).not.toHaveTextContent('401 Unauthorized');
+
+    const detail = screen.getByTestId('timeline-detail');
+    expect(detail.textContent || '').toContain('401 Unauthorized');
+    expect(container.querySelectorAll('path[stroke="#ef4444"]')).toHaveLength(0);
+  });
+
   it('switches to the latest run when previous run messages are replaced', () => {
     useExecutionStore.setState((state) => ({
       ...state,
