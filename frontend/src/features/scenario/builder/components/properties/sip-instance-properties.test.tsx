@@ -25,12 +25,10 @@ vi.mock('@/lib/i18n/provider', () => ({
   useI18n: () => ({
     messages: {
       sipInstanceProperties: {
-        basicInfoTitle: 'Number Settings',
-        basicInfoDescription: 'Set the number and register behavior for this start point.',
+        basicInfoTitle: 'DN Settings',
         registerAuthLabel: 'Use authentication',
         connectionTitle: 'PBX Settings',
-        connectionDescription: 'This Start uses the selected SIP settings when the chain runs.',
-        sipSettingsLabel: 'SIP Settings',
+        sipSettingsLabel: 'PBX Settings',
         sipSettingsPlaceholder: 'Select SIP settings...',
         noSipInstanceHint: 'Add SIP settings first in Settings to connect this Start.',
         codecsTitle: 'Codec Priority',
@@ -62,8 +60,8 @@ describe('SipInstanceProperties', () => {
     );
 
     expect(screen.queryByLabelText('Use authentication')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('ID')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('PWD')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('아이디')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('패스워드')).not.toBeInTheDocument();
   });
 
   it('updates register auth fields when auth is enabled', () => {
@@ -88,17 +86,17 @@ describe('SipInstanceProperties', () => {
       />
     );
 
-    expect(screen.getByText('Number Settings')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'DN Settings' })).toBeInTheDocument();
     expect(screen.queryByText('Set the number and register behavior for this start point.')).not.toBeInTheDocument();
-    expect(screen.getByText('PBX Settings')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'PBX Settings' })).toBeInTheDocument();
     expect(screen.queryByText('This Start uses the selected SIP settings when the chain runs.')).not.toBeInTheDocument();
     expect(screen.getByText('Codec Priority')).toBeInTheDocument();
-    expect(screen.getByLabelText('SIP Settings')).toBeInTheDocument();
+    expect(screen.getByLabelText('PBX Settings')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('ID'), { target: { value: 'bob' } });
+    fireEvent.change(screen.getByLabelText('아이디'), { target: { value: 'bob' } });
     expect(onUpdate).toHaveBeenLastCalledWith({ authId: 'bob' });
 
-    fireEvent.change(screen.getByLabelText('PWD'), { target: { value: 'next-secret' } });
+    fireEvent.change(screen.getByLabelText('패스워드'), { target: { value: 'next-secret' } });
     expect(onUpdate).toHaveBeenLastCalledWith({ authPassword: 'next-secret' });
   });
 });
