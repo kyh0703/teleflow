@@ -10,7 +10,9 @@ import {
   useEdgesState,
   useNodesState,
   type Edge,
+  type EdgeChange,
   type Node,
+  type NodeChange,
   type OnConnect,
   type OnEdgesChange,
   type OnNodesChange,
@@ -72,6 +74,14 @@ function stripNodeDragHandle<T extends Node>(nodes: T[]): T[] {
     ...node,
     dragHandle: undefined,
   }));
+}
+
+function isPersistentNodeChange(change: NodeChange) {
+  return change.type !== 'select' && change.type !== 'position' && change.type !== 'dimensions';
+}
+
+function isPersistentEdgeChange(change: EdgeChange) {
+  return change.type !== 'select';
 }
 
 function parseFlowJSON(json: string): FlowSnapshot {
@@ -318,12 +328,8 @@ export function useFlowEditorController(): FlowEditorContextValue {
   const actions = useMemo<FlowEditorActions>(
     () => ({
       onNodesChange: (changes) => {
-        const hasPersistentChange = changes.some(
-          (change) => change.type !== 'position' && change.type !== 'select'
-        );
-        const hasStructuralChange = changes.some(
-          (change) => change.type !== 'position' && change.type !== 'select'
-        );
+        const hasPersistentChange = changes.some(isPersistentNodeChange);
+        const hasStructuralChange = changes.some(isPersistentNodeChange);
 
         if (hasStructuralChange) {
           pushHistory();
@@ -352,8 +358,8 @@ export function useFlowEditorController(): FlowEditorContextValue {
         }
       },
       onEdgesChange: (changes) => {
-        const hasPersistentChange = changes.some((change) => change.type !== 'select');
-        const hasStructuralChange = changes.some((change) => change.type !== 'select');
+        const hasPersistentChange = changes.some(isPersistentEdgeChange);
+        const hasStructuralChange = changes.some(isPersistentEdgeChange);
 
         if (hasStructuralChange) {
           pushHistory();
