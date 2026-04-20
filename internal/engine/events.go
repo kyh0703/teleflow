@@ -85,6 +85,18 @@ func WithCallID(callID string) ActionLogOption {
 	}
 }
 
+func WithSIPMessageCallID(callID string) ActionLogOption {
+	return func(data map[string]interface{}) {
+		if callID == "" {
+			return
+		}
+
+		if sipMessage, ok := data["sipMessage"].(map[string]interface{}); ok {
+			sipMessage["callId"] = callID
+		}
+	}
+}
+
 func WithSIPMessage(direction, method string, responseCode int, callID, from, to string, note ...string) ActionLogOption {
 	return func(data map[string]interface{}) {
 		msg := map[string]interface{}{
