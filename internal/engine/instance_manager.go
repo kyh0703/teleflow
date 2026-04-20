@@ -113,6 +113,7 @@ type ManagedInstance struct {
 	incomingCh chan *diago.DialogServerSession
 	cancel     context.CancelFunc
 	registerTx registerTransaction
+	traceFn    sipTraceHandler
 }
 
 type sipTraceHandler func(instanceID, direction string, msg sip.Message)
@@ -536,6 +537,10 @@ func (im *InstanceManager) StartRegistration(ctx context.Context, instanceID str
 		return nil, err
 	}
 
+	im.mu.Lock()
+	inst.traceFn = im.traceFn
+	im.mu.Unlock()
+
 	tx, err := newRegisterTransaction(ctx, inst, recipient, opts)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create register transaction: %w", err)
@@ -564,11 +569,13 @@ func (im *InstanceManager) StartRegistration(ctx context.Context, instanceID str
 }
 
 type managedRegisterTransaction struct {
-	opts   diago.RegisterOptions
-	origin *sip.Request
-	client *sipgo.Client
-	log    *slog.Logger
-	expiry time.Duration
+	instanceID string
+	traceFn    sipTraceHandler
+	opts       diago.RegisterOptions
+	origin     *sip.Request
+	client     *sipgo.Client
+	log        *slog.Logger
+	expiry     time.Duration
 }
 
 func newManagedRegisterTransaction(inst *ManagedInstance, recipient sip.Uri, opts diago.RegisterOptions) (registerTransaction, error) {
@@ -579,10 +586,12 @@ func newManagedRegisterTransaction(inst *ManagedInstance, recipient sip.Uri, opt
 
 	logger := slog.Default()
 	return &managedRegisterTransaction{
-		opts:   opts,
-		origin: req,
-		client: client,
-		log:    logger.With("caller", "Register"),
+		instanceID: inst.Config.ID,
+		traceFn:    inst.traceFn,
+		opts:       opts,
+		origin:     req,
+		client:     client,
+		log:        logger.With("caller", "Register"),
 	}, nil
 }
 
@@ -732,10 +741,12 @@ func (t *managedRegisterTransaction) Register(ctx context.Context) error {
 }
 
 func (t *managedRegisterTransaction) register(ctx context.Context) error {
+	t.emitTrace("sent", t.origin)
 	res, err := t.client.Do(ctx, t.origin, sipgo.ClientRequestRegisterBuild)
 	if err != nil {
 		return fmt.Errorf("fail to create transaction req=%q: %w", t.origin.StartLine(), err)
 	}
+	t.emitTrace("received", res)
 
 	if err := t.handleResponse(ctx, t.origin, res); err != nil {
 		return err
@@ -781,20 +792,24 @@ func (t *managedRegisterTransaction) QualifyLoop(ctx context.Context) error {
 
 func (t *managedRegisterTransaction) Qualify(ctx context.Context) error {
 	req := cloneRegisterRequestForRetry(t.origin)
+	t.emitTrace("sent", req)
 	res, err := t.client.Do(ctx, req, sipgo.ClientRequestRegisterBuild)
 	if err != nil {
 		return fmt.Errorf("fail to get response req=%q : %w", req.StartLine(), err)
 	}
+	t.emitTrace("received", res)
 	return t.handleResponse(ctx, req, res)
 }
 
 func (t *managedRegisterTransaction) Unregister(ctx context.Context) error {
 	req := buildUnregisterRequest(t.origin)
 
+	t.emitTrace("sent", req)
 	res, err := t.client.Do(ctx, req, sipgo.ClientRequestRegisterBuild)
 	if err != nil {
 		return fmt.Errorf("fail to get response req=%q : %w", req.StartLine(), err)
 	}
+	t.emitTrace("received", res)
 
 	return t.handleResponse(ctx, req, res)
 }
@@ -802,6 +817,7 @@ func (t *managedRegisterTransaction) Unregister(ctx context.Context) error {
 func (t *managedRegisterTransaction) handleResponse(ctx context.Context, req *sip.Request, res *sip.Response) error {
 	if res.StatusCode == sip.StatusUnauthorized || res.StatusCode == sip.StatusProxyAuthRequired {
 		authReq := cloneRegisterRequestForRetry(req)
+		t.emitTrace("sent", authReq)
 		authRes, err := t.client.DoDigestAuth(ctx, authReq, res, sipgo.DigestAuth{
 			Username: t.opts.Username,
 			Password: t.opts.Password,
@@ -809,6 +825,7 @@ func (t *managedRegisterTransaction) handleResponse(ctx context.Context, req *si
 		if err != nil {
 			return fmt.Errorf("fail to get response req=%q : %w", authReq.StartLine(), err)
 		}
+		t.emitTrace("received", authRes)
 		res = authRes
 	}
 
@@ -817,6 +834,14 @@ func (t *managedRegisterTransaction) handleResponse(ctx context.Context, req *si
 	}
 
 	return nil
+}
+
+func (t *managedRegisterTransaction) emitTrace(direction string, msg sip.Message) {
+	if t.traceFn == nil || t.instanceID == "" || msg == nil {
+		return
+	}
+
+	t.traceFn(t.instanceID, direction, msg)
 }
 
 func cloneRegisterRequestForRetry(req *sip.Request) *sip.Request {

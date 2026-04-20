@@ -1028,6 +1028,9 @@ func TestExecuteRinging_Sends180AndKeepsDialog(t *testing.T) {
 		if sipMsg["method"] != "INVITE" || sipMsg["responseCode"] != sip.StatusRinging {
 			t.Fatalf("unexpected sipMessage payload: %#v", sipMsg)
 		}
+		if sipMsg["callId"] != "ringing-180" {
+			t.Fatalf("expected SIP message callId ringing-180, got %#v", sipMsg["callId"])
+		}
 		foundSuccess = true
 	}
 	if !foundSuccess {
