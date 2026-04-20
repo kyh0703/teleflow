@@ -306,8 +306,12 @@ func (ex *Executor) emitNodeActionLog(node *GraphNode, instanceID, message, leve
 		return
 	}
 
+	callID := callIDOrDefault(node)
 	mergedOpts := append([]ActionLogOption{}, opts...)
-	mergedOpts = append(mergedOpts, WithCallID(callIDOrDefault(node)))
+	mergedOpts = append(mergedOpts, WithCallID(callID))
+	if sipCallID, exists := ex.sessions.GetSIPCallID(instanceID, callID); exists {
+		mergedOpts = append(mergedOpts, WithSIPMessageCallID(sipCallID))
+	}
 	ex.engine.emitActionLog(node.ID, instanceID, message, level, mergedOpts...)
 }
 

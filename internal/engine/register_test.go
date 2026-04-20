@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"strconv"
 	"strings"
@@ -291,6 +292,154 @@ func TestRegisterClientRequest_SendSucceedsWhenListenerPortAlreadyInUse(t *testi
 	if via := req.Via(); via == nil || via.Port != listenerAddr.Port {
 		t.Fatalf("expected Via port to keep listener port %d, got %#v", listenerAddr.Port, via)
 	}
+}
+
+func TestManagedRegisterTransaction_EmitsRegisterTraces(t *testing.T) {
+	requireUDPNetworking(t)
+
+	registrar, err := listenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("failed to open registrar socket: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = registrar.Close()
+	})
+
+	registrarAddr, ok := registrar.LocalAddr().(*net.UDPAddr)
+	if !ok {
+		t.Fatalf("expected UDP registrar addr, got %T", registrar.LocalAddr())
+	}
+
+	errCh := serveSingleRegisterResponse(registrar, sip.StatusOK, "OK")
+
+	inst := &ManagedInstance{
+		Config: SipInstanceConfig{
+			ID:                      "inst-3200",
+			DN:                      "3200",
+			PBXHost:                 "127.0.0.1",
+			PBXPort:                 strconv.Itoa(registrarAddr.Port),
+			PBXTransport:            "UDP",
+			RegisterIntervalSeconds: 60,
+		},
+		SIPUA: mustNewUA(t),
+		Port:  nextAvailableUDPPort(t),
+	}
+	t.Cleanup(func() {
+		_ = inst.SIPUA.Close()
+	})
+
+	type traceSnapshot struct {
+		instanceID string
+		direction  string
+		method     string
+		statusCode int
+	}
+	var traces []traceSnapshot
+	inst.traceFn = func(instanceID, direction string, msg sip.Message) {
+		trace := traceSnapshot{
+			instanceID: instanceID,
+			direction:  direction,
+		}
+		switch m := msg.(type) {
+		case *sip.Request:
+			trace.method = string(m.Method)
+		case *sip.Response:
+			trace.statusCode = m.StatusCode
+			if cseq := m.CSeq(); cseq != nil {
+				trace.method = string(cseq.MethodName)
+			}
+		}
+		traces = append(traces, trace)
+	}
+
+	recipient, opts, err := buildRegisterRecipient(inst.Config)
+	if err != nil {
+		t.Fatalf("buildRegisterRecipient failed: %v", err)
+	}
+	tx, err := newManagedRegisterTransaction(inst, recipient, opts)
+	if err != nil {
+		t.Fatalf("newManagedRegisterTransaction failed: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = tx.Close()
+	})
+
+	if err := tx.Register(context.Background()); err != nil {
+		t.Fatalf("Register failed: %v", err)
+	}
+	if err := <-errCh; err != nil {
+		t.Fatalf("register response server failed: %v", err)
+	}
+
+	if len(traces) != 2 {
+		t.Fatalf("expected sent and received register traces, got %#v", traces)
+	}
+	if traces[0] != (traceSnapshot{instanceID: "inst-3200", direction: "sent", method: "REGISTER"}) {
+		t.Fatalf("unexpected sent register trace: %#v", traces[0])
+	}
+	if traces[1] != (traceSnapshot{instanceID: "inst-3200", direction: "received", method: "REGISTER", statusCode: sip.StatusOK}) {
+		t.Fatalf("unexpected received register trace: %#v", traces[1])
+	}
+}
+
+func serveSingleRegisterResponse(conn net.PacketConn, statusCode int, reason string) <-chan error {
+	errCh := make(chan error, 1)
+	go func() {
+		buf := make([]byte, 4096)
+		n, addr, err := conn.ReadFrom(buf)
+		if err != nil {
+			errCh <- err
+			return
+		}
+
+		msg, err := sip.ParseMessage(buf[:n])
+		if err != nil {
+			errCh <- err
+			return
+		}
+		req, ok := msg.(*sip.Request)
+		if !ok {
+			errCh <- fmt.Errorf("expected REGISTER request, got %T", msg)
+			return
+		}
+		if req.Method != sip.REGISTER {
+			errCh <- fmt.Errorf("expected REGISTER method, got %s", req.Method)
+			return
+		}
+
+		response := buildRegisterResponse(statusCode, reason, req)
+		_, err = conn.WriteTo([]byte(response), addr)
+		errCh <- err
+	}()
+	return errCh
+}
+
+func buildRegisterResponse(statusCode int, reason string, req *sip.Request) string {
+	to := headerValue(req.To())
+	if !strings.Contains(strings.ToLower(to), "tag=") {
+		to += ";tag=to-tag"
+	}
+
+	headers := []string{
+		fmt.Sprintf("SIP/2.0 %d %s", statusCode, reason),
+		"Via: " + headerValue(req.Via()),
+		"From: " + headerValue(req.From()),
+		"To: " + to,
+		"Call-ID: " + headerValue(req.CallID()),
+		"CSeq: " + headerValue(req.CSeq()),
+		"Expires: 60",
+		"Content-Length: 0",
+		"",
+		"",
+	}
+	return strings.Join(headers, "\r\n")
+}
+
+func headerValue(header sip.Header) string {
+	if header == nil {
+		return ""
+	}
+	return strings.TrimSpace(header.Value())
 }
 
 func TestBuildUnregisterRequest_ReplacesContactAndExpires(t *testing.T) {
