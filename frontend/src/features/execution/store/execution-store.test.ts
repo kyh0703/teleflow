@@ -191,6 +191,102 @@ describe('execution-store', () => {
     expect(next.callMessages).toEqual([]);
   });
 
+  it('keeps method-less register responses in the register timeline stream by Call-ID', () => {
+    const { actions } = useExecutionStore.getState();
+    actions.startListening();
+
+    runtimeListeners.get(EXECUTION_EVENTS.ACTION_LOG)?.({
+      timestamp: 190,
+      nodeId: '',
+      instanceId: 'inst-1000',
+      instanceLabel: '1000',
+      message: 'SIP sent REGISTER',
+      level: 'info',
+      source: 'sip',
+      sipMessage: {
+        direction: 'sent',
+        messageType: 'request',
+        method: 'REGISTER',
+        callId: 'register-call-1',
+      },
+    });
+
+    runtimeListeners.get(EXECUTION_EVENTS.ACTION_LOG)?.({
+      timestamp: 191,
+      nodeId: '',
+      instanceId: 'inst-1000',
+      instanceLabel: '1000',
+      message: 'SIP received 401 Unauthorized',
+      level: 'info',
+      source: 'sip',
+      sipMessage: {
+        direction: 'received',
+        messageType: 'response',
+        responseCode: 401,
+        reasonPhrase: 'Unauthorized',
+        callId: 'register-call-1',
+      },
+    });
+
+    const next = useExecutionStore.getState();
+    expect(next.sipMessages).toHaveLength(2);
+    expect(next.registerMessages).toHaveLength(2);
+    expect(next.registerMessages[1].sipMessage).toMatchObject({
+      responseCode: 401,
+      reasonPhrase: 'Unauthorized',
+      callId: 'register-call-1',
+    });
+    expect(next.callMessages).toEqual([]);
+  });
+
+  it('keeps method-less call responses in the call timeline stream by Call-ID', () => {
+    const { actions } = useExecutionStore.getState();
+    actions.startListening();
+
+    runtimeListeners.get(EXECUTION_EVENTS.ACTION_LOG)?.({
+      timestamp: 195,
+      nodeId: '',
+      instanceId: 'inst-1000',
+      instanceLabel: '1000',
+      message: 'SIP sent INVITE',
+      level: 'info',
+      source: 'sip',
+      sipMessage: {
+        direction: 'sent',
+        messageType: 'request',
+        method: 'INVITE',
+        callId: 'call-1',
+      },
+    });
+
+    runtimeListeners.get(EXECUTION_EVENTS.ACTION_LOG)?.({
+      timestamp: 196,
+      nodeId: '',
+      instanceId: 'inst-1000',
+      instanceLabel: '1000',
+      message: 'SIP received 180 Ringing',
+      level: 'info',
+      source: 'sip',
+      sipMessage: {
+        direction: 'received',
+        messageType: 'response',
+        responseCode: 180,
+        reasonPhrase: 'Ringing',
+        callId: 'call-1',
+      },
+    });
+
+    const next = useExecutionStore.getState();
+    expect(next.sipMessages).toHaveLength(2);
+    expect(next.callMessages).toHaveLength(2);
+    expect(next.callMessages[1].sipMessage).toMatchObject({
+      responseCode: 180,
+      reasonPhrase: 'Ringing',
+      callId: 'call-1',
+    });
+    expect(next.registerMessages).toEqual([]);
+  });
+
   it('preserves failed status and scenario error when the scenario fails', () => {
     const { actions } = useExecutionStore.getState();
     actions.startListening();
