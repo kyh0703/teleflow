@@ -10,7 +10,7 @@
 - `docs/v3/designs/2026-04-17-v3-separate-register-and-call-timeline-streams.md`
 
 ## Workspace
-- Branch: main
+- Branch: fix-v3-register-call-timeline-separation
 - Base: main
 - Isolation: unavailable in current environment
 - Created by: manual fix-bug fallback
