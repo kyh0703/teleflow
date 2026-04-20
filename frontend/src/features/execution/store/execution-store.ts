@@ -56,12 +56,34 @@ type ExecutionStore = ExecutionStoreState & {
 
 const MAX_ACTION_LOGS = 500;
 
-function getSipMethod(log: Pick<ActionLog, 'sipMessage'> | Pick<ActionLogEvent, 'sipMessage'>): string {
+type TimelineClassifiableLog =
+  | Pick<ActionLog, 'sipMessage' | 'callId'>
+  | Pick<ActionLogEvent, 'sipMessage' | 'callId'>;
+
+function getSipMethod(log: TimelineClassifiableLog): string {
   return log.sipMessage?.method?.trim().toUpperCase() || '';
 }
 
-function isRegisterTimelineMessage(log: Pick<ActionLog, 'sipMessage'> | Pick<ActionLogEvent, 'sipMessage'>): boolean {
-  return getSipMethod(log) === 'REGISTER';
+function getSipCallId(log: TimelineClassifiableLog): string {
+  return (log.sipMessage?.callId || log.callId || '').trim();
+}
+
+function timelineMessageMatchesCallId(log: ActionLog, callId: string): boolean {
+  return getSipCallId(log) === callId;
+}
+
+function isRegisterTimelineMessage(log: TimelineClassifiableLog, state: ExecutionStoreState): boolean {
+  const method = getSipMethod(log);
+  if (method) {
+    return method === 'REGISTER';
+  }
+
+  const callId = getSipCallId(log);
+  if (!callId) {
+    return false;
+  }
+
+  return state.registerMessages.some((message) => timelineMessageMatchesCallId(message, callId));
 }
 
 function resolveLogSource(event: ActionLogEvent): ActionLogSource {
@@ -267,7 +289,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
 
           if (event.sipMessage) {
             pushBoundedLog(state.sipMessages, newLog);
-            if (isRegisterTimelineMessage(newLog)) {
+            if (isRegisterTimelineMessage(newLog, state)) {
               pushBoundedLog(state.registerMessages, newLog);
             } else {
               pushBoundedLog(state.callMessages, newLog);
