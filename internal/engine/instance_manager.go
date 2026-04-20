@@ -741,12 +741,10 @@ func (t *managedRegisterTransaction) Register(ctx context.Context) error {
 }
 
 func (t *managedRegisterTransaction) register(ctx context.Context) error {
-	t.emitTrace("sent", t.origin)
-	res, err := t.client.Do(ctx, t.origin, sipgo.ClientRequestRegisterBuild)
+	res, err := t.doRegisterRequest(ctx, t.origin)
 	if err != nil {
 		return fmt.Errorf("fail to create transaction req=%q: %w", t.origin.StartLine(), err)
 	}
-	t.emitTrace("received", res)
 
 	if err := t.handleResponse(ctx, t.origin, res); err != nil {
 		return err
@@ -792,24 +790,20 @@ func (t *managedRegisterTransaction) QualifyLoop(ctx context.Context) error {
 
 func (t *managedRegisterTransaction) Qualify(ctx context.Context) error {
 	req := cloneRegisterRequestForRetry(t.origin)
-	t.emitTrace("sent", req)
-	res, err := t.client.Do(ctx, req, sipgo.ClientRequestRegisterBuild)
+	res, err := t.doRegisterRequest(ctx, req)
 	if err != nil {
 		return fmt.Errorf("fail to get response req=%q : %w", req.StartLine(), err)
 	}
-	t.emitTrace("received", res)
 	return t.handleResponse(ctx, req, res)
 }
 
 func (t *managedRegisterTransaction) Unregister(ctx context.Context) error {
 	req := buildUnregisterRequest(t.origin)
 
-	t.emitTrace("sent", req)
-	res, err := t.client.Do(ctx, req, sipgo.ClientRequestRegisterBuild)
+	res, err := t.doRegisterRequest(ctx, req)
 	if err != nil {
 		return fmt.Errorf("fail to get response req=%q : %w", req.StartLine(), err)
 	}
-	t.emitTrace("received", res)
 
 	return t.handleResponse(ctx, req, res)
 }
@@ -817,15 +811,10 @@ func (t *managedRegisterTransaction) Unregister(ctx context.Context) error {
 func (t *managedRegisterTransaction) handleResponse(ctx context.Context, req *sip.Request, res *sip.Response) error {
 	if res.StatusCode == sip.StatusUnauthorized || res.StatusCode == sip.StatusProxyAuthRequired {
 		authReq := cloneRegisterRequestForRetry(req)
-		t.emitTrace("sent", authReq)
-		authRes, err := t.client.DoDigestAuth(ctx, authReq, res, sipgo.DigestAuth{
-			Username: t.opts.Username,
-			Password: t.opts.Password,
-		})
+		authRes, err := t.doRegisterDigestAuth(ctx, authReq, res)
 		if err != nil {
 			return fmt.Errorf("fail to get response req=%q : %w", authReq.StartLine(), err)
 		}
-		t.emitTrace("received", authRes)
 		res = authRes
 	}
 
@@ -834,6 +823,54 @@ func (t *managedRegisterTransaction) handleResponse(ctx context.Context, req *si
 	}
 
 	return nil
+}
+
+func (t *managedRegisterTransaction) doRegisterRequest(ctx context.Context, req *sip.Request) (*sip.Response, error) {
+	tx, err := t.client.TransactionRequest(ctx, req, sipgo.ClientRequestRegisterBuild)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Terminate()
+
+	t.emitTrace("sent", req)
+	return t.waitFinalRegisterResponse(ctx, tx)
+}
+
+func (t *managedRegisterTransaction) doRegisterDigestAuth(ctx context.Context, req *sip.Request, res *sip.Response) (*sip.Response, error) {
+	tx, err := t.client.TransactionDigestAuth(ctx, req, res, sipgo.DigestAuth{
+		Username: t.opts.Username,
+		Password: t.opts.Password,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Terminate()
+
+	t.emitTrace("sent", req)
+	return t.waitFinalRegisterResponse(ctx, tx)
+}
+
+func (t *managedRegisterTransaction) waitFinalRegisterResponse(ctx context.Context, tx sip.ClientTransaction) (*sip.Response, error) {
+	for {
+		select {
+		case res, ok := <-tx.Responses():
+			if !ok {
+				if err := tx.Err(); err != nil {
+					return nil, err
+				}
+				return nil, fmt.Errorf("register transaction closed without final response")
+			}
+			if res.IsProvisional() {
+				continue
+			}
+			t.emitTrace("received", res)
+			return res, nil
+		case <-tx.Done():
+			return nil, tx.Err()
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 }
 
 func (t *managedRegisterTransaction) emitTrace(direction string, msg sip.Message) {

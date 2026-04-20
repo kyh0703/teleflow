@@ -333,12 +333,16 @@ func TestManagedRegisterTransaction_EmitsRegisterTraces(t *testing.T) {
 		direction  string
 		method     string
 		statusCode int
+		callID     string
 	}
 	var traces []traceSnapshot
 	inst.traceFn = func(instanceID, direction string, msg sip.Message) {
 		trace := traceSnapshot{
 			instanceID: instanceID,
 			direction:  direction,
+		}
+		if callID := msg.CallID(); callID != nil {
+			trace.callID = callID.Value()
 		}
 		switch m := msg.(type) {
 		case *sip.Request:
@@ -374,10 +378,13 @@ func TestManagedRegisterTransaction_EmitsRegisterTraces(t *testing.T) {
 	if len(traces) != 2 {
 		t.Fatalf("expected sent and received register traces, got %#v", traces)
 	}
-	if traces[0] != (traceSnapshot{instanceID: "inst-3200", direction: "sent", method: "REGISTER"}) {
+	if traces[0].callID == "" {
+		t.Fatalf("expected sent register trace to include built Call-ID, got %#v", traces[0])
+	}
+	if traces[0] != (traceSnapshot{instanceID: "inst-3200", direction: "sent", method: "REGISTER", callID: traces[0].callID}) {
 		t.Fatalf("unexpected sent register trace: %#v", traces[0])
 	}
-	if traces[1] != (traceSnapshot{instanceID: "inst-3200", direction: "received", method: "REGISTER", statusCode: sip.StatusOK}) {
+	if traces[1] != (traceSnapshot{instanceID: "inst-3200", direction: "received", method: "REGISTER", statusCode: sip.StatusOK, callID: traces[0].callID}) {
 		t.Fatalf("unexpected received register trace: %#v", traces[1])
 	}
 }
