@@ -385,6 +385,38 @@ func (e *Engine) emitTracedSIPMessage(instanceID, direction string, msg sip.Mess
 			data["source"] = "sip"
 		},
 	)
+
+	e.emitDisconnectedFromSIPTrace(instanceID, direction, msg)
+}
+
+func (e *Engine) emitDisconnectedFromSIPTrace(instanceID, direction string, msg sip.Message) {
+	if direction != "received" {
+		return
+	}
+
+	req, ok := msg.(*sip.Request)
+	if !ok || req.Method != sip.BYE {
+		return
+	}
+
+	callID := req.CallID()
+	if callID == nil || callID.Value() == "" {
+		return
+	}
+
+	e.mu.Lock()
+	ex := e.executor
+	e.mu.Unlock()
+	if ex == nil {
+		return
+	}
+
+	logicalCallID, ok := ex.sessions.GetLogicalCallIDBySIPCallID(instanceID, callID.Value())
+	if !ok {
+		return
+	}
+
+	ex.sessions.emitSIPEventBySIPCallID(callID.Value(), instanceID, eventhandler.SIPEventDisconnected, logicalCallID, 0)
 }
 
 // IsRunning은 시나리오가 실행 중인지 확인한다
