@@ -341,6 +341,20 @@ func (ss *SessionStore) GetSIPCallID(instanceID, callID string) (string, bool) {
 	return sipCallID, exists
 }
 
+func (ss *SessionStore) GetLogicalCallIDBySIPCallID(instanceID, sipCallID string) (string, bool) {
+	ss.mu.RLock()
+	defer ss.mu.RUnlock()
+
+	prefix := instanceID + ":"
+	for key, mappedSIPCallID := range ss.sipCallMappings {
+		if mappedSIPCallID != sipCallID || !strings.HasPrefix(key, prefix) {
+			continue
+		}
+		return strings.TrimPrefix(key, prefix), true
+	}
+	return "", false
+}
+
 func (ss *SessionStore) emitSIPEventBySIPCallID(sipCallID, instanceID string, eventType eventhandler.SIPEventType, logicalCallID string, statusCode int) {
 	if sipCallID == "" {
 		return
@@ -1024,13 +1038,14 @@ func (ex *Executor) executeRelease(ctx context.Context, instanceID string, node 
 	}
 
 	if err := dialog.Hangup(hangupCtx); err != nil {
-		// Hangup 실패는 경고만 (이미 종료된 경우 등)
-		ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Hangup warning: %v", err), "warn")
+		ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Release failed: %v", err), "error")
+		return fmt.Errorf("Release failed: %w", err)
 	}
 
 	// 성공 로그 (SIP 메시지 상세 정보 포함)
 	ex.emitNodeActionLog(node, instanceID, "Release succeeded", "info",
 		WithSIPMessage("sent", releaseMethod, releaseResponseCode, "", "", ""))
+	ex.sessions.DeleteDialog(instanceID, callIDOrDefault(node))
 	return nil
 }
 
@@ -1183,17 +1198,62 @@ func describeIncomingExpectation(matchMode, expected string) string {
 // executeDisconnected는 Disconnected 이벤트를 대기한다
 func (ex *Executor) executeDisconnected(ctx context.Context, instanceID string, node *GraphNode, timeout time.Duration) error {
 	// Dialog 조회
-	dialog, exists := ex.sessions.GetDialog(instanceID, callIDOrDefault(node))
+	callID := callIDOrDefault(node)
+	dialog, exists := ex.sessions.GetDialog(instanceID, callID)
 	if !exists {
 		return fmt.Errorf("no active dialog for Disconnected event")
 	}
 
-	// dialog context Done 대기
+	dialogCtx := dialog.Context()
+	if dialogCtx == nil {
+		return fmt.Errorf("active dialog for Disconnected event has no context")
+	}
+
+	if dialogCtx.Err() != nil {
+		ex.emitNodeActionLog(node, instanceID, "Disconnected event received", "info")
+		ex.sessions.DeleteDialog(instanceID, callID)
+		return nil
+	}
+
+	handler := eventhandler.NewHandler(4)
+	handler.SetTimer(timeout)
+	handler.SetHandler(eventhandler.SIPEventDisconnected, func(handlerCtx context.Context, event eventhandler.Event, done eventhandler.DoneFn) error {
+		ex.emitNodeActionLog(node, instanceID,
+			fmt.Sprintf("Disconnected event received (callID: %s, sipCallID: %s)", callID, event.SIPCallID), "info")
+		done()
+		return nil
+	})
+	defer handler.Close()
+
+	sipCallID, err := ex.sessions.SubscribeSIPEventHandler(instanceID, callID, handler)
+	if err != nil {
+		return err
+	}
+	defer ex.sessions.UnsubscribeSIPEventHandler(sipCallID, handler)
+
+	waitCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	resultCh := make(chan error, 1)
+	go func() {
+		resultCh <- handler.Poll(waitCtx)
+	}()
+
 	select {
-	case <-dialog.Context().Done():
+	case <-dialogCtx.Done():
 		// 성공 로그
 		ex.emitNodeActionLog(node, instanceID, "Disconnected event received", "info")
+		ex.sessions.DeleteDialog(instanceID, callID)
 		return nil
+	case err := <-resultCh:
+		if err == nil {
+			ex.sessions.DeleteDialog(instanceID, callID)
+			return nil
+		}
+		if errors.Is(err, eventhandler.ErrTimeout) || errors.Is(err, context.DeadlineExceeded) {
+			return fmt.Errorf("Disconnected event timeout after %v", timeout)
+		}
+		return err
 	case <-ctx.Done():
 		// 타임아웃
 		return fmt.Errorf("Disconnected event timeout after %v", timeout)

@@ -102,6 +102,23 @@ func TestSessionStore_MultiDialogIsolation(t *testing.T) {
 	}
 }
 
+func TestSessionStore_GetLogicalCallIDBySIPCallID(t *testing.T) {
+	store := NewSessionStore()
+	store.StoreDialog("inst-1", "primary", newFakeTransferDialogWithCallID("sip-call-primary"))
+	store.StoreDialog("inst-1", "consult", newFakeTransferDialogWithCallID("sip-call-consult"))
+	store.StoreDialog("inst-2", "primary", newFakeTransferDialogWithCallID("sip-call-primary"))
+
+	logicalCallID, ok := store.GetLogicalCallIDBySIPCallID("inst-1", "sip-call-primary")
+	if !ok || logicalCallID != "primary" {
+		t.Fatalf("expected inst-1 primary mapping, got %q ok=%v", logicalCallID, ok)
+	}
+
+	logicalCallID, ok = store.GetLogicalCallIDBySIPCallID("inst-1", "sip-call-consult")
+	if !ok || logicalCallID != "consult" {
+		t.Fatalf("expected inst-1 consult mapping, got %q ok=%v", logicalCallID, ok)
+	}
+}
+
 func TestMatchesIncomingNumber(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -369,6 +386,7 @@ func newTestExecutor(t *testing.T) (*Executor, *TestEventEmitter) {
 type fakeTransferDialog struct {
 	dialogSIP        *sipgo.Dialog
 	remoteContact    *sip.ContactHeader
+	ctx              context.Context
 	hangupCalled     int
 	inviteCalled     int
 	waitAnswerCalled int
@@ -385,6 +403,7 @@ type fakeTransferDialog struct {
 type fakeHangupDialog struct {
 	dialogSIP    *sipgo.Dialog
 	hangupCalled int
+	hangupErr    error
 }
 
 type cleanupAwareDialog struct {
@@ -405,7 +424,12 @@ type fakeInboundAnswerExecutor struct {
 
 func (d *fakeTransferDialog) Id() string { return "fake-transfer-dialog" }
 
-func (d *fakeTransferDialog) Context() context.Context { return context.Background() }
+func (d *fakeTransferDialog) Context() context.Context {
+	if d.ctx != nil {
+		return d.ctx
+	}
+	return context.Background()
+}
 
 func (d *fakeTransferDialog) Hangup(ctx context.Context) error {
 	d.hangupCalled++
@@ -457,7 +481,7 @@ func (d *fakeHangupDialog) Context() context.Context { return context.Background
 
 func (d *fakeHangupDialog) Hangup(ctx context.Context) error {
 	d.hangupCalled++
-	return nil
+	return d.hangupErr
 }
 
 func (d *fakeHangupDialog) Media() *diago.DialogMedia { return nil }
@@ -1807,6 +1831,127 @@ func TestExecuteConnected_WaitsForEventWhenDialogNotConfirmed(t *testing.T) {
 	}
 }
 
+func TestExecuteDisconnected_WaitsForSIPEvent(t *testing.T) {
+	ex, _ := newTestExecutor(t)
+	ex.sessions.StoreDialog("inst-1", "primary", newFakeTransferDialogWithCallID("sip-call-disconnected"))
+
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		ex.sessions.emitSIPEvent("inst-1", string(eventhandler.SIPEventDisconnected), "primary")
+	}()
+
+	node := &GraphNode{
+		ID:      "disconnect-node",
+		Type:    "event",
+		Event:   string(eventhandler.SIPEventDisconnected),
+		CallID:  "primary",
+		Timeout: 2 * time.Second,
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	err := ex.executeDisconnected(ctx, "inst-1", node, 2*time.Second)
+	if err != nil {
+		t.Fatalf("expected Disconnected wait to succeed, got %v", err)
+	}
+	if _, exists := ex.sessions.GetDialog("inst-1", "primary"); exists {
+		t.Fatal("expected disconnected dialog to be removed from session store")
+	}
+}
+
+func TestExecuteDisconnected_UsesDialogContextDone(t *testing.T) {
+	ex, _ := newTestExecutor(t)
+	dialogCtx, cancelDialog := context.WithCancel(context.Background())
+	dialog := newFakeTransferDialogWithCallID("sip-call-disconnected")
+	dialog.ctx = dialogCtx
+	ex.sessions.StoreDialog("inst-1", "primary", dialog)
+
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		cancelDialog()
+	}()
+
+	node := &GraphNode{
+		ID:      "disconnect-node",
+		Type:    "event",
+		Event:   string(eventhandler.SIPEventDisconnected),
+		CallID:  "primary",
+		Timeout: 2 * time.Second,
+	}
+
+	err := ex.executeDisconnected(context.Background(), "inst-1", node, 2*time.Second)
+	if err != nil {
+		t.Fatalf("expected dialog context completion to satisfy Disconnected, got %v", err)
+	}
+}
+
+func TestEmitTracedSIPMessage_BYEEmitsDisconnectedEvent(t *testing.T) {
+	ex, _ := newTestExecutor(t)
+	ex.engine.mu.Lock()
+	ex.engine.executor = ex
+	ex.engine.mu.Unlock()
+
+	ex.sessions.StoreDialog("inst-1", "primary", newFakeTransferDialogWithCallID("sip-call-bye"))
+
+	handler := eventhandler.NewHandler(1)
+	handler.SetTimer(time.Second)
+	handler.SetHandler(eventhandler.SIPEventDisconnected, func(ctx context.Context, event eventhandler.Event, done eventhandler.DoneFn) error {
+		if event.LogicalCallID != "primary" {
+			t.Fatalf("expected logical call id primary, got %q", event.LogicalCallID)
+		}
+		done()
+		return nil
+	})
+	defer handler.Close()
+
+	if err := ex.sessions.SubscribeSIPEventHandlerBySIPCallID("sip-call-bye", handler); err != nil {
+		t.Fatalf("subscribe failed: %v", err)
+	}
+	defer ex.sessions.UnsubscribeSIPEventHandler("sip-call-bye", handler)
+
+	req := sip.NewRequest(sip.BYE, sip.Uri{User: "100", Host: "127.0.0.1"})
+	callID := sip.CallIDHeader("sip-call-bye")
+	req.AppendHeader(&callID)
+
+	ex.engine.emitTracedSIPMessage("inst-1", "received", req)
+
+	if err := handler.Poll(context.Background()); err != nil {
+		t.Fatalf("expected BYE trace to emit Disconnected, got %v", err)
+	}
+}
+
+func TestEmitTracedSIPMessage_SentBYEDoesNotEmitDisconnectedEvent(t *testing.T) {
+	ex, _ := newTestExecutor(t)
+	ex.engine.mu.Lock()
+	ex.engine.executor = ex
+	ex.engine.mu.Unlock()
+
+	ex.sessions.StoreDialog("inst-1", "primary", newFakeTransferDialogWithCallID("sip-call-bye"))
+
+	handler := eventhandler.NewHandler(1)
+	handler.SetTimer(100 * time.Millisecond)
+	handler.SetHandler(eventhandler.SIPEventDisconnected, func(ctx context.Context, event eventhandler.Event, done eventhandler.DoneFn) error {
+		t.Fatalf("sent BYE trace must not emit Disconnected: %#v", event)
+		return nil
+	})
+	defer handler.Close()
+
+	if err := ex.sessions.SubscribeSIPEventHandlerBySIPCallID("sip-call-bye", handler); err != nil {
+		t.Fatalf("subscribe failed: %v", err)
+	}
+	defer ex.sessions.UnsubscribeSIPEventHandler("sip-call-bye", handler)
+
+	req := sip.NewRequest(sip.BYE, sip.Uri{User: "100", Host: "127.0.0.1"})
+	callID := sip.CallIDHeader("sip-call-bye")
+	req.AppendHeader(&callID)
+
+	ex.engine.emitTracedSIPMessage("inst-1", "sent", req)
+
+	if err := handler.Poll(context.Background()); !errors.Is(err, eventhandler.ErrTimeout) {
+		t.Fatalf("expected sent BYE trace to be ignored, got %v", err)
+	}
+}
+
 // TestExecuteBlindTransfer_EmptyNumber는 number가 비어 있을 때 에러를 반환하는지 테스트한다
 func TestExecuteBlindTransfer_EmptyNumber(t *testing.T) {
 	ex, _ := newTestExecutor(t)
@@ -2369,6 +2514,34 @@ func TestExecuteRelease_UsesCallID(t *testing.T) {
 	}
 	if consult.hangupCalled != 0 {
 		t.Fatalf("expected consult dialog untouched, got %d", consult.hangupCalled)
+	}
+}
+
+func TestExecuteRelease_ReturnsHangupError(t *testing.T) {
+	ex, emitter := newTestExecutor(t)
+	dialog := newFakeHangupDialogWithCallID("sip-call-primary")
+	dialog.hangupErr = context.DeadlineExceeded
+	ex.sessions.StoreDialog("inst-1", "primary", dialog)
+
+	node := &GraphNode{
+		ID:      "release-node",
+		Type:    "command",
+		Command: string(SIPCommandRelease),
+		CallID:  "primary",
+	}
+
+	err := ex.executeRelease(context.Background(), "inst-1", node)
+	if err == nil {
+		t.Fatal("expected release to fail when Hangup fails")
+	}
+	if !strings.Contains(err.Error(), "Release failed") {
+		t.Fatalf("expected Release failed error, got %v", err)
+	}
+
+	for _, event := range emitter.GetEventsByName(EventActionLog) {
+		if event.Data["nodeId"] == "release-node" && event.Data["message"] == "Release succeeded" {
+			t.Fatal("Release succeeded must not be logged after Hangup failure")
+		}
 	}
 }
 
