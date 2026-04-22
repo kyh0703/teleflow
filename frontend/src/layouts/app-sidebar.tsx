@@ -15,6 +15,8 @@ import {
   useWorkspacePanelActions,
 } from './store/workspace-panel-store';
 
+const COPYRIGHT_LABEL = '© TeleFlow';
+
 function AppActionButton({
   label,
   icon: Icon,
@@ -134,6 +136,7 @@ export function AppSidebar() {
 
   const isScenarioPanelActive = isFlowWorkspace && leftPanel === 'scenario';
   const isPalettePanelActive = isFlowWorkspace && leftPanel === 'palette';
+  const versionLabel = appVersion ? `v${appVersion}` : 'v-';
 
   return (
     <aside className="flex w-14 shrink-0 flex-col border-r border-sidebar-border bg-sidebar/95 px-2 py-3 backdrop-blur-sm">
@@ -156,26 +159,31 @@ export function AppSidebar() {
         />
       </nav>
 
-      <div className="mt-auto flex flex-col items-center gap-1.5">
-        {appVersion ? (
-          <div className="w-full truncate px-0.5 text-center text-[10px] font-medium leading-4 text-muted-foreground" title={`v${appVersion}`}>
-            v{appVersion}
-          </div>
-        ) : null}
-        <AppActionButton
-          label="Console"
-          icon={SquareTerminal}
-          isActive={isConsoleOpen}
-          onClick={toggleConsole}
-        />
-        <AppActionButton
-          label="Settings"
-          icon={Settings}
-          isActive={location.pathname.startsWith('/settings')}
-          onClick={() => {
-            void handleNavigate('/settings/general');
-          }}
-        />
+      <div className="mt-auto flex flex-col items-center gap-2">
+        <div className="flex flex-col items-center gap-1.5">
+          <AppActionButton
+            label="Console"
+            icon={SquareTerminal}
+            isActive={isConsoleOpen}
+            onClick={toggleConsole}
+          />
+          <AppActionButton
+            label="Settings"
+            icon={Settings}
+            isActive={location.pathname.startsWith('/settings')}
+            onClick={() => {
+              void handleNavigate('/settings/general');
+            }}
+          />
+        </div>
+        <div
+          aria-label="Application status"
+          title={`${versionLabel} · Copyright TeleFlow`}
+          className="flex w-full flex-col items-center gap-0.5 border-t border-sidebar-border/60 pt-1 text-center text-[9px] font-light leading-3 text-muted-foreground/70"
+        >
+          <span className="max-w-full truncate">{versionLabel}</span>
+          <span className="max-w-full truncate">{COPYRIGHT_LABEL}</span>
+        </div>
       </div>
     </aside>
   );
