@@ -35,7 +35,7 @@ import { useEngineRunningSync } from '@/features/execution/hooks/use-engine-runn
 import { useKeyBinding } from '../hooks/use-key-binding';
 import { useSelect } from '../hooks/use-select';
 import { wouldCreateCycle } from '../lib/validation';
-import { edgeTypes } from '../edges/branch-edge';
+import { BRANCH_EDGE_COLORS, edgeTypes } from '../edges/branch-edge';
 import { nodeTypes } from './nodes';
 import { CanvasToolbar } from './canvas-toolbar';
 import { CanvasMinimap } from './canvas-minimap';
@@ -224,14 +224,14 @@ export function Canvas() {
     return true;
   };
 
-  const connectionLineStyle = { stroke: '#cbd5e1', strokeWidth: 1.5 };
+  const connectionLineStyle = { stroke: BRANCH_EDGE_COLORS.default, strokeWidth: 1.5 };
   const defaultEdgeOptions = {
     type: 'branch',
     markerEnd: {
       type: MarkerType.ArrowClosed,
       width: 12,
       height: 12,
-      color: '#cbd5e1',
+      color: BRANCH_EDGE_COLORS.default,
     },
   };
 
