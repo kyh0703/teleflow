@@ -26,23 +26,30 @@ vi.mock('@xyflow/react', () => ({
     nodesDraggable,
     nodesConnectable,
     connectOnClick,
+    connectionLineStyle,
     connectionLineType,
     connectionLineComponent,
+    defaultEdgeOptions,
   }: {
     children: React.ReactNode;
     nodesDraggable?: boolean;
     nodesConnectable?: boolean;
     connectOnClick?: boolean;
+    connectionLineStyle?: { stroke?: string; strokeWidth?: number };
     connectionLineType?: string;
     connectionLineComponent?: unknown;
+    defaultEdgeOptions?: { markerEnd?: { color?: string } };
   }) => (
     <div
       data-testid="react-flow"
       data-nodes-draggable={String(nodesDraggable)}
       data-nodes-connectable={String(nodesConnectable)}
       data-connect-on-click={String(connectOnClick)}
+      data-connection-line-stroke={connectionLineStyle?.stroke}
+      data-connection-line-stroke-width={String(connectionLineStyle?.strokeWidth)}
       data-connection-line-type={connectionLineType}
       data-has-connection-line-component={String(Boolean(connectionLineComponent))}
+      data-default-marker-color={defaultEdgeOptions?.markerEnd?.color}
     >
       {children}
     </div>
@@ -105,6 +112,9 @@ vi.mock('./nodes', () => ({
 }));
 
 vi.mock('../edges/branch-edge', () => ({
+  BRANCH_EDGE_COLORS: {
+    default: '#5b76fe',
+  },
   edgeTypes: {},
 }));
 
@@ -245,8 +255,11 @@ describe('Canvas default interaction', () => {
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-draggable', 'true');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-connectable', 'true');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connect-on-click', 'false');
+    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connection-line-stroke', '#5b76fe');
+    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connection-line-stroke-width', '1.5');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connection-line-type', 'bezier');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-has-connection-line-component', 'false');
+    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-default-marker-color', '#5b76fe');
     expect(screen.getByTestId('canvas-toolbar')).toBeInTheDocument();
     expect(screen.getByTestId('minimap')).toHaveAttribute('data-bg-color', 'transparent');
     expect(screen.getByTestId('minimap')).toHaveAttribute('data-mask-color', 'rgba(255, 255, 255, 0.08)');
