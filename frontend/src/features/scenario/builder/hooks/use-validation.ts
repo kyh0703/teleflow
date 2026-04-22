@@ -7,10 +7,12 @@ import {
   useFlowEditorValidationErrors,
 } from '../store/flow-editor-context';
 import { validateScenario, type ValidationError } from '../lib/validation';
+import { usePbxInstances } from '@/features/settings/store/app-settings-store';
 
 export function useValidation() {
   const nodes = useFlowEditorNodes();
   const edges = useFlowEditorEdges();
+  const pbxInstances = usePbxInstances();
   const validationErrors = useFlowEditorValidationErrors();
   const { setValidationErrors } = useFlowEditorActions();
 
@@ -19,7 +21,7 @@ export function useValidation() {
    * Returns the array of validation errors.
    */
   const validate = (): ValidationError[] => {
-    const errors = validateScenario(nodes, edges);
+    const errors = validateScenario(nodes, edges, { pbxInstances });
     setValidationErrors(errors);
     return errors;
   };
@@ -71,7 +73,9 @@ export function useValidation() {
           break;
         case 'required-field':
           title = 'Required fields missing';
-          description = `${count} node${count > 1 ? 's have' : ' has'} missing required fields`;
+          description = count === 1
+            ? typeErrors[0].message
+            : `${count} nodes have missing required fields. First: ${typeErrors[0].message}`;
           break;
       }
 

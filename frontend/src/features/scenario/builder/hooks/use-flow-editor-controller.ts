@@ -30,7 +30,10 @@ import {
   useScenarioActions,
   useScenarioIsDirty,
 } from '@/features/scenario/store/scenario-store';
-import { usePbxInstances } from '@/features/settings/store/app-settings-store';
+import {
+  usePbxInstances,
+  type PbxInstanceSettings,
+} from '@/features/settings/store/app-settings-store';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
 
 export interface FlowEditorActions {
@@ -45,7 +48,7 @@ export interface FlowEditorActions {
   updateNodeData: (nodeId: string, data: Partial<any>) => void;
   setSelectedNode: (nodeId: string | null) => void;
   setDirty: (dirty: boolean) => void;
-  saveNow: () => Promise<void>;
+  saveNow: (options?: { force?: boolean }) => Promise<void>;
   setValidationErrors: (errors: ValidationError[]) => void;
   clearValidationErrors: () => void;
   toFlowJSON: () => string;
@@ -102,6 +105,35 @@ function parseFlowJSON(json: string): FlowSnapshot {
         }))
       : [],
   };
+}
+
+function getStringValue(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function hasPbxSnapshot(data: Record<string, unknown>): boolean {
+  return getStringValue(data.pbxHost) !== '';
+}
+
+function isRegisterEnabled(data: Record<string, unknown>): boolean {
+  return data.register !== false;
+}
+
+function resolveEffectivePbxInstance(
+  data: Record<string, unknown>,
+  pbxInstances: PbxInstanceSettings[]
+): PbxInstanceSettings | null {
+  const selectedId = getStringValue(data.pbxInstanceId) || getStringValue(data.serverId);
+  const selectedInstance = selectedId
+    ? pbxInstances.find((instance) => instance.id === selectedId)
+    : undefined;
+
+  if (selectedInstance) {
+    return selectedInstance.host.trim() ? selectedInstance : null;
+  }
+
+  const configuredInstances = pbxInstances.filter((instance) => instance.host.trim());
+  return configuredInstances.length === 1 ? configuredInstances[0] : null;
 }
 
 export function useFlowEditorController(): FlowEditorContextValue {
@@ -186,18 +218,17 @@ export function useFlowEditorController(): FlowEditorContextValue {
       }
 
       const nodeData = { ...node.data } as Record<string, unknown>;
-      const pbxInstanceId = (nodeData.pbxInstanceId || nodeData.serverId) as string | undefined;
-      const pbxInstance = pbxInstanceId
-        ? pbxInstances.find((instance) => instance.id === pbxInstanceId)
-        : null;
+      const pbxInstance = resolveEffectivePbxInstance(nodeData, pbxInstances);
 
       if (!pbxInstance) {
-        delete nodeData.pbxHost;
-        delete nodeData.pbxPort;
-        delete nodeData.pbxTransport;
-        delete nodeData.pbxOutboundProxy;
-        delete nodeData.registerIntervalSeconds;
-        if (!nodeData.register) {
+        if (!hasPbxSnapshot(nodeData)) {
+          delete nodeData.pbxHost;
+          delete nodeData.pbxPort;
+          delete nodeData.pbxTransport;
+          delete nodeData.pbxOutboundProxy;
+          delete nodeData.registerIntervalSeconds;
+        }
+        if (!isRegisterEnabled(nodeData)) {
           delete nodeData.registerAuth;
           delete nodeData.authId;
           delete nodeData.authPassword;
@@ -216,7 +247,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
         ...node,
         data: {
           ...nodeData,
-          ...(nodeData.register
+          ...(isRegisterEnabled(nodeData)
             ? nodeData.registerAuth
               ? {}
               : {
@@ -228,6 +259,8 @@ export function useFlowEditorController(): FlowEditorContextValue {
                 authId: undefined,
                 authPassword: undefined,
               }),
+          pbxInstanceId: pbxInstance.id,
+          serverId: pbxInstance.id,
           pbxHost: pbxInstance.host.trim(),
           pbxPort: pbxInstance.port.trim(),
           pbxTransport: pbxInstance.transport,
@@ -255,8 +288,8 @@ export function useFlowEditorController(): FlowEditorContextValue {
     [loadFlowSnapshot]
   );
 
-  const saveNow = useCallback(async () => {
-    if (!currentScenarioId || !isDirty) {
+  const saveNow = useCallback(async (options: { force?: boolean } = {}) => {
+    if (!currentScenarioId || (!isDirty && !options.force)) {
       return;
     }
 

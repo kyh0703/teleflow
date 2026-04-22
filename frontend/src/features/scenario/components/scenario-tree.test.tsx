@@ -19,8 +19,19 @@ const mocks = vi.hoisted(() => ({
   setLeftPanel: vi.fn(),
   navigate: vi.fn(),
   showConfirmModal: vi.fn<(...args: any[]) => Promise<boolean>>(),
+  toastError: vi.fn(),
+  pbxInstances: [] as Array<{
+    id: string;
+    name: string;
+    host: string;
+    port: string;
+    transport: 'UDP' | 'TCP';
+    registerInterval: string;
+  }>,
   listScenarios: vi.fn<(...args: any[]) => Promise<any[]>>(),
   createScenario: vi.fn(),
+  loadScenario: vi.fn(),
+  saveScenario: vi.fn(),
   renameScenario: vi.fn(),
   deleteScenario: vi.fn(),
   startScenario: vi.fn(),
@@ -36,6 +47,8 @@ vi.mock('../hooks/use-scenario-api', () => ({
   useScenarioApi: () => ({
     listScenarios: mocks.listScenarios,
     createScenario: mocks.createScenario,
+    loadScenario: mocks.loadScenario,
+    saveScenario: mocks.saveScenario,
     renameScenario: mocks.renameScenario,
     deleteScenario: mocks.deleteScenario,
   }),
@@ -50,9 +63,24 @@ vi.mock('../store/scenario-store', () => ({
 }))
 
 vi.mock('../builder/store/flow-editor-context', () => ({
-  useOptionalFlowEditorActions: () => ({
-    saveNow: mocks.saveNow,
+  useOptionalFlowEditorContext: () => ({
+    nodes: [],
+    edges: [],
+    actions: {
+      saveNow: mocks.saveNow,
+      setValidationErrors: vi.fn(),
+    },
   }),
+}))
+
+vi.mock('@/features/settings/store/app-settings-store', () => ({
+  usePbxInstances: () => mocks.pbxInstances,
+}))
+
+vi.mock('sonner', () => ({
+  toast: {
+    error: mocks.toastError,
+  },
 }))
 
 vi.mock('../hooks/use-current-flow-scenario', () => ({
@@ -123,8 +151,27 @@ describe('ScenarioTree flow persistence', () => {
     mocks.setLeftPanel.mockReset()
     mocks.navigate.mockReset()
     mocks.showConfirmModal.mockReset()
+    mocks.toastError.mockReset()
+    mocks.pbxInstances = [
+      {
+        id: 'pbx-1',
+        name: 'Local PBX',
+        host: '127.0.0.1',
+        port: '5060',
+        transport: 'UDP',
+        registerInterval: '300',
+      },
+    ]
     mocks.listScenarios.mockReset()
     mocks.createScenario.mockReset()
+    mocks.loadScenario.mockReset()
+    mocks.loadScenario.mockResolvedValue({
+      id: 'scenario-2',
+      name: 'Scenario 2',
+      flow_data: JSON.stringify({ nodes: [], edges: [] }),
+    })
+    mocks.saveScenario.mockReset()
+    mocks.saveScenario.mockResolvedValue(undefined)
     mocks.renameScenario.mockReset()
     mocks.deleteScenario.mockReset()
     mocks.startScenario.mockReset()
@@ -351,6 +398,8 @@ describe('ScenarioTree flow persistence', () => {
 
     await waitFor(() => {
       expect(mocks.saveNow).toHaveBeenCalledTimes(1)
+      expect(mocks.loadScenario).toHaveBeenCalledWith('scenario-2')
+      expect(mocks.saveScenario).toHaveBeenCalledWith('scenario-2', expect.any(String))
       expect(mocks.showExecutionLog).toHaveBeenCalledTimes(1)
       expect(mocks.resetExecution).toHaveBeenCalled()
       expect(mocks.startScenario).toHaveBeenCalledWith('scenario-2')
@@ -372,6 +421,88 @@ describe('ScenarioTree flow persistence', () => {
     })
     expect(mocks.showExecutionLog).not.toHaveBeenCalled()
     expect(mocks.resetExecution).not.toHaveBeenCalled()
+    expect(mocks.startScenario).not.toHaveBeenCalled()
+  })
+
+  it('snapshots the only configured PBX before running a non-current scenario row', async () => {
+    mocks.currentScenarioId = 'scenario-1'
+    mocks.isDirty = false
+    mocks.loadScenario.mockResolvedValue({
+      id: 'scenario-2',
+      name: 'Scenario 2',
+      flow_data: JSON.stringify({
+        nodes: [
+          {
+            id: 'start-2',
+            type: 'sipInstance',
+            position: { x: 0, y: 0 },
+            data: {
+              label: '1000',
+              dn: '1000',
+              register: true,
+            },
+          },
+        ],
+        edges: [],
+      }),
+    })
+
+    render(<ScenarioTree />)
+
+    await screen.findAllByText('Scenario 2')
+    fireEvent.click(screen.getAllByTitle('Run scenario')[1])
+
+    await waitFor(() => {
+      expect(mocks.saveScenario).toHaveBeenCalledTimes(1)
+      expect(mocks.startScenario).toHaveBeenCalledWith('scenario-2')
+    })
+
+    const savedFlow = JSON.parse(mocks.saveScenario.mock.calls[0][1])
+    expect(savedFlow.nodes[0].data).toMatchObject({
+      pbxInstanceId: 'pbx-1',
+      serverId: 'pbx-1',
+      pbxHost: '127.0.0.1',
+      pbxPort: '5060',
+      pbxTransport: 'UDP',
+      registerIntervalSeconds: 300,
+    })
+  })
+
+  it('blocks a non-current scenario row run with PBX-specific validation copy', async () => {
+    mocks.currentScenarioId = 'scenario-1'
+    mocks.isDirty = false
+    mocks.pbxInstances = []
+    mocks.loadScenario.mockResolvedValue({
+      id: 'scenario-2',
+      name: 'Scenario 2',
+      flow_data: JSON.stringify({
+        nodes: [
+          {
+            id: 'start-2',
+            type: 'sipInstance',
+            position: { x: 0, y: 0 },
+            data: {
+              label: '1000',
+              dn: '1000',
+              register: true,
+            },
+          },
+        ],
+        edges: [],
+      }),
+    })
+
+    render(<ScenarioTree />)
+
+    await screen.findAllByText('Scenario 2')
+    fireEvent.click(screen.getAllByTitle('Run scenario')[1])
+
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith('Required fields missing', {
+        description: 'Start requires PBX setting',
+      })
+    })
+    expect(mocks.saveScenario).not.toHaveBeenCalled()
     expect(mocks.startScenario).not.toHaveBeenCalled()
   })
 

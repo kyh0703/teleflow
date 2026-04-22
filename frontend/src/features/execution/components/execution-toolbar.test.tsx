@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   status: 'idle',
   activeScenarioId: null as string | null,
   currentScenarioId: 'scenario-1' as string | null,
-  persistFlowSession: vi.fn<() => Promise<boolean>>(),
+  persistFlowSession: vi.fn<(...args: any[]) => Promise<boolean>>(),
   showExecutionLog: vi.fn(),
   resetExecution: vi.fn(),
   syncEngineRunningState: vi.fn<(running: boolean, scenarioId: string | null) => void>(),
@@ -79,6 +79,7 @@ describe('ExecutionToolbar', () => {
 
     await waitFor(() => {
       expect(mocks.persistFlowSession).toHaveBeenCalledTimes(1)
+      expect(mocks.persistFlowSession).toHaveBeenCalledWith({ force: true, validate: true })
       expect(mocks.showExecutionLog).toHaveBeenCalledTimes(1)
       expect(mocks.resetExecution).toHaveBeenCalledTimes(1)
       expect(mocks.startScenario).toHaveBeenCalledWith('scenario-1')
