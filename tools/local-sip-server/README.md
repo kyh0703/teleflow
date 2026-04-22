@@ -77,6 +77,8 @@ docker-compose -f tools/local-sip-server/compose.yml down -v
 
 - `1000` 또는 `1001`에서 `MakeCall(number=600)`을 실행한다.
 - 연결 후 `Echo()` extension으로 RTP 왕복과 codec 협상을 확인한다.
+- SIPFLOW가 RTP를 송신하는지 확인하려면 연결 뒤 `PlayAudio(filePath=<8kHz mono WAV>)`를 실행하고, Asterisk echo 또는 RTP capture에서 packet이 들어오는지 확인한다.
+- inbound early media 송신은 callee 체인에서 `INCOMING(number=1001)` 뒤 `Ringing(filePath=<8kHz mono WAV>)`를 연결해 `183 Session Progress + SDP` 이후 RTP가 나가는지 확인한다.
 
 ## Important Behavior Note
 

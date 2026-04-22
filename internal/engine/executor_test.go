@@ -3,9 +3,11 @@ package engine
 import (
 	"context"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -1134,6 +1136,80 @@ func TestExecuteRinging_Sends183WithSDPWhenFileSelected(t *testing.T) {
 	}
 	if !foundSuccess {
 		t.Fatal("missing early media Ringing success action log")
+	}
+}
+
+func TestExecuteRingingEarlyMediaWritesRTPPackets(t *testing.T) {
+	ex, _ := newTestExecutor(t)
+	ex.im.instances["inst-1"] = &ManagedInstance{
+		Config: SipInstanceConfig{
+			ID:     "inst-1",
+			DN:     "4603",
+			Codecs: []string{"PCMU", "PCMA"},
+		},
+	}
+
+	rtpConn, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("ListenPacket failed: %v", err)
+	}
+	defer rtpConn.Close()
+
+	rtpPort := rtpConn.LocalAddr().(*net.UDPAddr).Port
+	remoteSDP := []byte("v=0\r\n" +
+		"o=- 0 0 IN IP4 127.0.0.1\r\n" +
+		"s=-\r\n" +
+		"c=IN IP4 127.0.0.1\r\n" +
+		"t=0 0\r\n" +
+		"m=audio " + strconv.Itoa(rtpPort) + " RTP/AVP 0 8 101\r\n" +
+		"a=rtpmap:0 PCMU/8000\r\n" +
+		"a=rtpmap:8 PCMA/8000\r\n" +
+		"a=rtpmap:101 telephone-event/8000\r\n" +
+		"a=fmtp:101 0-16\r\n" +
+		"a=sendrecv\r\n")
+
+	dialog, _ := newTestInboundServerDialog(t, "4604", "4603", "ringing-rtp", remoteSDP)
+	ex.sessions.StoreDialog("inst-1", defaultCallID, dialog)
+
+	packetCh := make(chan []byte, 1)
+	readErrCh := make(chan error, 1)
+	go func() {
+		buf := make([]byte, 1500)
+		if err := rtpConn.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+			readErrCh <- err
+			return
+		}
+		n, _, err := rtpConn.ReadFrom(buf)
+		if err != nil {
+			readErrCh <- err
+			return
+		}
+		packetCh <- append([]byte(nil), buf[:n]...)
+	}()
+
+	node := &GraphNode{
+		ID:       "cmd-ringing-rtp",
+		Type:     "command",
+		Command:  string(SIPCommandRinging),
+		FilePath: "/home/overthinker/go/pkg/mod/github.com/emiago/diago@v0.28.0/testdata/files/demo-echodone.wav",
+	}
+
+	if err := ex.executeRinging(context.Background(), "inst-1", node); err != nil {
+		t.Fatalf("executeRinging with file failed: %v", err)
+	}
+
+	select {
+	case packet := <-packetCh:
+		if len(packet) <= 12 {
+			t.Fatalf("expected RTP packet with payload, got %d bytes", len(packet))
+		}
+		if version := packet[0] >> 6; version != 2 {
+			t.Fatalf("expected RTP version 2, got %d", version)
+		}
+	case err := <-readErrCh:
+		t.Fatalf("expected to receive RTP packet: %v", err)
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for RTP packet")
 	}
 }
 
