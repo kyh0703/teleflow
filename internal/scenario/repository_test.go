@@ -1,6 +1,7 @@
 package scenario
 
 import (
+	"context"
 	"database/sql"
 	"net/url"
 	"path/filepath"
@@ -213,8 +214,7 @@ func TestDefaultProjectCreated(t *testing.T) {
 	defer repo.Close()
 
 	var name string
-	err = repo.db.QueryRow("SELECT name FROM projects WHERE id = 'default'").Scan(&name)
-	if err != nil {
+	if err := repo.db.NewRaw("SELECT name FROM projects WHERE id = 'default'").Scan(context.Background(), &name); err != nil {
 		t.Fatalf("failed to query default project: %v", err)
 	}
 
@@ -234,7 +234,7 @@ func TestNewRepository_UsesWALJournalMode(t *testing.T) {
 	defer repo.Close()
 
 	var journalMode string
-	if err := repo.db.QueryRow("PRAGMA journal_mode").Scan(&journalMode); err != nil {
+	if err := repo.db.NewRaw("PRAGMA journal_mode").Scan(context.Background(), &journalMode); err != nil {
 		t.Fatalf("failed to query journal_mode: %v", err)
 	}
 
@@ -243,7 +243,7 @@ func TestNewRepository_UsesWALJournalMode(t *testing.T) {
 	}
 
 	var synchronousMode int
-	if err := repo.db.QueryRow("PRAGMA synchronous").Scan(&synchronousMode); err != nil {
+	if err := repo.db.NewRaw("PRAGMA synchronous").Scan(context.Background(), &synchronousMode); err != nil {
 		t.Fatalf("failed to query synchronous: %v", err)
 	}
 
@@ -252,7 +252,7 @@ func TestNewRepository_UsesWALJournalMode(t *testing.T) {
 	}
 
 	var busyTimeout int
-	if err := repo.db.QueryRow("PRAGMA busy_timeout").Scan(&busyTimeout); err != nil {
+	if err := repo.db.NewRaw("PRAGMA busy_timeout").Scan(context.Background(), &busyTimeout); err != nil {
 		t.Fatalf("failed to query busy_timeout: %v", err)
 	}
 
@@ -278,25 +278,18 @@ func TestSQLiteDSN_EscapesSpecialCharactersInPath(t *testing.T) {
 	}
 
 	query := parsed.Query()
-	if query.Get("_pragma") != "foreign_keys(1)" {
-		t.Fatalf("expected first pragma to be foreign_keys(1), got %q", query.Get("_pragma"))
+	expected := map[string]string{
+		"cache":         "shared",
+		"mode":          "rwc",
+		"_busy_timeout": "5000",
+		"_foreign_keys": "1",
+		"_journal_mode": "WAL",
+		"_synchronous":  "NORMAL",
 	}
 
-	pragmas := query["_pragma"]
-	expected := map[string]bool{
-		"foreign_keys(1)":   false,
-		"journal_mode(WAL)": false,
-		"synchronous(NORMAL)": false,
-		"busy_timeout(5000)": false,
-	}
-	for _, pragma := range pragmas {
-		if _, ok := expected[pragma]; ok {
-			expected[pragma] = true
-		}
-	}
-	for pragma, seen := range expected {
-		if !seen {
-			t.Fatalf("expected pragma %q to be present in DSN", pragma)
+	for key, value := range expected {
+		if got := query.Get(key); got != value {
+			t.Fatalf("expected query %s=%q, got %q", key, value, got)
 		}
 	}
 }
