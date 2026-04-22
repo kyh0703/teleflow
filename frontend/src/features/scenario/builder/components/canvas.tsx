@@ -34,6 +34,7 @@ import { useEngineApi } from '@/features/execution/hooks/use-engine-api';
 import { useEngineRunningSync } from '@/features/execution/hooks/use-engine-running-sync';
 import { useKeyBinding } from '../hooks/use-key-binding';
 import { useSelect } from '../hooks/use-select';
+import { useValidation } from '../hooks/use-validation';
 import { wouldCreateCycle } from '../lib/validation';
 import { BRANCH_EDGE_COLORS, edgeTypes } from '../edges/branch-edge';
 import { nodeTypes } from './nodes';
@@ -52,6 +53,7 @@ export function Canvas() {
   const { resolvedTheme } = useTheme();
   const shortcutTargetRef = useRef<HTMLDivElement>(null);
   const { selectNode } = useSelect();
+  const { validateAndNotify } = useValidation();
   useKeyBinding();
 
   const nodes = useFlowEditorNodes();
@@ -276,7 +278,11 @@ export function Canvas() {
     }
 
     try {
-      await saveNow();
+      if (!validateAndNotify()) {
+        return;
+      }
+
+      await saveNow({ force: true });
       showExecutionLog();
       reset();
       await startScenario(currentScenarioId);

@@ -38,7 +38,7 @@ export function ExecutionToolbar() {
     }
 
     try {
-      const didPersist = await persistFlowSession();
+      const didPersist = await persistFlowSession({ force: true, validate: true });
       if (!didPersist) {
         return;
       }

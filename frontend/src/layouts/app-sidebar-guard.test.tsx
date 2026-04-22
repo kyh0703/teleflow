@@ -45,9 +45,18 @@ vi.mock('@/features/scenario/store/scenario-store', () => ({
 }))
 
 vi.mock('@/features/scenario/builder/store/flow-editor-context', () => ({
-  useOptionalFlowEditorActions: () => ({
-    saveNow: mocks.saveNow,
+  useOptionalFlowEditorContext: () => ({
+    nodes: [],
+    edges: [],
+    actions: {
+      saveNow: mocks.saveNow,
+      setValidationErrors: vi.fn(),
+    },
   }),
+}))
+
+vi.mock('@/features/settings/store/app-settings-store', () => ({
+  usePbxInstances: () => [],
 }))
 
 vi.mock('sonner', () => ({

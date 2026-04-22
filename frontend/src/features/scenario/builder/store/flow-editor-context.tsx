@@ -22,6 +22,10 @@ function useFlowEditorContext() {
   return context;
 }
 
+export function useOptionalFlowEditorContext() {
+  return useContext(FlowEditorContext);
+}
+
 export function useFlowEditorNodes() {
   return useFlowEditorContext().nodes;
 }
