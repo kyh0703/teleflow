@@ -569,6 +569,13 @@ func ensureAudioFileExists(filePath string) error {
 	return nil
 }
 
+func playbackMimeType(filePath string) string {
+	if strings.EqualFold(filepath.Ext(filePath), ".pcm") {
+		return "audio/pcm"
+	}
+	return "audio/wav"
+}
+
 func playAudioFile(ctx context.Context, dialog diago.DialogSession, filePath string) (int64, error) {
 	file, err := os.Open(filePath)
 	if err != nil {
@@ -587,7 +594,7 @@ func playAudioFile(ctx context.Context, dialog diago.DialogSession, filePath str
 	default:
 	}
 
-	bytesPlayed, err := pb.Play(file, "audio/wav")
+	bytesPlayed, err := pb.Play(file, playbackMimeType(filePath))
 	if err != nil {
 		return 0, fmt.Errorf("Play failed: %w", err)
 	}
@@ -1322,7 +1329,7 @@ func (ex *Executor) executePlayAudio(ctx context.Context, instanceID string, nod
 	ex.emitNodeActionLog(node, instanceID,
 		fmt.Sprintf("Playing audio file: %s", fileName), "info")
 
-	// WAV 파일 재생 (blocking until playback completes)
+	// 오디오 파일 재생 (blocking until playback completes)
 	bytesPlayed, err := playAudioFile(ctx, dialog, node.FilePath)
 	if err != nil {
 		ex.emitNodeActionLog(node, instanceID,

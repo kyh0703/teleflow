@@ -4,12 +4,16 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/go-audio/wav"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"teleflow/internal/logbridge"
 )
+
+const rawPCMFrameBytes = 320 // 20 ms of 8kHz mono signed 16-bit PCM.
 
 // MediaBinding provides frontend bindings for media operations
 type MediaBinding struct {
@@ -26,7 +30,8 @@ func (m *MediaBinding) SetContext(ctx context.Context) {
 	m.ctx = ctx
 }
 
-// WAVValidationResult represents the result of WAV file validation
+// WAVValidationResult represents the result of audio file validation.
+// The name is kept for Wails binding compatibility.
 type WAVValidationResult struct {
 	Valid   bool   `json:"valid"`
 	Error   string `json:"error,omitempty"`
@@ -78,33 +83,99 @@ func validateWAVFormat(filePath string) *WAVValidationResult {
 		}
 	}
 
+	if decoder.BitDepth != 16 {
+		return &WAVValidationResult{
+			Valid: false,
+			Error: fmt.Sprintf("Bit depth must be 16-bit (file is %d-bit)", decoder.BitDepth),
+		}
+	}
+
 	return &WAVValidationResult{
 		Valid:   true,
 		Details: fmt.Sprintf("8kHz mono PCM, %d-bit", decoder.BitDepth),
 	}
 }
 
-// ValidateWAVFile validates WAV file format for 8kHz mono PCM (Wails binding wrapper)
+// validateRawPCMFormat validates headerless 8kHz mono signed 16-bit PCM.
+func validateRawPCMFormat(filePath string) *WAVValidationResult {
+	f, err := os.Open(filePath)
+	if err != nil {
+		return &WAVValidationResult{
+			Valid: false,
+			Error: fmt.Sprintf("Cannot open file: %v", err),
+		}
+	}
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil {
+		return &WAVValidationResult{
+			Valid: false,
+			Error: fmt.Sprintf("Cannot inspect file: %v", err),
+		}
+	}
+	if info.IsDir() {
+		return &WAVValidationResult{
+			Valid: false,
+			Error: "Raw PCM path must be a file",
+		}
+	}
+	if info.Size() == 0 {
+		return &WAVValidationResult{
+			Valid: false,
+			Error: "Raw PCM file is empty",
+		}
+	}
+	if info.Size()%rawPCMFrameBytes != 0 {
+		return &WAVValidationResult{
+			Valid: false,
+			Error: fmt.Sprintf("Raw PCM file size must be a multiple of %d bytes (8kHz mono 16-bit 20ms frames)", rawPCMFrameBytes),
+		}
+	}
+
+	return &WAVValidationResult{
+		Valid:   true,
+		Details: "8kHz mono signed 16-bit little-endian raw PCM",
+	}
+}
+
+func validateAudioFormat(filePath string) *WAVValidationResult {
+	switch strings.ToLower(filepath.Ext(filePath)) {
+	case ".wav":
+		return validateWAVFormat(filePath)
+	case ".pcm":
+		return validateRawPCMFormat(filePath)
+	default:
+		return &WAVValidationResult{
+			Valid: false,
+			Error: "Unsupported audio file type: use .wav or .pcm",
+		}
+	}
+}
+
+// ValidateWAVFile validates WAV or raw PCM audio files (Wails binding wrapper).
+// The name is kept for Wails binding compatibility.
 func (m *MediaBinding) ValidateWAVFile(filePath string) (*WAVValidationResult, error) {
-	message := fmt.Sprintf("Validating WAV: %s", filePath)
+	message := fmt.Sprintf("Validating audio file: %s", filePath)
 	logbridge.RuntimeInfo(m.ctx, message)
-	result := validateWAVFormat(filePath)
+	result := validateAudioFormat(filePath)
 	if result.Valid {
-		logbridge.RuntimeInfo(m.ctx, "WAV validation passed")
+		logbridge.RuntimeInfo(m.ctx, "Audio validation passed")
 	}
 	return result, nil
 }
 
-// SelectWAVFile opens file dialog and validates selection
+// SelectWAVFile opens file dialog and validates selection.
+// The name is kept for Wails binding compatibility.
 func (m *MediaBinding) SelectWAVFile() (string, error) {
-	logbridge.RuntimeInfo(m.ctx, "Opening WAV file dialog")
+	logbridge.RuntimeInfo(m.ctx, "Opening audio file dialog")
 
 	selected, err := runtime.OpenFileDialog(m.ctx, runtime.OpenDialogOptions{
-		Title: "Select WAV Audio File",
+		Title: "Select Audio File",
 		Filters: []runtime.FileFilter{
 			{
-				DisplayName: "WAV Audio (*.wav)",
-				Pattern:     "*.wav",
+				DisplayName: "Audio (*.wav, *.pcm)",
+				Pattern:     "*.wav;*.pcm",
 			},
 		},
 	})
@@ -126,12 +197,12 @@ func (m *MediaBinding) SelectWAVFile() (string, error) {
 	}
 
 	if !result.Valid {
-		warnMessage := fmt.Sprintf("WAV validation failed: %s", result.Error)
+		warnMessage := fmt.Sprintf("Audio validation failed: %s", result.Error)
 		logbridge.RuntimeWarning(m.ctx, warnMessage)
 		return "", fmt.Errorf("%s", result.Error)
 	}
 
-	successMessage := fmt.Sprintf("Selected valid WAV: %s", selected)
+	successMessage := fmt.Sprintf("Selected valid audio file: %s", selected)
 	logbridge.RuntimeInfo(m.ctx, successMessage)
 	return selected, nil
 }

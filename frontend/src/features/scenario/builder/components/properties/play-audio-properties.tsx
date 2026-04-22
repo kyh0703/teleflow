@@ -27,7 +27,7 @@ export function PlayAudioProperties({ node, onUpdate }: CommandPropertySectionPr
       onUpdate({ filePath });
       toast.success('Audio file selected');
     } catch (err: any) {
-      toast.error(`Invalid WAV file: ${err?.message || err}`);
+      toast.error(`Invalid audio file: ${err?.message || err}`);
     } finally {
       setIsSelecting(false);
     }
@@ -51,7 +51,7 @@ export function PlayAudioProperties({ node, onUpdate }: CommandPropertySectionPr
             {isSelecting ? 'Selecting...' : 'Select File'}
           </Button>
         )}
-        <p className="text-xs text-muted-foreground">Required: 8kHz mono PCM WAV format</p>
+        <p className="text-xs text-muted-foreground">Required: 8kHz mono PCM WAV or raw PCM</p>
       </div>
 
       <div className="space-y-2">

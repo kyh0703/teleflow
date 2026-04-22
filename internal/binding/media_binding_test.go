@@ -62,11 +62,80 @@ func TestValidateWAVFormat_FileNotFound(t *testing.T) {
 func TestValidateWAVFormat_NotWAV(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "not-wav.wav")
-	os.WriteFile(path, []byte("this is not a wav file"), 0644)
+	if err := os.WriteFile(path, []byte("this is not a wav file"), 0644); err != nil {
+		t.Fatalf("failed to create non-WAV test file: %v", err)
+	}
 
 	result := validateWAVFormat(path)
 	if result.Valid {
 		t.Error("expected Valid=false for non-WAV file")
+	}
+}
+
+func TestValidateWAVFormat_RawPCMFileRejected(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "raw.pcm")
+	rawPCM := make([]byte, 320) // 20 ms of 8kHz mono 16-bit silence, without a WAV header.
+	if err := os.WriteFile(path, rawPCM, 0644); err != nil {
+		t.Fatalf("failed to create raw PCM test file: %v", err)
+	}
+
+	result := validateWAVFormat(path)
+	if result.Valid {
+		t.Error("expected Valid=false for raw PCM file")
+	}
+	if result.Error == "" || !strings.Contains(result.Error, "Not a valid WAV file") {
+		t.Errorf("expected error mentioning invalid WAV, got: %s", result.Error)
+	}
+}
+
+func TestValidateAudioFormat_RawPCMFileAccepted(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "raw.pcm")
+	rawPCM := make([]byte, 640) // 40 ms of 8kHz mono 16-bit silence, without a WAV header.
+	if err := os.WriteFile(path, rawPCM, 0644); err != nil {
+		t.Fatalf("failed to create raw PCM test file: %v", err)
+	}
+
+	result := validateAudioFormat(path)
+	if !result.Valid {
+		t.Fatalf("expected Valid=true for raw PCM file, got error: %s", result.Error)
+	}
+	if result.Details == "" || !strings.Contains(result.Details, "raw PCM") {
+		t.Errorf("expected details mentioning raw PCM, got: %s", result.Details)
+	}
+}
+
+func TestValidateAudioFormat_RawPCMFileMustAlignToFrameSize(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "raw.pcm")
+	rawPCM := make([]byte, 319)
+	if err := os.WriteFile(path, rawPCM, 0644); err != nil {
+		t.Fatalf("failed to create raw PCM test file: %v", err)
+	}
+
+	result := validateAudioFormat(path)
+	if result.Valid {
+		t.Error("expected Valid=false for unaligned raw PCM file")
+	}
+	if result.Error == "" || !strings.Contains(result.Error, "multiple of 320 bytes") {
+		t.Errorf("expected error mentioning frame alignment, got: %s", result.Error)
+	}
+}
+
+func TestValidateAudioFormat_UnsupportedExtension(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "audio.mp3")
+	if err := os.WriteFile(path, []byte("not supported"), 0644); err != nil {
+		t.Fatalf("failed to create unsupported test file: %v", err)
+	}
+
+	result := validateAudioFormat(path)
+	if result.Valid {
+		t.Error("expected Valid=false for unsupported audio extension")
+	}
+	if result.Error == "" || !strings.Contains(result.Error, ".wav or .pcm") {
+		t.Errorf("expected error mentioning .wav or .pcm, got: %s", result.Error)
 	}
 }
 
@@ -93,5 +162,18 @@ func TestValidateWAVFormat_Stereo(t *testing.T) {
 	}
 	if result.Error == "" || !strings.Contains(result.Error, "mono") {
 		t.Errorf("expected error mentioning mono, got: %s", result.Error)
+	}
+}
+
+func TestValidateWAVFormat_WrongBitDepth(t *testing.T) {
+	dir := t.TempDir()
+	path := createTestWAV(t, dir, "8bit.wav", 8000, 1, 8)
+
+	result := validateWAVFormat(path)
+	if result.Valid {
+		t.Error("expected Valid=false for non-16-bit WAV")
+	}
+	if result.Error == "" || !strings.Contains(result.Error, "16-bit") {
+		t.Errorf("expected error mentioning 16-bit, got: %s", result.Error)
 	}
 }

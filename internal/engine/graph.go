@@ -41,7 +41,7 @@ type GraphNode struct {
 	Number         string                 // MakeCall / BlindTransfer number-first target
 	ResponseCode   int                    // Reject response code
 	TargetURI      string                 // MakeCall 대상 URI (command 노드 전용)
-	FilePath       string                 // PlayAudio / Ringing WAV 파일 경로 (command 노드 전용)
+	FilePath       string                 // PlayAudio / Ringing WAV/raw PCM 파일 경로 (command 노드 전용)
 	Digits         string                 // SendDTMF 전송할 DTMF digit 문자열 (command 노드 전용)
 	IntervalMs     float64                // SendDTMF digit 간 전송 간격 ms (command 노드 전용)
 	Event          string                 // Incoming|Disconnected|Alerted|Connected|Timeout|DtmfReceived|Held|Retrieved|Transferred (event 노드 전용)

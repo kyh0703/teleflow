@@ -83,7 +83,7 @@ export interface CommandNodeData extends Record<string, unknown> {
   targetUri?: string; // for MakeCall
   timeout?: number; // milliseconds
   responseCode?: number; // for Reject: SIP failure response code to send for pending inbound dialogs
-  filePath?: string; // for PlayAudio / Ringing: WAV file absolute path
+  filePath?: string; // for PlayAudio / Ringing: WAV or raw PCM file absolute path
   playbackMode?: (typeof PLAY_AUDIO_PLAYBACK_MODES)[number]; // for PlayAudio playback intent
   digits?: string; // for SendDTMF: DTMF digit string (e.g. "1234*#")
   intervalMs?: number; // for SendDTMF: interval between digits in milliseconds (default 100)
