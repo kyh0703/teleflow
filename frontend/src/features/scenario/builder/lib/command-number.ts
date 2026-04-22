@@ -6,6 +6,7 @@ const NUMBER_COMMANDS = new Set(['MakeCall', 'BlindTransfer']);
 const REJECT_COMMAND_ALIASES = new Set(['Reject', 'Respond']);
 const INLINE_EDITOR_COMMANDS = new Set(['MakeCall', 'BlindTransfer', 'SendDTMF', 'Reject', 'Respond']);
 const INLINE_EDITOR_EVENTS = new Set(['Timeout', 'Incoming']);
+const COMMANDS_WITHOUT_PROPERTIES_PANEL = new Set(['Ringing']);
 const RESPONSE_CODE_OPTIONS = [
   { code: 400, reasonPhrase: 'Bad Request' },
   { code: 401, reasonPhrase: 'Unauthorized' },
@@ -145,7 +146,11 @@ export function usesInlineEventEditor(event: string): boolean {
 }
 
 export function commandHasPropertiesPanel(command: string): boolean {
-  return !isContextOnlyCommand(command) && !usesInlineCommandEditor(command);
+  return (
+    !isContextOnlyCommand(command) &&
+    !usesInlineCommandEditor(command) &&
+    !COMMANDS_WITHOUT_PROPERTIES_PANEL.has(command)
+  );
 }
 
 export function commandHasPropertiesNumberField(command: string): boolean {

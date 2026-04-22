@@ -101,7 +101,7 @@ describe('command-number', () => {
     expect(commandHasPropertiesPanel('MakeCall')).toBe(false);
     expect(commandHasPropertiesPanel('BlindTransfer')).toBe(false);
     expect(commandHasPropertiesPanel('SendDTMF')).toBe(false);
-    expect(commandHasPropertiesPanel('Ringing')).toBe(true);
+    expect(commandHasPropertiesPanel('Ringing')).toBe(false);
     expect(commandHasPropertiesPanel('Reject')).toBe(false);
     expect(commandHasPropertiesPanel('Respond')).toBe(false);
     expect(commandHasPropertiesNumberField('MakeCall')).toBe(false);
@@ -117,7 +117,7 @@ describe('command-number', () => {
     expect(parseResponseCodeInput('48')).toBeUndefined();
   });
 
-  it('hides the properties panel for inline-editor nodes only', () => {
+  it('hides the properties panel for inline-editor and Ringing nodes', () => {
     expect(
       nodeHasPropertiesPanel({
         id: 'makecall',
@@ -151,6 +151,15 @@ describe('command-number', () => {
         type: 'command',
         position: { x: 0, y: 0 },
         data: { label: 'Reject', command: 'Reject' },
+      } as any)
+    ).toBe(false);
+
+    expect(
+      nodeHasPropertiesPanel({
+        id: 'ringing',
+        type: 'command',
+        position: { x: 0, y: 0 },
+        data: { label: 'Ringing', command: 'Ringing' },
       } as any)
     ).toBe(false);
 
