@@ -1,10 +1,10 @@
-# SIPFLOW
+# TeleFlow
 
 Visual SIP Scenario Builder — SIP 통화 시나리오를 시각적으로 설계하고 실행하는 데스크톱 애플리케이션
 
 ## 소개
 
-SIPFLOW는 SIP(Session Initiation Protocol) 통화 시나리오를 드래그앤드롭 방식으로 설계하고, 실시간으로 실행 및 모니터링할 수 있는 데스크톱 애플리케이션입니다.
+TeleFlow는 SIP(Session Initiation Protocol) 통화 시나리오를 드래그앤드롭 방식으로 설계하고, 실시간으로 실행 및 모니터링할 수 있는 데스크톱 애플리케이션입니다.
 
 ### 주요 기능
 
@@ -93,11 +93,11 @@ docker compose -f tools/local-sip-server/compose.yml down -v
 | `701` | 등록된 `1000`로 라우팅 |
 | `702` | 등록된 `1002`로 라우팅 |
 
-중요: SIPFLOW는 번호 기반 `MakeCall`과 `BlindTransfer`를 항상 source SIP Instance의 PBX 설정으로 해석합니다. 다른 local SIP Instance DN과 번호가 같아도 앱 내부 loopback URI로 직통하지 않습니다. `600`, `700`, `701`, `702` 같은 helper extension은 PBX가 제공하는 echo/forward 시나리오를 검증할 때 사용하세요.
+중요: TeleFlow는 번호 기반 `MakeCall`과 `BlindTransfer`를 항상 source SIP Instance의 PBX 설정으로 해석합니다. 다른 local SIP Instance DN과 번호가 같아도 앱 내부 loopback URI로 직통하지 않습니다. `600`, `700`, `701`, `702` 같은 helper extension은 PBX가 제공하는 echo/forward 시나리오를 검증할 때 사용하세요.
 
 ## 시나리오 작성 가이드
 
-SIPFLOW의 시나리오는 세 가지 유형의 노드로 구성됩니다:
+TeleFlow의 시나리오는 세 가지 유형의 노드로 구성됩니다:
 
 ### 1. SIP Instance 노드
 
@@ -196,7 +196,7 @@ ffmpeg -i input.mp3 -ar 8000 -ac 1 -acodec pcm_s16le output.wav
 - **스테레오 파일**: 검증 실패, 모노로 변환 필요
 - **비 PCM 포맷**: 검증 실패 (MP3, AAC 등 직접 사용 불가)
 
-> SIPFLOW는 파일 선택 시 자동으로 WAV 헤더를 검증하여 부적합한 파일을 사전에 차단합니다.
+> TeleFlow는 파일 선택 시 자동으로 WAV 헤더를 검증하여 부적합한 파일을 사전에 차단합니다.
 
 ## 코덱 선택 가이드
 

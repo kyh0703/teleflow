@@ -1,8 +1,8 @@
-# SIPFLOW Architecture
+# TeleFlow Architecture
 
 ## 시스템 경계
 
-SIPFLOW는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는 다음과 같다.
+TeleFlow는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는 다음과 같다.
 
 - Go 백엔드: SIP 엔진, 시나리오 실행기, Wails 바인딩
 - React 프론트엔드: 시나리오 빌더, 실행 모니터, 설정/UI 상태
