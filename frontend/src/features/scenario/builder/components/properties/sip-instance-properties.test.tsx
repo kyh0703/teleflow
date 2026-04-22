@@ -42,6 +42,27 @@ describe('SipInstanceProperties', () => {
     vi.clearAllMocks();
   });
 
+  it('uses a non-numeric placeholder for empty Number input', () => {
+    render(
+      <SipInstanceProperties
+        node={{
+          id: 'sip-1',
+          type: 'sipInstance',
+          position: { x: 0, y: 0 },
+          data: {
+            label: '',
+            dn: '',
+            register: false,
+          },
+        } as any}
+        onUpdate={vi.fn()}
+      />
+    );
+
+    expect(screen.getByLabelText('Number')).toHaveAttribute('placeholder', 'Enter SIP number');
+    expect(screen.queryByPlaceholderText('4300')).not.toBeInTheDocument();
+  });
+
   it('shows register auth controls only when register is enabled', () => {
     render(
       <SipInstanceProperties

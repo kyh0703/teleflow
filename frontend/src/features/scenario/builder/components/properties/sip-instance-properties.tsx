@@ -63,7 +63,7 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
               const value = e.target.value;
               onUpdate({ dn: value, label: value });
             }}
-            placeholder="4300"
+            placeholder="Enter SIP number"
           />
         </div>
 
