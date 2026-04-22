@@ -2,13 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const runtimeListeners = new Map<string, (payload: any) => void>();
 
-vi.mock('../../../../wailsjs/runtime/runtime', () => ({
-  EventsOn: vi.fn((eventName: string, handler: (payload: any) => void) => {
-    runtimeListeners.set(eventName, handler);
-  }),
-  EventsOff: vi.fn((...eventNames: string[]) => {
-    eventNames.forEach((eventName) => runtimeListeners.delete(eventName));
-  }),
+vi.mock('@wailsio/runtime', () => ({
+  Events: {
+    On: vi.fn((eventName: string, handler: (payload: any) => void) => {
+      runtimeListeners.set(eventName, handler);
+    }),
+    Off: vi.fn((...eventNames: string[]) => {
+      eventNames.forEach((eventName) => runtimeListeners.delete(eventName));
+    }),
+  },
 }));
 
 import { EXECUTION_EVENTS } from '../types/execution';

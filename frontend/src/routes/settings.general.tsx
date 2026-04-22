@@ -5,6 +5,7 @@ import { useTheme } from 'next-themes';
 import { RoutePending } from '@/components/route-pending';
 import { useI18n } from '@/lib/i18n/provider';
 import type { AppLocale } from '@/lib/i18n/types';
+import { UpdateSettingsCard } from '@/features/update/components/update-settings-card';
 import {
   Select,
   SelectContent,
@@ -175,6 +176,8 @@ export function SettingsGeneralPage() {
             />
           }
         />
+
+        <UpdateSettingsCard />
       </section>
     </div>
   );

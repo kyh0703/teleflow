@@ -3,38 +3,38 @@ package main
 import (
 	"embed"
 
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 //go:embed all:frontend/dist
 var assets embed.FS
 
 func main() {
-	// Create an instance of the app structure
-	app := NewApp()
+	appService := NewApp()
 
-	// Create application with options
-	err := wails.Run(&options.App{
-		Title:  "TeleFlow",
-		Width:  1440,
-		Height: 900,
-		AssetServer: &assetserver.Options{
-			Assets: assets,
+	app := application.New(application.Options{
+		Name: "TeleFlow",
+		Services: []application.Service{
+			application.NewService(appService),
+			application.NewService(appService.engineBinding),
+			application.NewService(appService.scenarioBinding),
+			application.NewService(appService.mediaBinding),
+			application.NewService(appService.updateBinding),
 		},
-		BackgroundColour: &options.RGBA{R: 27, G: 38, B: 54, A: 1},
-		OnStartup:        app.startup,
-		OnShutdown:       app.shutdown,
-		Bind: []interface{}{
-			app,
-			app.engineBinding,
-			app.scenarioBinding,
-			app.mediaBinding,
+		Assets: application.AssetOptions{
+			Handler: application.AssetFileServerFS(assets),
 		},
 	})
 
-	if err != nil {
+	app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:            "TeleFlow",
+		Width:            1440,
+		Height:           900,
+		BackgroundColour: application.NewRGB(27, 38, 54),
+		URL:              "/",
+	})
+
+	if err := app.Run(); err != nil {
 		println("Error:", err.Error())
 	}
 }

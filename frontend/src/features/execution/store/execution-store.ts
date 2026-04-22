@@ -1,6 +1,6 @@
 import { useShallow } from 'zustand/react/shallow';
 import { createStore } from '@/lib/store';
-import { EventsOff, EventsOn } from '../../../../wailsjs/runtime/runtime';
+import { Events } from '@wailsio/runtime';
 import type {
   ActionLog,
   ActionLogEvent,
@@ -55,6 +55,17 @@ type ExecutionStore = ExecutionStoreState & {
 };
 
 const MAX_ACTION_LOGS = 500;
+
+type RuntimeEvent<T> = {
+  data: T;
+};
+
+function runtimeData<T>(event: RuntimeEvent<T> | T): T {
+  if (event && typeof event === 'object' && 'data' in event) {
+    return (event as RuntimeEvent<T>).data;
+  }
+  return event as T;
+}
 
 type TimelineClassifiableLog =
   | Pick<ActionLog, 'sipMessage' | 'callId'>
@@ -153,50 +164,52 @@ export const useExecutionStore = createStore<ExecutionStore>(
     scenarioError: null,
     actions: {
       startListening: () => {
-        EventsOn(EXECUTION_EVENTS.NODE_STATE, (event: NodeStateEvent) => {
-          get().actions.updateNodeState(event);
+        Events.On(EXECUTION_EVENTS.NODE_STATE, (event) => {
+          get().actions.updateNodeState(runtimeData<NodeStateEvent>(event));
         });
 
-        EventsOn(EXECUTION_EVENTS.INSTANCE_STATE, (event: InstanceStateEvent) => {
-          get().actions.updateInstanceState(event);
+        Events.On(EXECUTION_EVENTS.INSTANCE_STATE, (event) => {
+          get().actions.updateInstanceState(runtimeData<InstanceStateEvent>(event));
         });
 
-        EventsOn(EXECUTION_EVENTS.ACTION_LOG, (event: ActionLogEvent) => {
-          get().actions.addActionLog(event);
+        Events.On(EXECUTION_EVENTS.ACTION_LOG, (event) => {
+          get().actions.addActionLog(runtimeData<ActionLogEvent>(event));
         });
 
-        EventsOn(EXECUTION_EVENTS.STARTED, (event: ScenarioStartedEvent) => {
+        Events.On(EXECUTION_EVENTS.STARTED, (event) => {
+          const data = runtimeData<ScenarioStartedEvent>(event);
           set((state) => {
             prepareTimelineForRun(state);
             state.status = 'running';
-            state.activeScenarioId = event.scenarioId;
+            state.activeScenarioId = data.scenarioId;
             state.scenarioError = null;
           });
         });
 
-        EventsOn(EXECUTION_EVENTS.COMPLETED, (_event: ScenarioCompletedEvent) => {
+        Events.On(EXECUTION_EVENTS.COMPLETED, (_event) => {
           set((state) => {
             resetExecutionVisualState(state);
           });
         });
 
-        EventsOn(EXECUTION_EVENTS.FAILED, (event: ScenarioFailedEvent) => {
+        Events.On(EXECUTION_EVENTS.FAILED, (event) => {
+          const data = runtimeData<ScenarioFailedEvent>(event);
           set((state) => {
             state.status = 'failed';
             state.activeScenarioId = null;
             state.edgeAnimations = [];
-            state.scenarioError = event.error;
+            state.scenarioError = data.error;
           });
         });
 
-        EventsOn(EXECUTION_EVENTS.STOPPED, (_event: ScenarioStoppedEvent) => {
+        Events.On(EXECUTION_EVENTS.STOPPED, (_event) => {
           set((state) => {
             resetExecutionVisualState(state);
           });
         });
       },
       stopListening: () => {
-        EventsOff(
+        Events.Off(
           EXECUTION_EVENTS.NODE_STATE,
           EXECUTION_EVENTS.INSTANCE_STATE,
           EXECUTION_EVENTS.ACTION_LOG,

@@ -21,8 +21,8 @@ TeleFlow는 SIP(Session Initiation Protocol) 통화 시나리오를 드래그앤
 
 | 구분 | 기술 |
 |------|------|
-| Framework | [Wails v2](https://wails.io) (Go + Web Frontend) |
-| Backend | Go 1.24+ |
+| Framework | [Wails v3](https://v3.wails.io) (Go + Web Frontend) |
+| Backend | Go 1.25+ |
 | Frontend | React + TypeScript + [XYFlow](https://reactflow.dev) + Tailwind CSS |
 | SIP Engine | [diago](https://github.com/emiago/diago) (SIP UA library) |
 | Database | SQLite ([modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite)) |
@@ -30,9 +30,9 @@ TeleFlow는 SIP(Session Initiation Protocol) 통화 시나리오를 드래그앤
 
 ## 사전 요구사항
 
-- Go 1.24 이상
+- Go 1.25 이상
 - Node.js 18 이상 + npm
-- Wails CLI v2 (`go install github.com/wailsapp/wails/v2/cmd/wails@latest`)
+- Wails CLI v3 (`go install github.com/wailsapp/wails/v3/cmd/wails3@latest`)
 - Linux: `libgtk-3-dev`, `libwebkit2gtk-4.0-dev` 패키지
 
 ## 빌드 및 실행
@@ -40,7 +40,7 @@ TeleFlow는 SIP(Session Initiation Protocol) 통화 시나리오를 드래그앤
 ### 개발 모드
 
 ```bash
-wails dev
+wails3 dev
 ```
 
 핫 리로드가 활성화된 개발 서버가 시작됩니다. 프론트엔드 변경 시 자동으로 반영됩니다.
@@ -48,10 +48,10 @@ wails dev
 ### 프로덕션 빌드
 
 ```bash
-wails build
+wails3 build
 ```
 
-배포 가능한 실행 파일이 `build/bin/` 디렉토리에 생성됩니다.
+배포 가능한 실행 파일이 `bin/` 디렉토리에 생성됩니다.
 
 ## 로컬 SIP 테스트 서버
 
@@ -284,11 +284,13 @@ ARS/IVR 시스템에 전화를 걸어 메뉴를 탐색하는 시나리오:
 teleflow/
 ├── app.go                  # Wails 앱 진입점
 ├── main.go                 # 앱 초기화 및 바인딩
-├── wails.json              # Wails 프로젝트 설정
+├── Taskfile.yml            # Wails v3 task 진입점
+├── build/config.yml        # Wails v3 dev/build metadata
 ├── internal/
 │   ├── binding/            # Wails Go↔Frontend 바인딩
 │   ├── engine/             # SIP 시나리오 실행 엔진
-│   └── scenario/           # 시나리오 저장소 (SQLite)
+│   ├── scenario/           # 시나리오 저장소 (SQLite)
+│   └── update/             # 업데이트 매니페스트 확인 및 저장
 └── frontend/
     └── src/
         ├── features/

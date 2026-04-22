@@ -6,9 +6,13 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/wailsapp/wails/v3/pkg/application"
+
 	"teleflow/internal/binding"
 	"teleflow/internal/engine"
 	"teleflow/internal/scenario"
+	"teleflow/internal/update"
+	"teleflow/internal/version"
 )
 
 // App struct
@@ -18,7 +22,9 @@ type App struct {
 	engineBinding   *binding.EngineBinding
 	scenarioBinding *binding.ScenarioBinding
 	mediaBinding    *binding.MediaBinding
+	updateBinding   *binding.UpdateBinding
 	scenarioRepo    *scenario.Repository
+	updateRepo      *update.Repository
 }
 
 // NewApp creates a new App application struct
@@ -42,6 +48,12 @@ func NewApp() *App {
 		panic(fmt.Sprintf("failed to initialize scenario repository: %v", err))
 	}
 
+	updateRepo, err := update.NewRepository(dbPath)
+	if err != nil {
+		panic(fmt.Sprintf("failed to initialize update repository: %v", err))
+	}
+	updateService := update.NewService(updateRepo, version.Version)
+
 	// Create Engine
 	eng := engine.NewEngine(repo)
 
@@ -50,22 +62,19 @@ func NewApp() *App {
 		engineBinding:   binding.NewEngineBinding(eng),
 		scenarioBinding: binding.NewScenarioBinding(repo),
 		mediaBinding:    binding.NewMediaBinding(),
+		updateBinding:   binding.NewUpdateBinding(updateService),
 		scenarioRepo:    repo,
+		updateRepo:      updateRepo,
 	}
 }
 
-// startup is called when the app starts. The context is saved
-// so we can call the runtime methods
-func (a *App) startup(ctx context.Context) {
+func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	a.ctx = ctx
 	a.engine.SetContext(ctx)
-	a.engineBinding.SetContext(ctx)
-	a.scenarioBinding.SetContext(ctx)
-	a.mediaBinding.SetContext(ctx)
+	return nil
 }
 
-// shutdown is called when the app is closing
-func (a *App) shutdown(ctx context.Context) {
+func (a *App) ServiceShutdown() error {
 	// Stop running scenario if any
 	if a.engine != nil && a.engine.IsRunning() {
 		a.engine.StopScenario()
@@ -73,8 +82,14 @@ func (a *App) shutdown(ctx context.Context) {
 
 	// Close repository
 	if a.scenarioRepo != nil {
-		a.scenarioRepo.Close()
+		if err := a.scenarioRepo.Close(); err != nil {
+			return err
+		}
 	}
+	if a.updateRepo != nil {
+		return a.updateRepo.Close()
+	}
+	return nil
 }
 
 // Greet returns a greeting for the given name

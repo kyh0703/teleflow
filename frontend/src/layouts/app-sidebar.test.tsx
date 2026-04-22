@@ -45,6 +45,10 @@ vi.mock('@/components/modal/confirm-modal', () => ({
   showConfirmModal: vi.fn(),
 }))
 
+vi.mock('../../bindings/teleflow/internal/binding/updatebinding', () => ({
+  GetAppVersion: vi.fn().mockResolvedValue(''),
+}))
+
 afterEach(() => {
   cleanup()
 })

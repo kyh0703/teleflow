@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/wailsapp/wails/v3/pkg/application"
+
 	"teleflow/internal/logbridge"
 	"teleflow/internal/scenario"
 )
@@ -38,9 +40,9 @@ func NewScenarioBinding(repo *scenario.Repository) *ScenarioBinding {
 	}
 }
 
-// SetContext sets the Wails runtime context
-func (s *ScenarioBinding) SetContext(ctx context.Context) {
+func (s *ScenarioBinding) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	s.ctx = ctx
+	return nil
 }
 
 // CreateScenario creates a new scenario with the given name

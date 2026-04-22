@@ -33,6 +33,22 @@ export const translations = {
         en: 'English',
         ko: 'Korean',
       },
+      updates: {
+        title: 'Application updates',
+        description: 'Store an update manifest URL and compare it with the current app version.',
+        placeholder: 'https://updates.example.com/teleflow/update.json',
+        inputLabel: 'Update manifest URL',
+        save: 'Save',
+        check: 'Check',
+        saveSuccess: 'Update manifest URL saved.',
+        appVersion: 'App',
+        platform: 'Platform',
+        status: 'Status',
+        statusIdle: 'No update check yet.',
+        statusCurrent: 'You are up to date.',
+        statusAvailable: 'Version {version} is available.',
+        statusError: 'Update check failed.',
+      },
     },
     settingsSip: {
       sectionTitle: 'PBX Settings',
@@ -91,6 +107,22 @@ export const translations = {
         en: 'English',
         ko: '한국어',
       },
+      updates: {
+        title: '앱 업데이트',
+        description: '업데이트 매니페스트 URL을 저장하고 현재 앱 버전과 비교합니다.',
+        placeholder: 'https://updates.example.com/teleflow/update.json',
+        inputLabel: '업데이트 매니페스트 URL',
+        save: '저장',
+        check: '확인',
+        saveSuccess: '업데이트 매니페스트 URL을 저장했습니다.',
+        appVersion: '앱',
+        platform: '플랫폼',
+        status: '상태',
+        statusIdle: '아직 업데이트를 확인하지 않았습니다.',
+        statusCurrent: '최신 버전입니다.',
+        statusAvailable: '{version} 버전을 사용할 수 있습니다.',
+        statusError: '업데이트 확인에 실패했습니다.',
+      },
     },
     settingsSip: {
       sectionTitle: 'PBX 설정',
@@ -136,6 +168,22 @@ export const translations = {
     pendingDescription: string;
     themeOptions: Record<'system' | 'dark' | 'light', string>;
     languageOptions: Record<AppLocale, string>;
+    updates: {
+      title: string;
+      description: string;
+      placeholder: string;
+      inputLabel: string;
+      save: string;
+      check: string;
+      saveSuccess: string;
+      appVersion: string;
+      platform: string;
+      status: string;
+      statusIdle: string;
+      statusCurrent: string;
+      statusAvailable: string;
+      statusError: string;
+    };
   };
   settingsSip: {
     sectionTitle: string;

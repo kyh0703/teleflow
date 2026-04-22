@@ -5,11 +5,14 @@ import {
   ListScenarios,
   DeleteScenario,
   RenameScenario,
-} from '../../../../wailsjs/go/binding/ScenarioBinding';
-import { binding } from '../../../../wailsjs/go/models';
+} from '../../../../bindings/teleflow/internal/binding/scenariobinding';
+import type {
+  ScenarioDTO,
+  ScenarioListItemDTO,
+} from '../../../../bindings/teleflow/internal/binding/models';
 
-export type ScenarioListItem = binding.ScenarioListItemDTO;
-export type Scenario = binding.ScenarioDTO;
+export type ScenarioListItem = ScenarioListItemDTO;
+export type Scenario = ScenarioDTO;
 
 /**
  * Hook providing typed wrappers around Wails ScenarioBinding calls
@@ -18,6 +21,9 @@ export function useScenarioApi() {
   const createScenario = async (name: string): Promise<Scenario> => {
     try {
       const scenario = await CreateScenario(name);
+      if (!scenario) {
+        throw new Error('Scenario creation returned no scenario.');
+      }
       return scenario;
     } catch (error) {
       console.error('Failed to create scenario:', error);
@@ -37,6 +43,9 @@ export function useScenarioApi() {
   const loadScenario = async (id: string): Promise<Scenario> => {
     try {
       const scenario = await LoadScenario(id);
+      if (!scenario) {
+        throw new Error('Scenario load returned no scenario.');
+      }
       return scenario;
     } catch (error) {
       console.error('Failed to load scenario:', error);

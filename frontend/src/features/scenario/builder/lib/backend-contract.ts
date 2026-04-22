@@ -1,4 +1,4 @@
-import { GetSupportedCommands, GetSupportedEvents } from '../../../../../wailsjs/go/binding/EngineBinding';
+import { GetSupportedCommands, GetSupportedEvents } from '../../../../../bindings/teleflow/internal/binding/enginebinding';
 import { COMMAND_TYPES, EVENT_TYPES } from '../types/scenario';
 
 function diffContracts(localValues: readonly string[], backendValues: string[], label: string): string[] {

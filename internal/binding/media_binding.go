@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/go-audio/wav"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"teleflow/internal/logbridge"
 )
@@ -25,9 +25,9 @@ func NewMediaBinding() *MediaBinding {
 	return &MediaBinding{}
 }
 
-// SetContext sets the Wails runtime context
-func (m *MediaBinding) SetContext(ctx context.Context) {
+func (m *MediaBinding) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	m.ctx = ctx
+	return nil
 }
 
 // WAVValidationResult represents the result of audio file validation.
@@ -170,15 +170,15 @@ func (m *MediaBinding) ValidateWAVFile(filePath string) (*WAVValidationResult, e
 func (m *MediaBinding) SelectWAVFile() (string, error) {
 	logbridge.RuntimeInfo(m.ctx, "Opening audio file dialog")
 
-	selected, err := runtime.OpenFileDialog(m.ctx, runtime.OpenDialogOptions{
-		Title: "Select Audio File",
-		Filters: []runtime.FileFilter{
-			{
-				DisplayName: "Audio (*.wav, *.pcm)",
-				Pattern:     "*.wav;*.pcm",
-			},
-		},
-	})
+	app := application.Get()
+	if app == nil {
+		return "", fmt.Errorf("application is not ready")
+	}
+
+	selected, err := app.Dialog.OpenFile().
+		SetTitle("Select Audio File").
+		AddFilter("Audio (*.wav, *.pcm)", "*.wav;*.pcm").
+		PromptForSingleSelection()
 
 	if err != nil {
 		logbridge.RuntimeError(m.ctx, "File dialog error", err)

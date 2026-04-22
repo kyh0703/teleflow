@@ -18,6 +18,10 @@ vi.mock('next-themes', () => ({
   }),
 }));
 
+vi.mock('@/features/update/components/update-settings-card', () => ({
+  UpdateSettingsCard: () => <div>Update Settings</div>,
+}));
+
 vi.mock('@/lib/i18n/provider', () => ({
   useI18n: () => ({
     locale: mocks.locale,

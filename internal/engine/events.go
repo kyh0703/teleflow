@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/emiago/sipgo/sip"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 const (
@@ -34,8 +34,13 @@ type WailsEventEmitter struct {
 }
 
 func (we *WailsEventEmitter) Emit(eventName string, data map[string]interface{}) {
-	if we.ctx != nil {
-		runtime.EventsEmit(we.ctx, eventName, data)
+	if we.ctx == nil {
+		return
+	}
+
+	app := application.Get()
+	if app != nil {
+		app.Event.Emit(eventName, data)
 	}
 }
 

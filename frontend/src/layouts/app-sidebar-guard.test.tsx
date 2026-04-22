@@ -56,6 +56,10 @@ vi.mock('sonner', () => ({
   },
 }))
 
+vi.mock('../../bindings/teleflow/internal/binding/updatebinding', () => ({
+  GetAppVersion: vi.fn().mockResolvedValue(''),
+}))
+
 describe('AppSidebar flow persistence guard', () => {
   afterEach(() => {
     document.body.innerHTML = ''
