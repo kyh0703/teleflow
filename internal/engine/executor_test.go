@@ -1317,7 +1317,9 @@ func TestExecutePlayAudio_NoDialog(t *testing.T) {
 	ex, _ := newTestExecutor(t)
 	// 실제 파일 생성 (빈 파일이지만 존재함)
 	tmpFile := filepath.Join(t.TempDir(), "test.wav")
-	os.WriteFile(tmpFile, []byte("fake wav content"), 0644)
+	if err := os.WriteFile(tmpFile, []byte("fake wav content"), 0644); err != nil {
+		t.Fatalf("failed to create test audio file: %v", err)
+	}
 
 	node := &GraphNode{
 		ID:       "test-node",
@@ -1331,6 +1333,27 @@ func TestExecutePlayAudio_NoDialog(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "no active dialog") {
 		t.Errorf("expected 'no active dialog' error, got: %v", err)
+	}
+}
+
+func TestPlaybackMimeType(t *testing.T) {
+	tests := []struct {
+		name     string
+		filePath string
+		want     string
+	}{
+		{name: "wav", filePath: "/tmp/audio.wav", want: "audio/wav"},
+		{name: "raw pcm", filePath: "/tmp/audio.pcm", want: "audio/pcm"},
+		{name: "uppercase raw pcm", filePath: "/tmp/audio.PCM", want: "audio/pcm"},
+		{name: "unknown keeps previous wav behavior", filePath: "/tmp/audio.mp3", want: "audio/wav"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := playbackMimeType(tt.filePath); got != tt.want {
+				t.Fatalf("playbackMimeType(%q) = %q, want %q", tt.filePath, got, tt.want)
+			}
+		})
 	}
 }
 

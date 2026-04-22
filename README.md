@@ -12,7 +12,7 @@ TeleFlow는 SIP(Session Initiation Protocol) 통화 시나리오를 드래그앤
 - **실시간 실행 모니터링**: 시나리오 실행 시 각 노드의 상태 변화와 SIP 메시지를 실시간으로 추적
 - **복수 Dialog 라우팅**: 같은 SIP 인스턴스 안에서 `callId`로 여러 통화를 분리 관리
 - **Transfer 제어**: Hold/Retrieve/BlindTransfer/MuteTransfer 조합으로 고급 전환 시나리오 구성
-- **미디어 재생**: WAV 파일을 SIP 통화 중 재생 (8kHz mono PCM)
+- **미디어 재생**: WAV 또는 raw PCM 파일을 SIP 통화 중 재생 (8kHz mono PCM)
 - **DTMF 송수신**: RFC 2833 기반 DTMF tone 전송 및 수신
 - **코덱 설정**: PCMU/PCMA 코덱 선택 및 우선순위 설정
 - **시나리오 저장/로드**: SQLite 기반 시나리오 영구 저장
@@ -124,7 +124,7 @@ SIP 통화에서 능동적으로 수행하는 동작입니다.
 | **Retrieve** | 보류한 통화를 재개(sendrecv) | 문맥 기반 |
 | **BlindTransfer** | 현재 통화를 다른 번호로 직접 전환 | `number`, `callId` |
 | **MuteTransfer** | 상담 통화 leg를 기준으로 Replaces REFER 전송 | `primaryCallId`, `consultCallId` |
-| **PlayAudio** | WAV 파일 재생 | `callId`, `filePath` |
+| **PlayAudio** | WAV/raw PCM 파일 재생 | `callId`, `filePath` |
 | **SendDTMF** | DTMF tone 전송 | `callId`, `digits`, `intervalMs` |
 
 - `MakeCall`과 `BlindTransfer`의 입력 모델은 SIP URI가 아니라 `number: string` 기준입니다.
@@ -166,17 +166,19 @@ SIP 통화에서 특정 이벤트를 대기합니다.
 - REFER 진행 상태는 별도 `NOTIFY` Event 노드 대신 실행 로그로 기록됩니다.
 - `Answer`, `Release`, `Hold`, `Retrieve`의 경우 향후 validation은 “어떤 그래프 문맥 뒤에 오는가”를 더 중요하게 다루며, 개별 Properties 입력은 최소화합니다.
 
-## WAV 파일 요구사항
+## 오디오 파일 요구사항
 
-PlayAudio 노드에서 사용하는 WAV 파일은 다음 형식을 준수해야 합니다:
+PlayAudio와 Ringing early media에서 사용하는 오디오 파일은 다음 형식을 준수해야 합니다:
 
 | 항목 | 요구사항 |
 |------|---------|
-| 포맷 | WAV (PCM) |
+| 포맷 | WAV (PCM) 또는 raw PCM (`.pcm`) |
 | 샘플레이트 | **8000 Hz (8kHz)** |
 | 채널 | **모노 (1 채널)** |
 | 오디오 포맷 | PCM (비압축) |
-| 비트 깊이 | 16-bit 권장 |
+| 비트 깊이 | 16-bit |
+
+WAV는 헤더를 읽어 8kHz mono PCM 여부를 검증합니다. raw `.pcm`은 헤더가 없으므로 8kHz mono signed 16-bit little-endian PCM으로 취급하며, 파일 크기는 20ms 프레임 단위인 320바이트의 배수여야 합니다.
 
 ### WAV 파일 변환 방법
 
@@ -195,8 +197,9 @@ ffmpeg -i input.mp3 -ar 8000 -ac 1 -acodec pcm_s16le output.wav
 - **샘플레이트 불일치**: 파일 선택 시 검증 실패, 노드에서 사용 불가
 - **스테레오 파일**: 검증 실패, 모노로 변환 필요
 - **비 PCM 포맷**: 검증 실패 (MP3, AAC 등 직접 사용 불가)
+- **raw PCM 크기 불일치**: 320바이트 단위가 아니면 검증 실패
 
-> TeleFlow는 파일 선택 시 자동으로 WAV 헤더를 검증하여 부적합한 파일을 사전에 차단합니다.
+> TeleFlow는 파일 선택 시 WAV 헤더 또는 raw PCM 프레임 크기를 검증하여 부적합한 파일을 사전에 차단합니다.
 
 ## 코덱 선택 가이드
 

@@ -134,7 +134,7 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
       updateNodeData(id, { filePath });
       toast.success('Early media file selected');
     } catch (err: any) {
-      toast.error(`Invalid WAV file: ${err?.message || err}`);
+      toast.error(`Invalid audio file: ${err?.message || err}`);
     } finally {
       setIsSelectingAudioFile(false);
     }
@@ -263,7 +263,7 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
             {isSelectingAudioFile ? 'Selecting...' : 'Select File'}
           </Button>
         )}
-        <p className="text-xs text-muted-foreground">Optional WAV file for early media.</p>
+        <p className="text-xs text-muted-foreground">Optional WAV or raw PCM file for early media.</p>
       </div>
     ) : null;
 
