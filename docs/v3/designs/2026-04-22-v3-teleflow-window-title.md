@@ -8,7 +8,7 @@ created_at: 2026-04-22T13:25:33+09:00
 
 ## Goal
 
-Ensure the running Wails app displays `TeleFlow` instead of stale `sipflow` runtime title text.
+Ensure the running Wails app displays `TeleFlow` instead of stale `teleflow` runtime title text.
 
 ## Context / Inputs
 - Source docs:
@@ -17,14 +17,14 @@ Ensure the running Wails app displays `TeleFlow` instead of stale `sipflow` runt
   - `docs/v3/designs/2026-04-22-v3-teleflow-release-name.md`
 - Existing system facts:
   - `wails.json` already sets `name` and `outputfilename` to `TeleFlow`.
-  - The Wails app runtime options in `main.go` still set `Title: "sipflow"`.
+  - The Wails app runtime options in `main.go` still set `Title: "teleflow"`.
 - Bug brief:
-  - User still sees `sipflow` in the app after the TeleFlow rename.
+  - User still sees `teleflow` in the app after the TeleFlow rename.
 - Reproduction:
   - Launch the Wails app and inspect the native app/window title.
 - Expected vs Actual:
   - Expected: app/window title shows `TeleFlow`.
-  - Actual: app/window title still shows `sipflow`.
+  - Actual: app/window title still shows `teleflow`.
 - Suspected Cause:
   - `options.App.Title` in `main.go` was not updated during the initial rename.
 - Regression Risk:
@@ -32,12 +32,12 @@ Ensure the running Wails app displays `TeleFlow` instead of stale `sipflow` runt
 
 ## Plan Handoff
 ### Scope for Planning
-- Update the Wails runtime title from `sipflow` to `TeleFlow`.
+- Update the Wails runtime title from `teleflow` to `TeleFlow`.
 - Confirm no other user-facing app-name metadata remains stale.
 
 ### Success Criteria
 - `main.go` sets the Wails app title to `TeleFlow`.
-- Search confirms no remaining stale `sipflow` user-facing app/window title reference.
+- Search confirms no remaining stale `teleflow` user-facing app/window title reference.
 - Existing internal module/import/storage identifiers remain unchanged.
 
 ### Non-Goals
@@ -49,7 +49,7 @@ Ensure the running Wails app displays `TeleFlow` instead of stale `sipflow` runt
 - None.
 
 ### Suggested Validation
-- `rg -n "Title:\\s+\"sipflow\"|tmp\\.erS3l8e2Pm|name\": \"sipflow\"|TeleFlow" main.go wails.json README.md docs/ARCHITECTURE.md`
+- `rg -n "Title:\\s+\"teleflow\"|tmp\\.erS3l8e2Pm|name\": \"teleflow\"|TeleFlow" main.go wails.json README.md docs/ARCHITECTURE.md`
 - `go test ./... -count=1`
 - `npm --prefix frontend run build`
 - `wails build -dryrun`

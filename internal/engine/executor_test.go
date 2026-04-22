@@ -16,8 +16,8 @@ import (
 	"github.com/emiago/sipgo/sip"
 	"github.com/emiago/sipgo/siptest"
 
-	"sipflow/internal/pkg/eventhandler"
-	"sipflow/internal/scenario"
+	"teleflow/internal/pkg/eventhandler"
+	"teleflow/internal/scenario"
 )
 
 // TestExecuteChain_BasicSuccess는 ExecuteChain의 기본 구조를 검증한다

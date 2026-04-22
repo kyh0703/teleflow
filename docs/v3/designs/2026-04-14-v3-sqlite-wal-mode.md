@@ -17,8 +17,8 @@ created_at: 2026-04-14T18:20:00+09:00
   - `docs/ARCHITECTURE.md`
 - Existing system facts:
   - `internal/scenario/repository.go`의 `NewRepository`는 현재 `file:%s?_pragma=foreign_keys(1)` DSN만 사용해 `journal_mode`를 지정하지 않는다.
-  - 실제 앱 DB 경로는 `app.go` 기준 `os.UserConfigDir()/sipflow/scenarios.db`다.
-  - 2026-04-14 기준 실제 로컬 DB `~/.config/sipflow/scenarios.db`에 `PRAGMA journal_mode;`를 조회하면 `delete`가 반환됐다.
+  - 실제 앱 DB 경로는 `app.go` 기준 `os.UserConfigDir()/teleflow/scenarios.db`다.
+  - 2026-04-14 기준 실제 로컬 DB `~/.config/teleflow/scenarios.db`에 `PRAGMA journal_mode;`를 조회하면 `delete`가 반환됐다.
   - `modernc.org/sqlite` driver source는 DSN `_pragma=journal_mode(WAL)` 패턴을 지원한다.
   - `internal/scenario/repository_test.go`에는 repository initialization regression을 추가할 수 있는 테스트 스위트가 이미 있다.
 - User brief:

@@ -1,7 +1,7 @@
 # TeleFlow Window Title
 
 ## Goal
-- Wails 런타임 window title에 남아 있는 `sipflow` 표시를 `TeleFlow`로 수정한다.
+- Wails 런타임 window title에 남아 있는 `teleflow` 표시를 `TeleFlow`로 수정한다.
 
 ## References
 - `docs/STATE.md`
@@ -28,11 +28,11 @@
   - `wails.json`
   - `docs/v3/designs/2026-04-22-v3-teleflow-window-title.md`
 - Checks:
-  - `rg -n "Title:\\s+\"sipflow\"|tmp\\.erS3l8e2Pm|name\": \"sipflow\"|TeleFlow" main.go wails.json README.md docs/ARCHITECTURE.md`
+  - `rg -n "Title:\\s+\"teleflow\"|tmp\\.erS3l8e2Pm|name\": \"teleflow\"|TeleFlow" main.go wails.json README.md docs/ARCHITECTURE.md`
   - `go test ./... -count=1`
   - `npm --prefix frontend run build`
   - `wails build -dryrun`
 - Parallel-safe: no
 
 ## Notes
-- `sipflow` Go module/import paths, app config directory, and existing localStorage/persist keys are internal compatibility identifiers and are intentionally outside this bug fix.
+- `teleflow` Go module/import paths, app config directory, and existing localStorage/persist keys are internal compatibility identifiers and are intentionally outside this bug fix.

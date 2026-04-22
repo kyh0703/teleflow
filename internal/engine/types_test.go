@@ -3,7 +3,7 @@ package engine
 import (
 	"testing"
 
-	"sipflow/internal/pkg/eventhandler"
+	"teleflow/internal/pkg/eventhandler"
 )
 
 func TestSupportedCommands(t *testing.T) {

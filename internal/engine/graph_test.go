@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"sipflow/internal/pkg/eventhandler"
+	"teleflow/internal/pkg/eventhandler"
 )
 
 // TestParseScenario_BasicTwoInstance tests 2-instance scenario with MakeCall + Incoming + Answer

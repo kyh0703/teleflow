@@ -8,7 +8,7 @@ import (
 	"github.com/go-audio/wav"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"sipflow/internal/logbridge"
+	"teleflow/internal/logbridge"
 )
 
 // MediaBinding provides frontend bindings for media operations

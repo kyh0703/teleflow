@@ -1,7 +1,7 @@
 # TeleFlow Release Name
 
 ## Goal
-- Wails 배포 산출물과 사용자-facing 제품명을 `TeleFlow`로 정리해 임시 output filename과 `sipflow` 표시를 제거한다.
+- Wails 배포 산출물과 사용자-facing 제품명을 `TeleFlow`로 정리해 임시 output filename과 `teleflow` 표시를 제거한다.
 
 ## References
 - `docs/STATE.md`
@@ -32,7 +32,7 @@
   - `frontend/src/main.tsx`
   - `go.mod`
 - Checks:
-  - `rg -n "SIPFLOW|SipFlow|sipflow|tmp\\.erS3l8e2Pm|TeleFlow" wails.json README.md docs/ARCHITECTURE.md frontend/src go.mod`
+  - `rg -n "TeleFlow|TeleFlow|teleflow|tmp\\.erS3l8e2Pm|TeleFlow" wails.json README.md docs/ARCHITECTURE.md frontend/src go.mod`
   - `git diff -- wails.json README.md docs/ARCHITECTURE.md`
 - Parallel-safe: no
 
@@ -52,5 +52,5 @@
 - Parallel-safe: no
 
 ## Notes
-- `go.mod` module name and existing `sipflow-*` localStorage/persist keys are compatibility/internal identifiers and should remain unchanged unless product-level migration is explicitly requested.
+- `go.mod` module name and existing `teleflow-*` localStorage/persist keys are compatibility/internal identifiers and should remain unchanged unless product-level migration is explicitly requested.
 - Existing unrelated dirty changes in the primary workspace must not be included in this feature commit.

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"sipflow/internal/pkg/eventhandler"
+	"teleflow/internal/pkg/eventhandler"
 )
 
 // FlowData는 프론트엔드에서 저장하는 JSON 구조를 파싱하기 위한 타입

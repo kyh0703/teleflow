@@ -18,7 +18,7 @@ root.render(
             defaultTheme="system"
             enableSystem
             disableTransitionOnChange
-            storageKey="sipflow-theme"
+            storageKey="teleflow-theme"
             themes={['light', 'dark']}
         >
             <I18nProvider>

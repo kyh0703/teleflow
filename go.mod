@@ -1,4 +1,4 @@
-module sipflow
+module teleflow
 
 go 1.24.0
 

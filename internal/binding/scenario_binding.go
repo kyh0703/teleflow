@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"sipflow/internal/logbridge"
-	"sipflow/internal/scenario"
+	"teleflow/internal/logbridge"
+	"teleflow/internal/scenario"
 )
 
 // ScenarioBinding provides frontend bindings for scenario persistence operations

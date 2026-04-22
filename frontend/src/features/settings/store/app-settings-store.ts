@@ -98,7 +98,7 @@ export const useAppSettingsStore = createPersistStore<AppSettingsStoreState>(
     },
   }),
   {
-    name: 'sipflow-app-settings',
+    name: 'teleflow-app-settings',
     version: 2,
     migrate: (persistedState, version) => {
       const state = (persistedState ?? {}) as {

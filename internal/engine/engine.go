@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/emiago/sipgo/sip"
-	"sipflow/internal/pkg/eventhandler"
-	"sipflow/internal/scenario"
+	"teleflow/internal/pkg/eventhandler"
+	"teleflow/internal/scenario"
 )
 
 // Engine는 시나리오 실행 엔진

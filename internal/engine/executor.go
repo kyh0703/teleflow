@@ -18,7 +18,7 @@ import (
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
 
-	"sipflow/internal/pkg/eventhandler"
+	"teleflow/internal/pkg/eventhandler"
 )
 
 func sessionKey(instanceID, callID string) string {

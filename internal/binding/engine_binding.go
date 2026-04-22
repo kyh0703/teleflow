@@ -6,8 +6,8 @@ import (
 
 	_ "github.com/emiago/diago" // SIP engine library - imported for dependency tracking
 
-	"sipflow/internal/engine"
-	"sipflow/internal/logbridge"
+	"teleflow/internal/engine"
+	"teleflow/internal/logbridge"
 )
 
 // EngineBinding provides frontend bindings for SIP engine operations

@@ -1,6 +1,6 @@
 # Local SIP Test Server
 
-이 디렉터리는 SIPFLOW 수동 검증용 로컬 SIP 서버를 제공합니다. 앱 코드와 분리된 runtime asset이며, Docker Compose로 독립 실행됩니다.
+이 디렉터리는 TeleFlow 수동 검증용 로컬 SIP 서버를 제공합니다. 앱 코드와 분리된 runtime asset이며, Docker Compose로 독립 실행됩니다.
 
 ## What It Provides
 
@@ -36,7 +36,7 @@ docker compose -f tools/local-sip-server/compose.yml down -v
 docker-compose -f tools/local-sip-server/compose.yml down -v
 ```
 
-## SIPFLOW Settings
+## TeleFlow Settings
 
 각 SIP Instance에 아래 값을 넣으면 됩니다.
 
@@ -60,7 +60,7 @@ docker-compose -f tools/local-sip-server/compose.yml down -v
 
 ### 1. Registration only
 
-- SIPFLOW에서 `1000`, `1001` 두 SIP Instance를 만든다.
+- TeleFlow에서 `1000`, `1001` 두 SIP Instance를 만든다.
 - 둘 다 위 표의 PBX 정보를 채운다.
 - 실행 후 Asterisk CLI 또는 `docker compose ... logs` / `docker-compose ... logs`에서 REGISTER가 보이는지 확인한다.
 
@@ -71,7 +71,7 @@ docker-compose -f tools/local-sip-server/compose.yml down -v
 - Caller 체인에서 `MakeCall(number=700)`을 사용한다.
 - Callee 체인에서 `INCOMING(number=1001)` 뒤 `Answer`를 연결한다.
 
-이 흐름은 Asterisk가 `700 -> 1001`로 재발신하므로, SIPFLOW의 registration + incoming path를 같이 검증할 수 있습니다.
+이 흐름은 Asterisk가 `700 -> 1001`로 재발신하므로, TeleFlow의 registration + incoming path를 같이 검증할 수 있습니다.
 
 ### 3. Media echo test
 
@@ -80,7 +80,7 @@ docker-compose -f tools/local-sip-server/compose.yml down -v
 
 ## Important Behavior Note
 
-SIPFLOW는 번호 기반 `MakeCall`을 source SIP Instance의 PBX 설정으로 해석합니다.  
+TeleFlow는 번호 기반 `MakeCall`을 source SIP Instance의 PBX 설정으로 해석합니다.  
 대상 번호가 다른 local SIP Instance DN과 일치해도 앱 내부 loopback URI로 PBX를 우회하지 않습니다.
 
 `600`, `700`, `701`, `702` 같은 helper extension은 PBX가 제공하는 echo/forward 시나리오를 검증할 때 사용하세요.

@@ -18,7 +18,7 @@ import (
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
 
-	"sipflow/internal/logbridge"
+	"teleflow/internal/logbridge"
 )
 
 var listenPacket = net.ListenPacket

@@ -8,7 +8,7 @@ created_at: 2026-04-22T11:00:13+09:00
 
 ## Goal
 
-Rename the Wails application and release output filename to `TeleFlow` so distribution artifacts and user-facing app naming are friendlier than `sipflow` or temporary filenames.
+Rename the Wails application and release output filename to `TeleFlow` so distribution artifacts and user-facing app naming are friendlier than `teleflow` or temporary filenames.
 
 ## Context / Inputs
 - Source docs:

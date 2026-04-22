@@ -17,7 +17,7 @@ import (
 	"github.com/emiago/diago"
 	"github.com/emiago/sipgo/sip"
 
-	"sipflow/internal/scenario"
+	"teleflow/internal/scenario"
 )
 
 // TestEventEmitter is a test implementation of EventEmitter

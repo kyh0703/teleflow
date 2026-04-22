@@ -3,7 +3,7 @@ package binding
 import (
 	"time"
 
-	"sipflow/internal/scenario"
+	"teleflow/internal/scenario"
 )
 
 type ScenarioDTO struct {

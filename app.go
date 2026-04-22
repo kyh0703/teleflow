@@ -6,9 +6,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"sipflow/internal/binding"
-	"sipflow/internal/engine"
-	"sipflow/internal/scenario"
+	"teleflow/internal/binding"
+	"teleflow/internal/engine"
+	"teleflow/internal/scenario"
 )
 
 // App struct
@@ -29,7 +29,7 @@ func NewApp() *App {
 		panic(fmt.Sprintf("failed to get user config dir: %v", err))
 	}
 
-	dbDir := filepath.Join(configDir, "sipflow")
+	dbDir := filepath.Join(configDir, "teleflow")
 	if err := os.MkdirAll(dbDir, 0755); err != nil {
 		panic(fmt.Sprintf("failed to create config directory: %v", err))
 	}
