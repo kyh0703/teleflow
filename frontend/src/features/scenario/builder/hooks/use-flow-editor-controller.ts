@@ -18,7 +18,7 @@ import {
   type OnNodesChange,
 } from '@xyflow/react';
 import { toast } from 'sonner';
-import { LoadScenario, SaveScenario } from '../../../../../wailsjs/go/binding/ScenarioBinding';
+import { LoadScenario, SaveScenario } from '../../../../../bindings/teleflow/internal/binding/scenariobinding';
 import { useUndoRedo, type FlowSnapshot } from '../hooks/use-undo-redo';
 import { stripStoredSipInstanceIds } from '../lib/instance-assignment';
 import { applyEventTimeoutDefaults } from '../lib/event-defaults';
@@ -287,11 +287,15 @@ export function useFlowEditorController(): FlowEditorContextValue {
       try {
         const scenario = await LoadScenario(currentScenarioId);
 
-        if (cancelled) {
-          return;
-        }
+	        if (cancelled) {
+	          return;
+	        }
 
-        loadFlowSnapshot(parseFlowJSON(scenario.flow_data));
+	        if (!scenario) {
+	          throw new Error('Scenario load returned no scenario.');
+	        }
+
+	        loadFlowSnapshot(parseFlowJSON(scenario.flow_data));
       } catch (error) {
         if (cancelled) {
           return;

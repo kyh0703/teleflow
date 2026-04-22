@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { toast } from 'sonner';
-import { SelectWAVFile } from '../../../../../../wailsjs/go/binding/MediaBinding';
+import { SelectWAVFile } from '../../../../../../bindings/teleflow/internal/binding/mediabinding';
 import {
   DEFAULT_PLAY_AUDIO_TIMEOUT,
   normalizePositiveMilliseconds,

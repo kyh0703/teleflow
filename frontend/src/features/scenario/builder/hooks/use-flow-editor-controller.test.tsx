@@ -13,7 +13,7 @@ const bindingMocks = vi.hoisted(() => ({
   saveScenario: vi.fn(),
 }));
 
-vi.mock('../../../../../wailsjs/go/binding/ScenarioBinding', () => ({
+vi.mock('../../../../../bindings/teleflow/internal/binding/scenariobinding', () => ({
   LoadScenario: bindingMocks.loadScenario,
   SaveScenario: bindingMocks.saveScenario,
 }));

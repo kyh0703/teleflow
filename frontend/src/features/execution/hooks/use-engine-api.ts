@@ -2,7 +2,7 @@ import {
   StartScenario,
   StopScenario,
   IsRunning,
-} from '../../../../wailsjs/go/binding/EngineBinding';
+} from '../../../../bindings/teleflow/internal/binding/enginebinding';
 
 /**
  * Hook providing typed wrappers around Wails EngineBinding calls

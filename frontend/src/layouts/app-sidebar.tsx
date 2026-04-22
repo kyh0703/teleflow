@@ -1,10 +1,12 @@
 import { Component, FolderTree, Settings, SquareTerminal } from 'lucide-react';
 import type { ComponentType } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { usePersistFlowSession } from '@/features/scenario/hooks/use-persist-flow-session';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
+import { GetAppVersion } from '../../bindings/teleflow/internal/binding/updatebinding';
 import {
   useWorkspaceConsoleOpen,
   useWorkspaceLastOpenedScenarioId,
@@ -43,6 +45,7 @@ function AppActionButton({
 }
 
 export function AppSidebar() {
+  const [appVersion, setAppVersion] = useState('');
   const location = useLocation();
   const navigate = useNavigate();
   const persistFlowSession = usePersistFlowSession();
@@ -53,6 +56,24 @@ export function AppSidebar() {
   const { isFlowRoot, isFlowScenarioRoute } = useCurrentFlowScenario();
   const { toggleConsole, toggleLeftPanel, setLeftPanel } = useWorkspacePanelActions();
   const isFlowWorkspace = isFlowRoot || isFlowScenarioRoute;
+
+  useEffect(() => {
+    let cancelled = false;
+    void GetAppVersion()
+      .then((version) => {
+        if (!cancelled) {
+          setAppVersion(version);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAppVersion('');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleNavigate = async (
     to: '/flow' | '/settings/general' | '/settings/sip'
@@ -136,6 +157,11 @@ export function AppSidebar() {
       </nav>
 
       <div className="mt-auto flex flex-col items-center gap-1.5">
+        {appVersion ? (
+          <div className="w-full truncate px-0.5 text-center text-[10px] font-medium leading-4 text-muted-foreground" title={`v${appVersion}`}>
+            v{appVersion}
+          </div>
+        ) : null}
         <AppActionButton
           label="Console"
           icon={SquareTerminal}

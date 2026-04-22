@@ -5,9 +5,11 @@ import (
 	"fmt"
 
 	_ "github.com/emiago/diago" // SIP engine library - imported for dependency tracking
+	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"teleflow/internal/engine"
 	"teleflow/internal/logbridge"
+	"teleflow/internal/version"
 )
 
 // EngineBinding provides frontend bindings for SIP engine operations
@@ -23,9 +25,9 @@ func NewEngineBinding(eng *engine.Engine) *EngineBinding {
 	}
 }
 
-// SetContext sets the Wails runtime context
-func (e *EngineBinding) SetContext(ctx context.Context) {
+func (e *EngineBinding) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	e.ctx = ctx
+	return nil
 }
 
 // Ping returns "pong" for connectivity testing
@@ -36,7 +38,7 @@ func (e *EngineBinding) Ping() string {
 
 // GetVersion returns the current version
 func (e *EngineBinding) GetVersion() string {
-	return "0.1.0"
+	return version.Version
 }
 
 // GetSupportedCommands returns backend-supported command names.

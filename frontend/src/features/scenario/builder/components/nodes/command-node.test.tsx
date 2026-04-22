@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CommandNode } from './command-node';
 
-vi.mock('../../../../../../wailsjs/go/binding/MediaBinding', () => ({
+vi.mock('../../../../../../bindings/teleflow/internal/binding/mediabinding', () => ({
   SelectWAVFile: vi.fn(),
 }));
 
@@ -219,7 +219,7 @@ describe('CommandNode', () => {
   });
 
   it('selects and clears the ringing early media file inline', async () => {
-    const { SelectWAVFile } = await import('../../../../../../wailsjs/go/binding/MediaBinding');
+    const { SelectWAVFile } = await import('../../../../../../bindings/teleflow/internal/binding/mediabinding');
     vi.mocked(SelectWAVFile).mockResolvedValue('/tmp/early-media.wav');
 
     render(

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 const eventActionLog = "scenario:action-log"
@@ -64,7 +64,9 @@ func Emit(ctx context.Context, level, message string, opts ...Option) {
 		opt(data)
 	}
 
-	runtime.EventsEmit(ctx, eventActionLog, data)
+	if app := application.Get(); app != nil {
+		app.Event.Emit(eventActionLog, data)
+	}
 }
 
 func EmitInfo(ctx context.Context, message string, opts ...Option) {
@@ -81,14 +83,18 @@ func EmitError(ctx context.Context, message string, opts ...Option) {
 
 func RuntimeInfo(ctx context.Context, message string, opts ...Option) {
 	if ctx != nil {
-		runtime.LogInfo(ctx, message)
+		if app := application.Get(); app != nil && app.Logger != nil {
+			app.Logger.Info(message)
+		}
 	}
 	EmitInfo(ctx, message, opts...)
 }
 
 func RuntimeWarning(ctx context.Context, message string, opts ...Option) {
 	if ctx != nil {
-		runtime.LogWarning(ctx, message)
+		if app := application.Get(); app != nil && app.Logger != nil {
+			app.Logger.Warn(message)
+		}
 	}
 	EmitWarning(ctx, message, opts...)
 }
@@ -99,7 +105,9 @@ func RuntimeError(ctx context.Context, message string, err error, opts ...Option
 		fullMessage = fmt.Sprintf("%s: %v", message, err)
 	}
 	if ctx != nil {
-		runtime.LogError(ctx, fullMessage)
+		if app := application.Get(); app != nil && app.Logger != nil {
+			app.Logger.Error(fullMessage)
+		}
 	}
 	EmitError(ctx, fullMessage, opts...)
 }
