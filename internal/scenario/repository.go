@@ -1,6 +1,7 @@
 package scenario
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"net/url"
@@ -8,12 +9,46 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	_ "modernc.org/sqlite"
+	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/sqlitedialect"
+	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
-// Repository provides CRUD operations for scenarios using SQLite
+type scenarioRecord struct {
+	bun.BaseModel `bun:"table:scenarios"`
+
+	ID        string    `bun:"id,pk"`
+	ProjectID string    `bun:"project_id,notnull"`
+	Name      string    `bun:"name,notnull"`
+	FlowData  string    `bun:"flow_data,notnull"`
+	CreatedAt time.Time `bun:"created_at"`
+	UpdatedAt time.Time `bun:"updated_at"`
+}
+
+func (s scenarioRecord) toScenario() *Scenario {
+	return &Scenario{
+		ID:        s.ID,
+		ProjectID: s.ProjectID,
+		Name:      s.Name,
+		FlowData:  s.FlowData,
+		CreatedAt: s.CreatedAt,
+		UpdatedAt: s.UpdatedAt,
+	}
+}
+
+func (s scenarioRecord) toListItem() ScenarioListItem {
+	return ScenarioListItem{
+		ID:        s.ID,
+		ProjectID: s.ProjectID,
+		Name:      s.Name,
+		CreatedAt: s.CreatedAt,
+		UpdatedAt: s.UpdatedAt,
+	}
+}
+
+// Repository provides CRUD operations for scenarios using Bun with SQLite.
 type Repository struct {
-	db *sql.DB
+	db *bun.DB
 }
 
 func sqliteDSN(dbPath string) string {
@@ -24,10 +59,12 @@ func sqliteDSN(dbPath string) string {
 
 	dsn := &url.URL{Scheme: "file", Path: path}
 	query := dsn.Query()
-	query.Add("_pragma", "foreign_keys(1)")
-	query.Add("_pragma", "journal_mode(WAL)")
-	query.Add("_pragma", "synchronous(NORMAL)")
-	query.Add("_pragma", "busy_timeout(5000)")
+	query.Set("cache", "shared")
+	query.Set("mode", "rwc")
+	query.Set("_busy_timeout", "5000")
+	query.Set("_foreign_keys", "1")
+	query.Set("_journal_mode", "WAL")
+	query.Set("_synchronous", "NORMAL")
 	dsn.RawQuery = query.Encode()
 	return dsn.String()
 }
@@ -35,13 +72,22 @@ func sqliteDSN(dbPath string) string {
 // NewRepository creates a new scenario repository with the given database path
 func NewRepository(dbPath string) (*Repository, error) {
 	dsn := sqliteDSN(dbPath)
-	db, err := sql.Open("sqlite", dsn)
+	sqldb, err := sql.Open(sqliteshim.ShimName, dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
+	sqldb.SetMaxOpenConns(1)
+	sqldb.SetMaxIdleConns(1)
+
+	db := bun.NewDB(sqldb, sqlitedialect.New())
 
 	repo := &Repository{db: db}
-	if err := repo.initTables(); err != nil {
+	ctx := context.Background()
+	if err := repo.configureSQLite(ctx); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := repo.initTables(ctx); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -49,31 +95,47 @@ func NewRepository(dbPath string) (*Repository, error) {
 	return repo, nil
 }
 
+func (r *Repository) configureSQLite(ctx context.Context) error {
+	statements := []string{
+		"PRAGMA foreign_keys = ON",
+		"PRAGMA journal_mode = WAL",
+		"PRAGMA synchronous = NORMAL",
+		"PRAGMA busy_timeout = 5000",
+	}
+
+	for _, statement := range statements {
+		if _, err := r.db.NewRaw(statement).Exec(ctx); err != nil {
+			return fmt.Errorf("failed to configure sqlite: %w", err)
+		}
+	}
+
+	return nil
+}
+
 // initTables creates the database schema and seeds default project
-func (r *Repository) initTables() error {
-	schema := `
-	CREATE TABLE IF NOT EXISTS projects (
-		id TEXT PRIMARY KEY,
-		name TEXT NOT NULL,
-		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-	);
+func (r *Repository) initTables(ctx context.Context) error {
+	statements := []string{
+		`CREATE TABLE IF NOT EXISTS projects (
+			id TEXT PRIMARY KEY,
+			name TEXT NOT NULL,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		)`,
+		`CREATE TABLE IF NOT EXISTS scenarios (
+			id TEXT PRIMARY KEY,
+			project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+			name TEXT NOT NULL,
+			flow_data TEXT NOT NULL DEFAULT '{}',
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		)`,
+		"INSERT OR IGNORE INTO projects (id, name) VALUES ('default', 'Default Project')",
+	}
 
-	CREATE TABLE IF NOT EXISTS scenarios (
-		id TEXT PRIMARY KEY,
-		project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-		name TEXT NOT NULL,
-		flow_data TEXT NOT NULL DEFAULT '{}',
-		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-	);
-
-	INSERT OR IGNORE INTO projects (id, name) VALUES ('default', 'Default Project');
-	`
-
-	_, err := r.db.Exec(schema)
-	if err != nil {
-		return fmt.Errorf("failed to initialize tables: %w", err)
+	for _, statement := range statements {
+		if _, err := r.db.NewRaw(statement).Exec(ctx); err != nil {
+			return fmt.Errorf("failed to initialize tables: %w", err)
+		}
 	}
 
 	return nil
@@ -84,35 +146,29 @@ func (r *Repository) CreateScenario(projectID, name string) (*Scenario, error) {
 	id := uuid.New().String()
 	now := time.Now()
 
-	query := `
-		INSERT INTO scenarios (id, project_id, name, flow_data, created_at, updated_at)
-		VALUES (?, ?, ?, '{}', ?, ?)
-	`
-
-	_, err := r.db.Exec(query, id, projectID, name, now, now)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create scenario: %w", err)
-	}
-
-	return &Scenario{
+	record := &scenarioRecord{
 		ID:        id,
 		ProjectID: projectID,
 		Name:      name,
 		FlowData:  "{}",
 		CreatedAt: now,
 		UpdatedAt: now,
-	}, nil
+	}
+	if _, err := r.db.NewInsert().Model(record).Exec(context.Background()); err != nil {
+		return nil, fmt.Errorf("failed to create scenario: %w", err)
+	}
+
+	return record.toScenario(), nil
 }
 
 // SaveScenario updates the flow data for an existing scenario
 func (r *Repository) SaveScenario(id, flowData string) error {
-	query := `
-		UPDATE scenarios
-		SET flow_data = ?, updated_at = ?
-		WHERE id = ?
-	`
-
-	result, err := r.db.Exec(query, flowData, time.Now(), id)
+	result, err := r.db.NewUpdate().
+		Model((*scenarioRecord)(nil)).
+		Set("flow_data = ?", flowData).
+		Set("updated_at = ?", time.Now()).
+		Where("id = ?", id).
+		Exec(context.Background())
 	if err != nil {
 		return fmt.Errorf("failed to save scenario: %w", err)
 	}
@@ -131,49 +187,32 @@ func (r *Repository) SaveScenario(id, flowData string) error {
 
 // LoadScenario retrieves a scenario by ID
 func (r *Repository) LoadScenario(id string) (*Scenario, error) {
-	query := `
-		SELECT id, project_id, name, flow_data, created_at, updated_at
-		FROM scenarios
-		WHERE id = ?
-	`
-
-	var s Scenario
-	err := r.db.QueryRow(query, id).Scan(
-		&s.ID, &s.ProjectID, &s.Name, &s.FlowData, &s.CreatedAt, &s.UpdatedAt,
-	)
-	if err != nil {
+	record := new(scenarioRecord)
+	if err := r.db.NewSelect().
+		Model(record).
+		Where("id = ?", id).
+		Scan(context.Background()); err != nil {
 		return nil, err
 	}
 
-	return &s, nil
+	return record.toScenario(), nil
 }
 
 // ListScenarios retrieves all scenarios for a project, ordered by updated_at DESC
 func (r *Repository) ListScenarios(projectID string) ([]ScenarioListItem, error) {
-	query := `
-		SELECT id, project_id, name, created_at, updated_at
-		FROM scenarios
-		WHERE project_id = ?
-		ORDER BY updated_at DESC
-	`
-
-	rows, err := r.db.Query(query, projectID)
-	if err != nil {
+	var records []scenarioRecord
+	if err := r.db.NewSelect().
+		Model(&records).
+		Column("id", "project_id", "name", "created_at", "updated_at").
+		Where("project_id = ?", projectID).
+		Order("updated_at DESC").
+		Scan(context.Background()); err != nil {
 		return nil, fmt.Errorf("failed to list scenarios: %w", err)
 	}
-	defer rows.Close()
 
-	scenarios := []ScenarioListItem{}
-	for rows.Next() {
-		var s ScenarioListItem
-		if err := rows.Scan(&s.ID, &s.ProjectID, &s.Name, &s.CreatedAt, &s.UpdatedAt); err != nil {
-			return nil, fmt.Errorf("failed to scan scenario: %w", err)
-		}
-		scenarios = append(scenarios, s)
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("error iterating scenarios: %w", err)
+	scenarios := make([]ScenarioListItem, 0, len(records))
+	for _, record := range records {
+		scenarios = append(scenarios, record.toListItem())
 	}
 
 	return scenarios, nil
@@ -181,9 +220,10 @@ func (r *Repository) ListScenarios(projectID string) ([]ScenarioListItem, error)
 
 // DeleteScenario removes a scenario by ID
 func (r *Repository) DeleteScenario(id string) error {
-	query := `DELETE FROM scenarios WHERE id = ?`
-
-	result, err := r.db.Exec(query, id)
+	result, err := r.db.NewDelete().
+		Model((*scenarioRecord)(nil)).
+		Where("id = ?", id).
+		Exec(context.Background())
 	if err != nil {
 		return fmt.Errorf("failed to delete scenario: %w", err)
 	}
@@ -202,13 +242,12 @@ func (r *Repository) DeleteScenario(id string) error {
 
 // RenameScenario updates the name of a scenario
 func (r *Repository) RenameScenario(id, newName string) error {
-	query := `
-		UPDATE scenarios
-		SET name = ?, updated_at = ?
-		WHERE id = ?
-	`
-
-	result, err := r.db.Exec(query, newName, time.Now(), id)
+	result, err := r.db.NewUpdate().
+		Model((*scenarioRecord)(nil)).
+		Set("name = ?", newName).
+		Set("updated_at = ?", time.Now()).
+		Where("id = ?", id).
+		Exec(context.Background())
 	if err != nil {
 		return fmt.Errorf("failed to rename scenario: %w", err)
 	}
