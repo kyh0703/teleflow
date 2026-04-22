@@ -3,8 +3,10 @@ package scenario
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/url"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -85,6 +87,34 @@ func TestSaveAndLoadScenario(t *testing.T) {
 
 	if loaded.Name != "Save Test" {
 		t.Errorf("expected name 'Save Test', got '%s'", loaded.Name)
+	}
+}
+
+func TestSaveScenarioNotFoundReturnsExplicitError(t *testing.T) {
+	tmpDir := t.TempDir()
+	dbPath := filepath.Join(tmpDir, "test.db")
+
+	repo, err := NewRepository(dbPath)
+	if err != nil {
+		t.Fatalf("failed to create repository: %v", err)
+	}
+	defer repo.Close()
+
+	err = repo.SaveScenario("missing-scenario", `{"nodes":[],"edges":[]}`)
+	if err == nil {
+		t.Fatal("expected missing scenario save to fail")
+	}
+
+	if !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("expected error to wrap sql.ErrNoRows, got %v", err)
+	}
+
+	if !strings.Contains(err.Error(), `scenario "missing-scenario" not found`) {
+		t.Fatalf("expected explicit scenario not found message, got %q", err.Error())
+	}
+
+	if strings.Contains(err.Error(), "sql: no rows in result set") {
+		t.Fatalf("expected save error not to expose raw sql no-row message, got %q", err.Error())
 	}
 }
 

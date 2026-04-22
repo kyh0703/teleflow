@@ -51,6 +51,22 @@ type Repository struct {
 	db *bun.DB
 }
 
+type scenarioNotFoundError struct {
+	id string
+}
+
+func (e scenarioNotFoundError) Error() string {
+	return fmt.Sprintf("scenario %q not found", e.id)
+}
+
+func (e scenarioNotFoundError) Unwrap() error {
+	return sql.ErrNoRows
+}
+
+func newScenarioNotFoundError(id string) error {
+	return scenarioNotFoundError{id: id}
+}
+
 func sqliteDSN(dbPath string) string {
 	path := filepath.ToSlash(dbPath)
 	if filepath.IsAbs(dbPath) && len(path) > 0 && path[0] != '/' {
@@ -141,6 +157,23 @@ func (r *Repository) initTables(ctx context.Context) error {
 	return nil
 }
 
+func checkScenarioMutationResult(result sql.Result, err error, id, failureMessage string) error {
+	if err != nil {
+		return fmt.Errorf("%s: %w", failureMessage, err)
+	}
+
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get rows affected: %w", err)
+	}
+
+	if rows == 0 {
+		return newScenarioNotFoundError(id)
+	}
+
+	return nil
+}
+
 // CreateScenario creates a new scenario with the given name
 func (r *Repository) CreateScenario(projectID, name string) (*Scenario, error) {
 	id := uuid.New().String()
@@ -168,21 +201,10 @@ func (r *Repository) SaveScenario(id, flowData string) error {
 		Set("flow_data = ?", flowData).
 		Set("updated_at = ?", time.Now()).
 		Where("id = ?", id).
+		Returning("NULL").
 		Exec(context.Background())
-	if err != nil {
-		return fmt.Errorf("failed to save scenario: %w", err)
-	}
 
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("failed to get rows affected: %w", err)
-	}
-
-	if rows == 0 {
-		return sql.ErrNoRows
-	}
-
-	return nil
+	return checkScenarioMutationResult(result, err, id, "failed to save scenario")
 }
 
 // LoadScenario retrieves a scenario by ID
@@ -223,21 +245,10 @@ func (r *Repository) DeleteScenario(id string) error {
 	result, err := r.db.NewDelete().
 		Model((*scenarioRecord)(nil)).
 		Where("id = ?", id).
+		Returning("NULL").
 		Exec(context.Background())
-	if err != nil {
-		return fmt.Errorf("failed to delete scenario: %w", err)
-	}
 
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("failed to get rows affected: %w", err)
-	}
-
-	if rows == 0 {
-		return sql.ErrNoRows
-	}
-
-	return nil
+	return checkScenarioMutationResult(result, err, id, "failed to delete scenario")
 }
 
 // RenameScenario updates the name of a scenario
@@ -247,21 +258,10 @@ func (r *Repository) RenameScenario(id, newName string) error {
 		Set("name = ?", newName).
 		Set("updated_at = ?", time.Now()).
 		Where("id = ?", id).
+		Returning("NULL").
 		Exec(context.Background())
-	if err != nil {
-		return fmt.Errorf("failed to rename scenario: %w", err)
-	}
 
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("failed to get rows affected: %w", err)
-	}
-
-	if rows == 0 {
-		return sql.ErrNoRows
-	}
-
-	return nil
+	return checkScenarioMutationResult(result, err, id, "failed to rename scenario")
 }
 
 // Close closes the database connection
