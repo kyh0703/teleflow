@@ -2,6 +2,7 @@ import { Component, FolderTree, Settings, SquareTerminal } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
+import appLogo from '@/assets/images/logo-universal.png';
 import { cn } from '@/lib/utils';
 import { usePersistFlowSession } from '@/features/scenario/hooks/use-persist-flow-session';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
@@ -116,6 +117,14 @@ export function AppSidebar() {
 
   return (
     <aside className="flex w-14 shrink-0 flex-col border-r border-sidebar-border bg-black/80 px-2 py-3 text-white backdrop-blur-xl [backdrop-filter:saturate(180%)_blur(20px)]">
+      <div className="flex h-10 items-center justify-center">
+        <img
+          src={appLogo}
+          alt="TeleFlow"
+          className="h-8 w-8 rounded-md object-contain"
+          draggable={false}
+        />
+      </div>
       <nav className="mt-1 flex flex-col gap-1.5">
         <AppActionButton
           label="Tree"
