@@ -45,10 +45,6 @@ vi.mock('@/components/modal/confirm-modal', () => ({
   showConfirmModal: vi.fn(),
 }))
 
-vi.mock('../../bindings/teleflow/internal/binding/updatebinding', () => ({
-  GetAppVersion: vi.fn().mockResolvedValue('0.1.0'),
-}))
-
 afterEach(() => {
   cleanup()
 })
@@ -63,44 +59,32 @@ describe('AppSidebar', () => {
     mocks.navigate.mockReset()
   })
 
-  it('keeps the sidebar status bar below the footer controls on flow routes', () => {
+  it('keeps the footer controls at the bottom on flow routes', () => {
     const { container } = render(<AppSidebar />)
 
     const aside = container.querySelector('aside')
     const footerGroup = aside?.lastElementChild as HTMLElement
-    const footerControls = footerGroup.firstElementChild as HTMLElement
     const consoleButton = screen.getByLabelText('Console')
     const settingsLink = screen.getByLabelText('Settings')
-    const statusBar = screen.getByLabelText('Application status')
 
-    expect(footerControls.firstElementChild).toBe(consoleButton)
-    expect(footerControls.lastElementChild).toBe(settingsLink)
-    expect(footerGroup.lastElementChild).toBe(statusBar)
+    expect(footerGroup.firstElementChild).toBe(consoleButton)
+    expect(footerGroup.lastElementChild).toBe(settingsLink)
+    expect(screen.queryByLabelText('Application status')).toBeNull()
   })
 
-  it('keeps the console and settings buttons above the status bar on settings routes', () => {
+  it('keeps only the console and settings buttons in the sidebar footer on settings routes', () => {
     mocks.pathname = '/settings/general'
 
     const { container } = render(<AppSidebar />)
 
     const aside = container.querySelector('aside')
     const footerGroup = aside?.lastElementChild as HTMLElement
-    const footerControls = footerGroup.firstElementChild as HTMLElement
 
     expect(screen.getByLabelText('Console')).toBeTruthy()
     expect(footerGroup.childElementCount).toBe(2)
-    expect(footerControls.firstElementChild).toBe(screen.getByLabelText('Console'))
-    expect(footerControls.lastElementChild).toBe(screen.getByLabelText('Settings'))
-    expect(footerGroup.lastElementChild).toBe(screen.getByLabelText('Application status'))
-  })
-
-  it('renders the app version and copyright in the status bar', async () => {
-    render(<AppSidebar />)
-
-    const statusBar = screen.getByLabelText('Application status')
-
-    expect(await screen.findByText('v0.1.0')).toBeTruthy()
-    expect(statusBar).toHaveTextContent('© TeleFlow')
+    expect(footerGroup.firstElementChild).toBe(screen.getByLabelText('Console'))
+    expect(footerGroup.lastElementChild).toBe(screen.getByLabelText('Settings'))
+    expect(screen.queryByText('v0.1.0')).toBeNull()
   })
 
   it('treats /flow root as an active workspace for the left panel buttons', () => {

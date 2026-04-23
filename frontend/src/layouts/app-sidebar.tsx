@@ -1,12 +1,10 @@
 import { Component, FolderTree, Settings, SquareTerminal } from 'lucide-react';
 import type { ComponentType } from 'react';
-import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { usePersistFlowSession } from '@/features/scenario/hooks/use-persist-flow-session';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
-import { GetAppVersion } from '../../bindings/teleflow/internal/binding/updatebinding';
 import {
   useWorkspaceConsoleOpen,
   useWorkspaceLastOpenedScenarioId,
@@ -14,8 +12,6 @@ import {
   useWorkspaceLeftPanel,
   useWorkspacePanelActions,
 } from './store/workspace-panel-store';
-
-const COPYRIGHT_LABEL = '© TeleFlow';
 
 function AppActionButton({
   label,
@@ -47,7 +43,6 @@ function AppActionButton({
 }
 
 export function AppSidebar() {
-  const [appVersion, setAppVersion] = useState('');
   const location = useLocation();
   const navigate = useNavigate();
   const persistFlowSession = usePersistFlowSession();
@@ -58,24 +53,6 @@ export function AppSidebar() {
   const { isFlowRoot, isFlowScenarioRoute } = useCurrentFlowScenario();
   const { toggleConsole, toggleLeftPanel, setLeftPanel } = useWorkspacePanelActions();
   const isFlowWorkspace = isFlowRoot || isFlowScenarioRoute;
-
-  useEffect(() => {
-    let cancelled = false;
-    void GetAppVersion()
-      .then((version) => {
-        if (!cancelled) {
-          setAppVersion(version);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setAppVersion('');
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const handleNavigate = async (
     to: '/flow' | '/settings/general' | '/settings/sip'
@@ -136,7 +113,6 @@ export function AppSidebar() {
 
   const isScenarioPanelActive = isFlowWorkspace && leftPanel === 'scenario';
   const isPalettePanelActive = isFlowWorkspace && leftPanel === 'palette';
-  const versionLabel = appVersion ? `v${appVersion}` : 'v-';
 
   return (
     <aside className="flex w-14 shrink-0 flex-col border-r border-sidebar-border bg-sidebar/95 px-2 py-3 backdrop-blur-sm">
@@ -159,31 +135,21 @@ export function AppSidebar() {
         />
       </nav>
 
-      <div className="mt-auto flex flex-col items-center gap-2">
-        <div className="flex flex-col items-center gap-1.5">
-          <AppActionButton
-            label="Console"
-            icon={SquareTerminal}
-            isActive={isConsoleOpen}
-            onClick={toggleConsole}
-          />
-          <AppActionButton
-            label="Settings"
-            icon={Settings}
-            isActive={location.pathname.startsWith('/settings')}
-            onClick={() => {
-              void handleNavigate('/settings/general');
-            }}
-          />
-        </div>
-        <div
-          aria-label="Application status"
-          title={`${versionLabel} · Copyright TeleFlow`}
-          className="flex w-full flex-col items-center gap-0.5 border-t border-sidebar-border/60 pt-1 text-center text-[9px] font-light leading-3 text-muted-foreground/70"
-        >
-          <span className="max-w-full truncate">{versionLabel}</span>
-          <span className="max-w-full truncate">{COPYRIGHT_LABEL}</span>
-        </div>
+      <div className="mt-auto flex flex-col items-center gap-1.5">
+        <AppActionButton
+          label="Console"
+          icon={SquareTerminal}
+          isActive={isConsoleOpen}
+          onClick={toggleConsole}
+        />
+        <AppActionButton
+          label="Settings"
+          icon={Settings}
+          isActive={location.pathname.startsWith('/settings')}
+          onClick={() => {
+            void handleNavigate('/settings/general');
+          }}
+        />
       </div>
     </aside>
   );

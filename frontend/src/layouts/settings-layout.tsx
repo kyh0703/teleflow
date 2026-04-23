@@ -98,7 +98,7 @@ export function SettingsLayout({ activeTab, children }: SettingsLayoutProps) {
   const isConsoleOpen = useWorkspaceConsoleOpen();
 
   return (
-    <div className="flex h-screen w-screen bg-background text-foreground">
+    <div className="flex h-full w-full bg-background text-foreground">
       <AppSidebar />
       <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
         {isConsoleOpen ? (
