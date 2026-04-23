@@ -1,4 +1,5 @@
 import type { CommandNode } from '../../types/scenario';
+import { commandHasPropertiesPanel } from '../../lib/command-number';
 import { CommandAssignmentProperties } from './command-assignment-properties';
 import { MuteTransferProperties } from './mute-transfer-properties';
 import { PlayAudioProperties } from './play-audio-properties';
@@ -10,6 +11,10 @@ interface CommandPropertiesProps {
 
 export function CommandProperties({ node, onUpdate }: CommandPropertiesProps) {
   const { data } = node;
+
+  if (!commandHasPropertiesPanel(data.command)) {
+    return null;
+  }
 
   return (
     <div className="space-y-4 nodrag">

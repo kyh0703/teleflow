@@ -143,10 +143,10 @@ describe('CommandProperties', () => {
     expect(onUpdate).toHaveBeenLastCalledWith({ consultCallId: 'consult-next' });
   });
 
-  it('keeps Ringing properties focused on assignment only', () => {
+  it('renders nothing for Ringing because its settings are inline on the node', () => {
     const onUpdate = vi.fn();
 
-    render(
+    const { container } = render(
       <CommandProperties
         node={{
           id: 'cmd-ringing',
@@ -161,7 +161,8 @@ describe('CommandProperties', () => {
       />
     );
 
-    expect(screen.getByText('Assigned Start Number')).toBeInTheDocument();
+    expect(container.firstChild).toBeNull();
+    expect(screen.queryByText('Assigned Start Number')).not.toBeInTheDocument();
     expect(screen.queryByText('Early Media File')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Select File' })).not.toBeInTheDocument();
   });

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
+import type { Edge, Node } from '@xyflow/react';
 import { ArrowUpDown, ChevronRight, Loader2, Pencil, Play, Square, SquarePen, Trash2 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -25,6 +26,8 @@ import {
   type ScenarioSaveStatus,
 } from '../store/scenario-store';
 import { useCurrentFlowScenario } from '../hooks/use-current-flow-scenario';
+import { usePbxInstances, type PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
+import { validateScenario, type ValidationError } from '../builder/lib/validation';
 import { useWorkspacePanelActions, useWorkspaceLastOpenedScenarioId } from '@/layouts/store/workspace-panel-store';
 import { toast } from 'sonner';
 
@@ -47,10 +50,88 @@ const SCENARIO_SORT_OPTIONS: Array<{ value: ScenarioSortMode; label: string }> =
   { value: 'created-asc', label: 'Created (Oldest)' },
 ];
 
+function getStringValue(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function isRegisterEnabled(data: Record<string, unknown>): boolean {
+  return data.register !== false;
+}
+
+function resolveEffectivePbxInstance(
+  data: Record<string, unknown>,
+  pbxInstances: PbxInstanceSettings[]
+): PbxInstanceSettings | null {
+  const selectedId = getStringValue(data.pbxInstanceId) || getStringValue(data.serverId);
+  const selectedInstance = selectedId
+    ? pbxInstances.find((instance) => instance.id === selectedId)
+    : undefined;
+
+  if (selectedInstance) {
+    return selectedInstance.host.trim() ? selectedInstance : null;
+  }
+
+  const configuredInstances = pbxInstances.filter((instance) => instance.host.trim());
+  return configuredInstances.length === 1 ? configuredInstances[0] : null;
+}
+
+function snapshotPbxForScenarioRun(
+  flowData: string,
+  pbxInstances: PbxInstanceSettings[]
+): { flowData: string; errors: ValidationError[] } {
+  const parsed = JSON.parse(flowData || '{}') as { nodes?: Node[]; edges?: Edge[] };
+  const nodes = Array.isArray(parsed.nodes) ? parsed.nodes : [];
+  const edges = Array.isArray(parsed.edges) ? parsed.edges : [];
+  const nodesWithPbxSnapshot = nodes.map((node) => {
+    if (node.type !== 'sipInstance') {
+      return node;
+    }
+
+    const nodeData = { ...node.data } as Record<string, unknown>;
+    const pbxInstance = resolveEffectivePbxInstance(nodeData, pbxInstances);
+    if (!pbxInstance) {
+      return node;
+    }
+
+    return {
+      ...node,
+      data: {
+        ...nodeData,
+        ...(isRegisterEnabled(nodeData)
+          ? nodeData.registerAuth
+            ? {}
+            : {
+                authId: undefined,
+                authPassword: undefined,
+              }
+          : {
+              registerAuth: undefined,
+              authId: undefined,
+              authPassword: undefined,
+            }),
+        pbxInstanceId: pbxInstance.id,
+        serverId: pbxInstance.id,
+        pbxHost: pbxInstance.host.trim(),
+        pbxPort: pbxInstance.port.trim(),
+        pbxTransport: pbxInstance.transport,
+        registerIntervalSeconds:
+          Number.parseInt(pbxInstance.registerInterval || '300', 10) || 300,
+      },
+    };
+  });
+  const errors = validateScenario(nodesWithPbxSnapshot, edges, { pbxInstances });
+
+  return {
+    flowData: JSON.stringify({ nodes: nodesWithPbxSnapshot, edges }),
+    errors,
+  };
+}
+
 export function ScenarioTree() {
   const api = useScenarioApi();
   const navigate = useNavigate();
   const persistFlowSession = usePersistFlowSession();
+  const pbxInstances = usePbxInstances();
   const { startScenario, stopScenario } = useEngineApi();
   const [scenarios, setScenarios] = useState<ScenarioListItem[]>([]);
   const [sortMode, setSortMode] = useState<ScenarioSortMode>(DEFAULT_SCENARIO_SORT_MODE);
@@ -207,9 +288,26 @@ export function ScenarioTree() {
         return;
       }
 
-      const didPersist = await persistFlowSession();
-      if (!didPersist) {
-        return;
+      if (scenario.id === currentScenarioId) {
+        const didPersist = await persistFlowSession({ force: true, validate: true });
+        if (!didPersist) {
+          return;
+        }
+      } else {
+        const didPersist = await persistFlowSession();
+        if (!didPersist) {
+          return;
+        }
+
+        const targetScenario = await api.loadScenario(scenario.id);
+        const prepared = snapshotPbxForScenarioRun(targetScenario.flow_data, pbxInstances);
+        if (prepared.errors.length > 0) {
+          toast.error('Required fields missing', {
+            description: prepared.errors[0].message,
+          });
+          return;
+        }
+        await api.saveScenario(scenario.id, prepared.flowData);
       }
 
       showExecutionLog();

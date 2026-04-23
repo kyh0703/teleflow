@@ -11,6 +11,7 @@ const state = {
   nodeStates: {} as Record<string, { nodeId: string; status: string; startedAt?: number; completedAt?: number }>,
   syncEdgeAnimations: vi.fn(),
   saveNow: vi.fn(),
+  validateAndNotify: vi.fn(),
   startScenario: vi.fn(),
   stopScenario: vi.fn(),
   showExecutionLog: vi.fn(),
@@ -172,6 +173,12 @@ vi.mock('../store/flow-editor-context', () => ({
   }),
 }));
 
+vi.mock('../hooks/use-validation', () => ({
+  useValidation: () => ({
+    validateAndNotify: state.validateAndNotify,
+  }),
+}));
+
 vi.mock('@/features/execution/store/execution-store', () => ({
   useExecutionActiveScenarioId: () => state.activeExecutionScenarioId,
   useExecutionNodeStates: () => state.nodeStates,
@@ -239,6 +246,8 @@ describe('Canvas default interaction', () => {
     state.syncEdgeAnimations.mockReset();
     state.saveNow.mockReset();
     state.saveNow.mockResolvedValue(undefined);
+    state.validateAndNotify.mockReset();
+    state.validateAndNotify.mockReturnValue(true);
     state.startScenario.mockReset();
     state.startScenario.mockResolvedValue(undefined);
     state.stopScenario.mockReset();
@@ -340,6 +349,7 @@ describe('Canvas default interaction', () => {
 
     await waitFor(() => {
       expect(state.saveNow).toHaveBeenCalledTimes(1);
+      expect(state.saveNow).toHaveBeenCalledWith({ force: true });
       expect(state.showExecutionLog).toHaveBeenCalledTimes(1);
       expect(state.resetExecution).toHaveBeenCalledTimes(1);
       expect(state.startScenario).toHaveBeenCalledWith('scenario-1');
@@ -366,6 +376,22 @@ describe('Canvas default interaction', () => {
     expect(state.startScenario).not.toHaveBeenCalled();
   });
 
+  it('does not start execution when validation fails', async () => {
+    state.validateAndNotify.mockReturnValue(false);
+
+    render(<Canvas />);
+
+    fireEvent.click(screen.getByTestId('canvas-toolbar-run'));
+
+    await waitFor(() => {
+      expect(state.validateAndNotify).toHaveBeenCalledTimes(1);
+    });
+    expect(state.saveNow).not.toHaveBeenCalled();
+    expect(state.showExecutionLog).not.toHaveBeenCalled();
+    expect(state.resetExecution).not.toHaveBeenCalled();
+    expect(state.startScenario).not.toHaveBeenCalled();
+  });
+
   it('starts execution without requiring a selected node', async () => {
     state.nodes = [
       { id: 'sip-1', type: 'sipInstance', data: { dn: '100' } },
@@ -379,6 +405,7 @@ describe('Canvas default interaction', () => {
 
     await waitFor(() => {
       expect(state.saveNow).toHaveBeenCalledTimes(1);
+      expect(state.saveNow).toHaveBeenCalledWith({ force: true });
     });
     expect(state.showExecutionLog).toHaveBeenCalledTimes(1);
     expect(state.resetExecution).toHaveBeenCalledTimes(1);

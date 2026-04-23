@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { validateInstanceAssignments, validateRequiredFields } from './validation';
+import {
+  validateInstanceAssignments,
+  validatePbxRequirements,
+  validateRequiredFields,
+} from './validation';
 
 describe('validateRequiredFields', () => {
   it('requires number for MakeCall and BlindTransfer', () => {
@@ -339,5 +343,170 @@ describe('validateInstanceAssignments', () => {
         }),
       ])
     );
+  });
+});
+
+describe('validatePbxRequirements', () => {
+  it('accepts a register-enabled Start node when one configured PBX can be used as the default', () => {
+    const errors = validatePbxRequirements(
+      [
+        {
+          id: 'start-1',
+          type: 'sipInstance',
+          position: { x: 0, y: 0 },
+          data: { label: '1000', dn: '1000', register: true },
+        },
+      ],
+      [],
+      {
+        pbxInstances: [
+          {
+            id: 'pbx-1',
+            host: '127.0.0.1',
+          },
+        ],
+      }
+    );
+
+    expect(errors).toEqual([]);
+  });
+
+  it('requires explicit PBX selection when multiple configured PBX endpoints exist', () => {
+    const errors = validatePbxRequirements(
+      [
+        {
+          id: 'start-1',
+          type: 'sipInstance',
+          position: { x: 0, y: 0 },
+          data: { label: '1000', dn: '1000', register: true },
+        },
+      ],
+      [],
+      {
+        pbxInstances: [
+          {
+            id: 'pbx-1',
+            host: '127.0.0.1',
+          },
+          {
+            id: 'pbx-2',
+            host: '192.0.2.10',
+          },
+        ],
+      }
+    );
+
+    expect(errors).toEqual([
+      expect.objectContaining({
+        nodeId: 'start-1',
+        message: 'Start 1000 requires PBX setting',
+      }),
+    ]);
+  });
+
+  it('identifies each Start node that still needs PBX when multiple starts are invalid', () => {
+    const errors = validatePbxRequirements(
+      [
+        {
+          id: 'start-1',
+          type: 'sipInstance',
+          position: { x: 0, y: 0 },
+          data: { label: '1000', dn: '1000', register: true },
+        },
+        {
+          id: 'start-2',
+          type: 'sipInstance',
+          position: { x: 0, y: 0 },
+          data: { label: '2000', dn: '2000', register: true },
+        },
+      ],
+      [],
+      {
+        pbxInstances: [
+          {
+            id: 'pbx-1',
+            host: '127.0.0.1',
+          },
+          {
+            id: 'pbx-2',
+            host: '192.0.2.10',
+          },
+        ],
+      }
+    );
+
+    expect(errors).toEqual([
+      expect.objectContaining({
+        nodeId: 'start-1',
+        message: 'Start 1000 requires PBX setting',
+      }),
+      expect.objectContaining({
+        nodeId: 'start-2',
+        message: 'Start 2000 requires PBX setting',
+      }),
+    ]);
+  });
+
+  it('accepts an explicitly selected PBX even when multiple PBX endpoints exist', () => {
+    const errors = validatePbxRequirements(
+      [
+        {
+          id: 'start-1',
+          type: 'sipInstance',
+          position: { x: 0, y: 0 },
+          data: {
+            label: '1000',
+            dn: '1000',
+            register: true,
+            pbxInstanceId: 'pbx-2',
+          },
+        },
+      ],
+      [],
+      {
+        pbxInstances: [
+          {
+            id: 'pbx-1',
+            host: '127.0.0.1',
+          },
+          {
+            id: 'pbx-2',
+            host: '192.0.2.10',
+          },
+        ],
+      }
+    );
+
+    expect(errors).toEqual([]);
+  });
+
+  it('requires a PBX setting for PBX-routed outbound commands', () => {
+    const errors = validatePbxRequirements(
+      [
+        {
+          id: 'start-1',
+          type: 'sipInstance',
+          position: { x: 0, y: 0 },
+          data: { label: '1000', dn: '1000', register: false },
+        },
+        {
+          id: 'make-call',
+          type: 'command',
+          position: { x: 0, y: 0 },
+          data: { command: 'MakeCall', number: '1001' },
+        },
+      ],
+      [{ id: 'start-1-make-call', source: 'start-1', target: 'make-call' }],
+      {
+        pbxInstances: [],
+      }
+    );
+
+    expect(errors).toEqual([
+      expect.objectContaining({
+        nodeId: 'start-1',
+        message: 'Start 1000 requires PBX setting',
+      }),
+    ]);
   });
 });

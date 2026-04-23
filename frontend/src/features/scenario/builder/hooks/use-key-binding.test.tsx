@@ -6,6 +6,7 @@ const mocks = {
   saveNow: vi.fn(),
   undo: vi.fn(),
   redo: vi.fn(),
+  validateAndNotify: vi.fn(),
 };
 
 function TestHarness() {
@@ -64,7 +65,7 @@ vi.mock('./use-shortcut', () => ({
 
 vi.mock('./use-validation', () => ({
   useValidation: () => ({
-    validateAndNotify: vi.fn(),
+    validateAndNotify: mocks.validateAndNotify,
   }),
 }));
 
@@ -80,6 +81,8 @@ describe('useKeyBinding shortcuts', () => {
     mocks.saveNow.mockReset();
     mocks.undo.mockReset();
     mocks.redo.mockReset();
+    mocks.validateAndNotify.mockReset();
+    mocks.validateAndNotify.mockReturnValue(true);
 
     render(<TestHarness />);
 
@@ -92,6 +95,23 @@ describe('useKeyBinding shortcuts', () => {
 
   it('runs save on ctrl+s', () => {
     mocks.saveNow.mockReset();
+    mocks.validateAndNotify.mockReset();
+    mocks.validateAndNotify.mockReturnValue(true);
+
+    render(<TestHarness />);
+
+    fireEvent.keyDown(screen.getByLabelText('editor-input'), {
+      key: 's',
+      ctrlKey: true,
+    });
+
+    expect(mocks.saveNow).toHaveBeenCalledTimes(1);
+  });
+
+  it('still saves drafts on ctrl+s when validation fails', () => {
+    mocks.saveNow.mockReset();
+    mocks.validateAndNotify.mockReset();
+    mocks.validateAndNotify.mockReturnValue(false);
 
     render(<TestHarness />);
 

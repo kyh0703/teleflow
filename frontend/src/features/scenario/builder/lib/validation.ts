@@ -2,12 +2,25 @@ import type { Node, Edge } from '@xyflow/react';
 import { resolveInstanceAssignments } from './instance-assignment';
 import { isRejectCommand } from './command-number';
 import { normalizeEventName } from './event-label';
-import { normalizeIncomingMatchMode, START_NODE_TITLE } from '../types/scenario';
+import {
+  isDefaultStartNodeLabel,
+  normalizeIncomingMatchMode,
+  START_NODE_TITLE,
+} from '../types/scenario';
 
 export interface ValidationError {
   type: 'cycle' | 'isolated' | 'required-field' | 'instance-assignment';
   nodeId?: string;
   message: string;
+}
+
+export interface ValidationPbxInstance {
+  id: string;
+  host: string;
+}
+
+export interface ScenarioValidationOptions {
+  pbxInstances?: ValidationPbxInstance[];
 }
 
 /**
@@ -324,16 +337,113 @@ export function validateRequiredFields(nodes: Node[]): ValidationError[] {
   return errors;
 }
 
+function getStringValue(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function hasEffectivePbx(data: Record<string, unknown>, options: ScenarioValidationOptions): boolean {
+  if (getStringValue(data.pbxHost)) {
+    return true;
+  }
+
+  const selectedId = getStringValue(data.pbxInstanceId) || getStringValue(data.serverId);
+  const pbxInstances = options.pbxInstances ?? [];
+  const selectedInstance = selectedId
+    ? pbxInstances.find((instance) => instance.id === selectedId)
+    : undefined;
+
+  if (selectedInstance) {
+    return Boolean(selectedInstance.host.trim());
+  }
+
+  return pbxInstances.filter((instance) => instance.host.trim()).length === 1;
+}
+
+function isRegisterEnabled(data: Record<string, unknown>): boolean {
+  return data.register !== false;
+}
+
+function isPbxRoutedCommand(node: Node): boolean {
+  if (node.type !== 'command') {
+    return false;
+  }
+
+  const data = node.data as Record<string, unknown>;
+  const command = getStringValue(data.command);
+  const number = getStringValue(data.number);
+
+  return (command === 'MakeCall' || command === 'BlindTransfer') && number !== '';
+}
+
+function getStartNodeReference(node: Node): string | null {
+  const data = node.data as Record<string, unknown>;
+  const dn = getStringValue(data.dn);
+  if (dn) {
+    return `${START_NODE_TITLE} ${dn}`;
+  }
+
+  const label = getStringValue(data.label);
+  if (label && !isDefaultStartNodeLabel(label)) {
+    return `${START_NODE_TITLE} ${label}`;
+  }
+
+  return null;
+}
+
+function getPbxRequiredMessage(node: Node): string {
+  const startNodeReference = getStartNodeReference(node);
+  return `${startNodeReference ?? START_NODE_TITLE} requires PBX setting`;
+}
+
+export function validatePbxRequirements(
+  nodes: Node[],
+  edges: Edge[],
+  options: ScenarioValidationOptions = {}
+): ValidationError[] {
+  const { assignedInstanceIds } = resolveInstanceAssignments(nodes, edges);
+  const instanceIdsRequiringPbx = new Set<string>();
+
+  nodes.forEach((node) => {
+    if (node.type === 'sipInstance' && isRegisterEnabled(node.data as Record<string, unknown>)) {
+      instanceIdsRequiringPbx.add(node.id);
+      return;
+    }
+
+    if (isPbxRoutedCommand(node)) {
+      const assignedInstanceId = assignedInstanceIds.get(node.id);
+      if (assignedInstanceId) {
+        instanceIdsRequiringPbx.add(assignedInstanceId);
+      }
+    }
+  });
+
+  const missingPbxNodes = nodes
+    .filter((node) => node.type === 'sipInstance' && instanceIdsRequiringPbx.has(node.id))
+    .filter((node) => !hasEffectivePbx(node.data as Record<string, unknown>, options));
+
+  return missingPbxNodes
+    .map((node) => ({
+      type: 'required-field',
+      nodeId: node.id,
+      message: getPbxRequiredMessage(node),
+    }));
+}
+
 /**
  * Run all validation checks and return combined errors.
  */
-export function validateScenario(nodes: Node[], edges: Edge[]): ValidationError[] {
+export function validateScenario(
+  nodes: Node[],
+  edges: Edge[],
+  options: ScenarioValidationOptions = {}
+): ValidationError[] {
   const errors: ValidationError[] = [];
 
   errors.push(...detectCycles(nodes, edges));
   errors.push(...detectIsolatedNodes(nodes, edges));
   errors.push(...validateInstanceAssignments(nodes, edges));
   errors.push(...validateRequiredFields(nodes));
+  errors.push(...validatePbxRequirements(nodes, edges, options));
 
   return errors;
 }
