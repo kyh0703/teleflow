@@ -72,6 +72,16 @@ describe('AppSidebar', () => {
     expect(screen.queryByLabelText('Application status')).toBeNull()
   })
 
+  it('uses a light app chrome rail in light mode and reserves the black rail for dark mode', () => {
+    const { container } = render(<AppSidebar />)
+
+    const aside = container.querySelector('aside')
+
+    expect(aside).toHaveClass('bg-[#f5f5f7]', 'text-[#1d1d1f]', 'dark:bg-black/80')
+    expect(aside).not.toHaveClass('bg-black/80')
+    expect(screen.getByLabelText('Console')).toHaveClass('text-[#6e6e73]', 'dark:text-white/58')
+  })
+
   it('keeps only the console and settings buttons in the sidebar footer on settings routes', () => {
     mocks.pathname = '/settings/general'
 

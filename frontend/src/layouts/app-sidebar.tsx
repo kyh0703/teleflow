@@ -34,7 +34,7 @@ function AppActionButton({
         'mx-auto flex h-9 w-9 items-center justify-center rounded-lg border transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-out motion-safe:hover:-translate-y-0.5',
         isActive
           ? 'border-transparent bg-primary text-white shadow-[0_10px_24px_rgba(0,113,227,0.28)]'
-          : 'border-transparent text-white/58 hover:border-white/10 hover:bg-white/12 hover:text-white'
+          : 'border-transparent text-[#6e6e73] hover:border-black/10 hover:bg-[#e8e8ed] hover:text-[#1d1d1f] dark:text-white/58 dark:hover:border-white/10 dark:hover:bg-white/12 dark:hover:text-white'
       )}
     >
       <Icon className="h-4 w-4" />
@@ -115,7 +115,7 @@ export function AppSidebar() {
   const isPalettePanelActive = isFlowWorkspace && leftPanel === 'palette';
 
   return (
-    <aside className="flex w-14 shrink-0 flex-col border-r border-sidebar-border bg-black/80 px-2 py-3 text-white backdrop-blur-xl [backdrop-filter:saturate(180%)_blur(20px)]">
+    <aside className="flex w-14 shrink-0 flex-col border-r border-border bg-[#f5f5f7] px-2 py-3 text-[#1d1d1f] backdrop-blur-xl [backdrop-filter:saturate(180%)_blur(20px)] dark:border-sidebar-border dark:bg-black/80 dark:text-white">
       <nav className="mt-1 flex flex-col gap-1.5">
         <AppActionButton
           label="Tree"
