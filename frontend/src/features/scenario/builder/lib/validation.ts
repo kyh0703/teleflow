@@ -2,7 +2,11 @@ import type { Node, Edge } from '@xyflow/react';
 import { resolveInstanceAssignments } from './instance-assignment';
 import { isRejectCommand } from './command-number';
 import { normalizeEventName } from './event-label';
-import { normalizeIncomingMatchMode, START_NODE_TITLE } from '../types/scenario';
+import {
+  isDefaultStartNodeLabel,
+  normalizeIncomingMatchMode,
+  START_NODE_TITLE,
+} from '../types/scenario';
 
 export interface ValidationError {
   type: 'cycle' | 'isolated' | 'required-field' | 'instance-assignment';
@@ -371,6 +375,26 @@ function isPbxRoutedCommand(node: Node): boolean {
   return (command === 'MakeCall' || command === 'BlindTransfer') && number !== '';
 }
 
+function getStartNodeReference(node: Node): string | null {
+  const data = node.data as Record<string, unknown>;
+  const dn = getStringValue(data.dn);
+  if (dn) {
+    return `${START_NODE_TITLE} ${dn}`;
+  }
+
+  const label = getStringValue(data.label);
+  if (label && !isDefaultStartNodeLabel(label)) {
+    return `${START_NODE_TITLE} ${label}`;
+  }
+
+  return null;
+}
+
+function getPbxRequiredMessage(node: Node): string {
+  const startNodeReference = getStartNodeReference(node);
+  return `${startNodeReference ?? START_NODE_TITLE} requires PBX setting`;
+}
+
 export function validatePbxRequirements(
   nodes: Node[],
   edges: Edge[],
@@ -393,13 +417,15 @@ export function validatePbxRequirements(
     }
   });
 
-  return nodes
+  const missingPbxNodes = nodes
     .filter((node) => node.type === 'sipInstance' && instanceIdsRequiringPbx.has(node.id))
-    .filter((node) => !hasEffectivePbx(node.data as Record<string, unknown>, options))
+    .filter((node) => !hasEffectivePbx(node.data as Record<string, unknown>, options));
+
+  return missingPbxNodes
     .map((node) => ({
       type: 'required-field',
       nodeId: node.id,
-      message: `${START_NODE_TITLE} requires PBX setting`,
+      message: getPbxRequiredMessage(node),
     }));
 }
 
