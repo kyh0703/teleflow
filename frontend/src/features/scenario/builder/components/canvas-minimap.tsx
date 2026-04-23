@@ -6,18 +6,18 @@ type CanvasMinimapProps = {
 
 const LIGHT_MINIMAP_STYLE = {
   bgColor: 'transparent',
-  maskColor: 'rgba(255, 255, 255, 0.08)',
-  maskStrokeColor: 'rgba(71, 85, 105, 0.28)',
-  nodeColor: '#cbd5e1',
-  nodeStrokeColor: '#94a3b8',
+  maskColor: 'rgba(255, 255, 255, 0.18)',
+  maskStrokeColor: 'rgba(0, 0, 0, 0.16)',
+  nodeColor: '#d2d2d7',
+  nodeStrokeColor: '#6e6e73',
 };
 
 const DARK_MINIMAP_STYLE = {
   bgColor: 'transparent',
-  maskColor: 'rgba(15, 23, 42, 0.38)',
-  maskStrokeColor: 'rgba(148, 163, 184, 0.24)',
-  nodeBaseColor: '#475569',
-  nodeBaseStrokeColor: '#94a3b8',
+  maskColor: 'rgba(0, 0, 0, 0.42)',
+  maskStrokeColor: 'rgba(255, 255, 255, 0.22)',
+  nodeBaseColor: '#3a3a3c',
+  nodeBaseStrokeColor: '#86868b',
 };
 
 function getMiniMapNodeColor(node: Node, resolvedTheme?: string) {
@@ -25,11 +25,11 @@ function getMiniMapNodeColor(node: Node, resolvedTheme?: string) {
 
   switch (node.type) {
     case 'sipInstance':
-      return isDark ? '#526274' : '#dbeafe';
+      return isDark ? '#3a3a3c' : '#ffffff';
     case 'command':
-      return isDark ? '#655d72' : '#ede9fe';
+      return isDark ? '#424245' : '#ededf2';
     case 'event':
-      return isDark ? '#506b63' : '#dcfce7';
+      return isDark ? '#303033' : '#f5f5f7';
     default:
       return isDark ? DARK_MINIMAP_STYLE.nodeBaseColor : LIGHT_MINIMAP_STYLE.nodeColor;
   }
@@ -40,11 +40,11 @@ function getMiniMapNodeStrokeColor(node: Node, resolvedTheme?: string) {
 
   switch (node.type) {
     case 'sipInstance':
-      return isDark ? '#6f849b' : '#bfdbfe';
+      return isDark ? '#86868b' : '#d2d2d7';
     case 'command':
-      return isDark ? '#877d98' : '#ddd6fe';
+      return isDark ? '#a1a1a6' : '#c7c7cc';
     case 'event':
-      return isDark ? '#749289' : '#bbf7d0';
+      return isDark ? '#6e6e73' : '#d2d2d7';
     default:
       return isDark ? DARK_MINIMAP_STYLE.nodeBaseStrokeColor : LIGHT_MINIMAP_STYLE.nodeStrokeColor;
   }

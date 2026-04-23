@@ -140,7 +140,7 @@ describe('ExecutionLog', () => {
 
     render(<ExecutionLog />)
 
-    expect(screen.getByText('LIB')).toHaveClass('bg-orange-500/15', 'text-orange-700')
-    expect(screen.getByText('SIP')).toHaveClass('bg-violet-500/15', 'text-violet-700')
+    expect(screen.getByText('LIB')).toHaveClass('bg-[#ededf2]', 'text-[#6e6e73]')
+    expect(screen.getByText('SIP')).toHaveClass('bg-primary/[0.10]', 'text-[var(--accent-text)]')
   })
 })

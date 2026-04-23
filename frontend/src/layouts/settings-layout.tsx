@@ -19,17 +19,17 @@ function SettingsTabLink({
     <Link
       to={to}
       activeOptions={{ exact: true }}
-      className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-sm font-medium transition-colors"
+      className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium transition-colors"
       activeProps={{
         className: cn(
-          'flex w-full items-center gap-2 rounded-md px-2 py-2 text-sm font-medium transition-colors',
+          'flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium transition-colors',
           'bg-primary text-primary-foreground'
         ),
       }}
       inactiveProps={{
         className: cn(
-          'flex w-full items-center gap-2 rounded-md px-2 py-2 text-sm font-medium transition-colors',
-          'text-muted-foreground hover:bg-muted hover:text-foreground'
+          'flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium transition-colors',
+          'text-muted-foreground hover:bg-white hover:text-foreground dark:hover:bg-white/10 dark:hover:text-white'
         ),
       }}
     >
@@ -50,13 +50,13 @@ function SettingsWorkspace({ activeTab, children }: SettingsWorkspaceProps) {
 
   return (
     <div className="flex h-full flex-col bg-background">
-      <div className="flex h-9 items-center px-4">
-        <span className="text-xs font-medium">{copy.title}</span>
+      <div className="flex h-9 items-center bg-card px-4 dark:bg-black">
+        <span className="text-xs font-semibold text-foreground">{copy.title}</span>
       </div>
       <Separator />
 
       <div className="flex min-h-0 flex-1">
-        <aside className="flex w-44 shrink-0 flex-col bg-muted/20 p-2.5">
+        <aside className="flex w-44 shrink-0 flex-col bg-[#f5f5f7] p-2.5 dark:bg-[#1d1d1f]">
           <div className="space-y-1">
             <SettingsTabLink label={copy.tabs.general} to="/settings/general" />
             <SettingsTabLink label={copy.tabs.sip} to="/settings/sip" />
@@ -67,7 +67,7 @@ function SettingsWorkspace({ activeTab, children }: SettingsWorkspaceProps) {
         <section className="flex min-h-0 flex-1 flex-col bg-background">
           {activeTab === null ? (
             <div className="flex h-full items-center justify-center px-6">
-              <div className="rounded-2xl border border-dashed border-border bg-card px-6 py-10 text-sm text-muted-foreground shadow-sm">
+              <div className="rounded-lg border border-dashed border-border bg-card px-6 py-10 text-sm text-muted-foreground">
                 {copy.emptySelection}
               </div>
             </div>

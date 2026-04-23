@@ -238,7 +238,7 @@ export function Canvas() {
   };
 
   // Keep the canvas visually quiet so nodes stand out.
-  const backgroundColor = resolvedTheme === 'dark' ? '#334155' : '#e5e7eb';
+  const backgroundColor = resolvedTheme === 'dark' ? '#3a3a3c' : '#d2d2d7';
 
   const handleSave = async () => {
     if (!currentScenarioId) {
@@ -300,7 +300,7 @@ export function Canvas() {
       id="xyflow"
       ref={shortcutTargetRef}
       tabIndex={0}
-      className="relative h-full outline-none"
+      className="relative h-full bg-[#f5f5f7] outline-none dark:bg-black"
       onMouseDownCapture={() => shortcutTargetRef.current?.focus()}
     >
       <ReactFlow

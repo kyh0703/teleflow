@@ -36,7 +36,7 @@ function Modal({
           </DialogHeader>
         )}
         <div className="w-full">
-          <Suspense fallback={<Spinner className="text-primary size-8" />}>
+          <Suspense fallback={<Spinner className="text-[var(--accent-text)] size-8" />}>
             {children}
           </Suspense>
         </div>

@@ -24,11 +24,11 @@ function SettingsSelectCard({
   control: React.ReactNode;
 }) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm dark:border-white/5 dark:bg-[#20222b]">
+    <div className="overflow-hidden rounded-lg border border-border bg-card dark:bg-[#242426]">
       <div className="px-5 py-5">
         <div className="flex flex-col items-start gap-4 sm:flex-row sm:justify-between">
           <div className="min-w-0 flex-1 space-y-1.5 text-left">
-            <h3 className="text-base font-semibold tracking-tight text-foreground">{title}</h3>
+            <h3 className="text-base font-semibold text-foreground">{title}</h3>
             <p className="text-xs leading-5 text-muted-foreground">{description}</p>
           </div>
           <div className="w-full shrink-0 sm:w-40">{control}</div>
@@ -56,14 +56,14 @@ function ThemeSelect({
   };
 }) {
   if (!mounted) {
-    return <div className="h-9 rounded-md border border-border/70 bg-muted/40 dark:border-white/10 dark:bg-white/5" />;
+    return <div className="h-9 rounded-lg border border-border bg-[#fafafc] dark:bg-[#2a2a2d]" />;
   }
 
   return (
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger
         aria-label={label}
-        className="border-border/70 bg-background/80 text-sm font-medium shadow-none dark:border-white/10 dark:bg-[#262935]"
+        className="border-border bg-[#fafafc] text-sm font-medium shadow-none dark:bg-[#2a2a2d]"
       >
         <SelectValue />
       </SelectTrigger>
@@ -105,14 +105,14 @@ function LanguageSelect({
   options: Record<AppLocale, string>;
 }) {
   if (!mounted) {
-    return <div className="h-9 rounded-md border border-border/70 bg-muted/40 dark:border-white/10 dark:bg-white/5" />;
+    return <div className="h-9 rounded-lg border border-border bg-[#fafafc] dark:bg-[#2a2a2d]" />;
   }
 
   return (
     <Select value={value} onValueChange={(nextValue) => onChange(nextValue as AppLocale)}>
       <SelectTrigger
         aria-label={label}
-        className="border-border/70 bg-background/80 text-sm font-medium shadow-none dark:border-white/10 dark:bg-[#262935]"
+        className="border-border bg-[#fafafc] text-sm font-medium shadow-none dark:bg-[#2a2a2d]"
       >
         <SelectValue />
       </SelectTrigger>
@@ -147,7 +147,7 @@ export function SettingsGeneralPage() {
   return (
     <div className="space-y-6 p-6">
       <section className="space-y-4">
-        <h2 className="text-xl font-bold tracking-tight text-foreground">{copy.sectionTitle}</h2>
+        <h2 className="text-xl font-semibold text-foreground">{copy.sectionTitle}</h2>
 
         <SettingsSelectCard
           title={copy.themeTitle}

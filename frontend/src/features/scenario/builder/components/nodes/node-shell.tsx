@@ -27,13 +27,13 @@ function getStatusBadge(status: NodeStatus) {
     case 'completed':
       return {
         label: 'Done',
-        className: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+        className: 'border-primary/20 bg-primary/[0.08] text-[var(--accent-text)]',
       };
     case 'failed':
     case 'error':
       return {
         label: 'Issue',
-        className: 'border-rose-200 bg-rose-50 text-rose-700',
+        className: 'border-[#ffd0c7] bg-[#fff1ee] text-[#7a1f15] dark:border-[#7a1f15] dark:bg-[#2a1715] dark:text-[#ffb4a8]',
       };
     default:
       return null;
@@ -43,21 +43,21 @@ function getStatusBadge(status: NodeStatus) {
 function getRingClassName(status: NodeStatus) {
   switch (status) {
     case 'running':
-      return 'ring-2 ring-amber-200';
+      return 'ring-2 ring-[#d2d2d7] dark:ring-white/18';
     case 'completed':
-      return 'ring-2 ring-emerald-200';
+      return 'ring-2 ring-primary/20';
     case 'failed':
     case 'error':
-      return 'ring-2 ring-rose-200';
+      return 'ring-2 ring-destructive/20';
     default:
       return '';
   }
 }
 
 const invisibleHandleClassName =
-  '!h-3 !w-3 !rounded-full !border-0 !bg-slate-500 transition-colors';
+  '!h-3 !w-3 !rounded-full !border-0 !bg-[#6e6e73] transition-colors';
 const selectedShellClassName =
-  'border-dashed border-primary/55 bg-primary/[0.08] ring-2 ring-primary/20 dark:border-primary/45 dark:bg-primary/12 dark:ring-primary/30';
+  'border-primary/55 bg-primary/[0.08] ring-2 ring-primary/20 dark:border-primary/50 dark:bg-primary/12 dark:ring-primary/30';
 
 export function NodeShell({
   nodeId,
@@ -82,11 +82,11 @@ export function NodeShell({
   const toneTheme = tone ? NODE_CATEGORY_THEMES[tone] : null;
   const targetHandleClassName = cn(
     invisibleHandleClassName,
-    isTarget && '!bg-blue-500'
+    isTarget && '!bg-primary'
   );
   const sourceHandleClassName = cn(
     invisibleHandleClassName,
-    isSourceNode && '!bg-slate-700'
+    isSourceNode && '!bg-[#6e6e73]'
   );
 
   return (
@@ -94,12 +94,12 @@ export function NodeShell({
       <div
         data-testid="node-shell"
         className={cn(
-          'relative min-w-[228px] rounded-[18px] border border-white/80 bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(250,250,248,0.92))] text-left shadow-[0_12px_34px_rgba(28,28,30,0.08)] backdrop-blur-sm transition-[box-shadow,border-color,transform] duration-150 dark:border-white/8 dark:bg-[linear-gradient(180deg,rgba(27,33,48,0.96),rgba(20,26,37,0.96))] dark:shadow-[0_16px_40px_rgba(0,0,0,0.24)]',
+          'relative min-w-[228px] rounded-lg border border-border bg-card text-left shadow-[rgba(0,0,0,0.22)_3px_5px_30px_0px] backdrop-blur-sm transition-[box-shadow,border-color,transform] duration-150 dark:bg-[#242426]',
           toneTheme?.shellClass,
           selected && selectedShellClassName,
           getRingClassName(status),
-          isTarget && 'border-blue-400 ring-2 ring-blue-200',
-          isSourceNode && 'border-slate-400'
+          isTarget && 'border-primary ring-2 ring-primary/20',
+          isSourceNode && 'border-[#6e6e73]'
         )}
       >
         {showTargetHandle && (
@@ -123,7 +123,7 @@ export function NodeShell({
           isConnectableEnd={false}
         />
 
-        <div className="relative z-10 mx-3 my-2 rounded-[10px]">
+        <div className="relative z-10 mx-3 my-2 rounded-lg">
           <div
             data-testid="node-shell-header"
             className={cn(
@@ -137,14 +137,14 @@ export function NodeShell({
                 <div
                   data-testid="node-shell-icon"
                   className={cn(
-                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-[10px] border border-black/5 bg-white/85 text-[#555a6a] shadow-[inset_0_1px_0_rgba(255,255,255,0.7)] transition-colors dark:border-white/10 dark:bg-white/5 dark:text-slate-200',
+                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border bg-[#fafafc] text-[#6e6e73] transition-colors dark:bg-[#2a2a2d] dark:text-white/72',
                     toneTheme?.iconClass,
-                    selected && !toneTheme && 'border-primary/30 bg-primary/10 text-primary'
+                    selected && !toneTheme && 'border-primary/30 bg-primary/10 text-[var(--accent-text)]'
                   )}
                 >
                   {icon}
                 </div>
-                <div className="min-w-0 truncate text-[11px] font-semibold tracking-[0.08em] text-muted-foreground">
+                <div className="min-w-0 truncate text-[11px] font-semibold text-muted-foreground">
                   {title}
                 </div>
               </div>

@@ -27,7 +27,7 @@ export function FlowScenarioPendingShell() {
     <div className="flex h-full min-h-0 bg-background">
       <aside
         data-testid="flow-sidebar-pending-shell"
-        className="flex shrink-0 flex-col border-r border-border bg-muted/20"
+        className="flex shrink-0 flex-col border-r border-border bg-[#f5f5f7] dark:bg-[#1d1d1f]"
         style={{ width: FLOW_WORKSPACE_SIDEBAR_WIDTH }}
       >
         <FlowScenarioSidebarPending />

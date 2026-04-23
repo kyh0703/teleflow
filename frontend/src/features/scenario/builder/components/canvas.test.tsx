@@ -114,7 +114,7 @@ vi.mock('./nodes', () => ({
 
 vi.mock('../edges/branch-edge', () => ({
   BRANCH_EDGE_COLORS: {
-    default: '#5b76fe',
+    default: '#0071e3',
   },
   edgeTypes: {},
 }));
@@ -264,22 +264,25 @@ describe('Canvas default interaction', () => {
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-draggable', 'true');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-connectable', 'true');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connect-on-click', 'false');
-    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connection-line-stroke', '#5b76fe');
+    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connection-line-stroke', '#0071e3');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connection-line-stroke-width', '1.5');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connection-line-type', 'bezier');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-has-connection-line-component', 'false');
-    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-default-marker-color', '#5b76fe');
+    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-default-marker-color', '#0071e3');
     expect(screen.getByTestId('canvas-toolbar')).toBeInTheDocument();
     expect(screen.getByTestId('minimap')).toHaveAttribute('data-bg-color', 'transparent');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-mask-color', 'rgba(255, 255, 255, 0.08)');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-sip', '#dbeafe');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-command', '#ede9fe');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-event', '#dcfce7');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-default', '#cbd5e1');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-sip', '#bfdbfe');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-command', '#ddd6fe');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-event', '#bbf7d0');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-default', '#94a3b8');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-mask-color', 'rgba(255, 255, 255, 0.18)');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-sip', '#ffffff');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-command', '#ededf2');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-event', '#f5f5f7');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-default', '#d2d2d7');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-sip', '#d2d2d7');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-command', '#c7c7cc');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-event', '#d2d2d7');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-default', '#6e6e73');
+    expect(screen.getByTestId('minimap')).not.toHaveAttribute('data-node-color-sip', '#dbeafe');
+    expect(screen.getByTestId('minimap')).not.toHaveAttribute('data-node-color-command', '#ede9fe');
+    expect(screen.getByTestId('minimap')).not.toHaveAttribute('data-node-color-event', '#dcfce7');
     expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-border-radius', '12');
     expect(screen.getByTestId('minimap')).toHaveAttribute('data-pannable', 'true');
     expect(screen.getByTestId('minimap')).toHaveAttribute('data-zoomable', 'true');
@@ -291,16 +294,16 @@ describe('Canvas default interaction', () => {
     render(<Canvas />);
 
     expect(screen.getByTestId('minimap')).toHaveAttribute('data-bg-color', 'transparent');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-mask-color', 'rgba(15, 23, 42, 0.38)');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-mask-stroke-color', 'rgba(148, 163, 184, 0.24)');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-sip', '#526274');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-command', '#655d72');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-event', '#506b63');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-default', '#475569');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-sip', '#6f849b');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-command', '#877d98');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-event', '#749289');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-default', '#94a3b8');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-mask-color', 'rgba(0, 0, 0, 0.42)');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-mask-stroke-color', 'rgba(255, 255, 255, 0.22)');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-sip', '#3a3a3c');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-command', '#424245');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-event', '#303033');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-default', '#3a3a3c');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-sip', '#86868b');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-command', '#a1a1a6');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-event', '#6e6e73');
+    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-default', '#86868b');
   });
 
   it('syncs a continuous edge animation while a connected node is running', () => {

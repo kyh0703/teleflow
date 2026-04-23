@@ -167,12 +167,12 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
   const inlineEditor =
     data.command === 'MakeCall' || data.command === 'BlindTransfer' ? (
       <div className="space-y-2">
-        <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Number</div>
+        <div className="text-[11px] font-medium uppercase text-muted-foreground">Number</div>
         <Input
           aria-label={`${data.command} number`}
           value={displayNumber}
           onChange={(event) => updateNodeData(id, normalizeCommandNumberUpdate(event.target.value))}
-          className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
+          className="nodrag nopan border-border bg-card text-sm shadow-none dark:bg-[#2a2a2d]"
         />
       </div>
     ) : isReject ? (
@@ -188,25 +188,25 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
         placeholder="486 or 603"
         description="Allowed: failure responses 400-699."
         emptyMessage="No response codes found."
-        inputClassName="w-full nodrag nopan border-slate-200 bg-background text-sm shadow-none"
+        inputClassName="w-full nodrag nopan border-border bg-card text-sm shadow-none dark:bg-[#2a2a2d]"
         showTrigger={false}
       />
     ) : data.command === 'SendDTMF' ? (
       <>
         <div className="space-y-2">
-          <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Digits</div>
+          <div className="text-[11px] font-medium uppercase text-muted-foreground">Digits</div>
           <Input
             aria-label="SendDTMF digits"
             value={data.digits ?? ''}
             onChange={(event) => updateNodeData(id, { digits: normalizeDtmfDigits(event.target.value) })}
             placeholder="1234*#"
             maxLength={20}
-            className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
+            className="nodrag nopan border-border bg-card text-sm shadow-none dark:bg-[#2a2a2d]"
           />
           <p className="text-xs text-muted-foreground">Valid: 0-9, *, #, A-D (max 20 digits)</p>
         </div>
         <div className="space-y-2">
-          <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Interval</div>
+          <div className="text-[11px] font-medium uppercase text-muted-foreground">Interval</div>
           <Input
             aria-label="SendDTMF interval"
             type="number"
@@ -215,14 +215,14 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
             min={50}
             max={1000}
             step={10}
-            className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
+            className="nodrag nopan border-border bg-card text-sm shadow-none dark:bg-[#2a2a2d]"
           />
           <p className="text-xs text-muted-foreground">Delay between each digit (min: 50ms, default: 100ms)</p>
         </div>
       </>
     ) : data.command === 'Ringing' ? (
       <div className="space-y-2">
-        <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Early Media</div>
+        <div className="text-[11px] font-medium uppercase text-muted-foreground">Early Media</div>
         {data.filePath ? (
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="outline" title={data.filePath} className="max-w-[160px] truncate">
