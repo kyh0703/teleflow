@@ -533,31 +533,31 @@ function buildLegacyTimelineGroups(sipMessages: ActionLog[]): TimelineGroup[] {
 
 function getRowColor(detail?: SIPMessageDetail, treatAsChallenge = false): { stroke: string; marker: string } {
   if (treatAsChallenge) {
-    return { stroke: '#2563eb', marker: 'url(#arrowhead-blue)' };
+    return { stroke: '#0071e3', marker: 'url(#arrowhead-blue)' };
   }
 
   const isError = detail?.responseCode && detail.responseCode >= 400;
   if (isError) {
-    return { stroke: '#ef4444', marker: 'url(#arrowhead-red)' };
+    return { stroke: '#b42318', marker: 'url(#arrowhead-red)' };
   }
 
-  return { stroke: '#2563eb', marker: 'url(#arrowhead-blue)' };
+  return { stroke: '#0071e3', marker: 'url(#arrowhead-blue)' };
 }
 
 function getStatusTone(status: string): string {
   if (status.startsWith('4') || status.startsWith('5') || status.startsWith('6') || status === 'Failed') {
-    return 'border-red-200 bg-red-50 text-red-700';
+    return 'border-[#ffd0c7] bg-[#fff1ee] text-[#7a1f15] dark:border-[#7a1f15] dark:bg-[#2a1715] dark:text-[#ffb4a8]';
   }
 
   if (status === 'Connected' || status === 'Answered' || /^2\d\d /.test(status)) {
-    return 'border-emerald-200 bg-emerald-50 text-emerald-700';
+    return 'border-primary/20 bg-primary/[0.08] text-[var(--accent-text)]';
   }
 
   if (status === 'Ringing' || status === 'Trying' || /^1\d\d /.test(status)) {
-    return 'border-sky-200 bg-sky-50 text-sky-700';
+    return 'border-[#d2d2d7] bg-[#fafafc] text-[#1d1d1f] dark:border-white/14 dark:bg-[#2a2a2d] dark:text-white';
   }
 
-  return 'border-slate-200 bg-slate-50 text-slate-600';
+  return 'border-[#d2d2d7] bg-[#fafafc] text-[#6e6e73] dark:border-white/14 dark:bg-[#2a2a2d] dark:text-white/72';
 }
 
 function getStatusSummary(status: string): string {
@@ -723,7 +723,7 @@ export function ExecutionTimeline() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between px-3 py-1 border-b border-border bg-muted/50">
+      <div className="flex items-center justify-between border-b border-border bg-[#f5f5f7] px-3 py-1 dark:bg-[#1d1d1f]">
         <span className="text-xs font-medium">Timeline</span>
         <span className="text-xs text-muted-foreground">
           {registerGroups.length > 0
@@ -732,10 +732,10 @@ export function ExecutionTimeline() {
         </span>
       </div>
       <div className="min-h-0 flex flex-1">
-        <div className="flex w-64 shrink-0 flex-col border-r border-border bg-muted/20">
+        <div className="flex w-64 shrink-0 flex-col border-r border-border bg-[#f5f5f7] dark:bg-[#1d1d1f]">
           <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
             {registerGroups.length > 0 ? (
-              <div className="px-1 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              <div className="px-1 py-2 text-[11px] font-semibold uppercase text-muted-foreground">
                 Register
               </div>
             ) : null}
@@ -748,8 +748,8 @@ export function ExecutionTimeline() {
                   onClick={() => setSelectedCallId(group.id)}
                   className={`mb-2 w-full rounded-md border px-3 py-2 text-left transition-colors ${
                     selected
-                      ? 'border-blue-500 bg-blue-500/10'
-                      : 'border-border bg-background hover:bg-muted'
+                      ? 'border-primary bg-primary/[0.08]'
+                      : 'border-border bg-card hover:bg-secondary'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -774,7 +774,7 @@ export function ExecutionTimeline() {
               );
             })}
             {callGroups.length > 0 ? (
-              <div className="px-1 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              <div className="px-1 py-2 text-[11px] font-semibold uppercase text-muted-foreground">
                 Calls
               </div>
             ) : null}
@@ -787,8 +787,8 @@ export function ExecutionTimeline() {
                   onClick={() => setSelectedCallId(group.id)}
                   className={`mb-2 w-full rounded-md border px-3 py-2 text-left transition-colors ${
                     selected
-                      ? 'border-blue-500 bg-blue-500/10'
-                      : 'border-border bg-background hover:bg-muted'
+                      ? 'border-primary bg-primary/[0.08]'
+                      : 'border-border bg-card hover:bg-secondary'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -825,12 +825,12 @@ export function ExecutionTimeline() {
             <svg width={svgWidth} height={svgHeight} className="bg-background">
                 <defs>
                   <linearGradient id="timeline-flow-blue" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#60a5fa" />
-                    <stop offset="100%" stopColor="#2563eb" />
+                    <stop offset="0%" stopColor="#0071e3" />
+                    <stop offset="100%" stopColor="#0071e3" />
                   </linearGradient>
                   <linearGradient id="timeline-flow-red" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#f87171" />
-                    <stop offset="100%" stopColor="#dc2626" />
+                    <stop offset="0%" stopColor="#b42318" />
+                    <stop offset="100%" stopColor="#b42318" />
                   </linearGradient>
                   <marker
                     id="arrowhead-blue"
@@ -841,7 +841,7 @@ export function ExecutionTimeline() {
                     orient="auto"
                     markerUnits="strokeWidth"
                   >
-                    <polygon points="0 0, 8 2.5, 0 5" fill="#2563eb" />
+                    <polygon points="0 0, 8 2.5, 0 5" fill="#0071e3" />
                   </marker>
                   <marker
                     id="arrowhead-red"
@@ -852,7 +852,7 @@ export function ExecutionTimeline() {
                     orient="auto"
                     markerUnits="strokeWidth"
                   >
-                    <polygon points="0 0, 8 2.5, 0 5" fill="#dc2626" />
+                    <polygon points="0 0, 8 2.5, 0 5" fill="#b42318" />
                   </marker>
                 </defs>
 
@@ -867,8 +867,8 @@ export function ExecutionTimeline() {
                         width={68}
                         height={18}
                         rx={9}
-                        fill={isPbxLane ? '#fff7ed' : lane.kind === 'peer' ? '#f0fdf4' : '#f8fafc'}
-                        stroke={isPbxLane ? '#fdba74' : lane.kind === 'peer' ? '#99f6e4' : '#cbd5e1'}
+                        fill={isPbxLane ? '#fafafc' : lane.kind === 'peer' ? '#ededf2' : '#f5f5f7'}
+                        stroke={isPbxLane ? '#d2d2d7' : lane.kind === 'peer' ? '#c7c7cc' : '#d2d2d7'}
                       />
                       <text
                         x={x}
@@ -877,10 +877,10 @@ export function ExecutionTimeline() {
                         dominantBaseline="middle"
                         className={
                           isPbxLane
-                            ? 'fill-amber-700 text-xs font-semibold'
+                            ? 'fill-[#1d1d1f] text-xs font-semibold'
                             : lane.kind === 'peer'
-                              ? 'fill-teal-700 text-xs font-medium'
-                              : 'fill-slate-700 text-xs font-medium'
+                              ? 'fill-[#424245] text-xs font-medium'
+                              : 'fill-[#6e6e73] text-xs font-medium'
                         }
                       >
                         {lane.label}
@@ -890,7 +890,7 @@ export function ExecutionTimeline() {
                         y1={HEADER_HEIGHT}
                         x2={x}
                         y2={svgHeight - PADDING}
-                        stroke={isPbxLane ? '#f59e0b' : '#94a3b8'}
+                        stroke={isPbxLane ? '#6e6e73' : '#a1a1a6'}
                         strokeWidth={isPbxLane ? 1.4 : 1}
                         strokeDasharray={isPbxLane ? '6,4' : '4,4'}
                         opacity={isPbxLane ? 0.8 : 0.7}

@@ -35,10 +35,10 @@ function AppActionButton({
       title={label}
       aria-label={label}
       className={cn(
-        'mx-auto flex h-9 w-9 items-center justify-center rounded-xl border transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-out motion-safe:hover:-translate-y-0.5',
+        'mx-auto flex h-9 w-9 items-center justify-center rounded-lg border transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-out motion-safe:hover:-translate-y-0.5',
         isActive
-          ? 'border-primary/15 bg-primary text-primary-foreground shadow-[0_10px_24px_rgba(91,118,254,0.22)]'
-          : 'border-transparent text-muted-foreground hover:border-border/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+          ? 'border-transparent bg-primary text-white shadow-[0_10px_24px_rgba(0,113,227,0.28)]'
+          : 'border-transparent text-white/58 hover:border-white/10 hover:bg-white/12 hover:text-white'
       )}
     >
       <Icon className="h-4 w-4" />
@@ -139,7 +139,7 @@ export function AppSidebar() {
   const versionLabel = appVersion ? `v${appVersion}` : 'v-';
 
   return (
-    <aside className="flex w-14 shrink-0 flex-col border-r border-sidebar-border bg-sidebar/95 px-2 py-3 backdrop-blur-sm">
+    <aside className="flex w-14 shrink-0 flex-col border-r border-sidebar-border bg-black/80 px-2 py-3 text-white backdrop-blur-xl [backdrop-filter:saturate(180%)_blur(20px)]">
       <nav className="mt-1 flex flex-col gap-1.5">
         <AppActionButton
           label="Tree"
@@ -179,7 +179,7 @@ export function AppSidebar() {
         <div
           aria-label="Application status"
           title={`${versionLabel} · Copyright TeleFlow`}
-          className="flex w-full flex-col items-center gap-0.5 border-t border-sidebar-border/60 pt-1 text-center text-[9px] font-light leading-3 text-muted-foreground/70"
+          className="flex w-full flex-col items-center gap-0.5 border-t border-white/10 pt-1 text-center text-[9px] font-light leading-3 text-white/48"
         >
           <span className="max-w-full truncate">{versionLabel}</span>
           <span className="max-w-full truncate">{COPYRIGHT_LABEL}</span>

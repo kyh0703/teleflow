@@ -183,7 +183,7 @@ describe('ScenarioTree flow persistence', () => {
     expect(createButton.className).toContain('h-8')
     expect(createButton.className).toContain('w-8')
     expect(createButton.className).toContain('border-transparent')
-    expect(createButton.className).toContain('hover:bg-card/80')
+    expect(createButton.className).toContain('hover:bg-card')
     expect(createButton).not.toHaveTextContent('New Scenario')
     expect(sortButton.className).toContain('h-8')
     expect(sortButton.className).toContain('w-8')

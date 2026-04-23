@@ -5,11 +5,11 @@ import { useDelete } from '../hooks/use-delete';
 import { BuilderDeleteContextMenu } from '../components/builder-delete-context-menu';
 
 export const BRANCH_EDGE_COLORS = {
-  default: '#5b76fe',
-  selected: '#2a41b6',
-  failure: '#600000',
-  failureLabelBackground: '#fbd4d4',
-  failureLabelText: '#600000',
+  default: '#0071e3',
+  selected: '#0066cc',
+  failure: '#b42318',
+  failureLabelBackground: '#ffe5e0',
+  failureLabelText: '#7a1f15',
   labelText: '#ffffff',
 } as const;
 

@@ -226,8 +226,8 @@ export function ScenarioTree() {
   const activeSortLabel = getScenarioSortLabel(sortMode);
 
   return (
-    <div className="flex h-full flex-col bg-sidebar/55">
-      <div className="border-b border-border/70 bg-background/70 p-2.5 backdrop-blur-sm">
+    <div className="flex h-full flex-col bg-[#f5f5f7] dark:bg-[#1d1d1f]">
+      <div className="border-b border-border bg-card/92 p-2.5 backdrop-blur-sm dark:bg-[#242426]/92">
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -249,7 +249,7 @@ export function ScenarioTree() {
                 <ArrowUpDown size={15} aria-hidden="true" />
               </button>
             </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-44 rounded-xl border-border/80 p-1.5 shadow-lg">
+              <DropdownMenuContent align="start" className="w-44 rounded-lg border-border p-1.5 shadow-[rgba(0,0,0,0.22)_3px_5px_30px_0px]">
               <DropdownMenuRadioGroup
                 value={sortMode}
                 onValueChange={(value) => {
@@ -269,9 +269,9 @@ export function ScenarioTree() {
 
       <div className="flex-1 overflow-y-auto px-1.5 py-2">
         {loading ? (
-          <div className="rounded-xl border border-dashed border-border/80 bg-card/70 p-3 text-xs text-muted-foreground">Loading...</div>
+          <div className="rounded-lg border border-dashed border-border bg-card p-3 text-xs text-muted-foreground">Loading...</div>
         ) : scenarios.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border/80 bg-card/70 p-3 text-xs text-muted-foreground">No scenarios yet</div>
+          <div className="rounded-lg border border-dashed border-border bg-card p-3 text-xs text-muted-foreground">No scenarios yet</div>
         ) : (
           <div className="flex flex-col">
             {sortedScenarios.map((scenario) => {
@@ -295,7 +295,7 @@ export function ScenarioTree() {
                     <div className="flex items-center gap-1.5">
                       {isActive ? (
                         <span
-                          className="flex h-3 w-3 flex-shrink-0 items-center justify-center text-primary"
+                          className="flex h-3 w-3 flex-shrink-0 items-center justify-center text-[var(--accent-text)]"
                           aria-label="Current scenario"
                           title="Current scenario"
                         >
@@ -322,23 +322,23 @@ export function ScenarioTree() {
                       onClick={(e) => {
                         void handleRunScenario(scenario, e);
                       }}
-                      className="rounded-lg p-1 transition-colors hover:bg-background disabled:cursor-not-allowed disabled:opacity-40"
+                      className="rounded-lg p-1 transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
                       title={isRunningThisScenario ? 'Stop scenario' : 'Run scenario'}
                       disabled={isAnotherScenarioRunning}
                     >
                       {isRunningThisScenario ? (
-                        <Square size={12} className="text-red-600" />
+                        <Square size={12} className="text-destructive" />
                       ) : executionStatus === 'running' ? (
                         <Loader2 size={12} className="animate-spin text-muted-foreground" />
                       ) : (
-                        <Play size={12} className="text-emerald-600" />
+                        <Play size={12} className="text-[var(--accent-text)]" />
                       )}
                     </button>
                     <button
                       onClick={(e) => {
                         void handleRename(scenario, e);
                       }}
-                      className="rounded-lg p-1 transition-colors hover:bg-background"
+                      className="rounded-lg p-1 transition-colors hover:bg-secondary"
                       title="Rename"
                     >
                       <Pencil size={12} className="text-muted-foreground" />
@@ -347,7 +347,7 @@ export function ScenarioTree() {
                       onClick={(e) => {
                         void handleDelete(scenario, e);
                       }}
-                      className="rounded-lg p-1 transition-colors hover:bg-background"
+                      className="rounded-lg p-1 transition-colors hover:bg-secondary"
                       title="Delete"
                     >
                       <Trash2 size={12} className="text-destructive" />
@@ -365,32 +365,32 @@ export function ScenarioTree() {
 
 function cnScenarioRow(isActive: boolean) {
   return [
-    'group mb-1 flex cursor-pointer items-center justify-between rounded-xl border px-2.5 py-2 transition-colors',
+    'group mb-1 flex cursor-pointer items-center justify-between rounded-lg border px-2.5 py-2 transition-colors',
     isActive
-      ? 'border-primary/15 bg-primary/[0.08] shadow-[0_8px_20px_rgba(91,118,254,0.10)]'
-      : 'border-transparent hover:border-border/80 hover:bg-card/80',
+      ? 'border-primary/20 bg-primary/[0.08] shadow-[0_8px_20px_rgba(0,113,227,0.10)]'
+      : 'border-transparent hover:border-border hover:bg-card',
   ].join(' ');
 }
 
 function cnScenarioHeaderActionButton(isActive: boolean) {
   return [
-    'flex h-8 w-8 items-center justify-center rounded-xl border transition-colors',
+    'flex h-8 w-8 items-center justify-center rounded-lg border transition-colors',
     isActive
-      ? 'border-primary/15 bg-primary/[0.08] text-primary'
-      : 'border-transparent text-muted-foreground hover:border-border/80 hover:bg-card/80 hover:text-foreground',
+      ? 'border-primary/20 bg-primary/[0.08] text-[var(--accent-text)]'
+      : 'border-transparent text-muted-foreground hover:border-border hover:bg-card hover:text-foreground',
   ].join(' ');
 }
 
 function cnScenarioSaveStatusDot(saveStatus: ScenarioSaveStatus) {
   if (saveStatus === 'modified') {
-    return 'h-1.5 w-1.5 flex-shrink-0 rounded-full bg-rose-500';
+    return 'h-1.5 w-1.5 flex-shrink-0 rounded-full bg-destructive';
   }
 
   if (saveStatus === 'saving') {
-    return 'h-1.5 w-1.5 flex-shrink-0 rounded-full bg-amber-500 animate-pulse';
+    return 'h-1.5 w-1.5 flex-shrink-0 rounded-full bg-[#6e6e73] animate-pulse';
   }
 
-  return 'h-1.5 w-1.5 flex-shrink-0 rounded-full bg-emerald-500';
+  return 'h-1.5 w-1.5 flex-shrink-0 rounded-full bg-primary';
 }
 
 function getScenarioSaveStatusLabel(saveStatus: ScenarioSaveStatus) {

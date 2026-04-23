@@ -101,13 +101,16 @@ describe('ExecutionTimeline', () => {
       ],
     }));
 
-    render(<ExecutionTimeline />);
+    const { container } = render(<ExecutionTimeline />);
 
     expect(screen.getByText('4604')).toBeInTheDocument();
     expect(screen.getByText('PBX')).toBeInTheDocument();
     expect(screen.getByText('4603')).toBeInTheDocument();
     expect(screen.getAllByText('INVITE')).toHaveLength(1);
     expect(screen.getAllByText('180 Ringing')).toHaveLength(1);
+    expect(container.querySelector('.fill-amber-700')).toBeNull();
+    expect(container.querySelector('.fill-teal-700')).toBeNull();
+    expect(container.querySelector('.fill-slate-700')).toBeNull();
   });
 
   it('renders response status lines and request methods from traced SIP messages', () => {

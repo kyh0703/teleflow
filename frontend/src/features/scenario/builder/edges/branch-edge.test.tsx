@@ -84,7 +84,7 @@ describe('BranchEdge', () => {
 
     render(<BranchEdge {...props} />);
 
-    expect(screen.getByTestId('branch-edge-active-stream')).toHaveAttribute('stroke', '#5b76fe');
+    expect(screen.getByTestId('branch-edge-active-stream')).toHaveAttribute('stroke', '#0071e3');
     expect(screen.getByTestId('branch-edge-active-stream')).toHaveAttribute(
       'stroke-dasharray',
       '8 14'
@@ -124,9 +124,9 @@ describe('BranchEdge', () => {
     });
     expect(screen.getByTestId('base-edge')).toHaveAttribute('data-path', 'M 16 24 C 32 24 64 96 128 96');
     expect(screen.getByTestId('base-edge')).toHaveAttribute('data-marker-end', 'url(#arrow)');
-    expect(screen.getByTestId('base-edge')).toHaveAttribute('data-stroke', '#5b76fe');
+    expect(screen.getByTestId('base-edge')).toHaveAttribute('data-stroke', '#0071e3');
     expect(screen.getByText('ok')).toHaveStyle({
-      background: '#5b76fe',
+      background: '#0071e3',
       color: '#ffffff',
       transform: 'translate(-50%, -50%) translate(72px, 50px)',
     });
@@ -151,7 +151,7 @@ describe('BranchEdge', () => {
 
     render(<BranchEdge {...props} />);
 
-    expect(screen.getByTestId('base-edge')).toHaveAttribute('data-stroke', '#2a41b6');
+    expect(screen.getByTestId('base-edge')).toHaveAttribute('data-stroke', '#0066cc');
     expect(screen.getByTestId('base-edge')).toHaveAttribute('data-stroke-width', '2.5');
     expect(screen.getByTestId('base-edge')).toHaveAttribute('data-stroke-dasharray', '6 4');
   });
@@ -178,11 +178,11 @@ describe('BranchEdge', () => {
 
     render(<BranchEdge {...props} />);
 
-    expect(screen.getByTestId('base-edge')).toHaveAttribute('data-stroke', '#600000');
+    expect(screen.getByTestId('base-edge')).toHaveAttribute('data-stroke', '#b42318');
     expect(screen.getByTestId('base-edge')).toHaveAttribute('data-stroke-dasharray', '6 6');
     expect(screen.getByText('failure')).toHaveStyle({
-      background: '#fbd4d4',
-      color: '#600000',
+      background: '#ffe5e0',
+      color: '#7a1f15',
     });
   });
 

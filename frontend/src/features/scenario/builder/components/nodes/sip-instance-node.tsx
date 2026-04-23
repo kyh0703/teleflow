@@ -41,7 +41,7 @@ function getRegisterRuntimeBadge(
       return (
         <Badge
           variant="outline"
-          className="rounded-md border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-700"
+          className="rounded-md border-[#d2d2d7] bg-[#fafafc] px-1.5 py-0.5 text-[10px] text-[#6e6e73] dark:border-white/14 dark:bg-[#2a2a2d] dark:text-white/72"
         >
           Registering
         </Badge>
@@ -50,7 +50,7 @@ function getRegisterRuntimeBadge(
       return (
         <Badge
           variant="outline"
-          className="rounded-md border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] text-emerald-700"
+          className="rounded-md border-primary/20 bg-primary/[0.08] px-1.5 py-0.5 text-[10px] text-[var(--accent-text)]"
         >
           Registered
         </Badge>
@@ -59,7 +59,7 @@ function getRegisterRuntimeBadge(
       return (
         <Badge
           variant="outline"
-          className="rounded-md border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] text-rose-700"
+          className="rounded-md border-[#ffd0c7] bg-[#fff1ee] px-1.5 py-0.5 text-[10px] text-[#7a1f15] dark:border-[#7a1f15] dark:bg-[#2a1715] dark:text-[#ffb4a8]"
         >
           Register Failed
         </Badge>
@@ -70,9 +70,9 @@ function getRegisterRuntimeBadge(
 }
 
 const registerSummaryBadgeClassName =
-  'rounded-md border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] text-emerald-700';
+  'rounded-md border-primary/20 bg-primary/[0.08] px-1.5 py-0.5 text-[10px] text-[var(--accent-text)]';
 const authSummaryBadgeClassName =
-  'rounded-md border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] text-sky-700';
+  'rounded-md border-[#d2d2d7] bg-[#fafafc] px-1.5 py-0.5 text-[10px] text-[#6e6e73] dark:border-white/14 dark:bg-[#2a2a2d] dark:text-white/72';
 
 export function SipInstanceNode({ data, id, selected }: NodeProps<SipInstanceNode>) {
   const validationErrors = useFlowEditorValidationErrors();

@@ -7,15 +7,15 @@ import type { ActionLog, ActionLogSource } from '../types/execution';
 
 const logLevelStyles: Record<string, string> = {
   info: 'text-foreground',
-  warning: 'text-yellow-600',
-  error: 'text-red-600',
+  warning: 'text-[#8a5a00] dark:text-[#ffd48a]',
+  error: 'text-destructive',
 };
 
 const sourceBadgeStyles: Record<ActionLogSource, string> = {
-  action: 'bg-emerald-500/15 text-emerald-700',
-  backend: 'bg-sky-500/15 text-sky-700',
-  library: 'bg-orange-500/15 text-orange-700',
-  sip: 'bg-violet-500/15 text-violet-700',
+  action: 'bg-primary/[0.10] text-[var(--accent-text)]',
+  backend: 'bg-[#ededf2] text-[#1d1d1f] dark:bg-[#2a2a2d] dark:text-white',
+  library: 'bg-[#ededf2] text-[#6e6e73] dark:bg-[#2a2a2d] dark:text-white/72',
+  sip: 'bg-primary/[0.10] text-[var(--accent-text)]',
 };
 
 const sourceBadgeLabels: Record<ActionLogSource, string> = {
@@ -115,15 +115,15 @@ export function ExecutionLog() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between px-3 py-1 border-b border-border bg-muted/50">
+      <div className="flex items-center justify-between border-b border-border bg-[#f5f5f7] px-3 py-1 dark:bg-[#1d1d1f]">
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1">
             <button
               onClick={() => toggleFilter('info')}
               className={`px-1.5 py-0.5 text-[10px] rounded transition-colors ${
                 activeFilters.has('info')
-                  ? 'bg-blue-500 text-white'
-                  : 'bg-muted text-muted-foreground'
+                  ? 'bg-primary text-white'
+                  : 'bg-[#ededf2] text-muted-foreground dark:bg-[#2a2a2d]'
               }`}
               title="Toggle info logs"
             >
@@ -133,8 +133,8 @@ export function ExecutionLog() {
               onClick={() => toggleFilter('warning')}
               className={`px-1.5 py-0.5 text-[10px] rounded transition-colors ${
                 activeFilters.has('warning')
-                  ? 'bg-yellow-500 text-white'
-                  : 'bg-muted text-muted-foreground'
+                  ? 'bg-[#6e6e73] text-white'
+                  : 'bg-[#ededf2] text-muted-foreground dark:bg-[#2a2a2d]'
               }`}
               title="Toggle warning logs"
             >
@@ -144,8 +144,8 @@ export function ExecutionLog() {
               onClick={() => toggleFilter('error')}
               className={`px-1.5 py-0.5 text-[10px] rounded transition-colors ${
                 activeFilters.has('error')
-                  ? 'bg-red-500 text-white'
-                  : 'bg-muted text-muted-foreground'
+                  ? 'bg-[#b42318] text-white'
+                  : 'bg-[#ededf2] text-muted-foreground dark:bg-[#2a2a2d]'
               }`}
               title="Toggle error logs"
             >
@@ -186,27 +186,27 @@ export function ExecutionLog() {
                 {sourceBadgeLabels[displaySource]}
               </span>
               {' '}
-              <span className="text-blue-600" title={log.instanceId || 'system'}>[{formatInstanceBadge(log)}]</span>
+              <span className="text-[var(--accent-text)]" title={log.instanceId || 'system'}>[{formatInstanceBadge(log)}]</span>
               {!isSIPLog ? (
                 <>
                   {' '}
-                  <span className="text-emerald-600">[{log.nodeId || 'system'}]</span>
+                  <span className="text-[#6e6e73] dark:text-white/68">[{log.nodeId || 'system'}]</span>
                 </>
               ) : null}
               {!isSIPLog && log.callId ? (
                 <>
                   {' '}
-                  <span className="text-fuchsia-600">[call:{log.callId}]</span>
+                  <span className="text-[#6e6e73] dark:text-white/68">[call:{log.callId}]</span>
                 </>
               ) : null}
               {' '}
               {isSIPLog ? (
-                <span className="text-purple-600">{formatSIPDetails(log)}</span>
+                <span className="text-[var(--accent-text)]">{formatSIPDetails(log)}</span>
               ) : (
                 <>
                   {log.message}
                   {log.sipMessage && (
-                    <span className="text-purple-600">
+                    <span className="text-[var(--accent-text)]">
                       {' '}
                       {formatSIPDetails(log)}
                     </span>

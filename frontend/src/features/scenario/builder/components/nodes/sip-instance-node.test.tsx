@@ -127,8 +127,8 @@ describe('SipInstanceNode', () => {
       />
     );
 
-    expect(screen.getByText('Register')).toHaveClass('border-emerald-200', 'bg-emerald-50', 'text-emerald-700');
-    expect(screen.getByText('Auth')).toHaveClass('border-sky-200', 'bg-sky-50', 'text-sky-700');
+    expect(screen.getByText('Register')).toHaveClass('border-primary/20', 'bg-primary/[0.08]', 'text-[var(--accent-text)]');
+    expect(screen.getByText('Auth')).toHaveClass('border-[#d2d2d7]', 'bg-[#fafafc]', 'text-[#6e6e73]');
     expect(screen.queryByText('Register Off')).not.toBeInTheDocument();
     expect(screen.queryByText('Auth On')).not.toBeInTheDocument();
   });

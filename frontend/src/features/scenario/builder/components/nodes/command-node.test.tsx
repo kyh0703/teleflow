@@ -81,6 +81,8 @@ describe('CommandNode', () => {
     );
 
     expect(screen.getByLabelText('MakeCall number')).toHaveValue('200');
+    expect(screen.getByLabelText('MakeCall number')).toHaveClass('border-border', 'bg-card');
+    expect(screen.getByLabelText('MakeCall number')).not.toHaveClass('border-slate-200');
 
     fireEvent.change(screen.getByLabelText('MakeCall number'), { target: { value: '4300_1' } });
 

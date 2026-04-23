@@ -27,8 +27,8 @@ describe('FlowEmptyShell', () => {
     render(<FlowEmptyShell />)
 
     expect(screen.getByText('Scenario Tree')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Design the next SIP dialog without the noise.' })).toBeInTheDocument()
-    expect(screen.getByText('1. Create or pick a scenario')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Design SIP dialogs with less visual noise.' })).toBeInTheDocument()
+    expect(screen.getByText('Scenario')).toBeInTheDocument()
     expect(screen.getByTestId('flow-sidebar-shell')).toHaveStyle({ width: FLOW_WORKSPACE_SIDEBAR_WIDTH })
     expect(mocks.resetForFlowRoot).toHaveBeenCalledTimes(1)
   })

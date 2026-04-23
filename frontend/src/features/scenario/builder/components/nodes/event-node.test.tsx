@@ -63,6 +63,8 @@ describe('EventNode', () => {
 
     expect(screen.getByLabelText('Timeout delay')).toHaveValue(5000);
     expect(screen.getByLabelText('Timeout delay')).toHaveAttribute('min', '1');
+    expect(screen.getByLabelText('Timeout delay')).toHaveClass('border-border', 'bg-card');
+    expect(screen.getByLabelText('Timeout delay')).not.toHaveClass('border-slate-200');
 
     fireEvent.change(screen.getByLabelText('Timeout delay'), { target: { value: '750' } });
 

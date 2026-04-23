@@ -48,10 +48,10 @@ describe('NodePalette drag and drop', () => {
   it('uses refreshed command contrast classes for the command palette', () => {
     render(<NodePalette />)
 
-    expect(screen.getByRole('button', { name: 'Commands' })).toHaveClass('text-emerald-800')
+    expect(screen.getByRole('button', { name: 'Commands' })).toHaveClass('text-[var(--accent-text)]')
     expect(screen.getByText('MakeCall').closest('[draggable="true"]')).toHaveClass(
       'border-border',
-      'bg-muted/40',
+      'bg-card',
       'text-foreground'
     )
   })

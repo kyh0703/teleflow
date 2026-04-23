@@ -90,13 +90,11 @@ describe('CanvasToolbar', () => {
     expect(saveButton).toHaveClass(
       'transition-[transform,box-shadow,background-color,border-color,color]',
       'enabled:motion-safe:hover:-translate-y-0.5',
-      'enabled:motion-safe:hover:scale-[1.02]',
     )
     expect(runButton).toHaveClass('group')
     expect(runButton).toHaveClass(
       'transition-[transform,box-shadow,background-color,border-color,color]',
       'enabled:motion-safe:hover:-translate-y-0.5',
-      'enabled:motion-safe:hover:scale-[1.02]',
     )
   })
 

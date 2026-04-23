@@ -85,9 +85,9 @@ export function SettingsPanel() {
         </Button>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-border bg-card">
+      <div className="overflow-hidden rounded-lg border border-border bg-card dark:bg-[#242426]">
         <Table>
-          <TableHeader className="bg-muted/40">
+          <TableHeader className="bg-[#f5f5f7] dark:bg-[#1d1d1f]">
             <TableRow className="hover:bg-transparent">
               <TableHead>Name</TableHead>
               <TableHead>Address</TableHead>

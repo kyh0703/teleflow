@@ -95,7 +95,7 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
   const inlineEditor =
     eventName === 'Timeout' ? (
       <div className="space-y-2">
-        <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Timeout (ms)</div>
+        <div className="text-[11px] font-medium uppercase text-muted-foreground">Timeout (ms)</div>
         <Input
           aria-label="Timeout delay"
           type="number"
@@ -106,13 +106,13 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
               timeout: normalizeTimeoutValue(event.target.value),
             });
           }}
-          className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
+          className="nodrag nopan border-border bg-card text-sm shadow-none dark:bg-[#2a2a2d]"
         />
       </div>
     ) : eventName === 'Incoming' ? (
       <div className="space-y-3">
         <div className="space-y-2">
-          <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Caller Filter</div>
+          <div className="text-[11px] font-medium uppercase text-muted-foreground">Caller Filter</div>
           <select
             aria-label="Incoming match mode"
             value={incomingMatchMode}
@@ -121,7 +121,7 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
                 matchMode: event.target.value,
               });
             }}
-            className="nodrag nopan flex h-9 w-full rounded-md border border-slate-200 bg-background px-3 text-sm shadow-none outline-none"
+            className="nodrag nopan flex h-9 w-full rounded-md border border-border bg-card px-3 text-sm shadow-none outline-none dark:bg-[#2a2a2d]"
           >
             <option value="any_caller">Any</option>
             <option value="caller_number">Specific</option>
@@ -129,7 +129,7 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
         </div>
         {incomingMatchMode === 'caller_number' ? (
           <div className="space-y-2">
-            <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Caller Number</div>
+            <div className="text-[11px] font-medium uppercase text-muted-foreground">Caller Number</div>
             <Input
               aria-label="Incoming caller number"
               value={data.number ?? ''}
@@ -139,12 +139,12 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
                   number: event.target.value,
                 });
               }}
-              className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
+              className="nodrag nopan border-border bg-card text-sm shadow-none dark:bg-[#2a2a2d]"
             />
           </div>
         ) : null}
         <div className="space-y-2">
-          <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Timeout (ms)</div>
+          <div className="text-[11px] font-medium uppercase text-muted-foreground">Timeout (ms)</div>
           <Input
             aria-label="Incoming delay"
             type="number"
@@ -155,7 +155,7 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
                 timeout: normalizeTimeoutValue(event.target.value),
               });
             }}
-            className="nodrag nopan border-slate-200 bg-background text-sm shadow-none"
+            className="nodrag nopan border-border bg-card text-sm shadow-none dark:bg-[#2a2a2d]"
           />
         </div>
       </div>
