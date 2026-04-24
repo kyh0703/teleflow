@@ -18,6 +18,7 @@ import (
 type Engine struct {
 	ctx            context.Context
 	repo           *scenario.Repository
+	pbxResolver    PBXSettingsResolver
 	emitter        EventEmitter
 	im             *InstanceManager
 	executor       *Executor
@@ -31,6 +32,19 @@ type Engine struct {
 	terminal       scenarioTerminalState
 	wg             sync.WaitGroup
 	logSequence    atomic.Uint64
+}
+
+type PBXSettings struct {
+	ID                      string
+	Host                    string
+	Port                    string
+	Transport               string
+	RegisterIntervalSeconds int
+}
+
+type PBXSettingsResolver interface {
+	GetPBXSettings(id string) (PBXSettings, bool, error)
+	GetDefaultPBXSettings() (PBXSettings, bool, error)
 }
 
 type scenarioTerminalState string
@@ -55,6 +69,10 @@ func NewEngine(repo *scenario.Repository) *Engine {
 		e.emitActionLog("", instanceID, message, "error")
 	})
 	return e
+}
+
+func (e *Engine) SetPBXSettingsResolver(resolver PBXSettingsResolver) {
+	e.pbxResolver = resolver
 }
 
 // SetContext는 Wails runtime context를 설정하고 WailsEventEmitter를 자동 생성한다
@@ -101,6 +119,55 @@ func (e *Engine) DescribeScenarioLabel(scenarioID string) string {
 	return preferLogLabel(scn.Name, fallback)
 }
 
+func applyPBXSettings(config *SipInstanceConfig, settings PBXSettings) {
+	config.PBXInstanceID = settings.ID
+	config.PBXHost = settings.Host
+	if settings.Port != "" {
+		config.PBXPort = settings.Port
+	}
+	if settings.Transport != "" {
+		config.PBXTransport = settings.Transport
+	}
+	if settings.RegisterIntervalSeconds > 0 {
+		config.RegisterIntervalSeconds = settings.RegisterIntervalSeconds
+	}
+}
+
+func (e *Engine) resolvePBXSettings(graph *ExecutionGraph) error {
+	if e.pbxResolver == nil {
+		return nil
+	}
+
+	for _, chain := range graph.Instances {
+		if strings.TrimSpace(chain.Config.PBXInstanceID) != "" {
+			settings, ok, err := e.pbxResolver.GetPBXSettings(chain.Config.PBXInstanceID)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return fmt.Errorf("PBX setting %q was not found", chain.Config.PBXInstanceID)
+			}
+			applyPBXSettings(&chain.Config, settings)
+			continue
+		}
+
+		settings, ok, err := e.pbxResolver.GetDefaultPBXSettings()
+		if err != nil {
+			return err
+		}
+		if ok {
+			applyPBXSettings(&chain.Config, settings)
+			continue
+		}
+
+		if strings.TrimSpace(chain.Config.PBXHost) != "" {
+			return fmt.Errorf("PBX setting was not selected for instance %q", chain.Config.ID)
+		}
+	}
+
+	return nil
+}
+
 // StartScenario는 시나리오 실행을 시작한다
 func (e *Engine) StartScenario(scenarioID string) error {
 	e.mu.Lock()
@@ -127,6 +194,10 @@ func (e *Engine) StartScenario(scenarioID string) error {
 
 	graph, err := ParseScenario(flowData)
 	if err != nil {
+		e.cleanupOnError()
+		return err
+	}
+	if err := e.resolvePBXSettings(graph); err != nil {
 		e.cleanupOnError()
 		return err
 	}

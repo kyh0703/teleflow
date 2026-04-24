@@ -4,6 +4,7 @@ import { ThemeProvider } from 'next-themes'
 import { OverlayProvider } from 'overlay-kit'
 import { RouterProvider } from '@tanstack/react-router'
 import { I18nProvider } from '@/lib/i18n/provider'
+import { SettingsBootstrap } from '@/features/settings/components/settings-bootstrap'
 import './index.css'
 import { router } from './router'
 
@@ -22,6 +23,7 @@ root.render(
             themes={['light', 'dark']}
         >
             <I18nProvider>
+                <SettingsBootstrap />
                 <OverlayProvider>
                     <RouterProvider router={router} />
                 </OverlayProvider>

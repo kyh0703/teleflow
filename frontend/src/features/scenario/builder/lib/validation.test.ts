@@ -347,6 +347,124 @@ describe('validateInstanceAssignments', () => {
 });
 
 describe('validatePbxRequirements', () => {
+  it('does not require PBX for an unregistered Start without PBX-routed commands', () => {
+    const errors = validatePbxRequirements(
+      [
+        {
+          id: 'start-1',
+          type: 'sipInstance',
+          position: { x: 0, y: 0 },
+          data: { label: '1000', dn: '1000', register: false },
+        },
+        {
+          id: 'answer',
+          type: 'command',
+          position: { x: 0, y: 0 },
+          data: { command: 'Answer' },
+        },
+      ],
+      [{ id: 'start-1-answer', source: 'start-1', target: 'answer' }],
+      {
+        pbxInstances: [
+          {
+            id: 'pbx-1',
+            host: '127.0.0.1',
+          },
+          {
+            id: 'pbx-2',
+            host: '192.0.2.10',
+          },
+        ],
+      }
+    );
+
+    expect(errors).toEqual([]);
+  });
+
+  it('requires the selected PBX to exist in current settings even when a node has a stale snapshot', () => {
+    const errors = validatePbxRequirements(
+      [
+        {
+          id: 'start-1',
+          type: 'sipInstance',
+          position: { x: 0, y: 0 },
+          data: {
+            label: '1000',
+            dn: '1000',
+            register: true,
+            pbxInstanceId: 'pbx-1',
+            serverId: 'pbx-1',
+            pbxHost: '127.0.0.1',
+            pbxPort: '5060',
+            pbxTransport: 'UDP',
+          },
+        },
+      ],
+      [],
+      {
+        pbxInstances: [],
+      }
+    );
+
+    expect(errors).toEqual([
+      expect.objectContaining({
+        nodeId: 'start-1',
+        message: 'Start 1000 requires PBX setting',
+      }),
+    ]);
+  });
+
+  it('does not accept an id-less PBX snapshot without a backend default', () => {
+    const errors = validatePbxRequirements(
+      [
+        {
+          id: 'start-1',
+          type: 'sipInstance',
+          position: { x: 0, y: 0 },
+          data: {
+            label: '1000',
+            dn: '1000',
+            register: true,
+            pbxHost: '127.0.0.1',
+            pbxPort: '5060',
+            pbxTransport: 'UDP',
+          },
+        },
+      ],
+      [],
+      {
+        pbxInstances: [],
+      }
+    );
+
+    expect(errors).toEqual([
+      expect.objectContaining({
+        nodeId: 'start-1',
+        message: 'Start 1000 requires PBX setting',
+      }),
+    ]);
+  });
+
+  it('defers PBX-specific validation while backend settings are loading', () => {
+    const errors = validatePbxRequirements(
+      [
+        {
+          id: 'start-1',
+          type: 'sipInstance',
+          position: { x: 0, y: 0 },
+          data: { label: '1000', dn: '1000', register: true },
+        },
+      ],
+      [],
+      {
+        pbxInstances: [],
+        pbxSettingsLoaded: false,
+      }
+    );
+
+    expect(errors).toEqual([]);
+  });
+
   it('accepts a register-enabled Start node when one configured PBX can be used as the default', () => {
     const errors = validatePbxRequirements(
       [

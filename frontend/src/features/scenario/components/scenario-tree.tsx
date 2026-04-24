@@ -26,7 +26,12 @@ import {
   type ScenarioSaveStatus,
 } from '../store/scenario-store';
 import { useCurrentFlowScenario } from '../hooks/use-current-flow-scenario';
-import { usePbxInstances, type PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
+import {
+  usePbxInstances,
+  usePbxSettingsLoaded,
+  usePbxSettingsLoadError,
+  type PbxInstanceSettings,
+} from '@/features/settings/store/app-settings-store';
 import { validateScenario, type ValidationError } from '../builder/lib/validation';
 import { useWorkspacePanelActions, useWorkspaceLastOpenedScenarioId } from '@/layouts/store/workspace-panel-store';
 import { toast } from 'sonner';
@@ -67,8 +72,8 @@ function resolveEffectivePbxInstance(
     ? pbxInstances.find((instance) => instance.id === selectedId)
     : undefined;
 
-  if (selectedInstance) {
-    return selectedInstance.host.trim() ? selectedInstance : null;
+  if (selectedId) {
+    return selectedInstance?.host.trim() ? selectedInstance : null;
   }
 
   const configuredInstances = pbxInstances.filter((instance) => instance.host.trim());
@@ -77,7 +82,8 @@ function resolveEffectivePbxInstance(
 
 function snapshotPbxForScenarioRun(
   flowData: string,
-  pbxInstances: PbxInstanceSettings[]
+  pbxInstances: PbxInstanceSettings[],
+  pbxSettingsLoaded: boolean
 ): { flowData: string; errors: ValidationError[] } {
   const parsed = JSON.parse(flowData || '{}') as { nodes?: Node[]; edges?: Edge[] };
   const nodes = Array.isArray(parsed.nodes) ? parsed.nodes : [];
@@ -119,7 +125,10 @@ function snapshotPbxForScenarioRun(
       },
     };
   });
-  const errors = validateScenario(nodesWithPbxSnapshot, edges, { pbxInstances });
+  const errors = validateScenario(nodesWithPbxSnapshot, edges, {
+    pbxInstances,
+    pbxSettingsLoaded,
+  });
 
   return {
     flowData: JSON.stringify({ nodes: nodesWithPbxSnapshot, edges }),
@@ -132,6 +141,8 @@ export function ScenarioTree() {
   const navigate = useNavigate();
   const persistFlowSession = usePersistFlowSession();
   const pbxInstances = usePbxInstances();
+  const pbxSettingsLoaded = usePbxSettingsLoaded();
+  const pbxSettingsLoadError = usePbxSettingsLoadError();
   const { startScenario, stopScenario } = useEngineApi();
   const [scenarios, setScenarios] = useState<ScenarioListItem[]>([]);
   const [sortMode, setSortMode] = useState<ScenarioSortMode>(DEFAULT_SCENARIO_SORT_MODE);
@@ -294,13 +305,26 @@ export function ScenarioTree() {
           return;
         }
       } else {
+        if (!pbxSettingsLoaded) {
+          toast.error(
+            pbxSettingsLoadError
+              ? `PBX settings failed to load: ${pbxSettingsLoadError}`
+              : 'PBX settings are still loading'
+          );
+          return;
+        }
+
         const didPersist = await persistFlowSession();
         if (!didPersist) {
           return;
         }
 
         const targetScenario = await api.loadScenario(scenario.id);
-        const prepared = snapshotPbxForScenarioRun(targetScenario.flow_data, pbxInstances);
+        const prepared = snapshotPbxForScenarioRun(
+          targetScenario.flow_data,
+          pbxInstances,
+          pbxSettingsLoaded
+        );
         if (prepared.errors.length > 0) {
           toast.error('Required fields missing', {
             description: prepared.errors[0].message,

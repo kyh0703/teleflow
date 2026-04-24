@@ -3,7 +3,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { SipInstanceProperties } from './sip-instance-properties';
+import { buildPbxSelectionUpdate, SipInstanceProperties } from './sip-instance-properties';
 
 const state = {
   sipInstances: [
@@ -12,7 +12,8 @@ const state = {
       name: 'HQ SIP',
       host: 'pbx.example.com',
       port: '5070',
-      transport: 'udp',
+      transport: 'UDP',
+      registerInterval: '300',
     },
   ],
 };
@@ -119,5 +120,27 @@ describe('SipInstanceProperties', () => {
 
     fireEvent.change(screen.getByLabelText('패스워드'), { target: { value: 'next-secret' } });
     expect(onUpdate).toHaveBeenLastCalledWith({ authPassword: 'next-secret' });
+  });
+
+  it('snapshots the selected PBX endpoint into the Start node data', () => {
+    expect(buildPbxSelectionUpdate('pbx-1', state.sipInstances as any)).toEqual({
+      pbxInstanceId: 'pbx-1',
+      serverId: 'pbx-1',
+      pbxHost: 'pbx.example.com',
+      pbxPort: '5070',
+      pbxTransport: 'UDP',
+      registerIntervalSeconds: 300,
+    });
+  });
+
+  it('clears the PBX endpoint snapshot when PBX selection is removed', () => {
+    expect(buildPbxSelectionUpdate('none', state.sipInstances as any)).toEqual({
+      pbxInstanceId: undefined,
+      serverId: undefined,
+      pbxHost: undefined,
+      pbxPort: undefined,
+      pbxTransport: undefined,
+      registerIntervalSeconds: undefined,
+    });
   });
 });

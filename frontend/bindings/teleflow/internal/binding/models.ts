@@ -5,6 +5,47 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
+export class PBXInstanceDTO {
+    "id": string;
+    "name": string;
+    "host": string;
+    "port": string;
+    "transport": string;
+    "registerInterval": string;
+
+    /** Creates a new PBXInstanceDTO instance. */
+    constructor($$source: Partial<PBXInstanceDTO> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("host" in $$source)) {
+            this["host"] = "";
+        }
+        if (!("port" in $$source)) {
+            this["port"] = "";
+        }
+        if (!("transport" in $$source)) {
+            this["transport"] = "";
+        }
+        if (!("registerInterval" in $$source)) {
+            this["registerInterval"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PBXInstanceDTO instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PBXInstanceDTO {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new PBXInstanceDTO($$parsedSource as Partial<PBXInstanceDTO>);
+    }
+}
+
 export class ScenarioDTO {
     "id": string;
     "project_id": string;

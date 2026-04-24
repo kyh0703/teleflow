@@ -4,15 +4,18 @@
 import * as EngineBinding from "./enginebinding.js";
 import * as MediaBinding from "./mediabinding.js";
 import * as ScenarioBinding from "./scenariobinding.js";
+import * as SettingsBinding from "./settingsbinding.js";
 import * as UpdateBinding from "./updatebinding.js";
 export {
     EngineBinding,
     MediaBinding,
     ScenarioBinding,
+    SettingsBinding,
     UpdateBinding
 };
 
 export {
+    PBXInstanceDTO,
     ScenarioDTO,
     ScenarioListItemDTO,
     WAVValidationResult

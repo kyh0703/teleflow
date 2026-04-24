@@ -19,6 +19,7 @@ func main() {
 			application.NewService(appService.engineBinding),
 			application.NewService(appService.scenarioBinding),
 			application.NewService(appService.mediaBinding),
+			application.NewService(appService.settingsBinding),
 			application.NewService(appService.updateBinding),
 		},
 		Assets: application.AssetOptions{

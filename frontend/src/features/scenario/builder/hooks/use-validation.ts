@@ -7,12 +7,18 @@ import {
   useFlowEditorValidationErrors,
 } from '../store/flow-editor-context';
 import { validateScenario, type ValidationError } from '../lib/validation';
-import { usePbxInstances } from '@/features/settings/store/app-settings-store';
+import {
+  usePbxInstances,
+  usePbxSettingsLoaded,
+  usePbxSettingsLoadError,
+} from '@/features/settings/store/app-settings-store';
 
 export function useValidation() {
   const nodes = useFlowEditorNodes();
   const edges = useFlowEditorEdges();
   const pbxInstances = usePbxInstances();
+  const pbxSettingsLoaded = usePbxSettingsLoaded();
+  const pbxSettingsLoadError = usePbxSettingsLoadError();
   const validationErrors = useFlowEditorValidationErrors();
   const { setValidationErrors } = useFlowEditorActions();
 
@@ -21,7 +27,7 @@ export function useValidation() {
    * Returns the array of validation errors.
    */
   const validate = (): ValidationError[] => {
-    const errors = validateScenario(nodes, edges, { pbxInstances });
+    const errors = validateScenario(nodes, edges, { pbxInstances, pbxSettingsLoaded });
     setValidationErrors(errors);
     return errors;
   };
@@ -31,6 +37,15 @@ export function useValidation() {
    * Returns true if valid (no errors), false otherwise.
    */
   const validateAndNotify = (): boolean => {
+    if (!pbxSettingsLoaded) {
+      toast.error(
+        pbxSettingsLoadError
+          ? `PBX settings failed to load: ${pbxSettingsLoadError}`
+          : 'PBX settings are still loading'
+      );
+      return false;
+    }
+
     const errors = validate();
 
     if (errors.length === 0) {

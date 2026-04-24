@@ -115,6 +115,10 @@ function hasPbxSnapshot(data: Record<string, unknown>): boolean {
   return getStringValue(data.pbxHost) !== '';
 }
 
+function hasSelectedPbx(data: Record<string, unknown>): boolean {
+  return Boolean(getStringValue(data.pbxInstanceId) || getStringValue(data.serverId));
+}
+
 function isRegisterEnabled(data: Record<string, unknown>): boolean {
   return data.register !== false;
 }
@@ -128,8 +132,8 @@ function resolveEffectivePbxInstance(
     ? pbxInstances.find((instance) => instance.id === selectedId)
     : undefined;
 
-  if (selectedInstance) {
-    return selectedInstance.host.trim() ? selectedInstance : null;
+  if (selectedId) {
+    return selectedInstance?.host.trim() ? selectedInstance : null;
   }
 
   const configuredInstances = pbxInstances.filter((instance) => instance.host.trim());
@@ -221,7 +225,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
       const pbxInstance = resolveEffectivePbxInstance(nodeData, pbxInstances);
 
       if (!pbxInstance) {
-        if (!hasPbxSnapshot(nodeData)) {
+        if (hasSelectedPbx(nodeData) || !hasPbxSnapshot(nodeData)) {
           delete nodeData.pbxHost;
           delete nodeData.pbxPort;
           delete nodeData.pbxTransport;

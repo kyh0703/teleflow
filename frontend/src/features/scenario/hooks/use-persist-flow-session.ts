@@ -4,7 +4,11 @@ import { useOptionalFlowEditorContext } from '../builder/store/flow-editor-conte
 import { validateScenario } from '../builder/lib/validation';
 import { useCurrentFlowScenario } from './use-current-flow-scenario';
 import { useScenarioIsDirty } from '../store/scenario-store';
-import { usePbxInstances } from '@/features/settings/store/app-settings-store';
+import {
+  usePbxInstances,
+  usePbxSettingsLoaded,
+  usePbxSettingsLoadError,
+} from '@/features/settings/store/app-settings-store';
 
 interface PersistFlowSessionOptions {
   force?: boolean;
@@ -24,6 +28,8 @@ export function usePersistFlowSession() {
   const isDirty = useScenarioIsDirty();
   const flowEditorContext = useOptionalFlowEditorContext();
   const pbxInstances = usePbxInstances();
+  const pbxSettingsLoaded = usePbxSettingsLoaded();
+  const pbxSettingsLoadError = usePbxSettingsLoadError();
 
   return useCallback(async (options: PersistFlowSessionOptions = {}) => {
     if (!scenarioId || (!isDirty && !options.force)) {
@@ -36,7 +42,19 @@ export function usePersistFlowSession() {
     }
 
     if (options.validate) {
-      const errors = validateScenario(flowEditorContext.nodes, flowEditorContext.edges, { pbxInstances });
+      if (!pbxSettingsLoaded) {
+        toast.error(
+          pbxSettingsLoadError
+            ? `PBX settings failed to load: ${pbxSettingsLoadError}`
+            : 'PBX settings are still loading'
+        );
+        return false;
+      }
+
+      const errors = validateScenario(flowEditorContext.nodes, flowEditorContext.edges, {
+        pbxInstances,
+        pbxSettingsLoaded,
+      });
       flowEditorContext.actions.setValidationErrors(errors);
 
       if (errors.length > 0) {
@@ -54,5 +72,5 @@ export function usePersistFlowSession() {
       toast.error(`Failed to save current scenario: ${getErrorMessage(error)}`);
       return false;
     }
-  }, [flowEditorContext, isDirty, pbxInstances, scenarioId]);
+  }, [flowEditorContext, isDirty, pbxInstances, pbxSettingsLoaded, pbxSettingsLoadError, scenarioId]);
 }

@@ -21,6 +21,7 @@ export interface ValidationPbxInstance {
 
 export interface ScenarioValidationOptions {
   pbxInstances?: ValidationPbxInstance[];
+  pbxSettingsLoaded?: boolean;
 }
 
 /**
@@ -342,7 +343,7 @@ function getStringValue(value: unknown): string {
 }
 
 function hasEffectivePbx(data: Record<string, unknown>, options: ScenarioValidationOptions): boolean {
-  if (getStringValue(data.pbxHost)) {
+  if (options.pbxSettingsLoaded === false) {
     return true;
   }
 
@@ -352,8 +353,8 @@ function hasEffectivePbx(data: Record<string, unknown>, options: ScenarioValidat
     ? pbxInstances.find((instance) => instance.id === selectedId)
     : undefined;
 
-  if (selectedInstance) {
-    return Boolean(selectedInstance.host.trim());
+  if (selectedId) {
+    return Boolean(selectedInstance?.host.trim());
   }
 
   return pbxInstances.filter((instance) => instance.host.trim()).length === 1;

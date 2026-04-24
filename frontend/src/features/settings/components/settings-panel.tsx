@@ -53,9 +53,13 @@ export function SettingsPanel() {
   const { messages } = useI18n();
   const copy = messages.settingsSip;
 
-  const handleAddInstance = () => {
-    addPbxInstance();
-    toast.success(copy.addSuccess);
+  const handleAddInstance = async () => {
+    try {
+      await addPbxInstance();
+      toast.success(copy.addSuccess);
+    } catch (error) {
+      toast.error(String(error));
+    }
   };
 
   const handleRemoveInstance = async (instance: PbxInstanceSettings) => {
@@ -67,12 +71,29 @@ export function SettingsPanel() {
       return;
     }
 
-    removePbxInstance(instance.id);
-    toast.success(copy.removeSuccess);
+    try {
+      await removePbxInstance(instance.id);
+      toast.success(copy.removeSuccess);
+    } catch (error) {
+      toast.error(String(error));
+    }
   };
 
   const handleTransportChange = (instanceId: string, value: string) => {
-    updatePbxInstance(instanceId, { transport: value as SIPTransport });
+    handleUpdateInstance(instanceId, { transport: value as SIPTransport });
+  };
+
+  const handleUpdateInstance = (
+    instanceId: string,
+    patch: Partial<Omit<PbxInstanceSettings, 'id'>>
+  ) => {
+    void (async () => {
+      try {
+        await updatePbxInstance(instanceId, patch);
+      } catch (error) {
+        toast.error(String(error));
+      }
+    })();
   };
 
   return (
@@ -108,7 +129,7 @@ export function SettingsPanel() {
                       <Input
                         value={instance.name}
                         onChange={(event) =>
-                          updatePbxInstance(instance.id, { name: event.target.value })
+                          handleUpdateInstance(instance.id, { name: event.target.value })
                         }
                         placeholder="SIP 1"
                       />
@@ -118,7 +139,7 @@ export function SettingsPanel() {
                         <Input
                           value={instance.host}
                           onChange={(event) =>
-                            updatePbxInstance(instance.id, { host: event.target.value })
+                            handleUpdateInstance(instance.id, { host: event.target.value })
                           }
                           placeholder={copy.addressPlaceholder}
                           aria-invalid={!isAddressValid}
@@ -134,7 +155,7 @@ export function SettingsPanel() {
                       <Input
                         value={instance.port}
                         onChange={(event) =>
-                          updatePbxInstance(instance.id, {
+                          handleUpdateInstance(instance.id, {
                             port: event.target.value.replace(/[^\d]/g, ''),
                           })
                         }
@@ -160,7 +181,7 @@ export function SettingsPanel() {
                       <Input
                         value={instance.registerInterval}
                         onChange={(event) =>
-                          updatePbxInstance(instance.id, {
+                          handleUpdateInstance(instance.id, {
                             registerInterval: event.target.value.replace(/[^\d]/g, ''),
                           })
                         }

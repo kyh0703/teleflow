@@ -28,6 +28,8 @@ const mocks = vi.hoisted(() => ({
     transport: 'UDP' | 'TCP';
     registerInterval: string;
   }>,
+  pbxSettingsLoaded: true,
+  pbxSettingsLoadError: null as string | null,
   listScenarios: vi.fn<(...args: any[]) => Promise<any[]>>(),
   createScenario: vi.fn(),
   loadScenario: vi.fn(),
@@ -75,6 +77,8 @@ vi.mock('../builder/store/flow-editor-context', () => ({
 
 vi.mock('@/features/settings/store/app-settings-store', () => ({
   usePbxInstances: () => mocks.pbxInstances,
+  usePbxSettingsLoaded: () => mocks.pbxSettingsLoaded,
+  usePbxSettingsLoadError: () => mocks.pbxSettingsLoadError,
 }))
 
 vi.mock('sonner', () => ({
@@ -152,6 +156,8 @@ describe('ScenarioTree flow persistence', () => {
     mocks.navigate.mockReset()
     mocks.showConfirmModal.mockReset()
     mocks.toastError.mockReset()
+    mocks.pbxSettingsLoaded = true
+    mocks.pbxSettingsLoadError = null
     mocks.pbxInstances = [
       {
         id: 'pbx-1',
@@ -503,6 +509,23 @@ describe('ScenarioTree flow persistence', () => {
       })
     })
     expect(mocks.saveScenario).not.toHaveBeenCalled()
+    expect(mocks.startScenario).not.toHaveBeenCalled()
+  })
+
+  it('blocks a non-current scenario row run while PBX settings are loading', async () => {
+    mocks.currentScenarioId = 'scenario-1'
+    mocks.isDirty = false
+    mocks.pbxSettingsLoaded = false
+
+    render(<ScenarioTree />)
+
+    await screen.findAllByText('Scenario 2')
+    fireEvent.click(screen.getAllByTitle('Run scenario')[1])
+
+    await waitFor(() => {
+      expect(mocks.toastError).toHaveBeenCalledWith('PBX settings are still loading')
+    })
+    expect(mocks.loadScenario).not.toHaveBeenCalled()
     expect(mocks.startScenario).not.toHaveBeenCalled()
   })
 

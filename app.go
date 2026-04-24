@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"teleflow/internal/binding"
 	"teleflow/internal/engine"
 	"teleflow/internal/scenario"
+	"teleflow/internal/settings"
 	"teleflow/internal/update"
 	"teleflow/internal/version"
 )
@@ -22,9 +24,61 @@ type App struct {
 	engineBinding   *binding.EngineBinding
 	scenarioBinding *binding.ScenarioBinding
 	mediaBinding    *binding.MediaBinding
+	settingsBinding *binding.SettingsBinding
 	updateBinding   *binding.UpdateBinding
 	scenarioRepo    *scenario.Repository
+	settingsRepo    *settings.Repository
 	updateRepo      *update.Repository
+}
+
+type enginePBXSettingsResolver struct {
+	repo *settings.Repository
+}
+
+func (r enginePBXSettingsResolver) GetPBXSettings(id string) (engine.PBXSettings, bool, error) {
+	instance, err := r.repo.GetPBXInstance(id)
+	if err != nil {
+		return engine.PBXSettings{}, false, err
+	}
+	if instance == nil || instance.Host == "" {
+		return engine.PBXSettings{}, false, nil
+	}
+
+	return pbxInstanceToEngineSettings(*instance), true, nil
+}
+
+func (r enginePBXSettingsResolver) GetDefaultPBXSettings() (engine.PBXSettings, bool, error) {
+	instances, err := r.repo.ListPBXInstances()
+	if err != nil {
+		return engine.PBXSettings{}, false, err
+	}
+
+	configured := make([]settings.PBXInstance, 0, len(instances))
+	for _, instance := range instances {
+		if instance.Host != "" {
+			configured = append(configured, instance)
+		}
+	}
+	if len(configured) != 1 {
+		return engine.PBXSettings{}, false, nil
+	}
+
+	return pbxInstanceToEngineSettings(configured[0]), true, nil
+}
+
+func pbxInstanceToEngineSettings(instance settings.PBXInstance) engine.PBXSettings {
+	interval := 300
+	if parsed, err := strconv.Atoi(instance.RegisterInterval); err == nil && parsed > 0 {
+		interval = parsed
+	}
+
+	return engine.PBXSettings{
+		ID:                      instance.ID,
+		Host:                    instance.Host,
+		Port:                    instance.Port,
+		Transport:               instance.Transport,
+		RegisterIntervalSeconds: interval,
+	}
 }
 
 // NewApp creates a new App application struct
@@ -54,16 +108,24 @@ func NewApp() *App {
 	}
 	updateService := update.NewService(updateRepo, version.Version)
 
+	settingsRepo, err := settings.NewRepository(dbPath)
+	if err != nil {
+		panic(fmt.Sprintf("failed to initialize settings repository: %v", err))
+	}
+
 	// Create Engine
 	eng := engine.NewEngine(repo)
+	eng.SetPBXSettingsResolver(enginePBXSettingsResolver{repo: settingsRepo})
 
 	return &App{
 		engine:          eng,
 		engineBinding:   binding.NewEngineBinding(eng),
 		scenarioBinding: binding.NewScenarioBinding(repo),
 		mediaBinding:    binding.NewMediaBinding(),
+		settingsBinding: binding.NewSettingsBinding(settingsRepo),
 		updateBinding:   binding.NewUpdateBinding(updateService),
 		scenarioRepo:    repo,
+		settingsRepo:    settingsRepo,
 		updateRepo:      updateRepo,
 	}
 }
@@ -83,6 +145,11 @@ func (a *App) ServiceShutdown() error {
 	// Close repository
 	if a.scenarioRepo != nil {
 		if err := a.scenarioRepo.Close(); err != nil {
+			return err
+		}
+	}
+	if a.settingsRepo != nil {
+		if err := a.settingsRepo.Close(); err != nil {
 			return err
 		}
 	}

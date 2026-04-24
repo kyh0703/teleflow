@@ -115,7 +115,7 @@ export function Canvas() {
       nodeData = {
         label: '',
         dn: '',
-        register: true,
+        register: false,
         color: INSTANCE_COLORS[instanceCount % INSTANCE_COLORS.length],
         codecs: [...DEFAULT_CODECS],
       };

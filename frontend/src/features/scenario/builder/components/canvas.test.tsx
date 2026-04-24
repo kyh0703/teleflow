@@ -10,6 +10,7 @@ const state = {
   activeExecutionScenarioId: null as string | null,
   nodeStates: {} as Record<string, { nodeId: string; status: string; startedAt?: number; completedAt?: number }>,
   syncEdgeAnimations: vi.fn(),
+  addNode: vi.fn(),
   saveNow: vi.fn(),
   validateAndNotify: vi.fn(),
   startScenario: vi.fn(),
@@ -24,6 +25,8 @@ vi.mock('@xyflow/react/dist/base.css', () => ({}));
 vi.mock('@xyflow/react', () => ({
   ReactFlow: ({
     children,
+    onDrop,
+    onDragOver,
     nodesDraggable,
     nodesConnectable,
     connectOnClick,
@@ -33,6 +36,8 @@ vi.mock('@xyflow/react', () => ({
     defaultEdgeOptions,
   }: {
     children: React.ReactNode;
+    onDrop?: React.DragEventHandler<HTMLDivElement>;
+    onDragOver?: React.DragEventHandler<HTMLDivElement>;
     nodesDraggable?: boolean;
     nodesConnectable?: boolean;
     connectOnClick?: boolean;
@@ -51,6 +56,8 @@ vi.mock('@xyflow/react', () => ({
       data-connection-line-type={connectionLineType}
       data-has-connection-line-component={String(Boolean(connectionLineComponent))}
       data-default-marker-color={defaultEdgeOptions?.markerEnd?.color}
+      onDrop={onDrop}
+      onDragOver={onDragOver}
     >
       {children}
     </div>
@@ -165,7 +172,7 @@ vi.mock('../store/flow-editor-context', () => ({
     onNodesChange: vi.fn(),
     onEdgesChange: vi.fn(),
     onConnect: vi.fn(),
-    addNode: vi.fn(),
+    addNode: state.addNode,
     setSelectedNode: vi.fn(),
     setDirty: vi.fn(),
     undo: vi.fn(),
@@ -244,6 +251,7 @@ describe('Canvas default interaction', () => {
     state.activeExecutionScenarioId = null;
     state.nodeStates = {};
     state.syncEdgeAnimations.mockReset();
+    state.addNode.mockReset();
     state.saveNow.mockReset();
     state.saveNow.mockResolvedValue(undefined);
     state.validateAndNotify.mockReset();
@@ -286,6 +294,28 @@ describe('Canvas default interaction', () => {
     expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-border-radius', '12');
     expect(screen.getByTestId('minimap')).toHaveAttribute('data-pannable', 'true');
     expect(screen.getByTestId('minimap')).toHaveAttribute('data-zoomable', 'true');
+  });
+
+  it('creates Start nodes with register disabled until the user enables it', () => {
+    render(<Canvas />);
+
+    fireEvent.drop(screen.getByTestId('react-flow'), {
+      clientX: 120,
+      clientY: 80,
+      dataTransfer: {
+        getData: (type: string) => (type === 'application/reactflow' ? 'sipInstance' : ''),
+      },
+    });
+
+    expect(state.addNode).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'sipInstance',
+        data: expect.objectContaining({
+          dn: '',
+          register: false,
+        }),
+      })
+    );
   });
 
   it('uses subdued minimap colors in dark mode', () => {

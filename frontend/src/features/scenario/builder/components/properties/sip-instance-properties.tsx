@@ -26,6 +26,44 @@ function getSipInstanceLabel(instance: PbxInstanceSettings) {
   return 'Unnamed SIP';
 }
 
+export function buildPbxSelectionUpdate(
+  value: string,
+  sipInstances: PbxInstanceSettings[]
+): Partial<SipInstanceNode['data']> {
+  if (value === 'none') {
+    return {
+      pbxInstanceId: undefined,
+      serverId: undefined,
+      pbxHost: undefined,
+      pbxPort: undefined,
+      pbxTransport: undefined,
+      registerIntervalSeconds: undefined,
+    };
+  }
+
+  const selectedInstance = sipInstances.find((instance) => instance.id === value);
+  if (!selectedInstance || !selectedInstance.host.trim()) {
+    return {
+      pbxInstanceId: value,
+      serverId: value,
+      pbxHost: undefined,
+      pbxPort: undefined,
+      pbxTransport: undefined,
+      registerIntervalSeconds: undefined,
+    };
+  }
+
+  return {
+    pbxInstanceId: selectedInstance.id,
+    serverId: selectedInstance.id,
+    pbxHost: selectedInstance.host.trim(),
+    pbxPort: selectedInstance.port.trim(),
+    pbxTransport: selectedInstance.transport,
+    registerIntervalSeconds:
+      Number.parseInt(selectedInstance.registerInterval || '300', 10) || 300,
+  };
+}
+
 export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesProps) {
   const { data } = node;
   const sipInstances = usePbxInstances();
@@ -153,12 +191,7 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
           <Label htmlFor="pbxInstanceId">{copy.sipSettingsLabel}</Label>
           <Select
             value={selectedPbxInstanceId}
-            onValueChange={(value) =>
-              onUpdate({
-                pbxInstanceId: value === 'none' ? undefined : value,
-                serverId: value === 'none' ? undefined : value,
-              })
-            }
+            onValueChange={(value) => onUpdate(buildPbxSelectionUpdate(value, sipInstances))}
           >
             <SelectTrigger id="pbxInstanceId">
               <SelectValue placeholder={copy.sipSettingsPlaceholder} />

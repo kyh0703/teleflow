@@ -57,6 +57,8 @@ vi.mock('@/features/scenario/builder/store/flow-editor-context', () => ({
 
 vi.mock('@/features/settings/store/app-settings-store', () => ({
   usePbxInstances: () => [],
+  usePbxSettingsLoaded: () => true,
+  usePbxSettingsLoadError: () => null,
 }))
 
 vi.mock('sonner', () => ({
