@@ -17,7 +17,6 @@ const state = {
   showExecutionLog: vi.fn(),
   resetExecution: vi.fn(),
   syncEngineRunningState: vi.fn(),
-  saveStatus: 'saved' as 'saved' | 'modified' | 'saving',
 };
 
 vi.mock('@xyflow/react/dist/base.css', () => ({}));
@@ -57,15 +56,7 @@ vi.mock('@xyflow/react', () => ({
     </div>
   ),
   Background: () => <div />,
-  Controls: ({ children }: { children?: React.ReactNode }) => <div data-testid="flow-controls">{children}</div>,
-  ControlButton: ({
-    children,
-    ...props
-  }: React.ButtonHTMLAttributes<HTMLButtonElement> & { children?: React.ReactNode }) => (
-    <button data-testid="flow-control-button" {...props}>
-      {children}
-    </button>
-  ),
+  Controls: () => <div />,
   MiniMap: ({
     bgColor,
     maskColor,
@@ -154,10 +145,6 @@ vi.mock('@/features/scenario/hooks/use-current-flow-scenario', () => ({
     isFlowRoot: false,
     isFlowScenarioRoute: true,
   }),
-}));
-
-vi.mock('@/features/scenario/store/scenario-store', () => ({
-  useScenarioSaveStatus: () => state.saveStatus,
 }));
 
 vi.mock('@/layouts/store/workspace-panel-store', () => ({
@@ -268,7 +255,6 @@ describe('Canvas default interaction', () => {
     state.showExecutionLog.mockReset();
     state.resetExecution.mockReset();
     state.syncEngineRunningState.mockReset();
-    state.saveStatus = 'saved';
     themeState.resolvedTheme = 'light';
   });
 
@@ -284,7 +270,6 @@ describe('Canvas default interaction', () => {
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-has-connection-line-component', 'false');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-default-marker-color', '#0071e3');
     expect(screen.getByTestId('canvas-toolbar')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save status: saved' })).toHaveAttribute('data-save-status', 'saved');
     expect(screen.getByTestId('minimap')).toHaveAttribute('data-bg-color', 'transparent');
     expect(screen.getByTestId('minimap')).toHaveAttribute('data-mask-color', 'rgba(255, 255, 255, 0.18)');
     expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-sip', '#ffffff');
@@ -301,18 +286,6 @@ describe('Canvas default interaction', () => {
     expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-border-radius', '12');
     expect(screen.getByTestId('minimap')).toHaveAttribute('data-pannable', 'true');
     expect(screen.getByTestId('minimap')).toHaveAttribute('data-zoomable', 'true');
-  });
-
-  it('shows modified save status in the bottom-left flow controls', () => {
-    state.saveStatus = 'modified';
-
-    render(<Canvas />);
-
-    const saveStatusControl = screen.getByRole('button', { name: 'Save status: unsaved changes' });
-
-    expect(saveStatusControl).toHaveAttribute('data-save-status', 'modified');
-    expect(saveStatusControl).toHaveAttribute('title', 'Save status: unsaved changes');
-    expect(screen.queryByRole('button', { name: 'Save scenario' })).not.toBeInTheDocument();
   });
 
   it('uses subdued minimap colors in dark mode', () => {
