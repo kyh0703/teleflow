@@ -7,31 +7,25 @@ describe('CanvasToolbar', () => {
   it('renders icon-only controls with accessible labels', () => {
     render(
       <CanvasToolbar
-        canSave
         canRun
         isRunning={false}
-        onSave={vi.fn()}
         onRunToggle={vi.fn()}
-        saveStatus="saved"
       />,
     )
 
-    expect(screen.getByRole('button', { name: 'Save scenario' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Run current scenario' })).toBeInTheDocument()
     expect(screen.queryByText('Save')).not.toBeInTheDocument()
     expect(screen.queryByText('Run')).not.toBeInTheDocument()
     expect(screen.queryByText('Stop')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save scenario' })).not.toBeInTheDocument()
   })
 
   it('switches the run control label when a scenario is running', () => {
     render(
       <CanvasToolbar
-        canSave
         canRun
         isRunning
-        onSave={vi.fn()}
         onRunToggle={vi.fn()}
-        saveStatus="saved"
       />,
     )
 
@@ -41,12 +35,9 @@ describe('CanvasToolbar', () => {
   it('renders the run control as an outlined toolbar button instead of a dark filled button', () => {
     const { rerender } = render(
       <CanvasToolbar
-        canSave
         canRun
         isRunning={false}
-        onSave={vi.fn()}
         onRunToggle={vi.fn()}
-        saveStatus="saved"
       />,
     )
 
@@ -57,12 +48,9 @@ describe('CanvasToolbar', () => {
 
     rerender(
       <CanvasToolbar
-        canSave
         canRun
         isRunning
-        onSave={vi.fn()}
         onRunToggle={vi.fn()}
-        saveStatus="saved"
       />,
     )
 
@@ -75,62 +63,18 @@ describe('CanvasToolbar', () => {
   it('adds soft-pop hover motion classes to the toolbar controls', () => {
     render(
       <CanvasToolbar
-        canSave
         canRun
         isRunning={false}
-        onSave={vi.fn()}
         onRunToggle={vi.fn()}
-        saveStatus="saved"
       />,
     )
 
-    const saveButton = screen.getByRole('button', { name: 'Save scenario' })
     const runButton = screen.getByRole('button', { name: 'Run current scenario' })
 
-    expect(saveButton).toHaveClass(
-      'transition-[transform,box-shadow,background-color,border-color,color]',
-      'enabled:motion-safe:hover:-translate-y-0.5',
-    )
     expect(runButton).toHaveClass('group')
     expect(runButton).toHaveClass(
       'transition-[transform,box-shadow,background-color,border-color,color]',
       'enabled:motion-safe:hover:-translate-y-0.5',
-    )
-  })
-
-  it('surfaces the current save status through tone metadata', () => {
-    const { rerender } = render(
-      <CanvasToolbar
-        canSave
-        canRun
-        isRunning={false}
-        onSave={vi.fn()}
-        onRunToggle={vi.fn()}
-        saveStatus="modified"
-      />,
-    )
-
-    expect(screen.getByRole('button', { name: 'Save scenario' })).toHaveAttribute('data-save-status', 'modified')
-    expect(screen.getByRole('button', { name: 'Save scenario' })).toHaveAttribute(
-      'title',
-      'Save scenario (Ctrl+S) • unsaved changes',
-    )
-
-    rerender(
-      <CanvasToolbar
-        canSave
-        canRun
-        isRunning={false}
-        onSave={vi.fn()}
-        onRunToggle={vi.fn()}
-        saveStatus="saved"
-      />,
-    )
-
-    expect(screen.getByRole('button', { name: 'Save scenario' })).toHaveAttribute('data-save-status', 'saved')
-    expect(screen.getByRole('button', { name: 'Save scenario' })).toHaveAttribute(
-      'title',
-      'Save scenario (Ctrl+S) • saved',
     )
   })
 })

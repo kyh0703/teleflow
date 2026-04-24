@@ -5,6 +5,7 @@ import {
   ReactFlow,
   Background,
   BackgroundVariant,
+  ControlButton,
   ConnectionLineType,
   Controls,
   MarkerType,
@@ -15,8 +16,9 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/base.css';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
-import { useScenarioSaveStatus } from '@/features/scenario/store/scenario-store';
+import { useScenarioSaveStatus, type ScenarioSaveStatus } from '@/features/scenario/store/scenario-store';
 import { useWorkspacePanelActions } from '@/layouts/store/workspace-panel-store';
+import { cn } from '@/lib/utils';
 import {
   useFlowEditorActions,
   useFlowEditorEdges,
@@ -48,6 +50,30 @@ import { createFlowNodeID } from '../lib/flow-ids';
 import { getIncomingProgressEdge } from '../lib/execution-progress';
 import { applyEventTimeoutDefault } from '../lib/event-defaults';
 
+function getSaveStatusLabel(saveStatus: ScenarioSaveStatus) {
+  if (saveStatus === 'modified') {
+    return 'unsaved changes';
+  }
+
+  if (saveStatus === 'saving') {
+    return 'saving';
+  }
+
+  return 'saved';
+}
+
+function cnSaveStatusDot(saveStatus: ScenarioSaveStatus) {
+  if (saveStatus === 'modified') {
+    return 'h-2 w-2 rounded-full bg-destructive';
+  }
+
+  if (saveStatus === 'saving') {
+    return 'h-2 w-2 rounded-full bg-[#6e6e73] animate-pulse';
+  }
+
+  return 'h-2 w-2 rounded-full bg-primary';
+}
+
 export function Canvas() {
   const { screenToFlowPosition } = useReactFlow();
   const { resolvedTheme } = useTheme();
@@ -61,6 +87,7 @@ export function Canvas() {
   const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
   useEngineRunningSync(currentScenarioId);
   const saveStatus = useScenarioSaveStatus();
+  const saveStatusLabel = getSaveStatusLabel(saveStatus);
   const activeScenarioId = useExecutionActiveScenarioId();
   const { showExecutionLog } = useWorkspacePanelActions();
   const horizontalLine = useFlowEditorHorizontalLine();
@@ -240,20 +267,6 @@ export function Canvas() {
   // Keep the canvas visually quiet so nodes stand out.
   const backgroundColor = resolvedTheme === 'dark' ? '#3a3a3c' : '#d2d2d7';
 
-  const handleSave = async () => {
-    if (!currentScenarioId) {
-      toast.error('No scenario selected. Create or select a scenario first.');
-      return;
-    }
-
-    try {
-      await saveNow();
-      toast.success('Scenario saved successfully');
-    } catch (error) {
-      toast.error('Failed to save scenario: ' + error);
-    }
-  };
-
   const isCurrentScenarioRunning =
     status === 'running' && activeScenarioId === currentScenarioId;
 
@@ -329,22 +342,29 @@ export function Canvas() {
       >
         <HelperLines horizontal={horizontalLine} vertical={verticalLine} />
         <Background variant={BackgroundVariant.Dots} gap={28} size={1} color={backgroundColor} />
-        <Controls />
+        <Controls>
+          <ControlButton
+            type="button"
+            title={`Save status: ${saveStatusLabel}`}
+            aria-label={`Save status: ${saveStatusLabel}`}
+            data-save-status={saveStatus}
+            onClick={(event) => {
+              event.currentTarget.blur();
+            }}
+          >
+            <span className={cn('block', cnSaveStatusDot(saveStatus))} />
+          </ControlButton>
+        </Controls>
         <CanvasMinimap resolvedTheme={resolvedTheme} />
       </ReactFlow>
       <div className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2">
         <div className="pointer-events-auto">
           <CanvasToolbar
-            canSave={Boolean(currentScenarioId)}
             canRun={canRunCurrentScenario}
             isRunning={isCurrentScenarioRunning}
-            onSave={() => {
-              void handleSave();
-            }}
             onRunToggle={() => {
               void handleRunToggle();
             }}
-            saveStatus={saveStatus}
           />
         </div>
       </div>
