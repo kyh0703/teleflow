@@ -35,7 +35,7 @@ function AppActionButton({
         'mx-auto flex h-9 w-9 items-center justify-center rounded-lg border transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-out motion-safe:hover:-translate-y-0.5',
         isActive
           ? 'border-transparent bg-primary text-white shadow-[0_10px_24px_rgba(0,113,227,0.28)]'
-          : 'border-transparent text-white/58 hover:border-white/10 hover:bg-white/12 hover:text-white'
+          : 'border-transparent text-[#6e6e73] hover:border-black/10 hover:bg-[#e8e8ed] hover:text-[#1d1d1f] dark:text-white/58 dark:hover:border-white/10 dark:hover:bg-white/12 dark:hover:text-white'
       )}
     >
       <Icon className="h-4 w-4" />
