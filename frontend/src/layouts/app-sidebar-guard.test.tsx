@@ -112,6 +112,18 @@ describe('AppSidebar flow persistence guard', () => {
     expect(mocks.navigate).not.toHaveBeenCalled()
   })
 
+  it('saves the current scenario before navigating to the flow root from the logo', async () => {
+    mocks.isDirty = true
+
+    render(<AppSidebar />)
+    fireEvent.click(screen.getByLabelText('TeleFlow Home'))
+
+    await waitFor(() => {
+      expect(mocks.saveNow).toHaveBeenCalledTimes(1)
+      expect(mocks.navigate).toHaveBeenCalledWith({ to: '/flow' })
+    })
+  })
+
   it('shows a toast when route navigation throws', async () => {
     mocks.navigate.mockRejectedValue(new Error('router failed'))
 

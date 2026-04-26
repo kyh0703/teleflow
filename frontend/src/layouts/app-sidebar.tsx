@@ -118,12 +118,22 @@ export function AppSidebar() {
   return (
     <aside className="flex w-14 shrink-0 flex-col border-r border-sidebar-border bg-black/80 px-2 py-3 text-white backdrop-blur-xl [backdrop-filter:saturate(180%)_blur(20px)]">
       <div className="flex h-10 items-center justify-center">
-        <img
-          src={appLogo}
-          alt="TeleFlow"
-          className="h-8 w-8 rounded-md object-contain"
-          draggable={false}
-        />
+        <button
+          type="button"
+          onClick={() => {
+            void handleNavigate('/flow');
+          }}
+          title="TeleFlow Home"
+          aria-label="TeleFlow Home"
+          className="flex h-8 w-8 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+        >
+          <img
+            src={appLogo}
+            alt=""
+            className="h-8 w-8 rounded-md object-contain"
+            draggable={false}
+          />
+        </button>
       </div>
       <nav className="mt-1 flex flex-col gap-1.5">
         <AppActionButton
