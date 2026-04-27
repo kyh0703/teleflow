@@ -17,7 +17,9 @@ interface AppSettingsStoreState {
   pbxInstances: PbxInstanceSettings[];
   actions: {
     setLocale: (locale: AppLocale) => void;
-    addPbxInstance: () => PbxInstanceSettings;
+    addPbxInstance: (
+      initialValues?: Partial<Omit<PbxInstanceSettings, 'id'>>
+    ) => PbxInstanceSettings;
     updatePbxInstance: (id: string, patch: Partial<Omit<PbxInstanceSettings, 'id'>>) => void;
     removePbxInstance: (id: string) => void;
   };
@@ -66,8 +68,15 @@ export const useAppSettingsStore = createPersistStore<AppSettingsStoreState>(
           state.locale = locale;
         });
       },
-      addPbxInstance: () => {
-        const instance = createEmptyPbxInstance(get().pbxInstances.length);
+      addPbxInstance: (initialValues) => {
+        const index = get().pbxInstances.length;
+        const instance = normalizePbxInstance(
+          {
+            ...createEmptyPbxInstance(index),
+            ...initialValues,
+          },
+          index
+        );
 
         set((state) => {
           state.pbxInstances.push(instance);
