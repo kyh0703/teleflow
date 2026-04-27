@@ -41,6 +41,8 @@ describe('FlowNoticesPage', () => {
     expect(screen.getByText('외부 공지 피드')).toBeInTheDocument()
     expect(screen.getByText('릴리즈 노트')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Flow' })).toHaveAttribute('href', '/flow')
+    expect(screen.getByTestId('flow-notices-scroll')).toHaveAttribute('data-slot', 'scroll-area')
+    expect(screen.getByTestId('flow-notices-scroll')).toHaveClass('min-h-64', 'max-h-[34rem]')
     expect(screen.getByTestId('flow-sidebar-shell')).toHaveStyle({ width: FLOW_WORKSPACE_SIDEBAR_WIDTH })
     expect(mocks.resetForFlowRoot).toHaveBeenCalledTimes(1)
   })

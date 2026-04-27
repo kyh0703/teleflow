@@ -2,6 +2,7 @@ import { Link, createFileRoute } from '@tanstack/react-router';
 import { Bell, ChevronRight, GitBranch, Play, SquareTerminal } from 'lucide-react';
 import { useEffect } from 'react';
 import { Badge } from '@/components/ui/badge';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { ScenarioTree } from '@/features/scenario/components/scenario-tree';
 import { FLOW_WORKSPACE_SIDEBAR_WIDTH } from '@/layouts/flow-workspace-layout';
 import { useWorkspacePanelActions } from '@/layouts/store/workspace-panel-store';
@@ -70,26 +71,28 @@ function HomeNoticePreview() {
         </Link>
       </div>
 
-      <div
+      <ScrollArea
         data-testid="home-notice-scroll"
-        className="mt-4 max-h-48 divide-y divide-border overflow-y-auto pr-2"
+        className="mt-4 h-48 pr-2"
       >
-        {HOME_NOTICE_ITEMS.map((item, index) => (
-          <article key={item.title} className="flex gap-3 py-3 first:pt-0 last:pb-0">
-            <div className={`mt-1 h-9 w-1 rounded-full ${index === 0 ? item.accentClass : 'bg-border'}`} />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="secondary" className="h-5 rounded-md px-2 text-[10px]">
-                  {item.category}
-                </Badge>
-                <span className="text-xs text-muted-foreground">{item.date}</span>
+        <div className="divide-y divide-border">
+          {HOME_NOTICE_ITEMS.map((item, index) => (
+            <article key={item.title} className="flex gap-3 py-3 first:pt-0 last:pb-0">
+              <div className={`mt-1 h-9 w-1 rounded-full ${index === 0 ? item.accentClass : 'bg-border'}`} />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="secondary" className="h-5 rounded-md px-2 text-[10px]">
+                    {item.category}
+                  </Badge>
+                  <span className="text-xs text-muted-foreground">{item.date}</span>
+                </div>
+                <h3 className="mt-1 truncate text-sm font-semibold text-foreground">{item.title}</h3>
+                <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">{item.summary}</p>
               </div>
-              <h3 className="mt-1 truncate text-sm font-semibold text-foreground">{item.title}</h3>
-              <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">{item.summary}</p>
-            </div>
-          </article>
-        ))}
-      </div>
+            </article>
+          ))}
+        </div>
+      </ScrollArea>
     </section>
   );
 }
