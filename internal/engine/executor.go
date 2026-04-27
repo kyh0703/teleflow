@@ -646,7 +646,8 @@ func (ex *Executor) executeMakeCall(ctx context.Context, instanceID string, node
 		return fmt.Errorf("failed to get instance: %w", err)
 	}
 	if strings.TrimSpace(node.Number) != "" {
-		inviteOpts, err = buildOutboundInviteOptions(instance)
+		sourceDN := getStringField(node.Data, "sourceDn", instance.Config.DN)
+		inviteOpts, err = buildOutboundInviteOptionsForDN(instance, sourceDN)
 		if err != nil {
 			return fmt.Errorf("failed to build outbound invite options: %w", err)
 		}
@@ -731,6 +732,8 @@ func (ex *Executor) awaitOutboundInviteConnected(ctx context.Context, instanceID
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return
 		}
+		ex.sessions.DeleteDialog(instanceID, callIDOrDefault(node))
+		_ = dialog.Close()
 		ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("MakeCall setup failed after INVITE send: %v", err), "error")
 		return
 	}
@@ -739,6 +742,8 @@ func (ex *Executor) awaitOutboundInviteConnected(ctx context.Context, instanceID
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return
 		}
+		ex.sessions.DeleteDialog(instanceID, callIDOrDefault(node))
+		_ = dialog.Close()
 		ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("MakeCall setup failed after INVITE send: %v", err), "error")
 		return
 	}

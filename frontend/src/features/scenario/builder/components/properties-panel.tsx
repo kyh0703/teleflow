@@ -4,9 +4,10 @@ import {
   useFlowEditorSelectedNodeId,
 } from '../store/flow-editor-context';
 import { SipInstanceProperties } from './properties/sip-instance-properties';
+import { StartPoolProperties } from './properties/start-pool-properties';
 import { CommandProperties } from './properties/command-properties';
 import { FileQuestion } from 'lucide-react';
-import type { SipInstanceNode, CommandNode } from '../types/scenario';
+import type { SipInstanceNode, StartPoolNode, CommandNode } from '../types/scenario';
 import { nodeHasPropertiesPanel } from '../lib/command-number';
 
 export function PropertiesPanel() {
@@ -38,6 +39,13 @@ export function PropertiesPanel() {
       {selectedNode.type === 'sipInstance' && (
         <SipInstanceProperties
           node={selectedNode as SipInstanceNode}
+          onUpdate={handleUpdate}
+        />
+      )}
+
+      {selectedNode.type === 'startPool' && (
+        <StartPoolProperties
+          node={selectedNode as StartPoolNode}
           onUpdate={handleUpdate}
         />
       )}

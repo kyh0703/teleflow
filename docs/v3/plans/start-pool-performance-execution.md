@@ -96,3 +96,31 @@
 ## Notes
 - 구현은 primary repo root가 아니라 `exec-plan`이 만든 linked worktree에서만 진행한다.
 - StartPool auth/registerAuth, `MAX_LINE`, `CALL_SEC`, 별도 SQLite table은 의도적으로 제외한다.
+
+## Execution
+- Status: implemented in linked worktree `.worktrees/feat-v3-start-pool-performance-execution`.
+- Backend: `startPool` graph parsing, DN range expansion, one-port pool registration, CPS pacing, MAX_CALL cap, CONCURRENCY_CALL throttle, and MakeCall source DN round-robin were added.
+- Frontend: Start Pool palette/node/properties, PBX snapshot persistence, local endpoint fields, and builder validation were added.
+- Verification:
+  - `go test ./internal/engine/...`
+  - `go test ./internal/binding/... ./internal/pkg/eventhandler/...`
+  - `npm --prefix frontend exec vitest run src/features/scenario/builder/lib/validation.test.ts`
+  - `npm --prefix frontend run build`
+- Final review fixes:
+  - Start Pool REGISTER now starts keepalive loops when the pool has executable chains and forwards keepalive failures into scenario failure handling.
+  - Start Pool call workers now cancel and join before returning on StopScenario or first call error.
+  - Backend and frontend validation now reject overlapping Start DN / Start Pool DN ranges.
+  - Backend and frontend validation now reject oversized Start Pool ranges before expanding DNs.
+  - Start Pool scheduling now stops launching new calls as soon as the first worker fails.
+  - Cleanup now unregisters pool transactions with bounded parallelism and a shared deadline.
+  - Backend and frontend validation now cap `MAX_CALL` and `CONCURRENCY_CALL` before runtime allocation.
+  - `CONCURRENCY_CALL` now holds a slot until the generated call ID leaves the active session store, so it caps active call lifecycle instead of only chain worker count.
+  - Outbound MakeCall setup failures now delete and close the active dialog so Start Pool active-call slots cannot be stranded.
+  - Backend parsing now rejects non-integer Start Pool controls and invalid custom local ports instead of silently coercing them.
+  - Frontend validation now uses strict integer parsing for Start Pool controls and local ports.
+  - Start Pool and Start Node property forms now preserve malformed numeric input instead of silently transforming it into a different valid number.
+  - Start Pool DN property fields now preserve malformed input and backend DN range parsing rejects signed or non-digit DNs.
+  - DN range expansion now preserves the entered `startDn` width so unequal-width ranges do not mutate the first DN or miss overlap checks.
+  - Pool unregister cleanup now keeps per-DN transaction metadata so failure logs name the actual DN.
+  - Instance creation now reserves custom local endpoints and makes auto allocation skip reserved custom ports before listeners start.
+  - New Start Pool UI files are included in the tracked diff.

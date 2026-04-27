@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"strconv"
@@ -52,6 +53,20 @@ func (t *observingRegisterTransaction) Close() error { return nil }
 func (t *observingRegisterTransaction) QualifyLoop(ctx context.Context) error {
 	<-ctx.Done()
 	return ctx.Err()
+}
+
+type poolKeepAliveRegisterTransaction struct {
+	qualifyStarted chan struct{}
+	qualifyErr     error
+}
+
+func (t *poolKeepAliveRegisterTransaction) Register(context.Context) error   { return nil }
+func (t *poolKeepAliveRegisterTransaction) Unregister(context.Context) error { return nil }
+func (t *poolKeepAliveRegisterTransaction) Close() error                     { return nil }
+
+func (t *poolKeepAliveRegisterTransaction) QualifyLoop(context.Context) error {
+	close(t.qualifyStarted)
+	return t.qualifyErr
 }
 
 func TestParseScenario_SipInstanceRegisterConfig(t *testing.T) {
@@ -570,6 +585,58 @@ func TestStartScenario_RegisterOnlyWaitsUntilStopped(t *testing.T) {
 
 	if err := eng.StopScenario(); err != nil {
 		t.Fatalf("StopScenario failed: %v", err)
+	}
+}
+
+func TestStartPoolRegistrationStartsKeepAliveAndPropagatesFailure(t *testing.T) {
+	qualifyErr := errors.New("pool qualify failed")
+	tx := &poolKeepAliveRegisterTransaction{
+		qualifyStarted: make(chan struct{}),
+		qualifyErr:     qualifyErr,
+	}
+
+	originalNewRegisterTransaction := newRegisterTransaction
+	newRegisterTransaction = func(_ context.Context, _ *ManagedInstance, _ sip.Uri, _ diago.RegisterOptions) (registerTransaction, error) {
+		return tx, nil
+	}
+	t.Cleanup(func() {
+		newRegisterTransaction = originalNewRegisterTransaction
+	})
+
+	im := NewInstanceManager()
+	im.instances["pool-a"] = &ManagedInstance{
+		Config: SipInstanceConfig{
+			ID:                      "pool-a",
+			DN:                      "200010",
+			Register:                true,
+			PBXHost:                 "pbx.local",
+			PBXPort:                 "5060",
+			PBXTransport:            "UDP",
+			RegisterIntervalSeconds: 60,
+		},
+	}
+
+	errCh, err := im.StartPoolRegistration(context.Background(), "pool-a", "200011", true)
+	if err != nil {
+		t.Fatalf("StartPoolRegistration failed: %v", err)
+	}
+	if errCh == nil {
+		t.Fatal("expected keepalive error channel")
+	}
+
+	select {
+	case <-tx.qualifyStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected pool qualify loop to start")
+	}
+
+	select {
+	case err := <-errCh:
+		if !errors.Is(err, qualifyErr) {
+			t.Fatalf("expected qualify error, got %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected pool qualify error")
 	}
 }
 

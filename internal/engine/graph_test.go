@@ -1,6 +1,9 @@
 package engine
 
 import (
+	"context"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -142,6 +145,459 @@ func TestParseScenario_BasicTwoInstance(t *testing.T) {
 	// 검증: evt-1의 Timeout == 10초 (기본값)
 	if evt1.Timeout != 10*time.Second {
 		t.Errorf("evt-1: expected timeout 10s, got %v", evt1.Timeout)
+	}
+}
+
+func TestParseScenario_StartPool(t *testing.T) {
+	flowJSON := `{
+  "nodes": [
+    {
+      "id": "pool-a",
+      "type": "startPool",
+      "position": {"x": 100, "y": 100},
+      "data": {
+        "label": "Pool A",
+        "startDn": "200010",
+        "endDn": "200019",
+        "register": true,
+        "pbxHost": "100.100.108.141",
+        "pbxPort": "5060",
+        "pbxTransport": "UDP",
+        "cps": 2,
+        "maxCall": 10,
+        "concurrencyCall": 3,
+        "useCustomLocalEndpoint": true,
+        "localIp": "100.100.108.141",
+        "localPort": "8120"
+      }
+    },
+    {
+      "id": "cmd-1",
+      "type": "command",
+      "position": {"x": 100, "y": 250},
+      "data": {
+        "command": "MakeCall",
+        "number": "200010"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-1",
+      "source": "pool-a",
+      "target": "cmd-1",
+      "sourceHandle": "success"
+    }
+  ]
+}`
+
+	graph, err := ParseScenario(flowJSON)
+	if err != nil {
+		t.Fatalf("ParseScenario failed: %v", err)
+	}
+
+	pool, ok := graph.Instances["pool-a"]
+	if !ok {
+		t.Fatal("pool-a not found in graph.Instances")
+	}
+	if pool.Pool == nil {
+		t.Fatal("expected start pool config")
+	}
+	if pool.Pool.StartDN != "200010" || pool.Pool.EndDN != "200019" {
+		t.Fatalf("unexpected pool range: %#v", pool.Pool)
+	}
+	if pool.Pool.CPS != 2 || pool.Pool.MaxCalls != 10 || pool.Pool.ConcurrencyCalls != 3 {
+		t.Fatalf("unexpected pool rate config: %#v", pool.Pool)
+	}
+	if pool.Config.LocalIP != "100.100.108.141" || pool.Config.LocalPort != 8120 {
+		t.Fatalf("unexpected local endpoint: %#v", pool.Config)
+	}
+	if len(pool.StartNodes) != 1 || pool.StartNodes[0].ID != "cmd-1" {
+		t.Fatalf("expected cmd-1 start node, got %#v", pool.StartNodes)
+	}
+	if graph.Nodes["cmd-1"].InstanceID != "pool-a" {
+		t.Fatalf("expected command to be assigned to pool-a, got %q", graph.Nodes["cmd-1"].InstanceID)
+	}
+}
+
+func TestParseScenario_StartPoolRejectsInvalidRange(t *testing.T) {
+	flowJSON := `{
+  "nodes": [
+    {
+      "id": "pool-a",
+      "type": "startPool",
+      "data": {
+        "startDn": "200019",
+        "endDn": "200010",
+        "pbxHost": "127.0.0.1"
+      }
+    }
+  ],
+  "edges": []
+}`
+
+	if _, err := ParseScenario(flowJSON); err == nil {
+		t.Fatal("expected invalid start pool range to fail")
+	}
+}
+
+func TestParseScenario_StartPoolRejectsNonDigitRange(t *testing.T) {
+	tests := []struct {
+		name    string
+		startDN string
+		endDN   string
+		want    string
+	}{
+		{name: "signed start", startDN: "-1", endDN: "10", want: "startDn must be numeric"},
+		{name: "plus start", startDN: "+1", endDN: "10", want: "startDn must be numeric"},
+		{name: "suffix start", startDN: "10abc", endDN: "20", want: "startDn must be numeric"},
+		{name: "signed end", startDN: "1", endDN: "-10", want: "endDn must be numeric"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			flowJSON := fmt.Sprintf(`{
+  "nodes": [
+    {
+      "id": "pool-a",
+      "type": "startPool",
+      "data": {
+        "startDn": %q,
+        "endDn": %q,
+        "cps": 1,
+        "maxCall": 1,
+        "concurrencyCall": 1
+      }
+    }
+  ],
+  "edges": []
+}`, tt.startDN, tt.endDN)
+
+			_, err := ParseScenario(flowJSON)
+			if err == nil {
+				t.Fatal("expected non-digit Start Pool range to fail")
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("expected %q error, got %v", tt.want, err)
+			}
+		})
+	}
+}
+
+func TestParseScenario_StartPoolRejectsTooLargeRange(t *testing.T) {
+	flowJSON := `{
+  "nodes": [
+    {
+      "id": "pool-a",
+      "type": "startPool",
+      "data": {
+        "startDn": "1",
+        "endDn": "10001",
+        "cps": 1,
+        "maxCall": 1,
+        "concurrencyCall": 1
+      }
+    }
+  ],
+  "edges": []
+}`
+
+	_, err := ParseScenario(flowJSON)
+	if err == nil {
+		t.Fatal("expected oversized start pool range to fail")
+	}
+	if !strings.Contains(err.Error(), "start pool range is too large") {
+		t.Fatalf("expected range size error, got %v", err)
+	}
+}
+
+func TestParseScenario_StartPoolRejectsOversizedPerformanceControls(t *testing.T) {
+	tests := []struct {
+		name    string
+		maxCall int
+		concur  int
+		want    string
+	}{
+		{
+			name:    "max call",
+			maxCall: maxStartPoolCalls + 1,
+			concur:  1,
+			want:    "maxCall is too large",
+		},
+		{
+			name:    "concurrency",
+			maxCall: 1,
+			concur:  maxStartPoolConcurrency + 1,
+			want:    "concurrencyCall is too large",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			flowJSON := fmt.Sprintf(`{
+  "nodes": [
+    {
+      "id": "pool-a",
+      "type": "startPool",
+      "data": {
+        "startDn": "200010",
+        "endDn": "200019",
+        "cps": 1,
+        "maxCall": %d,
+        "concurrencyCall": %d
+      }
+    }
+  ],
+  "edges": []
+}`, tt.maxCall, tt.concur)
+
+			_, err := ParseScenario(flowJSON)
+			if err == nil {
+				t.Fatal("expected oversized performance control to fail")
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("expected %q error, got %v", tt.want, err)
+			}
+		})
+	}
+}
+
+func TestParseScenario_StartPoolRejectsNonIntegerPerformanceControls(t *testing.T) {
+	flowJSON := `{
+  "nodes": [
+    {
+      "id": "pool-a",
+      "type": "startPool",
+      "data": {
+        "startDn": "200010",
+        "endDn": "200019",
+        "cps": 1.5,
+        "maxCall": 1,
+        "concurrencyCall": 1
+      }
+    }
+  ],
+  "edges": []
+}`
+
+	_, err := ParseScenario(flowJSON)
+	if err == nil {
+		t.Fatal("expected non-integer Start Pool control to fail")
+	}
+	if !strings.Contains(err.Error(), "cps must be an integer") {
+		t.Fatalf("expected strict cps integer error, got %v", err)
+	}
+}
+
+func TestParseScenario_RejectsInvalidCustomLocalPort(t *testing.T) {
+	flowJSON := `{
+  "nodes": [
+    {
+      "id": "pool-a",
+      "type": "startPool",
+      "data": {
+        "startDn": "200010",
+        "endDn": "200019",
+        "cps": 1,
+        "maxCall": 1,
+        "concurrencyCall": 1,
+        "useCustomLocalEndpoint": true,
+        "localIp": "100.100.108.141",
+        "localPort": "invalid"
+      }
+    }
+  ],
+  "edges": []
+}`
+
+	_, err := ParseScenario(flowJSON)
+	if err == nil {
+		t.Fatal("expected invalid localPort to fail")
+	}
+	if !strings.Contains(err.Error(), "localPort must be an integer") {
+		t.Fatalf("expected strict localPort error, got %v", err)
+	}
+}
+
+func TestParseScenario_StartPoolRejectsOverlappingDN(t *testing.T) {
+	flowJSON := `{
+  "nodes": [
+    {
+      "id": "start-a",
+      "type": "sipInstance",
+      "data": {
+        "dn": "200012"
+      }
+    },
+    {
+      "id": "pool-a",
+      "type": "startPool",
+      "data": {
+        "startDn": "200010",
+        "endDn": "200019",
+        "cps": 1,
+        "maxCall": 1,
+        "concurrencyCall": 1
+      }
+    }
+  ],
+  "edges": []
+}`
+
+	_, err := ParseScenario(flowJSON)
+	if err == nil {
+		t.Fatal("expected overlapping start pool DN to fail")
+	}
+	if !strings.Contains(err.Error(), `duplicate DN "200012"`) {
+		t.Fatalf("expected duplicate DN error, got %v", err)
+	}
+}
+
+func TestParseScenario_StartPoolPreservesUnequalWidthStartDNForOverlap(t *testing.T) {
+	flowJSON := `{
+  "nodes": [
+    {
+      "id": "start-a",
+      "type": "sipInstance",
+      "data": {
+        "dn": "9"
+      }
+    },
+    {
+      "id": "pool-a",
+      "type": "startPool",
+      "data": {
+        "startDn": "9",
+        "endDn": "10",
+        "cps": 1,
+        "maxCall": 1,
+        "concurrencyCall": 1
+      }
+    }
+  ],
+  "edges": []
+}`
+
+	_, err := ParseScenario(flowJSON)
+	if err == nil {
+		t.Fatal("expected overlapping unequal-width Start Pool DN to fail")
+	}
+	if !strings.Contains(err.Error(), `duplicate DN "9"`) {
+		t.Fatalf("expected duplicate DN 9 error, got %v", err)
+	}
+}
+
+func TestExecuteStartPoolCancelsOnFirstWorkerError(t *testing.T) {
+	emitter := &TestEventEmitter{}
+	eng := NewEngine(nil)
+	eng.SetEventEmitter(emitter)
+	eng.executor = NewExecutor(eng, eng.im)
+
+	chain := &InstanceChain{
+		Pool: &StartPoolConfig{
+			StartDN:          "200010",
+			EndDN:            "200010",
+			CPS:              1000,
+			MaxCalls:         5,
+			ConcurrencyCalls: 1,
+		},
+		StartNodes: []*GraphNode{
+			{
+				ID:      "bad-command",
+				Type:    "command",
+				Command: "Unknown",
+				Data:    map[string]interface{}{"command": "Unknown"},
+			},
+		},
+	}
+
+	err := eng.executeStartPool(context.Background(), "pool-a", chain)
+	if err == nil {
+		t.Fatal("expected Start Pool worker error")
+	}
+	if !strings.Contains(err.Error(), "unknown command") {
+		t.Fatalf("expected unknown command error, got %v", err)
+	}
+
+	attempts := 0
+	for _, event := range emitter.GetEventsByName(EventActionLog) {
+		message, _ := event.Data["message"].(string)
+		if strings.HasPrefix(message, "Start Pool call ") {
+			attempts++
+		}
+	}
+	if attempts != 1 {
+		t.Fatalf("expected first error to stop scheduling after 1 attempt, got %d", attempts)
+	}
+}
+
+func TestWaitForPoolCallSlotReleasedBlocksUntilDialogDeleted(t *testing.T) {
+	eng := NewEngine(nil)
+	eng.executor = NewExecutor(eng, eng.im)
+
+	const instanceID = "pool-a"
+	const callID = "pool-a-call-1"
+	eng.executor.sessions.StoreDialog(instanceID, callID, newFakeTransferDialogWithCallID("sip-pool-active"))
+
+	done := make(chan error, 1)
+	go func() {
+		done <- eng.waitForPoolCallSlotReleased(context.Background(), instanceID, callID)
+	}()
+
+	select {
+	case err := <-done:
+		t.Fatalf("expected active call slot to remain held, got %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	eng.executor.sessions.DeleteDialog(instanceID, callID)
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("expected released slot without error, got %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("expected call slot release after dialog deletion")
+	}
+}
+
+func TestClonePoolChainInjectsSourceDNAndUniqueCallID(t *testing.T) {
+	release := &GraphNode{
+		ID:      "release",
+		Type:    "command",
+		Command: "Release",
+		CallID:  "call-1",
+		Data:    map[string]interface{}{"command": "Release"},
+	}
+	makeCall := &GraphNode{
+		ID:          "make-call",
+		Type:        "command",
+		Command:     "MakeCall",
+		Number:      "200010",
+		CallID:      "call-1",
+		Data:        map[string]interface{}{"command": "MakeCall", "number": "200010"},
+		SuccessNext: release,
+	}
+
+	cloned := clonePoolChain(makeCall, "200011", "pool-a-call-2")
+	if cloned == makeCall {
+		t.Fatal("expected cloned root")
+	}
+	if cloned.CallID != "pool-a-call-2" {
+		t.Fatalf("expected unique call id, got %q", cloned.CallID)
+	}
+	if cloned.Data["sourceDn"] != "200011" {
+		t.Fatalf("expected sourceDn on root clone, got %#v", cloned.Data)
+	}
+	if cloned.SuccessNext == nil || cloned.SuccessNext == release {
+		t.Fatal("expected cloned success node")
+	}
+	if cloned.SuccessNext.CallID != "pool-a-call-2" {
+		t.Fatalf("expected unique call id on success node, got %q", cloned.SuccessNext.CallID)
+	}
+	if cloned.SuccessNext.Data["sourceDn"] != "200011" {
+		t.Fatalf("expected sourceDn on success clone, got %#v", cloned.SuccessNext.Data)
 	}
 }
 

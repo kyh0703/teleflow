@@ -104,6 +104,261 @@ describe('validateRequiredFields', () => {
     );
   });
 
+  it('requires valid range and performance controls for Start Pool', () => {
+    const errors = validateRequiredFields([
+      {
+        id: 'pool-a',
+        type: 'startPool',
+        position: { x: 0, y: 0 },
+        data: {
+          startDn: '200019',
+          endDn: '200010',
+          cps: 0,
+          maxCall: 0,
+          concurrencyCall: 0,
+        },
+      },
+    ]);
+
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          nodeId: 'pool-a',
+          message: 'Start Pool end DN must be greater than or equal to start DN',
+        }),
+        expect.objectContaining({
+          nodeId: 'pool-a',
+          message: 'Start Pool requires CPS greater than 0',
+        }),
+        expect.objectContaining({
+          nodeId: 'pool-a',
+          message: 'Start Pool requires MAX_CALL greater than 0',
+        }),
+        expect.objectContaining({
+          nodeId: 'pool-a',
+          message: 'Start Pool requires CONCURRENCY_CALL greater than 0',
+        }),
+      ])
+    );
+  });
+
+  it('rejects malformed Start Pool DN range input', () => {
+    const errors = validateRequiredFields([
+      {
+        id: 'pool-a',
+        type: 'startPool',
+        position: { x: 0, y: 0 },
+        data: {
+          startDn: '200010abc',
+          endDn: '200019',
+          cps: 1,
+          maxCall: 10,
+          concurrencyCall: 2,
+        },
+      },
+    ]);
+
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          nodeId: 'pool-a',
+          message: 'Start Pool DN range must be numeric',
+        }),
+      ])
+    );
+  });
+
+  it('accepts a valid Start Pool range and local endpoint override', () => {
+    const errors = validateRequiredFields([
+      {
+        id: 'pool-a',
+        type: 'startPool',
+        position: { x: 0, y: 0 },
+        data: {
+          startDn: '200010',
+          endDn: '200019',
+          cps: 1,
+          maxCall: 10,
+          concurrencyCall: 2,
+          useCustomLocalEndpoint: true,
+          localIp: '100.100.108.141',
+          localPort: '8120',
+        },
+      },
+    ]);
+
+    expect(errors).toEqual([]);
+  });
+
+  it('rejects a Start Pool range that overlaps another Start DN', () => {
+    const errors = validateRequiredFields([
+      {
+        id: 'sip-a',
+        type: 'sipInstance',
+        position: { x: 0, y: 0 },
+        data: {
+          label: 'Caller',
+          dn: '200012',
+          register: false,
+        },
+      },
+      {
+        id: 'pool-a',
+        type: 'startPool',
+        position: { x: 0, y: 0 },
+        data: {
+          startDn: '200010',
+          endDn: '200019',
+          cps: 1,
+          maxCall: 10,
+          concurrencyCall: 2,
+        },
+      },
+    ]);
+
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          nodeId: 'pool-a',
+          message: 'DN 200012 must be unique',
+        }),
+      ])
+    );
+  });
+
+  it('rejects an oversized Start Pool range before expanding DNs', () => {
+    const errors = validateRequiredFields([
+      {
+        id: 'pool-a',
+        type: 'startPool',
+        position: { x: 0, y: 0 },
+        data: {
+          startDn: '1',
+          endDn: '10001',
+          cps: 1,
+          maxCall: 10,
+          concurrencyCall: 2,
+        },
+      },
+    ]);
+
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          nodeId: 'pool-a',
+          message: 'Start Pool range is too large',
+        }),
+      ])
+    );
+  });
+
+  it('rejects oversized Start Pool performance controls', () => {
+    const errors = validateRequiredFields([
+      {
+        id: 'pool-a',
+        type: 'startPool',
+        position: { x: 0, y: 0 },
+        data: {
+          startDn: '200010',
+          endDn: '200019',
+          cps: 1,
+          maxCall: 100001,
+          concurrencyCall: 1001,
+        },
+      },
+    ]);
+
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          nodeId: 'pool-a',
+          message: 'Start Pool MAX_CALL is too large',
+        }),
+        expect.objectContaining({
+          nodeId: 'pool-a',
+          message: 'Start Pool CONCURRENCY_CALL is too large',
+        }),
+      ])
+    );
+  });
+
+  it('rejects non-integer Start Pool controls and malformed local ports', () => {
+    const errors = validateRequiredFields([
+      {
+        id: 'pool-a',
+        type: 'startPool',
+        position: { x: 0, y: 0 },
+        data: {
+          startDn: '200010',
+          endDn: '200019',
+          cps: '1.5',
+          maxCall: '10abc',
+          concurrencyCall: '2.2',
+          useCustomLocalEndpoint: true,
+          localIp: '100.100.108.141',
+          localPort: '8120abc',
+        },
+      },
+    ]);
+
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          nodeId: 'pool-a',
+          message: 'Start Pool requires CPS greater than 0',
+        }),
+        expect.objectContaining({
+          nodeId: 'pool-a',
+          message: 'Start Pool requires MAX_CALL greater than 0',
+        }),
+        expect.objectContaining({
+          nodeId: 'pool-a',
+          message: 'Start Pool requires CONCURRENCY_CALL greater than 0',
+        }),
+        expect.objectContaining({
+          nodeId: 'pool-a',
+          message: 'Local port must be between 1 and 65535',
+        }),
+      ])
+    );
+  });
+
+  it('preserves unequal-width Start Pool start DN for overlap checks', () => {
+    const errors = validateRequiredFields([
+      {
+        id: 'sip-a',
+        type: 'sipInstance',
+        position: { x: 0, y: 0 },
+        data: {
+          label: 'Caller',
+          dn: '9',
+          register: false,
+        },
+      },
+      {
+        id: 'pool-a',
+        type: 'startPool',
+        position: { x: 0, y: 0 },
+        data: {
+          startDn: '9',
+          endDn: '10',
+          cps: 1,
+          maxCall: 10,
+          concurrencyCall: 2,
+        },
+      },
+    ]);
+
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          nodeId: 'pool-a',
+          message: 'DN 9 must be unique',
+        }),
+      ])
+    );
+  });
+
   it('accepts arbitrary incoming numbers but requires a positive timeout', () => {
     const errors = validateRequiredFields([
       {
@@ -506,6 +761,35 @@ describe('validatePbxRequirements', () => {
       expect.objectContaining({
         nodeId: 'start-1',
         message: 'Start 1000 requires PBX setting',
+      }),
+    ]);
+  });
+
+  it('requires a PBX setting for register-enabled Start Pool', () => {
+    const errors = validatePbxRequirements(
+      [
+        {
+          id: 'pool-1',
+          type: 'startPool',
+          position: { x: 0, y: 0 },
+          data: {
+            label: 'Pool',
+            startDn: '200010',
+            endDn: '200019',
+            register: true,
+          },
+        },
+      ],
+      [],
+      {
+        pbxInstances: [],
+      }
+    );
+
+    expect(errors).toEqual([
+      expect.objectContaining({
+        nodeId: 'pool-1',
+        message: 'Start Pool 200010-200019 requires PBX setting',
       }),
     ]);
   });

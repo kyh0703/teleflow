@@ -36,6 +36,7 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
   const selectedPbxInstanceId = data.pbxInstanceId || data.serverId || 'none';
   const registerEnabled = Boolean(data.register);
   const registerAuthEnabled = registerEnabled && Boolean(data.registerAuth);
+  const localEndpointEnabled = Boolean(data.useCustomLocalEndpoint);
 
   const moveCodec = (fromIndex: number, toIndex: number) => {
     const currentCodecs = data.codecs && data.codecs.length > 0 ? data.codecs : [...DEFAULT_CODECS];
@@ -178,6 +179,45 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
             </p>
           ) : null}
         </div>
+
+        <div className="flex items-center justify-between gap-4 rounded-lg border border-border px-3 py-2">
+          <Label htmlFor="custom-local-endpoint">Custom local endpoint</Label>
+          <Switch
+            id="custom-local-endpoint"
+            checked={localEndpointEnabled}
+            onCheckedChange={(checked) =>
+              onUpdate(
+                checked
+                  ? { useCustomLocalEndpoint: true }
+                  : { useCustomLocalEndpoint: false, localIp: '', localPort: '' }
+              )
+            }
+          />
+        </div>
+
+        {localEndpointEnabled ? (
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-2">
+              <Label htmlFor="localIp">Local IP</Label>
+              <Input
+                id="localIp"
+                value={data.localIp || ''}
+                onChange={(e) => onUpdate({ localIp: e.target.value })}
+                placeholder="100.100.108.141"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="localPort">Local Port</Label>
+              <Input
+                id="localPort"
+                value={data.localPort || ''}
+                onChange={(e) => onUpdate({ localPort: e.target.value })}
+                inputMode="numeric"
+                placeholder="8100"
+              />
+            </div>
+          </div>
+        ) : null}
       </section>
 
       <Separator />

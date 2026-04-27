@@ -3,6 +3,7 @@ import type { Node } from '@xyflow/react';
 // Node categories constant
 export const NODE_CATEGORIES = {
   SIP_INSTANCE: 'sipInstance',
+  START_POOL: 'startPool',
   COMMAND: 'command',
   EVENT: 'event',
 } as const;
@@ -44,11 +45,13 @@ export const DEFAULT_CODECS: string[] = ['PCMU', 'PCMA'];
 export const DEFAULT_CALL_ID = 'call-1';
 export const PLAY_AUDIO_PLAYBACK_MODES = ['loop', 'input_timeout'] as const;
 export const START_NODE_TITLE = 'Start';
+export const START_POOL_TITLE = 'Start Pool';
 export const LEGACY_START_NODE_TITLE = 'Start Node';
 export const LEGACY_SIP_INSTANCE_TITLE = 'SIP Instance';
 
 // Builder start nodes keep the legacy persisted type for scenario/runtime compatibility.
 export const START_NODE_TYPE = NODE_CATEGORIES.SIP_INSTANCE;
+export const START_POOL_TYPE = NODE_CATEGORIES.START_POOL;
 
 export function isDefaultStartNodeLabel(label: string | undefined): boolean {
   return label === '' || label === START_NODE_TITLE || label === LEGACY_START_NODE_TITLE || label === LEGACY_SIP_INSTANCE_TITLE;
@@ -68,11 +71,37 @@ export interface SipInstanceNodeData extends Record<string, unknown> {
   pbxPort?: string;
   pbxTransport?: string;
   registerIntervalSeconds?: number;
+  useCustomLocalEndpoint?: boolean;
+  localIp?: string;
+  localPort?: string;
   color: string;
   codecs?: string[]; // ["PCMU", "PCMA"] — codec priority order
 }
 
 export type SipInstanceNode = Node<SipInstanceNodeData, 'sipInstance'>;
+
+export interface StartPoolNodeData extends Record<string, unknown> {
+  label: string;
+  startDn?: string;
+  endDn?: string;
+  register: boolean;
+  pbxInstanceId?: string;
+  serverId?: string;
+  pbxHost?: string;
+  pbxPort?: string;
+  pbxTransport?: string;
+  registerIntervalSeconds?: number;
+  cps?: number | string;
+  maxCall?: number | string;
+  concurrencyCall?: number | string;
+  useCustomLocalEndpoint?: boolean;
+  localIp?: string;
+  localPort?: string;
+  color: string;
+  codecs?: string[];
+}
+
+export type StartPoolNode = Node<StartPoolNodeData, 'startPool'>;
 
 // Command Node
 export interface CommandNodeData extends Record<string, unknown> {
@@ -117,7 +146,7 @@ export function normalizeIncomingMatchMode(matchMode: string | undefined, number
 export type EventNode = Node<EventNodeData, 'event'>;
 
 // Union type for all scenario nodes
-export type ScenarioNode = SipInstanceNode | CommandNode | EventNode;
+export type ScenarioNode = SipInstanceNode | StartPoolNode | CommandNode | EventNode;
 
 // Branch edge data
 export interface BranchEdgeData {
