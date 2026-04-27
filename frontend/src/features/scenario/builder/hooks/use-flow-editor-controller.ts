@@ -213,7 +213,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
 
   const toFlowJSON = useCallback(() => {
     const nodesWithPbxSnapshot = applyEventTimeoutDefaults(stripStoredSipInstanceIds(nodesRef.current)).map((node) => {
-      if (node.type !== 'sipInstance') {
+      if (node.type !== 'sipInstance' && node.type !== 'startPool') {
         return node;
       }
 

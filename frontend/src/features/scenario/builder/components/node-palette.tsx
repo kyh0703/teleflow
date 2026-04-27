@@ -5,6 +5,7 @@ import {
   BellRing,
   PhoneOff,
   Smartphone,
+  Gauge,
   Volume2,
   Hash,
   Ear,
@@ -21,7 +22,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { formatEventLabel } from '../lib/event-label';
 import { NODE_CATEGORY_THEMES } from '../lib/node-category-theme';
-import { START_NODE_TITLE } from '../types/scenario';
+import { START_NODE_TITLE, START_POOL_TITLE } from '../types/scenario';
 
 interface PaletteItemProps {
   type: string;
@@ -87,6 +88,12 @@ export function NodePalette() {
           type="sipInstance"
           label={START_NODE_TITLE}
           icon={Smartphone}
+          colorClass={commandTheme.paletteItemClass}
+        />
+        <PaletteItem
+          type="startPool"
+          label={START_POOL_TITLE}
+          icon={Gauge}
           colorClass={commandTheme.paletteItemClass}
         />
         <PaletteItem

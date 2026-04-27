@@ -393,6 +393,7 @@ type fakeTransferDialog struct {
 	inviteCalled     int
 	waitAnswerCalled int
 	ackCalled        int
+	closeCalled      int
 	referCalled      int
 	inviteErr        error
 	waitAnswerErr    error
@@ -446,7 +447,10 @@ func (d *fakeTransferDialog) Do(ctx context.Context, req *sip.Request) (*sip.Res
 	return nil, nil
 }
 
-func (d *fakeTransferDialog) Close() error { return nil }
+func (d *fakeTransferDialog) Close() error {
+	d.closeCalled++
+	return nil
+}
 
 func (d *fakeTransferDialog) RemoteContact() *sip.ContactHeader { return d.remoteContact }
 
@@ -2863,6 +2867,22 @@ func TestAwaitOutboundInviteConnected_EmitsConnectedAfterAck(t *testing.T) {
 	}
 	if dialog.ackCalled != 1 {
 		t.Fatalf("expected Ack to be called once, got %d", dialog.ackCalled)
+	}
+}
+
+func TestAwaitOutboundInviteConnected_DeletesDialogOnSetupFailure(t *testing.T) {
+	ex, _ := newTestExecutor(t)
+	dialog := newFakeTransferDialogWithCallID("sip-call-failed")
+	dialog.waitAnswerErr = errors.New("486 Busy Here")
+	ex.sessions.StoreDialog("inst-1", "primary", dialog)
+
+	ex.awaitOutboundInviteConnected(context.Background(), "inst-1", &GraphNode{ID: "cmd-make", Type: "command", CallID: "primary"}, dialog, diago.InviteOptions{})
+
+	if _, exists := ex.sessions.GetDialog("inst-1", "primary"); exists {
+		t.Fatal("expected failed outbound setup to delete active dialog")
+	}
+	if dialog.closeCalled != 1 {
+		t.Fatalf("expected failed outbound setup to close dialog once, got %d", dialog.closeCalled)
 	}
 }
 

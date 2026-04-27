@@ -43,6 +43,11 @@ const (
 
 const instancePhaseRegister = "register"
 
+type registrationLoop struct {
+	instanceID string
+	errCh      <-chan error
+}
+
 // NewEngine는 새로운 Engine을 생성한다
 func NewEngine(repo *scenario.Repository) *Engine {
 	e := &Engine{
@@ -101,6 +106,53 @@ func (e *Engine) DescribeScenarioLabel(scenarioID string) string {
 	return preferLogLabel(scn.Name, fallback)
 }
 
+func (e *Engine) startInstanceRegistrations(ctx context.Context, instanceID string, chain *InstanceChain) ([]registrationLoop, error) {
+	keepAlive := len(chain.StartNodes) > 0
+	if chain.Pool != nil {
+		return e.startPoolRegistrations(ctx, instanceID, chain, keepAlive)
+	}
+
+	return e.startStandardRegistration(ctx, instanceID, chain, keepAlive)
+}
+
+func (e *Engine) startStandardRegistration(ctx context.Context, instanceID string, chain *InstanceChain, keepAlive bool) ([]registrationLoop, error) {
+	e.emitActionLog("", instanceID, fmt.Sprintf("Registering DN %s", chain.Config.DN), "info")
+
+	regErrCh, err := e.im.StartRegistration(ctx, instanceID, keepAlive)
+	if err != nil {
+		return nil, fmt.Errorf("instance %s register failed: %w", instanceID, err)
+	}
+
+	e.emitActionLog("", instanceID, fmt.Sprintf("Registered DN %s", chain.Config.DN), "info")
+	if regErrCh == nil {
+		return nil, nil
+	}
+
+	return []registrationLoop{{instanceID: instanceID, errCh: regErrCh}}, nil
+}
+
+func (e *Engine) startPoolRegistrations(ctx context.Context, instanceID string, chain *InstanceChain, keepAlive bool) ([]registrationLoop, error) {
+	poolDNs, err := expandDNRange(chain.Pool.StartDN, chain.Pool.EndDN)
+	if err != nil {
+		return nil, fmt.Errorf("instance %s pool range failed: %w", instanceID, err)
+	}
+
+	e.emitActionLog("", instanceID, fmt.Sprintf("Registering Start Pool DNs %s-%s", chain.Pool.StartDN, chain.Pool.EndDN), "info")
+	registerLoops := make([]registrationLoop, 0, len(poolDNs))
+	for _, dn := range poolDNs {
+		regErrCh, err := e.im.StartPoolRegistration(ctx, instanceID, dn, keepAlive)
+		if err != nil {
+			return nil, fmt.Errorf("instance %s register failed for DN %s: %w", instanceID, dn, err)
+		}
+		if regErrCh != nil {
+			registerLoops = append(registerLoops, registrationLoop{instanceID: instanceID, errCh: regErrCh})
+		}
+	}
+
+	e.emitActionLog("", instanceID, fmt.Sprintf("Registered %d Start Pool DNs", len(poolDNs)), "info")
+	return registerLoops, nil
+}
+
 // StartScenario는 시나리오 실행을 시작한다
 func (e *Engine) StartScenario(scenarioID string) error {
 	e.mu.Lock()
@@ -157,10 +209,7 @@ func (e *Engine) StartScenario(scenarioID string) error {
 		return err
 	}
 
-	registerLoops := make([]struct {
-		instanceID string
-		errCh      <-chan error
-	}, 0, len(graph.Instances))
+	registerLoops := make([]registrationLoop, 0, len(graph.Instances))
 	hasRegistrations := false
 
 	for instanceID, chain := range graph.Instances {
@@ -170,34 +219,22 @@ func (e *Engine) StartScenario(scenarioID string) error {
 
 		hasRegistrations = true
 		e.emitInstanceState(instanceID, instancePhaseRegister, NodeStatePending, NodeStateRunning)
-		e.emitActionLog("", instanceID, fmt.Sprintf("Registering DN %s", chain.Config.DN), "info")
 
-		keepAlive := len(chain.StartNodes) > 0
-		regErrCh, err := e.im.StartRegistration(execCtx, instanceID, keepAlive)
+		instanceRegisterLoops, err := e.startInstanceRegistrations(execCtx, instanceID, chain)
 		if err != nil {
 			e.emitInstanceState(instanceID, instancePhaseRegister, NodeStateRunning, NodeStateFailed)
 			cancel()
 			e.cleanupOnError()
-			return fmt.Errorf("instance %s register failed: %w", instanceID, err)
+			return err
 		}
-
-		e.emitActionLog("", instanceID, fmt.Sprintf("Registered DN %s", chain.Config.DN), "info")
 		e.emitInstanceState(instanceID, instancePhaseRegister, NodeStateRunning, NodeStateCompleted)
-		if regErrCh != nil {
-			registerLoops = append(registerLoops, struct {
-				instanceID string
-				errCh      <-chan error
-			}{
-				instanceID: instanceID,
-				errCh:      regErrCh,
-			})
-		}
+		registerLoops = append(registerLoops, instanceRegisterLoops...)
 	}
 
 	e.emitScenarioStarted(scenarioID)
 	e.executor = NewExecutor(e, e.im)
 
-	errCh := make(chan error, len(graph.Instances))
+	errCh := make(chan error, len(graph.Instances)+len(registerLoops))
 	hasStartNodes := false
 
 	for instanceID, chain := range graph.Instances {
@@ -209,13 +246,21 @@ func (e *Engine) StartScenario(scenarioID string) error {
 		e.wg.Add(1)
 		go func(id string, ch *InstanceChain) {
 			defer e.wg.Done()
-			for _, startNode := range ch.StartNodes {
-				if err := e.executor.ExecuteChain(execCtx, id, startNode); err != nil {
-					e.markTerminalState(terminalStateFailed)
-					errCh <- fmt.Errorf("instance %s: %w", id, err)
-					cancel()
-					return
+			var err error
+			if ch.Pool != nil {
+				err = e.executeStartPool(execCtx, id, ch)
+			} else {
+				for _, startNode := range ch.StartNodes {
+					if err = e.executor.ExecuteChain(execCtx, id, startNode); err != nil {
+						break
+					}
 				}
+			}
+			if err != nil {
+				e.markTerminalState(terminalStateFailed)
+				errCh <- fmt.Errorf("instance %s: %w", id, err)
+				cancel()
+				return
 			}
 		}(instanceID, chain)
 	}
@@ -288,6 +333,167 @@ func (e *Engine) StartScenario(scenarioID string) error {
 	}()
 
 	return nil
+}
+
+func (e *Engine) executeStartPool(ctx context.Context, instanceID string, chain *InstanceChain) error {
+	if chain == nil || chain.Pool == nil {
+		return nil
+	}
+	if len(chain.StartNodes) == 0 {
+		return nil
+	}
+
+	dns, err := expandDNRange(chain.Pool.StartDN, chain.Pool.EndDN)
+	if err != nil {
+		return err
+	}
+	if len(dns) == 0 {
+		return fmt.Errorf("start pool has no DNs")
+	}
+
+	cps := maxInt(chain.Pool.CPS, 1)
+	maxCalls := maxInt(chain.Pool.MaxCalls, 1)
+	concurrency := maxInt(chain.Pool.ConcurrencyCalls, 1)
+	interval := time.Second / time.Duration(cps)
+	if interval <= 0 {
+		interval = time.Nanosecond
+	}
+
+	e.emitActionLog("", instanceID, fmt.Sprintf("Start Pool running: cps=%d maxCall=%d concurrencyCall=%d", cps, maxCalls, concurrency), "info")
+
+	poolCtx, cancel := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	var firstErr error
+	var firstErrMu sync.Mutex
+	recordErr := func(err error) {
+		if err == nil {
+			return
+		}
+		firstErrMu.Lock()
+		if firstErr == nil {
+			firstErr = err
+			cancel()
+		}
+		firstErrMu.Unlock()
+	}
+	currentErr := func(fallback error) error {
+		firstErrMu.Lock()
+		defer firstErrMu.Unlock()
+		if firstErr != nil {
+			return firstErr
+		}
+		return fallback
+	}
+	defer func() {
+		cancel()
+		wg.Wait()
+	}()
+
+	sem := make(chan struct{}, concurrency)
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for callIndex := 0; callIndex < maxCalls; callIndex++ {
+		if callIndex > 0 {
+			select {
+			case <-poolCtx.Done():
+				return currentErr(poolCtx.Err())
+			case <-ticker.C:
+			}
+		}
+
+		select {
+		case <-poolCtx.Done():
+			return currentErr(poolCtx.Err())
+		case sem <- struct{}{}:
+		}
+
+		sourceDN := dns[callIndex%len(dns)]
+		startNode := clonePoolChain(chain.StartNodes[callIndex%len(chain.StartNodes)], sourceDN, fmt.Sprintf("%s-call-%d", instanceID, callIndex+1))
+		e.emitActionLog(startNode.ID, instanceID, fmt.Sprintf("Start Pool call %d/%d using DN %s", callIndex+1, maxCalls, sourceDN), "info")
+
+		wg.Add(1)
+		go func(node *GraphNode) {
+			defer wg.Done()
+			defer func() {
+				<-sem
+			}()
+			if err := e.executor.ExecuteChain(poolCtx, instanceID, node); err != nil {
+				recordErr(err)
+				return
+			}
+			recordErr(e.waitForPoolCallSlotReleased(poolCtx, instanceID, callIDOrDefault(node)))
+		}(startNode)
+	}
+
+	wg.Wait()
+	if err := currentErr(nil); err != nil {
+		return err
+	}
+
+	e.emitActionLog("", instanceID, fmt.Sprintf("Start Pool completed: attempted=%d", maxCalls), "info")
+	return nil
+}
+
+func (e *Engine) waitForPoolCallSlotReleased(ctx context.Context, instanceID string, callID string) error {
+	if e.executor == nil || e.executor.sessions == nil {
+		return nil
+	}
+	if _, exists := e.executor.sessions.GetDialog(instanceID, callID); !exists {
+		return nil
+	}
+
+	ticker := time.NewTicker(20 * time.Millisecond)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+			if _, exists := e.executor.sessions.GetDialog(instanceID, callID); !exists {
+				return nil
+			}
+		}
+	}
+}
+
+func clonePoolChain(node *GraphNode, sourceDN string, callID string) *GraphNode {
+	visited := make(map[*GraphNode]*GraphNode)
+	var clone func(*GraphNode) *GraphNode
+	clone = func(current *GraphNode) *GraphNode {
+		if current == nil {
+			return nil
+		}
+		if existing := visited[current]; existing != nil {
+			return existing
+		}
+
+		copied := *current
+		copied.CallID = callID
+		if current.Data != nil {
+			copied.Data = make(map[string]interface{}, len(current.Data)+1)
+			for key, value := range current.Data {
+				copied.Data[key] = value
+			}
+		} else {
+			copied.Data = make(map[string]interface{}, 1)
+		}
+		copied.Data["sourceDn"] = sourceDN
+		visited[current] = &copied
+		copied.SuccessNext = clone(current.SuccessNext)
+		copied.FailureNext = clone(current.FailureNext)
+		return &copied
+	}
+
+	return clone(node)
+}
+
+func maxInt(value, fallback int) int {
+	if value > 0 {
+		return value
+	}
+	return fallback
 }
 
 // StopScenario는 실행 중인 시나리오를 중지한다

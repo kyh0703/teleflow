@@ -23,6 +23,8 @@ import (
 
 var listenPacket = net.ListenPacket
 var listenStream = net.Listen
+var unregisterCleanupTimeout = 5 * time.Second
+var unregisterCleanupWorkers = 16
 
 type registerTransaction interface {
 	Register(ctx context.Context) error
@@ -51,6 +53,10 @@ func shouldBindLoopback(config SipInstanceConfig) bool {
 }
 
 func resolveBindHost(config SipInstanceConfig) string {
+	if config.UseCustomLocalEndpoint && strings.TrimSpace(config.LocalIP) != "" {
+		return strings.TrimSpace(config.LocalIP)
+	}
+
 	if shouldBindLoopback(config) {
 		return "127.0.0.1"
 	}
@@ -59,6 +65,10 @@ func resolveBindHost(config SipInstanceConfig) string {
 }
 
 func resolveExternalHost(config SipInstanceConfig, bindHost string) string {
+	if config.UseCustomLocalEndpoint && strings.TrimSpace(config.LocalIP) != "" {
+		return strings.TrimSpace(config.LocalIP)
+	}
+
 	if shouldBindLoopback(config) {
 		return "127.0.0.1"
 	}
@@ -106,18 +116,30 @@ func resolveOutboundHost(host, port string) string {
 
 // ManagedInstance는 관리되는 diago SIP UA 인스턴스
 type ManagedInstance struct {
-	Config     SipInstanceConfig
-	UA         *diago.Diago
-	SIPUA      *sipgo.UserAgent
-	Port       int
-	incomingCh chan *diago.DialogServerSession
-	cancel     context.CancelFunc
-	registerTx registerTransaction
-	traceFn    sipTraceHandler
+	Config      SipInstanceConfig
+	UA          *diago.Diago
+	SIPUA       *sipgo.UserAgent
+	Port        int
+	incomingCh  chan *diago.DialogServerSession
+	cancel      context.CancelFunc
+	registerTx  registerTransaction
+	registerTxs []registerTransactionEntry
+	traceFn     sipTraceHandler
+}
+
+type registerTransactionEntry struct {
+	dn string
+	tx registerTransaction
 }
 
 type sipTraceHandler func(instanceID, direction string, msg sip.Message)
 type cleanupErrorHandler func(instanceID, message string)
+
+type localEndpointKey struct {
+	transport string
+	bindHost  string
+	port      int
+}
 
 // InstanceManager는 diago SIP UA 인스턴스를 생성하고 관리한다
 type InstanceManager struct {
@@ -184,10 +206,22 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) error {
 
 	// 생성된 인스턴스를 추적 (실패 시 정리용)
 	var createdInstances []*ManagedInstance
+	reservedEndpoints, err := reserveCustomLocalEndpoints(graph)
+	if err != nil {
+		return err
+	}
 
 	for instanceID, chain := range graph.Instances {
-		dn := strings.TrimSpace(chain.Config.DN)
-		if dn != "" {
+		dns, err := registeredDNsForChain(chain)
+		if err != nil {
+			for _, inst := range createdInstances {
+				if inst.cancel != nil {
+					inst.cancel()
+				}
+			}
+			return fmt.Errorf("invalid DN range for instance %s: %w", instanceID, err)
+		}
+		for _, dn := range dns {
 			if existingID, exists := im.dnToID[dn]; exists {
 				for _, inst := range createdInstances {
 					if inst.cancel != nil {
@@ -198,30 +232,17 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) error {
 			}
 		}
 
-		// 포트 할당
-		transport := normalizeTransport(chain.Config.PBXTransport)
-		if transport != "udp" && transport != "tcp" {
+		transport, bindHost, externalHost, err := resolveInstanceEndpoint(chain.Config)
+		if err != nil {
 			for _, inst := range createdInstances {
 				if inst.cancel != nil {
 					inst.cancel()
 				}
 			}
-			return fmt.Errorf("unsupported transport %q for instance %s", chain.Config.PBXTransport, instanceID)
+			return fmt.Errorf("invalid endpoint for instance %s: %w", instanceID, err)
 		}
 
-		bindHost := resolveBindHost(chain.Config)
-		// When bindHost is "0.0.0.0", diago internally resolves the real outbound
-		// interface IP via ResolveInterfacesIP and passes it to sipgo's client as
-		// WithClientConnectionAddr(resolvedIP:bindPort). This causes a bind conflict
-		// because the wildcard listen socket (0.0.0.0:port) already owns that
-		// interface:port combination. Fix: pin BindHost to the actual outbound IP
-		// so the listen socket and client transport share the same address.
-		externalHost := resolveExternalHost(chain.Config, bindHost)
-		if bindHost == "0.0.0.0" && externalHost != "" && externalHost != "0.0.0.0" {
-			bindHost = externalHost
-		}
-
-		port, err := im.allocatePort(transport, bindHost)
+		port, err := im.allocatePortForConfig(chain.Config, transport, bindHost, reservedEndpoints, instanceID)
 		if err != nil {
 			// 실패 시 이미 생성된 인스턴스 정리
 			for _, inst := range createdInstances {
@@ -282,7 +303,7 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) error {
 		}
 
 		im.instances[instanceID] = managedInst
-		if dn != "" {
+		for _, dn := range dns {
 			im.dnToID[dn] = instanceID
 		}
 		createdInstances = append(createdInstances, managedInst)
@@ -292,6 +313,67 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) error {
 	sip.SIPDebugTracer(im)
 
 	return nil
+}
+
+func reserveCustomLocalEndpoints(graph *ExecutionGraph) (map[localEndpointKey]string, error) {
+	reserved := make(map[localEndpointKey]string)
+	if graph == nil {
+		return reserved, nil
+	}
+
+	for instanceID, chain := range graph.Instances {
+		if chain == nil || !chain.Config.UseCustomLocalEndpoint || chain.Config.LocalPort <= 0 {
+			continue
+		}
+
+		transport, bindHost, _, err := resolveInstanceEndpoint(chain.Config)
+		if err != nil {
+			return nil, fmt.Errorf("invalid endpoint for instance %s: %w", instanceID, err)
+		}
+		key := localEndpointKey{transport: transport, bindHost: bindHost, port: chain.Config.LocalPort}
+		if existingID, exists := reserved[key]; exists {
+			return nil, fmt.Errorf("configured local endpoint %s:%d/%s already reserved by instance %s", bindHost, chain.Config.LocalPort, transport, existingID)
+		}
+		reserved[key] = instanceID
+	}
+
+	return reserved, nil
+}
+
+func resolveInstanceEndpoint(config SipInstanceConfig) (string, string, string, error) {
+	transport := normalizeTransport(config.PBXTransport)
+	if transport != "udp" && transport != "tcp" {
+		return "", "", "", fmt.Errorf("unsupported transport %q", config.PBXTransport)
+	}
+
+	bindHost := resolveBindHost(config)
+	// When bindHost is "0.0.0.0", diago internally resolves the real outbound
+	// interface IP via ResolveInterfacesIP and passes it to sipgo's client as
+	// WithClientConnectionAddr(resolvedIP:bindPort). This causes a bind conflict
+	// because the wildcard listen socket (0.0.0.0:port) already owns that
+	// interface:port combination. Fix: pin BindHost to the actual outbound IP
+	// so the listen socket and client transport share the same address.
+	externalHost := resolveExternalHost(config, bindHost)
+	if bindHost == "0.0.0.0" && externalHost != "" && externalHost != "0.0.0.0" {
+		bindHost = externalHost
+	}
+
+	return transport, bindHost, externalHost, nil
+}
+
+func registeredDNsForChain(chain *InstanceChain) ([]string, error) {
+	if chain == nil {
+		return nil, nil
+	}
+	if chain.Pool != nil {
+		return expandDNRange(chain.Pool.StartDN, chain.Pool.EndDN)
+	}
+
+	dn := strings.TrimSpace(chain.Config.DN)
+	if dn == "" {
+		return nil, nil
+	}
+	return []string{dn}, nil
 }
 
 // allocatePort는 사용 가능한 포트를 찾아 반환한다
@@ -304,6 +386,10 @@ func normalizeTransport(transport string) string {
 }
 
 func (im *InstanceManager) allocatePort(transport string, bindHost string) (int, error) {
+	return im.allocatePortAvoidingReserved(transport, bindHost, nil)
+}
+
+func (im *InstanceManager) allocatePortAvoidingReserved(transport string, bindHost string, reserved map[localEndpointKey]string) (int, error) {
 	transport = normalizeTransport(transport)
 	if strings.TrimSpace(bindHost) == "" {
 		bindHost = "127.0.0.1"
@@ -311,6 +397,9 @@ func (im *InstanceManager) allocatePort(transport string, bindHost string) (int,
 
 	for i := 0; i < im.maxRetries; i++ {
 		port := im.nextPort + (i * 2)
+		if _, exists := reserved[localEndpointKey{transport: transport, bindHost: bindHost, port: port}]; exists {
+			continue
+		}
 
 		// 포트 가용성 테스트
 		addr := fmt.Sprintf("%s:%d", bindHost, port)
@@ -347,6 +436,61 @@ func (im *InstanceManager) allocatePort(transport string, bindHost string) (int,
 	}
 
 	return 0, fmt.Errorf("failed to allocate port after %d retries", im.maxRetries)
+}
+
+func (im *InstanceManager) allocatePortForConfig(config SipInstanceConfig, transport string, bindHost string, reserved map[localEndpointKey]string, instanceID string) (int, error) {
+	transport = normalizeTransport(transport)
+	if strings.TrimSpace(bindHost) == "" {
+		bindHost = "127.0.0.1"
+	}
+
+	if config.UseCustomLocalEndpoint && config.LocalPort > 0 {
+		key := localEndpointKey{transport: transport, bindHost: bindHost, port: config.LocalPort}
+		if existingID, exists := reserved[key]; exists && existingID != instanceID {
+			return 0, fmt.Errorf("configured local endpoint %s:%d/%s already reserved by instance %s", bindHost, config.LocalPort, transport, existingID)
+		}
+		if err := assertPortAvailable(transport, bindHost, config.LocalPort); err != nil {
+			return 0, err
+		}
+		if reserved != nil {
+			reserved[key] = instanceID
+		}
+		return config.LocalPort, nil
+	}
+
+	port, err := im.allocatePortAvoidingReserved(transport, bindHost, reserved)
+	if err != nil {
+		return 0, err
+	}
+	if reserved != nil {
+		reserved[localEndpointKey{transport: transport, bindHost: bindHost, port: port}] = instanceID
+	}
+	return port, nil
+}
+
+func assertPortAvailable(transport string, bindHost string, port int) error {
+	transport = normalizeTransport(transport)
+	if strings.TrimSpace(bindHost) == "" {
+		bindHost = "127.0.0.1"
+	}
+
+	addr := fmt.Sprintf("%s:%d", bindHost, port)
+	switch transport {
+	case "tcp":
+		ln, err := listenStream("tcp", addr)
+		if err != nil {
+			return fmt.Errorf("configured local port %d is unavailable: %w", port, err)
+		}
+		return ln.Close()
+	case "udp":
+		conn, err := listenPacket("udp", addr)
+		if err != nil {
+			return fmt.Errorf("configured local port %d is unavailable: %w", port, err)
+		}
+		return conn.Close()
+	default:
+		return fmt.Errorf("unsupported transport: %s", transport)
+	}
 }
 
 // StartServing starts each managed SIP listener and waits until it is ready.
@@ -551,6 +695,64 @@ func (im *InstanceManager) StartRegistration(ctx context.Context, instanceID str
 
 	im.mu.Lock()
 	inst.registerTx = tx
+	inst.registerTxs = append(inst.registerTxs, registerTransactionEntry{dn: inst.Config.DN, tx: tx})
+	im.mu.Unlock()
+
+	if !keepAlive {
+		return nil, nil
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		defer close(errCh)
+		if err := tx.QualifyLoop(ctx); err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+			errCh <- err
+		}
+	}()
+
+	return errCh, nil
+}
+
+func (im *InstanceManager) StartPoolRegistration(ctx context.Context, instanceID string, dn string, keepAlive bool) (<-chan error, error) {
+	inst, err := im.GetInstance(instanceID)
+	if err != nil {
+		return nil, err
+	}
+	if !inst.Config.Register {
+		return nil, nil
+	}
+
+	poolConfig := inst.Config
+	poolConfig.DN = dn
+	poolConfig.RegisterAuth = false
+	poolConfig.AuthID = ""
+	poolConfig.AuthPassword = ""
+
+	recipient, opts, err := buildRegisterRecipient(poolConfig)
+	if err != nil {
+		return nil, err
+	}
+
+	im.mu.Lock()
+	inst.traceFn = im.traceFn
+	im.mu.Unlock()
+
+	virtualInst := *inst
+	virtualInst.Config = poolConfig
+	tx, err := newRegisterTransaction(ctx, &virtualInst, recipient, opts)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create register transaction: %w", err)
+	}
+	if err := tx.Register(ctx); err != nil {
+		_ = tx.Close()
+		return nil, fmt.Errorf("initial register failed: %w", err)
+	}
+
+	im.mu.Lock()
+	if inst.registerTx == nil {
+		inst.registerTx = tx
+	}
+	inst.registerTxs = append(inst.registerTxs, registerTransactionEntry{dn: dn, tx: tx})
 	im.mu.Unlock()
 
 	if !keepAlive {
@@ -651,7 +853,11 @@ func buildRegisterClientRequest(inst *ManagedInstance, recipient sip.Uri, opts d
 }
 
 func buildOutboundInviteOptions(inst *ManagedInstance) (diago.InviteOptions, error) {
-	dn := strings.TrimSpace(inst.Config.DN)
+	return buildOutboundInviteOptionsForDN(inst, inst.Config.DN)
+}
+
+func buildOutboundInviteOptionsForDN(inst *ManagedInstance, sourceDN string) (diago.InviteOptions, error) {
+	dn := strings.TrimSpace(sourceDN)
 	if dn == "" {
 		return diago.InviteOptions{}, fmt.Errorf("outbound invite requires DN")
 	}
@@ -692,7 +898,9 @@ func buildOutboundInviteOptions(inst *ManagedInstance) (diago.InviteOptions, err
 		},
 	}
 	if inst.Config.Register {
-		if username, password, ok := resolveRegisterDigestAuth(inst.Config); ok {
+		authConfig := inst.Config
+		authConfig.DN = dn
+		if username, password, ok := resolveRegisterDigestAuth(authConfig); ok {
 			opts.Username = username
 			opts.Password = password
 		}
@@ -986,30 +1194,32 @@ func (im *InstanceManager) Cleanup() error {
 	cleanupErrorFn := im.cleanupErrorFn
 	im.mu.Unlock()
 
-	var cleanupErr error
-
+	registerTasks := make([]registerCleanupTask, 0)
 	for _, target := range instances {
 		inst := target.inst
-		tx := inst.registerTx
-		if tx != nil {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			err := tx.Unregister(ctx)
-			cancel()
-			if err != nil {
-				wrappedErr := fmt.Errorf("instance %s unregister failed: %w", target.instanceID, err)
-				cleanupErr = errors.Join(cleanupErr, wrappedErr)
-				if cleanupErrorFn != nil {
-					message := fmt.Sprintf("Unregister failed: %v", err)
-					if dn := strings.TrimSpace(inst.Config.DN); dn != "" {
-						message = fmt.Sprintf("Unregister failed for DN %s: %v", dn, err)
-					}
-					cleanupErrorFn(target.instanceID, message)
-				}
-			}
-			_ = tx.Close()
-			inst.registerTx = nil
+		transactions := inst.registerTxs
+		if len(transactions) == 0 && inst.registerTx != nil {
+			transactions = []registerTransactionEntry{{dn: strings.TrimSpace(inst.Config.DN), tx: inst.registerTx}}
 		}
+		for _, entry := range transactions {
+			if entry.tx == nil {
+				continue
+			}
+			dn := strings.TrimSpace(entry.dn)
+			if dn == "" {
+				dn = strings.TrimSpace(inst.Config.DN)
+			}
+			registerTasks = append(registerTasks, registerCleanupTask{
+				instanceID: target.instanceID,
+				dn:         dn,
+				tx:         entry.tx,
+			})
+		}
+		inst.registerTx = nil
+		inst.registerTxs = nil
 	}
+
+	cleanupErr := runRegisterCleanupTasks(registerTasks, cleanupErrorFn)
 
 	// 모든 Serve 중지 (context 취소로 정리)
 	for _, target := range instances {
@@ -1037,6 +1247,72 @@ func (im *InstanceManager) Cleanup() error {
 
 	// nextPort 리셋
 	im.nextPort = im.basePort
+
+	return cleanupErr
+}
+
+type registerCleanupTask struct {
+	instanceID string
+	dn         string
+	tx         registerTransaction
+}
+
+func runRegisterCleanupTasks(tasks []registerCleanupTask, cleanupErrorFn cleanupErrorHandler) error {
+	if len(tasks) == 0 {
+		return nil
+	}
+
+	workerCount := unregisterCleanupWorkers
+	if workerCount <= 0 {
+		workerCount = 1
+	}
+	if workerCount > len(tasks) {
+		workerCount = len(tasks)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), unregisterCleanupTimeout)
+	defer cancel()
+
+	taskCh := make(chan registerCleanupTask)
+	var wg sync.WaitGroup
+	var errMu sync.Mutex
+	var cleanupErr error
+
+	recordErr := func(task registerCleanupTask, err error) {
+		if err == nil {
+			return
+		}
+
+		wrappedErr := fmt.Errorf("instance %s unregister failed: %w", task.instanceID, err)
+		errMu.Lock()
+		cleanupErr = errors.Join(cleanupErr, wrappedErr)
+		errMu.Unlock()
+
+		if cleanupErrorFn != nil {
+			message := fmt.Sprintf("Unregister failed: %v", err)
+			if task.dn != "" {
+				message = fmt.Sprintf("Unregister failed for DN %s: %v", task.dn, err)
+			}
+			cleanupErrorFn(task.instanceID, message)
+		}
+	}
+
+	for i := 0; i < workerCount; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for task := range taskCh {
+				recordErr(task, task.tx.Unregister(ctx))
+				_ = task.tx.Close()
+			}
+		}()
+	}
+
+	for _, task := range tasks {
+		taskCh <- task
+	}
+	close(taskCh)
+	wg.Wait()
 
 	return cleanupErr
 }

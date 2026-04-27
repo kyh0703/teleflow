@@ -83,7 +83,7 @@ function snapshotPbxForScenarioRun(
   const nodes = Array.isArray(parsed.nodes) ? parsed.nodes : [];
   const edges = Array.isArray(parsed.edges) ? parsed.edges : [];
   const nodesWithPbxSnapshot = nodes.map((node) => {
-    if (node.type !== 'sipInstance') {
+    if (node.type !== 'sipInstance' && node.type !== 'startPool') {
       return node;
     }
 

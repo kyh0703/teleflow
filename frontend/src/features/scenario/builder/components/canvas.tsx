@@ -41,7 +41,7 @@ import { nodeTypes } from './nodes';
 import { CanvasToolbar } from './canvas-toolbar';
 import { CanvasMinimap } from './canvas-minimap';
 import { HelperLines } from './helper-lines';
-import { INSTANCE_COLORS, DEFAULT_CODECS } from '../types/scenario';
+import { INSTANCE_COLORS, DEFAULT_CODECS, START_POOL_TITLE } from '../types/scenario';
 import type { EdgeAnimationMessage } from '@/features/execution/types/execution';
 import { formatEventLabel } from '../lib/event-label';
 import { createFlowNodeID } from '../lib/flow-ids';
@@ -117,6 +117,20 @@ export function Canvas() {
         dn: '',
         register: true,
         color: INSTANCE_COLORS[instanceCount % INSTANCE_COLORS.length],
+        codecs: [...DEFAULT_CODECS],
+      };
+    } else if (dragType === 'startPool') {
+      const poolCount = nodes.filter((n) => n.type === 'startPool').length;
+      nodeType = 'startPool';
+      nodeData = {
+        label: START_POOL_TITLE,
+        startDn: '',
+        endDn: '',
+        register: true,
+        cps: 1,
+        maxCall: 1,
+        concurrencyCall: 1,
+        color: INSTANCE_COLORS[poolCount % INSTANCE_COLORS.length],
         codecs: [...DEFAULT_CODECS],
       };
     } else if (dragType.startsWith('command-')) {
@@ -206,9 +220,9 @@ export function Canvas() {
       return false;
     }
 
-    // Prevent connecting TO a SipInstance node (they have no target handle)
+    // Prevent connecting TO a start source node (they have no target handle)
     const targetNode = nodes.find((node) => node.id === connection.target);
-    if (targetNode && targetNode.type === 'sipInstance') {
+    if (targetNode && (targetNode.type === 'sipInstance' || targetNode.type === 'startPool')) {
       return false;
     }
 

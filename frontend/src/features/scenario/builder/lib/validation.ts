@@ -6,6 +6,7 @@ import {
   isDefaultStartNodeLabel,
   normalizeIncomingMatchMode,
   START_NODE_TITLE,
+  START_POOL_TITLE,
 } from '../types/scenario';
 
 export interface ValidationError {
@@ -22,6 +23,10 @@ export interface ValidationPbxInstance {
 export interface ScenarioValidationOptions {
   pbxInstances?: ValidationPbxInstance[];
 }
+
+const MAX_START_POOL_DN_RANGE = 10000;
+const MAX_START_POOL_CALLS = 100000;
+const MAX_START_POOL_CONCURRENCY = 1000;
 
 /**
  * Check if creating a new connection would form a cycle using DFS.
@@ -137,15 +142,17 @@ export function detectCycles(nodes: Node[], edges: Edge[]): ValidationError[] {
 
 /**
  * Detect isolated nodes (nodes not reachable from any Start entry point).
- * Uses BFS from all persisted `sipInstance` start nodes.
+ * Uses BFS from all persisted start-source nodes.
  */
 export function detectIsolatedNodes(nodes: Node[], edges: Edge[]): ValidationError[] {
-  const sipInstanceIds = nodes.filter((node) => node.type === 'sipInstance').map((node) => node.id);
+  const startSourceIds = nodes
+    .filter((node) => node.type === 'sipInstance' || node.type === 'startPool')
+    .map((node) => node.id);
 
-  if (sipInstanceIds.length === 0) {
-    // No SIP instances - all other nodes are isolated
+  if (startSourceIds.length === 0) {
+    // No start sources - all other nodes are isolated
     return nodes
-      .filter((node) => node.type !== 'sipInstance')
+      .filter((node) => node.type !== 'sipInstance' && node.type !== 'startPool')
       .map((node) => ({
         type: 'isolated',
         nodeId: node.id,
@@ -320,17 +327,82 @@ export function validateRequiredFields(nodes: Node[]): ValidationError[] {
         });
       } else {
         const dn = data.dn.trim();
-        const existingNodeID = usedDNs.get(dn);
-        if (existingNodeID && existingNodeID !== node.id) {
+        claimValidationDN(usedDNs, dn, node.id, errors);
+      }
+      validateLocalEndpoint(node, data, errors);
+    } else if (node.type === 'startPool') {
+      const startDn = getStringValue(data.startDn);
+      const endDn = getStringValue(data.endDn);
+      if (!startDn || !endDn) {
+        errors.push({
+          type: 'required-field',
+          nodeId: node.id,
+          message: `${START_POOL_TITLE} requires start and end DN`,
+        });
+      } else if (!isNumericString(startDn) || !isNumericString(endDn)) {
+        errors.push({
+          type: 'required-field',
+          nodeId: node.id,
+          message: `${START_POOL_TITLE} DN range must be numeric`,
+        });
+      } else if (Number.parseInt(endDn, 10) < Number.parseInt(startDn, 10)) {
+        errors.push({
+          type: 'required-field',
+          nodeId: node.id,
+          message: `${START_POOL_TITLE} end DN must be greater than or equal to start DN`,
+        });
+      } else {
+        const start = Number.parseInt(startDn, 10);
+        const end = Number.parseInt(endDn, 10);
+        const rangeSize = end - start + 1;
+        if (rangeSize > MAX_START_POOL_DN_RANGE) {
           errors.push({
             type: 'required-field',
             nodeId: node.id,
-            message: `DN ${dn} must be unique`,
+            message: `${START_POOL_TITLE} range is too large`,
           });
         } else {
-          usedDNs.set(dn, node.id);
+          const width = startDn.length;
+          for (let dn = start; dn <= end; dn += 1) {
+            claimValidationDN(usedDNs, String(dn).padStart(width, '0'), node.id, errors);
+          }
         }
       }
+
+      if (getPositiveInteger(data.cps) <= 0) {
+        errors.push({
+          type: 'required-field',
+          nodeId: node.id,
+          message: `${START_POOL_TITLE} requires CPS greater than 0`,
+        });
+      }
+      if (getPositiveInteger(data.maxCall) <= 0) {
+        errors.push({
+          type: 'required-field',
+          nodeId: node.id,
+          message: `${START_POOL_TITLE} requires MAX_CALL greater than 0`,
+        });
+      } else if (getPositiveInteger(data.maxCall) > MAX_START_POOL_CALLS) {
+        errors.push({
+          type: 'required-field',
+          nodeId: node.id,
+          message: `${START_POOL_TITLE} MAX_CALL is too large`,
+        });
+      }
+      if (getPositiveInteger(data.concurrencyCall) <= 0) {
+        errors.push({
+          type: 'required-field',
+          nodeId: node.id,
+          message: `${START_POOL_TITLE} requires CONCURRENCY_CALL greater than 0`,
+        });
+      } else if (getPositiveInteger(data.concurrencyCall) > MAX_START_POOL_CONCURRENCY) {
+        errors.push({
+          type: 'required-field',
+          nodeId: node.id,
+          message: `${START_POOL_TITLE} CONCURRENCY_CALL is too large`,
+        });
+      }
+      validateLocalEndpoint(node, data, errors);
     }
   });
 
@@ -339,6 +411,58 @@ export function validateRequiredFields(nodes: Node[]): ValidationError[] {
 
 function getStringValue(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
+}
+
+function getPositiveInteger(value: unknown): number {
+  if (typeof value === 'number' && Number.isInteger(value)) {
+    return value;
+  }
+  if (typeof value === 'string' && value.trim() !== '') {
+    const trimmed = value.trim();
+    if (!/^\d+$/.test(trimmed)) {
+      return 0;
+    }
+    return Number.parseInt(trimmed, 10);
+  }
+  return 0;
+}
+
+function claimValidationDN(
+  usedDNs: Map<string, string>,
+  dn: string,
+  nodeId: string,
+  errors: ValidationError[]
+) {
+  const existingNodeID = usedDNs.get(dn);
+  if (existingNodeID && existingNodeID !== nodeId) {
+    errors.push({
+      type: 'required-field',
+      nodeId,
+      message: `DN ${dn} must be unique`,
+    });
+    return;
+  }
+
+  usedDNs.set(dn, nodeId);
+}
+
+function isNumericString(value: string): boolean {
+  return /^\d+$/.test(value);
+}
+
+function validateLocalEndpoint(node: Node, data: Record<string, unknown>, errors: ValidationError[]) {
+  if (data.useCustomLocalEndpoint !== true) {
+    return;
+  }
+
+  const localPort = getPositiveInteger(data.localPort);
+  if (localPort < 1 || localPort > 65535) {
+    errors.push({
+      type: 'required-field',
+      nodeId: node.id,
+      message: 'Local port must be between 1 and 65535',
+    });
+  }
 }
 
 function hasEffectivePbx(data: Record<string, unknown>, options: ScenarioValidationOptions): boolean {
@@ -377,6 +501,15 @@ function isPbxRoutedCommand(node: Node): boolean {
 
 function getStartNodeReference(node: Node): string | null {
   const data = node.data as Record<string, unknown>;
+  if (node.type === 'startPool') {
+    const startDn = getStringValue(data.startDn);
+    const endDn = getStringValue(data.endDn);
+    if (startDn && endDn) {
+      return `${START_POOL_TITLE} ${startDn}-${endDn}`;
+    }
+    return START_POOL_TITLE;
+  }
+
   const dn = getStringValue(data.dn);
   if (dn) {
     return `${START_NODE_TITLE} ${dn}`;
@@ -404,7 +537,10 @@ export function validatePbxRequirements(
   const instanceIdsRequiringPbx = new Set<string>();
 
   nodes.forEach((node) => {
-    if (node.type === 'sipInstance' && isRegisterEnabled(node.data as Record<string, unknown>)) {
+    if (
+      (node.type === 'sipInstance' || node.type === 'startPool') &&
+      isRegisterEnabled(node.data as Record<string, unknown>)
+    ) {
       instanceIdsRequiringPbx.add(node.id);
       return;
     }
@@ -418,7 +554,11 @@ export function validatePbxRequirements(
   });
 
   const missingPbxNodes = nodes
-    .filter((node) => node.type === 'sipInstance' && instanceIdsRequiringPbx.has(node.id))
+    .filter(
+      (node) =>
+        (node.type === 'sipInstance' || node.type === 'startPool') &&
+        instanceIdsRequiringPbx.has(node.id)
+    )
     .filter((node) => !hasEffectivePbx(node.data as Record<string, unknown>, options));
 
   return missingPbxNodes

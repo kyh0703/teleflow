@@ -690,6 +690,83 @@ func TestCleanup_ReportsUnregisterFailure(t *testing.T) {
 	}
 }
 
+func TestCleanup_StartPoolUnregisterUsesSharedDeadline(t *testing.T) {
+	originalTimeout := unregisterCleanupTimeout
+	originalWorkers := unregisterCleanupWorkers
+	unregisterCleanupTimeout = 50 * time.Millisecond
+	unregisterCleanupWorkers = 4
+	t.Cleanup(func() {
+		unregisterCleanupTimeout = originalTimeout
+		unregisterCleanupWorkers = originalWorkers
+	})
+
+	im := NewInstanceManager()
+	im.instances["pool-a"] = &ManagedInstance{
+		Config: SipInstanceConfig{DN: "200010"},
+	}
+
+	var closed atomic.Int32
+	for i := 0; i < 12; i++ {
+		im.instances["pool-a"].registerTxs = append(im.instances["pool-a"].registerTxs, registerTransactionEntry{dn: "200010", tx: &cleanupTraceRegisterTransaction{
+			unregister: func(ctx context.Context) error {
+				<-ctx.Done()
+				return ctx.Err()
+			},
+			close: func() error {
+				closed.Add(1)
+				return nil
+			},
+		}})
+	}
+
+	start := time.Now()
+	err := im.Cleanup()
+	elapsed := time.Since(start)
+
+	if err == nil {
+		t.Fatal("expected cleanup deadline error")
+	}
+	if !strings.Contains(err.Error(), context.DeadlineExceeded.Error()) {
+		t.Fatalf("expected deadline error, got %v", err)
+	}
+	if elapsed > 500*time.Millisecond {
+		t.Fatalf("expected bounded cleanup, took %v", elapsed)
+	}
+	if closed.Load() != 12 {
+		t.Fatalf("expected all transactions to be closed, got %d", closed.Load())
+	}
+}
+
+func TestCleanup_StartPoolUnregisterReportsActualDN(t *testing.T) {
+	im := NewInstanceManager()
+	im.instances["pool-a"] = &ManagedInstance{
+		Config: SipInstanceConfig{DN: "200010"},
+		registerTxs: []registerTransactionEntry{
+			{
+				dn: "200011",
+				tx: &cleanupTraceRegisterTransaction{
+					unregister: func(context.Context) error {
+						return errors.New("SIP/2.0 500 Server Error")
+					},
+				},
+			},
+		},
+	}
+
+	var reportedMessage string
+	im.SetCleanupErrorHandler(func(instanceID, message string) {
+		reportedMessage = message
+	})
+
+	err := im.Cleanup()
+	if err == nil {
+		t.Fatal("expected unregister failure")
+	}
+	if reportedMessage != "Unregister failed for DN 200011: SIP/2.0 500 Server Error" {
+		t.Fatalf("expected actual pool DN in cleanup error, got %q", reportedMessage)
+	}
+}
+
 func TestStartServing_ReturnsErrorWhenListenerPortAlreadyInUse(t *testing.T) {
 	im := NewInstanceManager()
 	im.basePort = 15124
@@ -1112,6 +1189,142 @@ func TestCreateInstances_DuplicateDN(t *testing.T) {
 	err := im.CreateInstances(graph)
 	if err == nil {
 		t.Fatal("expected duplicate DN error")
+	}
+}
+
+func TestCreateInstances_StartPoolRejectsOverlappingDN(t *testing.T) {
+	im := NewInstanceManager()
+
+	graph := &ExecutionGraph{
+		Instances: map[string]*InstanceChain{
+			"instance-a": {
+				Config: SipInstanceConfig{ID: "instance-a", DN: "200012"},
+			},
+			"pool-a": {
+				Config: SipInstanceConfig{ID: "pool-a", DN: "200010"},
+				Pool: &StartPoolConfig{
+					StartDN:          "200010",
+					EndDN:            "200019",
+					CPS:              1,
+					MaxCalls:         1,
+					ConcurrencyCalls: 1,
+				},
+			},
+		},
+		Nodes: map[string]*GraphNode{},
+	}
+
+	err := im.CreateInstances(graph)
+	if err == nil {
+		t.Fatal("expected overlapping Start Pool DN error")
+	}
+	if !strings.Contains(err.Error(), `duplicate DN "200012"`) {
+		t.Fatalf("expected duplicate DN error, got %v", err)
+	}
+}
+
+func TestCreateInstances_StartPoolRejectsTooLargeRange(t *testing.T) {
+	im := NewInstanceManager()
+
+	graph := &ExecutionGraph{
+		Instances: map[string]*InstanceChain{
+			"pool-a": {
+				Config: SipInstanceConfig{ID: "pool-a", DN: "1"},
+				Pool: &StartPoolConfig{
+					StartDN:          "1",
+					EndDN:            "10001",
+					CPS:              1,
+					MaxCalls:         1,
+					ConcurrencyCalls: 1,
+				},
+			},
+		},
+		Nodes: map[string]*GraphNode{},
+	}
+
+	err := im.CreateInstances(graph)
+	if err == nil {
+		t.Fatal("expected oversized Start Pool range error")
+	}
+	if !strings.Contains(err.Error(), "start pool range is too large") {
+		t.Fatalf("expected range size error, got %v", err)
+	}
+}
+
+func TestCreateInstances_RejectsDuplicateCustomLocalEndpoint(t *testing.T) {
+	im := NewInstanceManager()
+
+	graph := &ExecutionGraph{
+		Instances: map[string]*InstanceChain{
+			"instance-a": {
+				Config: SipInstanceConfig{
+					ID:                     "instance-a",
+					DN:                     "100",
+					UseCustomLocalEndpoint: true,
+					LocalIP:                "127.0.0.1",
+					LocalPort:              15420,
+				},
+			},
+			"instance-b": {
+				Config: SipInstanceConfig{
+					ID:                     "instance-b",
+					DN:                     "200",
+					UseCustomLocalEndpoint: true,
+					LocalIP:                "127.0.0.1",
+					LocalPort:              15420,
+				},
+			},
+		},
+		Nodes: map[string]*GraphNode{},
+	}
+
+	err := im.CreateInstances(graph)
+	if err == nil {
+		t.Fatal("expected duplicate custom local endpoint error")
+	}
+	if !strings.Contains(err.Error(), "already reserved") {
+		t.Fatalf("expected reserved endpoint error, got %v", err)
+	}
+}
+
+func TestCreateInstances_AutoPortSkipsReservedCustomLocalEndpoint(t *testing.T) {
+	im := NewInstanceManager()
+	im.basePort = 15440
+	im.nextPort = 15440
+
+	graph := &ExecutionGraph{
+		Instances: map[string]*InstanceChain{
+			"custom": {
+				Config: SipInstanceConfig{
+					ID:                     "custom",
+					DN:                     "100",
+					UseCustomLocalEndpoint: true,
+					LocalIP:                "127.0.0.1",
+					LocalPort:              15440,
+				},
+			},
+			"auto": {
+				Config: SipInstanceConfig{
+					ID: "auto",
+					DN: "200",
+				},
+			},
+		},
+		Nodes: map[string]*GraphNode{},
+	}
+
+	if err := im.CreateInstances(graph); err != nil {
+		t.Fatalf("CreateInstances failed: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = im.Cleanup()
+	})
+
+	if im.instances["custom"].Port != 15440 {
+		t.Fatalf("expected custom port 15440, got %d", im.instances["custom"].Port)
+	}
+	if im.instances["auto"].Port != 15442 {
+		t.Fatalf("expected auto port to skip reserved custom port and use 15442, got %d", im.instances["auto"].Port)
 	}
 }
 

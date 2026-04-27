@@ -9,6 +9,10 @@ function isCommandOrEvent(node: Node | undefined): boolean {
   return node?.type === 'command' || node?.type === 'event';
 }
 
+function isStartSource(node: Node | undefined): boolean {
+  return node?.type === 'sipInstance' || node?.type === 'startPool';
+}
+
 export function stripStoredSipInstanceIds<T extends Node>(nodes: T[]): T[] {
   return nodes.map((node) => {
     if (node.type !== 'command' && node.type !== 'event') {
@@ -46,7 +50,7 @@ export function resolveInstanceAssignments(nodes: Node[], edges: Edge[]): Instan
   edges.forEach((edge) => {
     const sourceNode = nodeById.get(edge.source);
     const targetNode = nodeById.get(edge.target);
-    if (sourceNode?.type === 'sipInstance' && isCommandOrEvent(targetNode)) {
+    if (isStartSource(sourceNode) && isCommandOrEvent(targetNode)) {
       queue.push({ nodeId: edge.target, instanceId: edge.source });
     }
   });

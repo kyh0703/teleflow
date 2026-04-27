@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"teleflow/internal/pkg/eventhandler"
@@ -73,11 +75,24 @@ type SipInstanceConfig struct {
 	PBXPort                 string
 	PBXTransport            string
 	RegisterIntervalSeconds int
+	LocalIP                 string
+	LocalPort               int
+	UseCustomLocalEndpoint  bool
+}
+
+// StartPoolConfig describes a range-backed Start Pool node.
+type StartPoolConfig struct {
+	StartDN          string
+	EndDN            string
+	CPS              int
+	MaxCalls         int
+	ConcurrencyCalls int
 }
 
 // InstanceChain은 인스턴스별 실행 체인
 type InstanceChain struct {
 	Config     SipInstanceConfig
+	Pool       *StartPoolConfig
 	StartNodes []*GraphNode // 인스턴스 노드에서 직접 연결된 시작 노드들
 }
 
@@ -88,6 +103,9 @@ type ExecutionGraph struct {
 }
 
 const defaultCallID = "call-1"
+const maxStartPoolDNRange = 10000
+const maxStartPoolCalls = 100000
+const maxStartPoolConcurrency = 1000
 
 // ParseScenario는 FlowData JSON 문자열을 ExecutionGraph로 변환한다
 func ParseScenario(flowData string) (*ExecutionGraph, error) {
@@ -102,16 +120,15 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 	}
 
 	// 1. sipInstance 노드를 SipInstanceConfig로 변환
-	nodeTypeMap := make(map[string]string) // nodeID -> type (sipInstance|command|event)
+	nodeTypeMap := make(map[string]string) // nodeID -> type (sipInstance|startPool|command|event)
 	dnToInstanceID := make(map[string]string)
 	for _, node := range flow.Nodes {
 		nodeTypeMap[node.ID] = node.Type
 
-		if node.Type == "sipInstance" {
+		if node.Type == "sipInstance" || node.Type == "startPool" {
 			config := SipInstanceConfig{
 				ID:                      node.ID,
 				Label:                   getStringField(node.Data, "label", ""),
-				DN:                      getStringField(node.Data, "dn", ""),
 				Register:                getBoolField(node.Data, "register", true),
 				RegisterAuth:            getBoolField(node.Data, "registerAuth", false),
 				AuthID:                  getStringField(node.Data, "authId", ""),
@@ -122,13 +139,71 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 				PBXPort:                 getStringField(node.Data, "pbxPort", ""),
 				PBXTransport:            getStringField(node.Data, "pbxTransport", "UDP"),
 				RegisterIntervalSeconds: int(getFloatField(node.Data, "registerIntervalSeconds", 300)),
+				UseCustomLocalEndpoint:  getBoolField(node.Data, "useCustomLocalEndpoint", false),
 			}
+			if config.UseCustomLocalEndpoint {
+				config.LocalIP = getStringField(node.Data, "localIp", "")
+				localPort, err := getRequiredIntField(node.Data, "localPort")
+				if err != nil {
+					return nil, fmt.Errorf("%s %s requires valid localPort: %w", node.Type, node.ID, err)
+				}
+				if localPort < 1 || localPort > 65535 {
+					return nil, fmt.Errorf("%s %s localPort must be between 1 and 65535", node.Type, node.ID)
+				}
+				config.LocalPort = localPort
+			}
+
+			var poolConfig *StartPoolConfig
+			if node.Type == "startPool" {
+				startDN := strings.TrimSpace(getStringField(node.Data, "startDn", ""))
+				endDN := strings.TrimSpace(getStringField(node.Data, "endDn", ""))
+				if startDN == "" || endDN == "" {
+					return nil, fmt.Errorf("startPool %s requires startDn and endDn", node.ID)
+				}
+				if err := validateDNRange(startDN, endDN); err != nil {
+					return nil, fmt.Errorf("startPool %s: %w", node.ID, err)
+				}
+				config.DN = startDN
+				cps, err := getRequiredIntField(node.Data, "cps")
+				if err != nil {
+					return nil, fmt.Errorf("startPool %s requires valid cps: %w", node.ID, err)
+				}
+				maxCalls, err := getRequiredIntField(node.Data, "maxCall")
+				if err != nil {
+					return nil, fmt.Errorf("startPool %s requires valid maxCall: %w", node.ID, err)
+				}
+				concurrencyCalls, err := getRequiredIntField(node.Data, "concurrencyCall")
+				if err != nil {
+					return nil, fmt.Errorf("startPool %s requires valid concurrencyCall: %w", node.ID, err)
+				}
+				poolConfig = &StartPoolConfig{
+					StartDN:          startDN,
+					EndDN:            endDN,
+					CPS:              cps,
+					MaxCalls:         maxCalls,
+					ConcurrencyCalls: concurrencyCalls,
+				}
+				if poolConfig.CPS <= 0 || poolConfig.MaxCalls <= 0 || poolConfig.ConcurrencyCalls <= 0 {
+					return nil, fmt.Errorf("startPool %s requires positive cps, maxCall, and concurrencyCall", node.ID)
+				}
+				if poolConfig.MaxCalls > maxStartPoolCalls {
+					return nil, fmt.Errorf("startPool %s maxCall is too large: maximum %d", node.ID, maxStartPoolCalls)
+				}
+				if poolConfig.ConcurrencyCalls > maxStartPoolConcurrency {
+					return nil, fmt.Errorf("startPool %s concurrencyCall is too large: maximum %d", node.ID, maxStartPoolConcurrency)
+				}
+			} else {
+				config.DN = getStringField(node.Data, "dn", "")
+			}
+
+			if err := claimInstanceDNs(dnToInstanceID, node.ID, config.DN, poolConfig); err != nil {
+				return nil, err
+			}
+
 			graph.Instances[node.ID] = &InstanceChain{
 				Config:     config,
+				Pool:       poolConfig,
 				StartNodes: []*GraphNode{},
-			}
-			if config.DN != "" {
-				dnToInstanceID[config.DN] = node.ID
 			}
 		}
 	}
@@ -201,8 +276,8 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 			isFailure = branchType == "failure"
 		}
 
-		if sourceType == "sipInstance" {
-			// sipInstance -> command/event: StartNodes에 추가
+		if sourceType == "sipInstance" || sourceType == "startPool" {
+			// Start source -> command/event: StartNodes에 추가
 			if targetExists {
 				instance := graph.Instances[edge.Source]
 				instance.StartNodes = append(instance.StartNodes, targetNode)
@@ -245,6 +320,36 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 	return graph, nil
 }
 
+func claimInstanceDNs(dnToInstanceID map[string]string, instanceID string, dn string, poolConfig *StartPoolConfig) error {
+	if poolConfig != nil {
+		dns, err := expandDNRange(poolConfig.StartDN, poolConfig.EndDN)
+		if err != nil {
+			return err
+		}
+		for _, poolDN := range dns {
+			if err := claimInstanceDN(dnToInstanceID, instanceID, poolDN); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	return claimInstanceDN(dnToInstanceID, instanceID, dn)
+}
+
+func claimInstanceDN(dnToInstanceID map[string]string, instanceID string, dn string) error {
+	trimmedDN := strings.TrimSpace(dn)
+	if trimmedDN == "" {
+		return nil
+	}
+
+	if existingID, exists := dnToInstanceID[trimmedDN]; exists && existingID != instanceID {
+		return fmt.Errorf("duplicate DN %q for instances %s and %s", trimmedDN, existingID, instanceID)
+	}
+	dnToInstanceID[trimmedDN] = instanceID
+	return nil
+}
+
 func FilterRunnableFlowData(flowData string) (string, error) {
 	var flow FlowData
 	if err := json.Unmarshal([]byte(flowData), &flow); err != nil {
@@ -266,7 +371,7 @@ func FilterRunnableFlowData(flowData string) (string, error) {
 	queue := make([]string, 0)
 
 	for _, node := range flow.Nodes {
-		if node.Type != "sipInstance" {
+		if node.Type != "sipInstance" && node.Type != "startPool" {
 			continue
 		}
 
@@ -287,7 +392,7 @@ func FilterRunnableFlowData(flowData string) (string, error) {
 
 			allowTarget := false
 			switch currentNode.Type {
-			case "sipInstance":
+			case "sipInstance", "startPool":
 				allowTarget = targetNode.Type == "command" || targetNode.Type == "event"
 			case "command", "event":
 				allowTarget = targetNode.Type == "command" || targetNode.Type == "event"
@@ -414,6 +519,88 @@ func getFloatField(data map[string]interface{}, key string, defaultVal float64) 
 		}
 	}
 	return defaultVal
+}
+
+func getRequiredIntField(data map[string]interface{}, key string) (int, error) {
+	val, ok := data[key]
+	if !ok {
+		return 0, fmt.Errorf("missing %s", key)
+	}
+
+	switch typed := val.(type) {
+	case float64:
+		if typed != float64(int(typed)) {
+			return 0, fmt.Errorf("%s must be an integer", key)
+		}
+		return int(typed), nil
+	case int:
+		return typed, nil
+	case string:
+		trimmed := strings.TrimSpace(typed)
+		if trimmed == "" {
+			return 0, fmt.Errorf("%s must be an integer", key)
+		}
+		parsed, err := strconv.Atoi(trimmed)
+		if err != nil {
+			return 0, fmt.Errorf("%s must be an integer", key)
+		}
+		return parsed, nil
+	default:
+		return 0, fmt.Errorf("%s must be an integer", key)
+	}
+}
+
+func validateDNRange(startDN, endDN string) error {
+	if !isDigitsOnly(startDN) {
+		return fmt.Errorf("startDn must be numeric")
+	}
+	if !isDigitsOnly(endDN) {
+		return fmt.Errorf("endDn must be numeric")
+	}
+
+	start, err := strconv.Atoi(startDN)
+	if err != nil {
+		return fmt.Errorf("startDn must be numeric")
+	}
+	end, err := strconv.Atoi(endDN)
+	if err != nil {
+		return fmt.Errorf("endDn must be numeric")
+	}
+	if end < start {
+		return fmt.Errorf("endDn must be greater than or equal to startDn")
+	}
+	if end-start+1 > maxStartPoolDNRange {
+		return fmt.Errorf("start pool range is too large: maximum %d DNs", maxStartPoolDNRange)
+	}
+	return nil
+}
+
+func isDigitsOnly(value string) bool {
+	if value == "" {
+		return false
+	}
+	for _, r := range value {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func expandDNRange(startDN, endDN string) ([]string, error) {
+	if err := validateDNRange(startDN, endDN); err != nil {
+		return nil, err
+	}
+
+	start, _ := strconv.Atoi(startDN)
+	end, _ := strconv.Atoi(endDN)
+	width := len(startDN)
+
+	dns := make([]string, 0, end-start+1)
+	for current := start; current <= end; current++ {
+		dns = append(dns, fmt.Sprintf("%0*d", width, current))
+	}
+	return dns, nil
 }
 
 // getStringArrayField는 map[string]interface{}에서 안전하게 []string 값을 추출한다
