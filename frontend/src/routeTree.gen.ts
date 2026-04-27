@@ -16,6 +16,7 @@ import { Route as SettingsIndexRouteImport } from './routes/settings.index'
 import { Route as FlowIndexRouteImport } from './routes/flow.index'
 import { Route as SettingsSipRouteImport } from './routes/settings.sip'
 import { Route as SettingsGeneralRouteImport } from './routes/settings.general'
+import { Route as FlowNoticesRouteImport } from './routes/flow.notices'
 import { Route as FlowIdRouteImport } from './routes/flow.$id'
 
 const SettingsRoute = SettingsRouteImport.update({
@@ -53,6 +54,11 @@ const SettingsGeneralRoute = SettingsGeneralRouteImport.update({
   path: '/general',
   getParentRoute: () => SettingsRoute,
 } as any)
+const FlowNoticesRoute = FlowNoticesRouteImport.update({
+  id: '/notices',
+  path: '/notices',
+  getParentRoute: () => FlowRoute,
+} as any)
 const FlowIdRoute = FlowIdRouteImport.update({
   id: '/$id',
   path: '/$id',
@@ -64,6 +70,7 @@ export interface FileRoutesByFullPath {
   '/flow': typeof FlowRouteWithChildren
   '/settings': typeof SettingsRouteWithChildren
   '/flow/$id': typeof FlowIdRoute
+  '/flow/notices': typeof FlowNoticesRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/sip': typeof SettingsSipRoute
   '/flow/': typeof FlowIndexRoute
@@ -72,6 +79,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/flow/$id': typeof FlowIdRoute
+  '/flow/notices': typeof FlowNoticesRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/sip': typeof SettingsSipRoute
   '/flow': typeof FlowIndexRoute
@@ -83,6 +91,7 @@ export interface FileRoutesById {
   '/flow': typeof FlowRouteWithChildren
   '/settings': typeof SettingsRouteWithChildren
   '/flow/$id': typeof FlowIdRoute
+  '/flow/notices': typeof FlowNoticesRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/sip': typeof SettingsSipRoute
   '/flow/': typeof FlowIndexRoute
@@ -95,6 +104,7 @@ export interface FileRouteTypes {
     | '/flow'
     | '/settings'
     | '/flow/$id'
+    | '/flow/notices'
     | '/settings/general'
     | '/settings/sip'
     | '/flow/'
@@ -103,6 +113,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/flow/$id'
+    | '/flow/notices'
     | '/settings/general'
     | '/settings/sip'
     | '/flow'
@@ -113,6 +124,7 @@ export interface FileRouteTypes {
     | '/flow'
     | '/settings'
     | '/flow/$id'
+    | '/flow/notices'
     | '/settings/general'
     | '/settings/sip'
     | '/flow/'
@@ -176,6 +188,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsGeneralRouteImport
       parentRoute: typeof SettingsRoute
     }
+    '/flow/notices': {
+      id: '/flow/notices'
+      path: '/notices'
+      fullPath: '/flow/notices'
+      preLoaderRoute: typeof FlowNoticesRouteImport
+      parentRoute: typeof FlowRoute
+    }
     '/flow/$id': {
       id: '/flow/$id'
       path: '/$id'
@@ -188,11 +207,13 @@ declare module '@tanstack/react-router' {
 
 interface FlowRouteChildren {
   FlowIdRoute: typeof FlowIdRoute
+  FlowNoticesRoute: typeof FlowNoticesRoute
   FlowIndexRoute: typeof FlowIndexRoute
 }
 
 const FlowRouteChildren: FlowRouteChildren = {
   FlowIdRoute: FlowIdRoute,
+  FlowNoticesRoute: FlowNoticesRoute,
   FlowIndexRoute: FlowIndexRoute,
 }
 

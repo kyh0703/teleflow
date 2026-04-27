@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { Link, createFileRoute } from '@tanstack/react-router';
 import { Bell, ChevronRight, GitBranch, Play, SquareTerminal } from 'lucide-react';
 import { useEffect } from 'react';
 import { Badge } from '@/components/ui/badge';
@@ -6,7 +6,7 @@ import { ScenarioTree } from '@/features/scenario/components/scenario-tree';
 import { FLOW_WORKSPACE_SIDEBAR_WIDTH } from '@/layouts/flow-workspace-layout';
 import { useWorkspacePanelActions } from '@/layouts/store/workspace-panel-store';
 
-const HOME_NOTICE_ITEMS = [
+export const HOME_NOTICE_ITEMS = [
   {
     category: '공지',
     date: '준비 중',
@@ -20,6 +20,20 @@ const HOME_NOTICE_ITEMS = [
     title: '릴리즈 노트',
     summary: '새 버전 안내와 변경 사항을 홈에서 바로 확인할 수 있습니다.',
     accentClass: 'bg-[#34c759]',
+  },
+  {
+    category: '공지',
+    date: '준비 중',
+    title: '공지사항 전체보기',
+    summary: '공지와 업데이트를 한 화면에서 확인하는 전체보기 페이지가 준비됩니다.',
+    accentClass: 'bg-[#ff9f0a]',
+  },
+  {
+    category: '업데이트',
+    date: '준비 중',
+    title: '워크스페이스 개선',
+    summary: '시나리오 작업 흐름에 영향을 주는 변경 사항을 이 영역에서 안내합니다.',
+    accentClass: 'bg-[#af52de]',
   },
 ];
 
@@ -47,16 +61,19 @@ function HomeNoticePreview() {
           </div>
         </div>
 
-        <button
-          type="button"
+        <Link
+          to="/flow/notices"
           className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium text-[var(--accent-text)] transition-colors hover:bg-secondary"
         >
           전체 보기
           <ChevronRight className="size-3.5" />
-        </button>
+        </Link>
       </div>
 
-      <div className="mt-4 divide-y divide-border">
+      <div
+        data-testid="home-notice-scroll"
+        className="mt-4 max-h-48 divide-y divide-border overflow-y-auto pr-2"
+      >
         {HOME_NOTICE_ITEMS.map((item, index) => (
           <article key={item.title} className="flex gap-3 py-3 first:pt-0 last:pb-0">
             <div className={`mt-1 h-9 w-1 rounded-full ${index === 0 ? item.accentClass : 'bg-border'}`} />
