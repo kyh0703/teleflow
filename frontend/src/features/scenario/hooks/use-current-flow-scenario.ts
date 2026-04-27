@@ -7,10 +7,17 @@ interface CurrentFlowScenario {
   isFlowScenarioRoute: boolean;
 }
 
+const STATIC_FLOW_ROUTES = new Set(['notices']);
+
 export function useCurrentFlowScenario(): CurrentFlowScenario {
   const location = useLocation();
   const pathname = location.pathname;
   const match = pathname.match(/^\/flow\/([^/]+)$/);
+  const matchedSegment = match ? decodeURIComponent(match[1]) : null;
+  const scenarioId =
+    matchedSegment && !STATIC_FLOW_ROUTES.has(matchedSegment)
+      ? matchedSegment
+      : null;
   const searchStr =
     typeof (location as { searchStr?: string }).searchStr === 'string'
       ? (location as { searchStr?: string }).searchStr!
@@ -21,9 +28,9 @@ export function useCurrentFlowScenario(): CurrentFlowScenario {
   const searchParams = new URLSearchParams(searchStr);
 
   return {
-    scenarioId: match ? decodeURIComponent(match[1]) : null,
+    scenarioId,
     scenarioName: searchParams.get('name'),
     isFlowRoot: pathname === '/flow' || pathname === '/flow/',
-    isFlowScenarioRoute: Boolean(match),
+    isFlowScenarioRoute: Boolean(scenarioId),
   };
 }
