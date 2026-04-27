@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   updatePbxInstance: vi.fn(),
   removePbxInstance: vi.fn(),
   showConfirmModal: vi.fn<(...args: any[]) => Promise<boolean>>(),
+  showPbxSettingsModal: vi.fn<(...args: any[]) => Promise<any>>(),
   toastSuccess: vi.fn(),
 }))
 
@@ -32,6 +33,10 @@ vi.mock('../store/app-settings-store', () => ({
 
 vi.mock('@/components/modal/confirm-modal', () => ({
   showConfirmModal: mocks.showConfirmModal,
+}))
+
+vi.mock('./pbx-settings-modal', () => ({
+  showPbxSettingsModal: mocks.showPbxSettingsModal,
 }))
 
 vi.mock('sonner', () => ({
@@ -51,6 +56,16 @@ vi.mock('@/lib/i18n/provider', () => ({
         addressPlaceholder: '127.0.0.1',
         addressValidationMessage: '유효한 IPv4 주소를 입력해 주세요.',
         addSuccess: '새 SIP 인스턴스를 추가했습니다.',
+        addModal: {
+          title: 'PBX 설정 추가',
+          nameLabel: '이름',
+          addressLabel: '주소',
+          portLabel: '포트',
+          transportLabel: '전송',
+          registerIntervalLabel: 'Expires',
+          cancelLabel: '취소',
+          confirmLabel: '저장',
+        },
         removeConfirm: '"{name}" 인스턴스를 삭제할까요?',
         unnamedInstance: '이름 없는 SIP',
         removeSuccess: 'SIP 인스턴스를 삭제했습니다.',
@@ -88,7 +103,60 @@ describe('SettingsPanel delete confirmation', () => {
     ]
     mocks.removePbxInstance.mockReset()
     mocks.showConfirmModal.mockReset()
+    mocks.showPbxSettingsModal.mockReset()
     mocks.toastSuccess.mockReset()
+  })
+
+  it('opens a PBX modal without immediately adding an instance', async () => {
+    mocks.showPbxSettingsModal.mockResolvedValue(null)
+
+    render(<SettingsPanel />)
+    fireEvent.click(screen.getByRole('button', { name: '추가' }))
+
+    await waitFor(() => {
+      expect(mocks.showPbxSettingsModal).toHaveBeenCalledWith({
+        copy: {
+          title: 'PBX 설정 추가',
+          nameLabel: '이름',
+          addressLabel: '주소',
+          portLabel: '포트',
+          transportLabel: '전송',
+          registerIntervalLabel: 'Expires',
+          addressPlaceholder: '127.0.0.1',
+          addressValidationMessage: '유효한 IPv4 주소를 입력해 주세요.',
+          cancelLabel: '취소',
+          confirmLabel: '저장',
+        },
+        defaultValue: {
+          name: 'SIP 2',
+          host: '',
+          port: '5060',
+          transport: 'UDP',
+          registerInterval: '300',
+        },
+      })
+    })
+    expect(mocks.addPbxInstance).not.toHaveBeenCalled()
+    expect(mocks.toastSuccess).not.toHaveBeenCalled()
+  })
+
+  it('adds an instance only after the PBX modal returns confirmed values', async () => {
+    const modalValue = {
+      name: 'Office PBX',
+      host: '10.0.0.10',
+      port: '5070',
+      transport: 'TCP',
+      registerInterval: '600',
+    }
+    mocks.showPbxSettingsModal.mockResolvedValue(modalValue)
+
+    render(<SettingsPanel />)
+    fireEvent.click(screen.getByRole('button', { name: '추가' }))
+
+    await waitFor(() => {
+      expect(mocks.addPbxInstance).toHaveBeenCalledWith(modalValue)
+    })
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('새 SIP 인스턴스를 추가했습니다.')
   })
 
   it('does not delete when the user cancels the confirm modal', async () => {
