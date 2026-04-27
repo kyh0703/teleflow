@@ -2,6 +2,7 @@ import { Link, createFileRoute } from '@tanstack/react-router';
 import { Bell, ChevronLeft } from 'lucide-react';
 import { useEffect } from 'react';
 import { Badge } from '@/components/ui/badge';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { ScenarioTree } from '@/features/scenario/components/scenario-tree';
 import { FLOW_WORKSPACE_SIDEBAR_WIDTH } from '@/layouts/flow-workspace-layout';
 import { useWorkspacePanelActions } from '@/layouts/store/workspace-panel-store';
@@ -47,23 +48,28 @@ export function FlowNoticesPage() {
           </header>
 
           <div className="rounded-lg border border-border bg-card px-5 shadow-[rgba(0,0,0,0.08)_0px_8px_24px_0px] dark:bg-[#242426]">
-            <div className="divide-y divide-border">
-              {HOME_NOTICE_ITEMS.map((item, index) => (
-                <article key={item.title} className="flex gap-4 py-5">
-                  <div className={`mt-1 h-12 w-1 rounded-full ${index === 0 ? item.accentClass : 'bg-border'}`} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="secondary" className="h-6 rounded-md px-2 text-[11px]">
-                        {item.category}
-                      </Badge>
-                      <span className="text-xs text-muted-foreground">{item.date}</span>
+            <ScrollArea
+              data-testid="flow-notices-scroll"
+              className="h-[calc(100vh-18rem)] min-h-64 max-h-[34rem] pr-2"
+            >
+              <div className="divide-y divide-border">
+                {HOME_NOTICE_ITEMS.map((item, index) => (
+                  <article key={item.title} className="flex gap-4 py-5">
+                    <div className={`mt-1 h-12 w-1 rounded-full ${index === 0 ? item.accentClass : 'bg-border'}`} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="secondary" className="h-6 rounded-md px-2 text-[11px]">
+                          {item.category}
+                        </Badge>
+                        <span className="text-xs text-muted-foreground">{item.date}</span>
+                      </div>
+                      <h2 className="mt-2 text-base font-semibold text-foreground">{item.title}</h2>
+                      <p className="mt-1 text-sm leading-6 text-muted-foreground">{item.summary}</p>
                     </div>
-                    <h2 className="mt-2 text-base font-semibold text-foreground">{item.title}</h2>
-                    <p className="mt-1 text-sm leading-6 text-muted-foreground">{item.summary}</p>
-                  </div>
-                </article>
-              ))}
-            </div>
+                  </article>
+                ))}
+              </div>
+            </ScrollArea>
           </div>
         </div>
       </section>
