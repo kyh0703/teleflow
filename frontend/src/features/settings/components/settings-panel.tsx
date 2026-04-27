@@ -1,7 +1,6 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { showConfirmModal } from '@/components/modal/confirm-modal';
-import { showPbxSettingsModal } from '@/components/modal/pbx-settings-modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -26,6 +25,7 @@ import {
   type PbxInstanceSettings,
   type SIPTransport,
 } from '../store/app-settings-store';
+import { showPbxSettingsModal } from './pbx-settings-modal';
 
 function isValidIPv4(value: string): boolean {
   const trimmedValue = value.trim();

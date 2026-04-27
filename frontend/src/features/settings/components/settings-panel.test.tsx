@@ -35,7 +35,7 @@ vi.mock('@/components/modal/confirm-modal', () => ({
   showConfirmModal: mocks.showConfirmModal,
 }))
 
-vi.mock('@/components/modal/pbx-settings-modal', () => ({
+vi.mock('./pbx-settings-modal', () => ({
   showPbxSettingsModal: mocks.showPbxSettingsModal,
 }))
 

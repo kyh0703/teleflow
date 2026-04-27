@@ -14,8 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-
-import { Modal, ModalAction } from './modal';
+import { Modal, ModalAction } from '@/components/modal/modal';
 
 export type PbxSettingsModalValue = {
   name: string;
