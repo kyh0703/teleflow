@@ -43,6 +43,11 @@ const (
 
 const instancePhaseRegister = "register"
 
+type registrationLoop struct {
+	instanceID string
+	errCh      <-chan error
+}
+
 // NewEngine는 새로운 Engine을 생성한다
 func NewEngine(repo *scenario.Repository) *Engine {
 	e := &Engine{
@@ -101,6 +106,53 @@ func (e *Engine) DescribeScenarioLabel(scenarioID string) string {
 	return preferLogLabel(scn.Name, fallback)
 }
 
+func (e *Engine) startInstanceRegistrations(ctx context.Context, instanceID string, chain *InstanceChain) ([]registrationLoop, error) {
+	keepAlive := len(chain.StartNodes) > 0
+	if chain.Pool != nil {
+		return e.startPoolRegistrations(ctx, instanceID, chain, keepAlive)
+	}
+
+	return e.startStandardRegistration(ctx, instanceID, chain, keepAlive)
+}
+
+func (e *Engine) startStandardRegistration(ctx context.Context, instanceID string, chain *InstanceChain, keepAlive bool) ([]registrationLoop, error) {
+	e.emitActionLog("", instanceID, fmt.Sprintf("Registering DN %s", chain.Config.DN), "info")
+
+	regErrCh, err := e.im.StartRegistration(ctx, instanceID, keepAlive)
+	if err != nil {
+		return nil, fmt.Errorf("instance %s register failed: %w", instanceID, err)
+	}
+
+	e.emitActionLog("", instanceID, fmt.Sprintf("Registered DN %s", chain.Config.DN), "info")
+	if regErrCh == nil {
+		return nil, nil
+	}
+
+	return []registrationLoop{{instanceID: instanceID, errCh: regErrCh}}, nil
+}
+
+func (e *Engine) startPoolRegistrations(ctx context.Context, instanceID string, chain *InstanceChain, keepAlive bool) ([]registrationLoop, error) {
+	poolDNs, err := expandDNRange(chain.Pool.StartDN, chain.Pool.EndDN)
+	if err != nil {
+		return nil, fmt.Errorf("instance %s pool range failed: %w", instanceID, err)
+	}
+
+	e.emitActionLog("", instanceID, fmt.Sprintf("Registering Start Pool DNs %s-%s", chain.Pool.StartDN, chain.Pool.EndDN), "info")
+	registerLoops := make([]registrationLoop, 0, len(poolDNs))
+	for _, dn := range poolDNs {
+		regErrCh, err := e.im.StartPoolRegistration(ctx, instanceID, dn, keepAlive)
+		if err != nil {
+			return nil, fmt.Errorf("instance %s register failed for DN %s: %w", instanceID, dn, err)
+		}
+		if regErrCh != nil {
+			registerLoops = append(registerLoops, registrationLoop{instanceID: instanceID, errCh: regErrCh})
+		}
+	}
+
+	e.emitActionLog("", instanceID, fmt.Sprintf("Registered %d Start Pool DNs", len(poolDNs)), "info")
+	return registerLoops, nil
+}
+
 // StartScenario는 시나리오 실행을 시작한다
 func (e *Engine) StartScenario(scenarioID string) error {
 	e.mu.Lock()
@@ -157,10 +209,7 @@ func (e *Engine) StartScenario(scenarioID string) error {
 		return err
 	}
 
-	registerLoops := make([]struct {
-		instanceID string
-		errCh      <-chan error
-	}, 0, len(graph.Instances))
+	registerLoops := make([]registrationLoop, 0, len(graph.Instances))
 	hasRegistrations := false
 
 	for instanceID, chain := range graph.Instances {
@@ -171,60 +220,15 @@ func (e *Engine) StartScenario(scenarioID string) error {
 		hasRegistrations = true
 		e.emitInstanceState(instanceID, instancePhaseRegister, NodeStatePending, NodeStateRunning)
 
-		var regErrCh <-chan error
-		if chain.Pool != nil {
-			poolDNs, err := expandDNRange(chain.Pool.StartDN, chain.Pool.EndDN)
-			if err != nil {
-				e.emitInstanceState(instanceID, instancePhaseRegister, NodeStateRunning, NodeStateFailed)
-				cancel()
-				e.cleanupOnError()
-				return fmt.Errorf("instance %s pool range failed: %w", instanceID, err)
-			}
-			e.emitActionLog("", instanceID, fmt.Sprintf("Registering Start Pool DNs %s-%s", chain.Pool.StartDN, chain.Pool.EndDN), "info")
-			keepAlive := len(chain.StartNodes) > 0
-			for _, dn := range poolDNs {
-				poolRegErrCh, err := e.im.StartPoolRegistration(execCtx, instanceID, dn, keepAlive)
-				if err != nil {
-					e.emitInstanceState(instanceID, instancePhaseRegister, NodeStateRunning, NodeStateFailed)
-					cancel()
-					e.cleanupOnError()
-					return fmt.Errorf("instance %s register failed for DN %s: %w", instanceID, dn, err)
-				}
-				if poolRegErrCh != nil {
-					registerLoops = append(registerLoops, struct {
-						instanceID string
-						errCh      <-chan error
-					}{
-						instanceID: instanceID,
-						errCh:      poolRegErrCh,
-					})
-				}
-			}
-			e.emitActionLog("", instanceID, fmt.Sprintf("Registered %d Start Pool DNs", len(poolDNs)), "info")
-		} else {
-			e.emitActionLog("", instanceID, fmt.Sprintf("Registering DN %s", chain.Config.DN), "info")
-			keepAlive := len(chain.StartNodes) > 0
-			var err error
-			regErrCh, err = e.im.StartRegistration(execCtx, instanceID, keepAlive)
-			if err != nil {
-				e.emitInstanceState(instanceID, instancePhaseRegister, NodeStateRunning, NodeStateFailed)
-				cancel()
-				e.cleanupOnError()
-				return fmt.Errorf("instance %s register failed: %w", instanceID, err)
-			}
-			e.emitActionLog("", instanceID, fmt.Sprintf("Registered DN %s", chain.Config.DN), "info")
+		instanceRegisterLoops, err := e.startInstanceRegistrations(execCtx, instanceID, chain)
+		if err != nil {
+			e.emitInstanceState(instanceID, instancePhaseRegister, NodeStateRunning, NodeStateFailed)
+			cancel()
+			e.cleanupOnError()
+			return err
 		}
-
 		e.emitInstanceState(instanceID, instancePhaseRegister, NodeStateRunning, NodeStateCompleted)
-		if regErrCh != nil {
-			registerLoops = append(registerLoops, struct {
-				instanceID string
-				errCh      <-chan error
-			}{
-				instanceID: instanceID,
-				errCh:      regErrCh,
-			})
-		}
+		registerLoops = append(registerLoops, instanceRegisterLoops...)
 	}
 
 	e.emitScenarioStarted(scenarioID)

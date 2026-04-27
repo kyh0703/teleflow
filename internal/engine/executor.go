@@ -727,14 +727,18 @@ func buildOutboundInviteAnswerOptions(inviteOpts diago.InviteOptions) sipgo.Answ
 	}
 }
 
+func (ex *Executor) failOutboundInviteSetup(instanceID string, node *GraphNode, dialog outboundInviteDialog, err error) {
+	ex.sessions.DeleteDialog(instanceID, callIDOrDefault(node))
+	_ = dialog.Close()
+	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("MakeCall setup failed after INVITE send: %v", err), "error")
+}
+
 func (ex *Executor) awaitOutboundInviteConnected(ctx context.Context, instanceID string, node *GraphNode, dialog outboundInviteDialog, inviteOpts diago.InviteOptions) {
 	if err := dialog.WaitAnswer(ctx, buildOutboundInviteAnswerOptions(inviteOpts)); err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return
 		}
-		ex.sessions.DeleteDialog(instanceID, callIDOrDefault(node))
-		_ = dialog.Close()
-		ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("MakeCall setup failed after INVITE send: %v", err), "error")
+		ex.failOutboundInviteSetup(instanceID, node, dialog, err)
 		return
 	}
 
@@ -742,9 +746,7 @@ func (ex *Executor) awaitOutboundInviteConnected(ctx context.Context, instanceID
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return
 		}
-		ex.sessions.DeleteDialog(instanceID, callIDOrDefault(node))
-		_ = dialog.Close()
-		ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("MakeCall setup failed after INVITE send: %v", err), "error")
+		ex.failOutboundInviteSetup(instanceID, node, dialog, err)
 		return
 	}
 
