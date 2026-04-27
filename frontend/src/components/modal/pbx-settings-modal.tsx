@@ -1,5 +1,8 @@
 import { overlay } from 'overlay-kit';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect } from 'react';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+import { zodResolver } from '@hookform/resolvers/zod';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -71,25 +74,43 @@ function normalizeNumericInput(value: string): string {
   return value.replace(/[^\d]/g, '');
 }
 
+function createPbxSettingsSchema(copy: PbxSettingsModalCopy) {
+  return z.object({
+    name: z.string(),
+    host: z.string().refine(isValidIPv4, copy.addressValidationMessage),
+    port: z.string(),
+    transport: z.enum(['UDP', 'TCP']),
+    registerInterval: z.string(),
+  });
+}
+
 export function PbxSettingsModal({
   copy,
   defaultValue,
   onClose,
 }: Readonly<PbxSettingsModalProps>) {
-  const [draft, setDraft] = useState<PbxSettingsModalValue>(defaultValue);
-  const nameRef = useRef<HTMLInputElement>(null);
-  const isAddressValid = isValidIPv4(draft.host);
+  const schema = createPbxSettingsSchema(copy);
+  const {
+    formState: { errors },
+    handleSubmit,
+    register,
+    setFocus,
+    setValue,
+    watch,
+  } = useForm<PbxSettingsModalValue>({
+    defaultValues: defaultValue,
+    mode: 'onChange',
+    resolver: zodResolver(schema),
+  });
+  const selectedTransport = watch('transport');
+  const portField = register('port');
+  const registerIntervalField = register('registerInterval');
 
   useEffect(() => {
-    nameRef.current?.focus();
-    nameRef.current?.select();
-  }, []);
+    setFocus('name', { shouldSelect: true });
+  }, [setFocus]);
 
-  const handleSubmit = () => {
-    if (!isAddressValid) {
-      return;
-    }
-
+  const handleConfirm = (draft: PbxSettingsModalValue) => {
     onClose?.({
       name: draft.name.trim() || defaultValue.name,
       host: draft.host.trim(),
@@ -100,7 +121,7 @@ export function PbxSettingsModal({
   };
 
   return (
-    <>
+    <form onSubmit={handleSubmit(handleConfirm)}>
       <div className="space-y-4">
         <h2 className="text-xl font-semibold">{copy.title}</h2>
 
@@ -109,17 +130,7 @@ export function PbxSettingsModal({
             <Label htmlFor="pbx-modal-name">{copy.nameLabel}</Label>
             <Input
               id="pbx-modal-name"
-              ref={nameRef}
-              value={draft.name}
-              onChange={(event) => {
-                setDraft((current) => ({ ...current, name: event.target.value }));
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  handleSubmit();
-                }
-              }}
+              {...register('name')}
             />
           </div>
 
@@ -127,21 +138,12 @@ export function PbxSettingsModal({
             <Label htmlFor="pbx-modal-host">{copy.addressLabel}</Label>
             <Input
               id="pbx-modal-host"
-              value={draft.host}
               placeholder={copy.addressPlaceholder}
-              aria-invalid={!isAddressValid}
-              onChange={(event) => {
-                setDraft((current) => ({ ...current, host: event.target.value }));
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  handleSubmit();
-                }
-              }}
+              aria-invalid={Boolean(errors.host)}
+              {...register('host')}
             />
-            {!isAddressValid ? (
-              <p className="text-xs text-destructive">{copy.addressValidationMessage}</p>
+            {errors.host?.message ? (
+              <p className="text-xs text-destructive">{errors.host.message}</p>
             ) : null}
           </div>
 
@@ -149,33 +151,27 @@ export function PbxSettingsModal({
             <Label htmlFor="pbx-modal-port">{copy.portLabel}</Label>
             <Input
               id="pbx-modal-port"
-              value={draft.port}
               inputMode="numeric"
               placeholder="5060"
+              name={portField.name}
+              onBlur={portField.onBlur}
               onChange={(event) => {
-                setDraft((current) => ({
-                  ...current,
-                  port: normalizeNumericInput(event.target.value),
-                }));
+                event.target.value = normalizeNumericInput(event.target.value);
+                portField.onChange(event);
               }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  handleSubmit();
-                }
-              }}
+              ref={portField.ref}
             />
           </div>
 
           <div className="space-y-2">
             <Label htmlFor="pbx-modal-transport">{copy.transportLabel}</Label>
             <Select
-              value={draft.transport}
+              value={selectedTransport}
               onValueChange={(value) => {
-                setDraft((current) => ({
-                  ...current,
-                  transport: value === 'TCP' ? 'TCP' : 'UDP',
-                }));
+                setValue('transport', value === 'TCP' ? 'TCP' : 'UDP', {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                });
               }}
             >
               <SelectTrigger id="pbx-modal-transport">
@@ -192,35 +188,29 @@ export function PbxSettingsModal({
             <Label htmlFor="pbx-modal-register-interval">{copy.registerIntervalLabel}</Label>
             <Input
               id="pbx-modal-register-interval"
-              value={draft.registerInterval}
               inputMode="numeric"
               placeholder="300"
+              name={registerIntervalField.name}
+              onBlur={registerIntervalField.onBlur}
               onChange={(event) => {
-                setDraft((current) => ({
-                  ...current,
-                  registerInterval: normalizeNumericInput(event.target.value),
-                }));
+                event.target.value = normalizeNumericInput(event.target.value);
+                registerIntervalField.onChange(event);
               }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  handleSubmit();
-                }
-              }}
+              ref={registerIntervalField.ref}
             />
           </div>
         </div>
       </div>
 
       <ModalAction>
-        <Button variant="outline" onClick={() => onClose?.(null)}>
+        <Button type="button" variant="outline" onClick={() => onClose?.(null)}>
           {copy.cancelLabel}
         </Button>
-        <Button onClick={handleSubmit} disabled={!isAddressValid}>
+        <Button type="submit" disabled={Boolean(errors.host)}>
           {copy.confirmLabel}
         </Button>
       </ModalAction>
-    </>
+    </form>
   );
 }
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PbxSettingsModal } from './pbx-settings-modal';
@@ -25,7 +25,7 @@ const defaultValue = {
 };
 
 describe('PbxSettingsModal', () => {
-  it('returns the confirmed PBX settings', () => {
+  it('returns the confirmed PBX settings', async () => {
     const onClose = vi.fn();
 
     render(<PbxSettingsModal copy={copy} defaultValue={defaultValue} onClose={onClose} />);
@@ -36,24 +36,28 @@ describe('PbxSettingsModal', () => {
     fireEvent.change(screen.getByLabelText('Expires'), { target: { value: '600' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    expect(onClose).toHaveBeenCalledWith({
-      name: 'Office PBX',
-      host: '10.0.0.10',
-      port: '5070',
-      transport: 'UDP',
-      registerInterval: '600',
+    await waitFor(() => {
+      expect(onClose).toHaveBeenCalledWith({
+        name: 'Office PBX',
+        host: '10.0.0.10',
+        port: '5070',
+        transport: 'UDP',
+        registerInterval: '600',
+      });
     });
   });
 
-  it('blocks save when the address is not a valid IPv4 value', () => {
+  it('blocks save when the address is not a valid IPv4 value', async () => {
     const onClose = vi.fn();
 
     render(<PbxSettingsModal copy={copy} defaultValue={defaultValue} onClose={onClose} />);
 
     fireEvent.change(screen.getByLabelText('Address'), { target: { value: '999.999.0.1' } });
 
-    expect(screen.getByText('Enter a valid IPv4 address.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await waitFor(() => {
+      expect(screen.getByText('Enter a valid IPv4 address.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
