@@ -25,6 +25,7 @@ import {
   type PbxInstanceSettings,
   type SIPTransport,
 } from '../store/app-settings-store';
+import { showPbxSettingsModal } from './pbx-settings-modal';
 
 function isValidIPv4(value: string): boolean {
   const trimmedValue = value.trim();
@@ -53,8 +54,34 @@ export function SettingsPanel() {
   const { messages } = useI18n();
   const copy = messages.settingsSip;
 
-  const handleAddInstance = () => {
-    addPbxInstance();
+  const handleAddInstance = async () => {
+    const instance = await showPbxSettingsModal({
+      copy: {
+        title: copy.addModal.title,
+        nameLabel: copy.addModal.nameLabel,
+        addressLabel: copy.addModal.addressLabel,
+        portLabel: copy.addModal.portLabel,
+        transportLabel: copy.addModal.transportLabel,
+        registerIntervalLabel: copy.addModal.registerIntervalLabel,
+        addressPlaceholder: copy.addressPlaceholder,
+        addressValidationMessage: copy.addressValidationMessage,
+        cancelLabel: copy.addModal.cancelLabel,
+        confirmLabel: copy.addModal.confirmLabel,
+      },
+      defaultValue: {
+        name: `SIP ${pbxInstances.length + 1}`,
+        host: '',
+        port: '5060',
+        transport: 'UDP',
+        registerInterval: '300',
+      },
+    });
+
+    if (!instance) {
+      return;
+    }
+
+    addPbxInstance(instance);
     toast.success(copy.addSuccess);
   };
 

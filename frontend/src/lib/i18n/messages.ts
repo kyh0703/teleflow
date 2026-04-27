@@ -58,6 +58,16 @@ export const translations = {
       addressPlaceholder: '127.0.0.1',
       addressValidationMessage: 'Enter a valid IPv4 address.',
       addSuccess: 'Added a new SIP instance.',
+      addModal: {
+        title: 'Add PBX setting',
+        nameLabel: 'Name',
+        addressLabel: 'Address',
+        portLabel: 'Port',
+        transportLabel: 'Transport',
+        registerIntervalLabel: 'Expires',
+        cancelLabel: 'Cancel',
+        confirmLabel: 'Save',
+      },
       removeConfirm: 'Delete "{name}" instance?',
       unnamedInstance: 'Unnamed SIP',
       removeSuccess: 'Deleted the SIP instance.',
@@ -132,6 +142,16 @@ export const translations = {
       addressPlaceholder: '127.0.0.1',
       addressValidationMessage: '유효한 IPv4 주소를 입력해 주세요.',
       addSuccess: '새 SIP 인스턴스를 추가했습니다.',
+      addModal: {
+        title: 'PBX 설정 추가',
+        nameLabel: '이름',
+        addressLabel: '주소',
+        portLabel: '포트',
+        transportLabel: '전송',
+        registerIntervalLabel: 'Expires',
+        cancelLabel: '취소',
+        confirmLabel: '저장',
+      },
       removeConfirm: '"{name}" 인스턴스를 삭제할까요?',
       unnamedInstance: '이름 없는 SIP',
       removeSuccess: 'SIP 인스턴스를 삭제했습니다.',
@@ -193,6 +213,16 @@ export const translations = {
     addressPlaceholder: string;
     addressValidationMessage: string;
     addSuccess: string;
+    addModal: {
+      title: string;
+      nameLabel: string;
+      addressLabel: string;
+      portLabel: string;
+      transportLabel: string;
+      registerIntervalLabel: string;
+      cancelLabel: string;
+      confirmLabel: string;
+    };
     removeConfirm: string;
     unnamedInstance: string;
     removeSuccess: string;
