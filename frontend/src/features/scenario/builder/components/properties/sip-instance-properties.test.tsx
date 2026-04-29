@@ -27,8 +27,9 @@ vi.mock('@/lib/i18n/provider', () => ({
       sipInstanceProperties: {
         basicInfoTitle: 'DN Settings',
         registerAuthLabel: 'Use authentication',
-        localEndpointTitle: 'Local Port Settings',
+        localEndpointTitle: 'Port Settings',
         manualLocalEndpointLabel: 'Manual assignment',
+        localPortLabel: 'Port',
         connectionTitle: 'PBX Settings',
         sipSettingsLabel: 'PBX Settings',
         sipSettingsPlaceholder: 'Select SIP settings...',
@@ -111,7 +112,7 @@ describe('SipInstanceProperties', () => {
 
     expect(screen.getByRole('heading', { name: 'DN Settings' })).toBeInTheDocument();
     expect(screen.queryByText('Set the number and register behavior for this start point.')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Local Port Settings' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Port Settings' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'PBX Settings' })).toBeInTheDocument();
     expect(screen.queryByText('This Start uses the selected SIP settings when the chain runs.')).not.toBeInTheDocument();
     expect(screen.getByText('Codec Priority')).toBeInTheDocument();
@@ -123,5 +124,35 @@ describe('SipInstanceProperties', () => {
 
     fireEvent.change(screen.getByLabelText('패스워드'), { target: { value: 'next-secret' } });
     expect(onUpdate).toHaveBeenLastCalledWith({ authPassword: 'next-secret' });
+  });
+
+  it('shows only the port field when manual assignment is enabled', () => {
+    const onUpdate = vi.fn();
+
+    render(
+      <SipInstanceProperties
+        node={{
+          id: 'sip-1',
+          type: 'sipInstance',
+          position: { x: 0, y: 0 },
+          data: {
+            label: '4300',
+            dn: '4300',
+            register: false,
+            useCustomLocalEndpoint: true,
+            localIp: '100.100.108.141',
+            localPort: '8100',
+          },
+        } as any}
+        onUpdate={onUpdate}
+      />
+    );
+
+    expect(screen.queryByLabelText('Local IP')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Local Port')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Port')).toHaveValue('8100');
+
+    fireEvent.change(screen.getByLabelText('Port'), { target: { value: '8200' } });
+    expect(onUpdate).toHaveBeenLastCalledWith({ localPort: '8200', localIp: '' });
   });
 });

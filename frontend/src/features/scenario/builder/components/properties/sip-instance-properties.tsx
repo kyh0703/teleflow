@@ -158,7 +158,7 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
             onCheckedChange={(checked) =>
               onUpdate(
                 checked
-                  ? { useCustomLocalEndpoint: true }
+                  ? { useCustomLocalEndpoint: true, localIp: '' }
                   : { useCustomLocalEndpoint: false, localIp: '', localPort: '' }
               )
             }
@@ -166,26 +166,15 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
         </div>
 
         {localEndpointEnabled ? (
-          <div className="grid grid-cols-2 gap-2">
-            <div className="space-y-2">
-              <Label htmlFor="localIp">Local IP</Label>
-              <Input
-                id="localIp"
-                value={data.localIp || ''}
-                onChange={(e) => onUpdate({ localIp: e.target.value })}
-                placeholder="100.100.108.141"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="localPort">Local Port</Label>
-              <Input
-                id="localPort"
-                value={data.localPort || ''}
-                onChange={(e) => onUpdate({ localPort: e.target.value })}
-                inputMode="numeric"
-                placeholder="8100"
-              />
-            </div>
+          <div className="space-y-2">
+            <Label htmlFor="localPort">{copy.localPortLabel}</Label>
+            <Input
+              id="localPort"
+              value={data.localPort || ''}
+              onChange={(e) => onUpdate({ localPort: e.target.value, localIp: '' })}
+              inputMode="numeric"
+              placeholder="8100"
+            />
           </div>
         ) : null}
       </section>
