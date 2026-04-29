@@ -68,6 +68,9 @@ export const translations = {
         cancelLabel: 'Cancel',
         confirmLabel: 'Save',
       },
+      editModal: {
+        title: 'Edit PBX setting',
+      },
       removeConfirm: 'Delete "{name}" instance?',
       unnamedInstance: 'Unnamed SIP',
       removeSuccess: 'Deleted the SIP instance.',
@@ -155,6 +158,9 @@ export const translations = {
         cancelLabel: '취소',
         confirmLabel: '저장',
       },
+      editModal: {
+        title: 'PBX 설정 수정',
+      },
       removeConfirm: '"{name}" 인스턴스를 삭제할까요?',
       unnamedInstance: '이름 없는 SIP',
       removeSuccess: 'SIP 인스턴스를 삭제했습니다.',
@@ -228,6 +234,9 @@ export const translations = {
       registerIntervalLabel: string;
       cancelLabel: string;
       confirmLabel: string;
+    };
+    editModal: {
+      title: string;
     };
     removeConfirm: string;
     unnamedInstance: string;
