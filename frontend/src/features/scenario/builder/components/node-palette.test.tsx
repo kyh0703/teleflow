@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { NodePalette } from './node-palette'
 
@@ -30,19 +30,34 @@ describe('NodePalette drag and drop', () => {
     expect(dragEvent.dataTransfer.effectAllowed).toBe('move')
   })
 
-  it('keeps the Start item in the command palette while preserving the sipInstance payload', () => {
+  it('keeps instance start items separate from commands while preserving source payloads', () => {
     render(<NodePalette />)
 
-    expect(screen.queryByRole('button', { name: 'Start' })).not.toBeInTheDocument()
+    const instanceItems = screen.getByRole('group', { name: 'Instances items' })
+    const commandItems = screen.getByRole('group', { name: 'Commands items' })
 
-    const item = screen.getByText('Start').closest('[draggable="true"]')
-    expect(item).not.toBeNull()
+    expect(within(instanceItems).getByText('Start')).toBeInTheDocument()
+    expect(within(instanceItems).getByText('Number Pool')).toBeInTheDocument()
+    expect(within(commandItems).queryByText('Start')).not.toBeInTheDocument()
+    expect(within(commandItems).queryByText('Number Pool')).not.toBeInTheDocument()
 
-    const dragEvent = createDragEvent()
-    fireEvent.dragStart(item as Element, dragEvent)
+    const startItem = within(instanceItems).getByText('Start').closest('[draggable="true"]')
+    expect(startItem).not.toBeNull()
 
-    expect(dragEvent.dataTransfer.getData('application/reactflow')).toBe('sipInstance')
-    expect(dragEvent.dataTransfer.effectAllowed).toBe('move')
+    const startDragEvent = createDragEvent()
+    fireEvent.dragStart(startItem as Element, startDragEvent)
+
+    expect(startDragEvent.dataTransfer.getData('application/reactflow')).toBe('sipInstance')
+    expect(startDragEvent.dataTransfer.effectAllowed).toBe('move')
+
+    const numberPoolItem = within(instanceItems).getByText('Number Pool').closest('[draggable="true"]')
+    expect(numberPoolItem).not.toBeNull()
+
+    const numberPoolDragEvent = createDragEvent()
+    fireEvent.dragStart(numberPoolItem as Element, numberPoolDragEvent)
+
+    expect(numberPoolDragEvent.dataTransfer.getData('application/reactflow')).toBe('startPool')
+    expect(numberPoolDragEvent.dataTransfer.effectAllowed).toBe('move')
   })
 
   it('uses refreshed command contrast classes for the command palette', () => {
