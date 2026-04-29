@@ -142,15 +142,19 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 				UseCustomLocalEndpoint:  getBoolField(node.Data, "useCustomLocalEndpoint", false),
 			}
 			if config.UseCustomLocalEndpoint {
-				config.LocalIP = getStringField(node.Data, "localIp", "")
-				localPort, err := getRequiredIntField(node.Data, "localPort")
-				if err != nil {
-					return nil, fmt.Errorf("%s %s requires valid localPort: %w", node.Type, node.ID, err)
+				if !hasNonEmptyField(node.Data, "localPort") {
+					config.UseCustomLocalEndpoint = false
+				} else {
+					config.LocalIP = getStringField(node.Data, "localIp", "")
+					localPort, err := getRequiredIntField(node.Data, "localPort")
+					if err != nil {
+						return nil, fmt.Errorf("%s %s requires valid localPort: %w", node.Type, node.ID, err)
+					}
+					if localPort < 1 || localPort > 65535 {
+						return nil, fmt.Errorf("%s %s localPort must be between 1 and 65535", node.Type, node.ID)
+					}
+					config.LocalPort = localPort
 				}
-				if localPort < 1 || localPort > 65535 {
-					return nil, fmt.Errorf("%s %s localPort must be between 1 and 65535", node.Type, node.ID)
-				}
-				config.LocalPort = localPort
 			}
 
 			var poolConfig *StartPoolConfig
@@ -519,6 +523,19 @@ func getFloatField(data map[string]interface{}, key string, defaultVal float64) 
 		}
 	}
 	return defaultVal
+}
+
+func hasNonEmptyField(data map[string]interface{}, key string) bool {
+	val, ok := data[key]
+	if !ok || val == nil {
+		return false
+	}
+
+	if str, ok := val.(string); ok {
+		return strings.TrimSpace(str) != ""
+	}
+
+	return true
 }
 
 func getRequiredIntField(data map[string]interface{}, key string) (int, error) {
