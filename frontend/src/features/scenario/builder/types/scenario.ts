@@ -44,8 +44,10 @@ export const AVAILABLE_CODECS = ['PCMU', 'PCMA'] as const;
 export const DEFAULT_CODECS: string[] = ['PCMU', 'PCMA'];
 export const DEFAULT_CALL_ID = 'call-1';
 export const PLAY_AUDIO_PLAYBACK_MODES = ['loop', 'input_timeout'] as const;
-export const START_NODE_TITLE = 'Start';
-export const START_POOL_TITLE = 'Number Pool';
+export const START_NODE_TITLE = 'SIP DEVICE';
+export const START_POOL_TITLE = 'SIP POOL';
+export const START_SOURCE_TITLE = 'SIP Source';
+export const LEGACY_START_TITLE = 'Start';
 export const LEGACY_START_NODE_TITLE = 'Start Node';
 export const LEGACY_SIP_INSTANCE_TITLE = 'SIP Instance';
 
@@ -54,7 +56,13 @@ export const START_NODE_TYPE = NODE_CATEGORIES.SIP_INSTANCE;
 export const START_POOL_TYPE = NODE_CATEGORIES.START_POOL;
 
 export function isDefaultStartNodeLabel(label: string | undefined): boolean {
-  return label === '' || label === START_NODE_TITLE || label === LEGACY_START_NODE_TITLE || label === LEGACY_SIP_INSTANCE_TITLE;
+  return (
+    label === '' ||
+    label === START_NODE_TITLE ||
+    label === LEGACY_START_TITLE ||
+    label === LEGACY_START_NODE_TITLE ||
+    label === LEGACY_SIP_INSTANCE_TITLE
+  );
 }
 
 // Start Node (persisted as legacy `sipInstance`)

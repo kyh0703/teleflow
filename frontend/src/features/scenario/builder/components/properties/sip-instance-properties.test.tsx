@@ -33,7 +33,7 @@ vi.mock('@/lib/i18n/provider', () => ({
         connectionTitle: 'PBX Settings',
         sipSettingsLabel: 'PBX Settings',
         sipSettingsPlaceholder: 'Select SIP settings...',
-        noSipInstanceHint: 'Add SIP settings first in Settings to connect this Start.',
+        noSipInstanceHint: 'Add SIP settings first in Settings to connect this SIP DEVICE.',
         codecsTitle: 'Codec Priority',
       },
     },
@@ -114,7 +114,7 @@ describe('SipInstanceProperties', () => {
     expect(screen.queryByText('Set the number and register behavior for this start point.')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Port Settings' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'PBX Settings' })).toBeInTheDocument();
-    expect(screen.queryByText('This Start uses the selected SIP settings when the chain runs.')).not.toBeInTheDocument();
+    expect(screen.queryByText('This SIP DEVICE uses the selected SIP settings when the chain runs.')).not.toBeInTheDocument();
     expect(screen.getByText('Codec Priority')).toBeInTheDocument();
     expect(screen.getByLabelText('Manual assignment')).toBeInTheDocument();
     expect(screen.getByLabelText('PBX Settings')).toBeInTheDocument();

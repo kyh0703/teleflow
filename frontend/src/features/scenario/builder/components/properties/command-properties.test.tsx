@@ -5,7 +5,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 import { CommandProperties } from './command-properties';
 
-const flowState = {
+const flowState: { nodes: any[]; edges: any[] } = {
   nodes: [
     {
       id: 'inst-a',
@@ -58,6 +58,21 @@ vi.mock('@/components/ui/switch', () => ({
 describe('CommandProperties', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    flowState.nodes = [
+      {
+        id: 'inst-a',
+        type: 'sipInstance',
+        position: { x: 0, y: 0 },
+        data: { label: 'Instance A', dn: '4300' },
+      },
+      {
+        id: 'inst-b',
+        type: 'sipInstance',
+        position: { x: 0, y: 0 },
+        data: { label: 'Instance B', dn: '4300_1' },
+      },
+    ];
+    flowState.edges = [{ id: 'e1', source: 'inst-a', target: 'cmd-1' }];
   });
 
   it('hides sip assignment context for play audio and renders toggle-based playback controls', () => {
@@ -80,7 +95,7 @@ describe('CommandProperties', () => {
       />
     );
 
-    expect(screen.queryByText('Assigned SIP Number')).not.toBeInTheDocument();
+    expect(screen.queryByText('Assigned SIP Source Number')).not.toBeInTheDocument();
     expect(screen.getByText('Playback Mode')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Enable user input timeout' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByLabelText('User Input Timeout (ms)')).toHaveValue(2400);
@@ -143,6 +158,48 @@ describe('CommandProperties', () => {
     expect(onUpdate).toHaveBeenLastCalledWith({ consultCallId: 'consult-next' });
   });
 
+  it('normalizes a legacy Number Pool assignment label to SIP POOL', () => {
+    const onUpdate = vi.fn();
+    flowState.nodes = [
+      {
+        id: 'pool-a',
+        type: 'startPool',
+        position: { x: 0, y: 0 },
+        data: { label: 'Number Pool' },
+      },
+      {
+        id: 'cmd-1',
+        type: 'command',
+        position: { x: 0, y: 0 },
+        data: {
+          label: 'MuteTransfer',
+          command: 'MuteTransfer',
+        },
+      },
+    ];
+    flowState.edges = [{ id: 'e1', source: 'pool-a', target: 'cmd-1' }];
+
+    render(
+      <CommandProperties
+        node={{
+          id: 'cmd-1',
+          type: 'command',
+          position: { x: 0, y: 0 },
+          data: {
+            label: 'MuteTransfer',
+            command: 'MuteTransfer',
+            primaryCallId: 'call-a',
+            consultCallId: 'call-b',
+          },
+        } as any}
+        onUpdate={onUpdate}
+      />
+    );
+
+    expect(screen.getByText('Assigned SIP Source Number')).toBeInTheDocument();
+    expect(screen.getByText('SIP POOL')).toBeInTheDocument();
+  });
+
   it('renders nothing for Ringing because its settings are inline on the node', () => {
     const onUpdate = vi.fn();
 
@@ -162,7 +219,7 @@ describe('CommandProperties', () => {
     );
 
     expect(container.firstChild).toBeNull();
-    expect(screen.queryByText('Assigned Start Number')).not.toBeInTheDocument();
+    expect(screen.queryByText('Assigned SIP Source Number')).not.toBeInTheDocument();
     expect(screen.queryByText('Early Media File')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Select File' })).not.toBeInTheDocument();
   });

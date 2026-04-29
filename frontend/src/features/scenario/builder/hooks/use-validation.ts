@@ -8,6 +8,7 @@ import {
 } from '../store/flow-editor-context';
 import { validateScenario, type ValidationError } from '../lib/validation';
 import { usePbxInstances } from '@/features/settings/store/app-settings-store';
+import { START_SOURCE_TITLE } from '../types/scenario';
 
 export function useValidation() {
   const nodes = useFlowEditorNodes();
@@ -65,11 +66,11 @@ export function useValidation() {
           break;
         case 'isolated':
           title = 'Isolated nodes';
-          description = `${count} node${count > 1 ? 's are' : ' is'} not connected to Start`;
+          description = `${count} node${count > 1 ? 's are' : ' is'} not connected to a ${START_SOURCE_TITLE}`;
           break;
         case 'instance-assignment':
-          title = 'Missing start assignment';
-          description = `${count} node${count > 1 ? 's need' : ' needs'} to be assigned to Start`;
+          title = `Missing ${START_SOURCE_TITLE} assignment`;
+          description = `${count} node${count > 1 ? 's need' : ' needs'} to be assigned to a ${START_SOURCE_TITLE}`;
           break;
         case 'required-field':
           title = 'Required fields missing';
