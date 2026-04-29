@@ -104,7 +104,7 @@ describe('validateRequiredFields', () => {
     );
   });
 
-  it('requires valid range and performance controls for Start Pool', () => {
+  it('requires valid range and performance controls for Number Pool', () => {
     const errors = validateRequiredFields([
       {
         id: 'pool-a',
@@ -124,25 +124,25 @@ describe('validateRequiredFields', () => {
       expect.arrayContaining([
         expect.objectContaining({
           nodeId: 'pool-a',
-          message: 'Start Pool end DN must be greater than or equal to start DN',
+          message: 'Number Pool end DN must be greater than or equal to start DN',
         }),
         expect.objectContaining({
           nodeId: 'pool-a',
-          message: 'Start Pool requires CPS greater than 0',
+          message: 'Number Pool requires CPS greater than 0',
         }),
         expect.objectContaining({
           nodeId: 'pool-a',
-          message: 'Start Pool requires MAX_CALL greater than 0',
+          message: 'Number Pool requires MAX_CALL greater than 0',
         }),
         expect.objectContaining({
           nodeId: 'pool-a',
-          message: 'Start Pool requires CONCURRENCY_CALL greater than 0',
+          message: 'Number Pool requires CONCURRENCY_CALL greater than 0',
         }),
       ])
     );
   });
 
-  it('rejects malformed Start Pool DN range input', () => {
+  it('rejects malformed Number Pool DN range input', () => {
     const errors = validateRequiredFields([
       {
         id: 'pool-a',
@@ -162,13 +162,13 @@ describe('validateRequiredFields', () => {
       expect.arrayContaining([
         expect.objectContaining({
           nodeId: 'pool-a',
-          message: 'Start Pool DN range must be numeric',
+          message: 'Number Pool DN range must be numeric',
         }),
       ])
     );
   });
 
-  it('accepts a valid Start Pool range and local endpoint override', () => {
+  it('accepts a valid Number Pool range and local endpoint override', () => {
     const errors = validateRequiredFields([
       {
         id: 'pool-a',
@@ -190,7 +190,7 @@ describe('validateRequiredFields', () => {
     expect(errors).toEqual([]);
   });
 
-  it('rejects a Start Pool range that overlaps another Start DN', () => {
+  it('rejects a Number Pool range that overlaps another Start DN', () => {
     const errors = validateRequiredFields([
       {
         id: 'sip-a',
@@ -226,7 +226,7 @@ describe('validateRequiredFields', () => {
     );
   });
 
-  it('rejects an oversized Start Pool range before expanding DNs', () => {
+  it('rejects an oversized Number Pool range before expanding DNs', () => {
     const errors = validateRequiredFields([
       {
         id: 'pool-a',
@@ -246,13 +246,13 @@ describe('validateRequiredFields', () => {
       expect.arrayContaining([
         expect.objectContaining({
           nodeId: 'pool-a',
-          message: 'Start Pool range is too large',
+          message: 'Number Pool range is too large',
         }),
       ])
     );
   });
 
-  it('rejects oversized Start Pool performance controls', () => {
+  it('rejects oversized Number Pool performance controls', () => {
     const errors = validateRequiredFields([
       {
         id: 'pool-a',
@@ -272,17 +272,17 @@ describe('validateRequiredFields', () => {
       expect.arrayContaining([
         expect.objectContaining({
           nodeId: 'pool-a',
-          message: 'Start Pool MAX_CALL is too large',
+          message: 'Number Pool MAX_CALL is too large',
         }),
         expect.objectContaining({
           nodeId: 'pool-a',
-          message: 'Start Pool CONCURRENCY_CALL is too large',
+          message: 'Number Pool CONCURRENCY_CALL is too large',
         }),
       ])
     );
   });
 
-  it('rejects non-integer Start Pool controls and malformed local ports', () => {
+  it('rejects non-integer Number Pool controls and malformed local ports', () => {
     const errors = validateRequiredFields([
       {
         id: 'pool-a',
@@ -305,15 +305,15 @@ describe('validateRequiredFields', () => {
       expect.arrayContaining([
         expect.objectContaining({
           nodeId: 'pool-a',
-          message: 'Start Pool requires CPS greater than 0',
+          message: 'Number Pool requires CPS greater than 0',
         }),
         expect.objectContaining({
           nodeId: 'pool-a',
-          message: 'Start Pool requires MAX_CALL greater than 0',
+          message: 'Number Pool requires MAX_CALL greater than 0',
         }),
         expect.objectContaining({
           nodeId: 'pool-a',
-          message: 'Start Pool requires CONCURRENCY_CALL greater than 0',
+          message: 'Number Pool requires CONCURRENCY_CALL greater than 0',
         }),
         expect.objectContaining({
           nodeId: 'pool-a',
@@ -323,7 +323,7 @@ describe('validateRequiredFields', () => {
     );
   });
 
-  it('preserves unequal-width Start Pool start DN for overlap checks', () => {
+  it('preserves unequal-width Number Pool start DN for overlap checks', () => {
     const errors = validateRequiredFields([
       {
         id: 'sip-a',
@@ -765,7 +765,7 @@ describe('validatePbxRequirements', () => {
     ]);
   });
 
-  it('requires a PBX setting for register-enabled Start Pool', () => {
+  it('requires a PBX setting for register-enabled Number Pool', () => {
     const errors = validatePbxRequirements(
       [
         {
@@ -789,7 +789,7 @@ describe('validatePbxRequirements', () => {
     expect(errors).toEqual([
       expect.objectContaining({
         nodeId: 'pool-1',
-        message: 'Start Pool 200010-200019 requires PBX setting',
+        message: 'Number Pool 200010-200019 requires PBX setting',
       }),
     ]);
   });

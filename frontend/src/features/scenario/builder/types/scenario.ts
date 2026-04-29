@@ -45,7 +45,7 @@ export const DEFAULT_CODECS: string[] = ['PCMU', 'PCMA'];
 export const DEFAULT_CALL_ID = 'call-1';
 export const PLAY_AUDIO_PLAYBACK_MODES = ['loop', 'input_timeout'] as const;
 export const START_NODE_TITLE = 'Start';
-export const START_POOL_TITLE = 'Start Pool';
+export const START_POOL_TITLE = 'Number Pool';
 export const LEGACY_START_NODE_TITLE = 'Start Node';
 export const LEGACY_SIP_INSTANCE_TITLE = 'SIP Instance';
 

@@ -72,30 +72,40 @@ function Section({ title, children, defaultOpen = true, titleClass }: SectionPro
         )}
         {title}
       </button>
-      {isOpen && <div className="space-y-2">{children}</div>}
+      {isOpen && (
+        <div role="group" aria-label={`${title} items`} className="space-y-2">
+          {children}
+        </div>
+      )}
     </div>
   );
 }
 
 export function NodePalette() {
+  const startTheme = NODE_CATEGORY_THEMES.sipInstance;
   const commandTheme = NODE_CATEGORY_THEMES.command;
   const eventTheme = NODE_CATEGORY_THEMES.event;
 
   return (
     <div className="space-y-4 rounded-lg border border-border bg-[#f5f5f7] p-3 backdrop-blur-sm dark:bg-[#1d1d1f]">
-      <Section title="Commands" titleClass={commandTheme.paletteTitleClass}>
+      <Section title="Instances" titleClass={startTheme.paletteTitleClass}>
         <PaletteItem
           type="sipInstance"
           label={START_NODE_TITLE}
           icon={Smartphone}
-          colorClass={commandTheme.paletteItemClass}
+          colorClass={startTheme.paletteItemClass}
         />
         <PaletteItem
           type="startPool"
           label={START_POOL_TITLE}
           icon={Gauge}
-          colorClass={commandTheme.paletteItemClass}
+          colorClass={startTheme.paletteItemClass}
         />
+      </Section>
+
+      <Separator className="bg-border/70" />
+
+      <Section title="Commands" titleClass={commandTheme.paletteTitleClass}>
         <PaletteItem
           type="command-MakeCall"
           label="MakeCall"

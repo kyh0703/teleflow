@@ -4,7 +4,7 @@ import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { usePbxInstances, type PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
-import type { StartPoolNode } from '../../types/scenario';
+import { START_POOL_TITLE, type StartPoolNode } from '../../types/scenario';
 
 interface StartPoolPropertiesProps {
   node: StartPoolNode;
@@ -33,7 +33,7 @@ export function StartPoolProperties({ node, onUpdate }: StartPoolPropertiesProps
   return (
     <div className="space-y-4 nodrag">
       <section className="space-y-3">
-        <h4 className="text-base font-semibold text-foreground">Start Pool</h4>
+        <h4 className="text-base font-semibold text-foreground">{START_POOL_TITLE}</h4>
         <div className="grid grid-cols-2 gap-2">
           <div className="space-y-2">
             <Label htmlFor="startPoolStartDn">Start DN</Label>
