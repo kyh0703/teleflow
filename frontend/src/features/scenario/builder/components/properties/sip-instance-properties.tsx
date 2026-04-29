@@ -147,41 +147,11 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
 
       <section className="space-y-3">
         <div className="space-y-1">
-          <h4 className="text-base font-semibold text-foreground">{copy.connectionTitle}</h4>
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="pbxInstanceId">{copy.sipSettingsLabel}</Label>
-          <Select
-            value={selectedPbxInstanceId}
-            onValueChange={(value) =>
-              onUpdate({
-                pbxInstanceId: value === 'none' ? undefined : value,
-                serverId: value === 'none' ? undefined : value,
-              })
-            }
-          >
-            <SelectTrigger id="pbxInstanceId">
-              <SelectValue placeholder={copy.sipSettingsPlaceholder} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">None</SelectItem>
-              {sipInstances.map((instance) => (
-                <SelectItem key={instance.id} value={instance.id}>
-                  {getSipInstanceLabel(instance)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {sipInstances.length === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              {copy.noSipInstanceHint}
-            </p>
-          ) : null}
+          <h4 className="text-base font-semibold text-foreground">{copy.localEndpointTitle}</h4>
         </div>
 
         <div className="flex items-center justify-between gap-4 rounded-lg border border-border px-3 py-2">
-          <Label htmlFor="custom-local-endpoint">Custom local endpoint</Label>
+          <Label htmlFor="custom-local-endpoint">{copy.manualLocalEndpointLabel}</Label>
           <Switch
             id="custom-local-endpoint"
             checked={localEndpointEnabled}
@@ -218,6 +188,44 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
             </div>
           </div>
         ) : null}
+      </section>
+
+      <Separator />
+
+      <section className="space-y-3">
+        <div className="space-y-1">
+          <h4 className="text-base font-semibold text-foreground">{copy.connectionTitle}</h4>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="pbxInstanceId">{copy.sipSettingsLabel}</Label>
+          <Select
+            value={selectedPbxInstanceId}
+            onValueChange={(value) =>
+              onUpdate({
+                pbxInstanceId: value === 'none' ? undefined : value,
+                serverId: value === 'none' ? undefined : value,
+              })
+            }
+          >
+            <SelectTrigger id="pbxInstanceId">
+              <SelectValue placeholder={copy.sipSettingsPlaceholder} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">None</SelectItem>
+              {sipInstances.map((instance) => (
+                <SelectItem key={instance.id} value={instance.id}>
+                  {getSipInstanceLabel(instance)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {sipInstances.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              {copy.noSipInstanceHint}
+            </p>
+          ) : null}
+        </div>
       </section>
 
       <Separator />

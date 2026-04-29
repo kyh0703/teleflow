@@ -78,6 +78,8 @@ export const translations = {
     sipInstanceProperties: {
       basicInfoTitle: 'DN Settings',
       registerAuthLabel: 'Use authentication',
+      localEndpointTitle: 'Local Port Settings',
+      manualLocalEndpointLabel: 'Manual assignment',
       connectionTitle: 'PBX Settings',
       sipSettingsLabel: 'PBX Settings',
       sipSettingsPlaceholder: 'Select SIP settings...',
@@ -162,6 +164,8 @@ export const translations = {
     sipInstanceProperties: {
       basicInfoTitle: 'DN 설정',
       registerAuthLabel: '인증 사용',
+      localEndpointTitle: '로컬 포트 설정',
+      manualLocalEndpointLabel: '수동 할당',
       connectionTitle: 'PBX 설정',
       sipSettingsLabel: 'PBX 설정',
       sipSettingsPlaceholder: 'SIP 설정을 선택해 주세요.',
@@ -233,6 +237,8 @@ export const translations = {
   sipInstanceProperties: {
     basicInfoTitle: string;
     registerAuthLabel: string;
+    localEndpointTitle: string;
+    manualLocalEndpointLabel: string;
     connectionTitle: string;
     sipSettingsLabel: string;
     sipSettingsPlaceholder: string;

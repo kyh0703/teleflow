@@ -27,6 +27,8 @@ vi.mock('@/lib/i18n/provider', () => ({
       sipInstanceProperties: {
         basicInfoTitle: 'DN Settings',
         registerAuthLabel: 'Use authentication',
+        localEndpointTitle: 'Local Port Settings',
+        manualLocalEndpointLabel: 'Manual assignment',
         connectionTitle: 'PBX Settings',
         sipSettingsLabel: 'PBX Settings',
         sipSettingsPlaceholder: 'Select SIP settings...',
@@ -109,9 +111,11 @@ describe('SipInstanceProperties', () => {
 
     expect(screen.getByRole('heading', { name: 'DN Settings' })).toBeInTheDocument();
     expect(screen.queryByText('Set the number and register behavior for this start point.')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Local Port Settings' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'PBX Settings' })).toBeInTheDocument();
     expect(screen.queryByText('This Start uses the selected SIP settings when the chain runs.')).not.toBeInTheDocument();
     expect(screen.getByText('Codec Priority')).toBeInTheDocument();
+    expect(screen.getByLabelText('Manual assignment')).toBeInTheDocument();
     expect(screen.getByLabelText('PBX Settings')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('아이디'), { target: { value: 'bob' } });
