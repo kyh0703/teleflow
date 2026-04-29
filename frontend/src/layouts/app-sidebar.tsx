@@ -116,7 +116,7 @@ export function AppSidebar() {
   const isPalettePanelActive = isFlowWorkspace && leftPanel === 'palette';
 
   return (
-    <aside className="flex w-14 shrink-0 flex-col border-r border-sidebar-border bg-black/80 px-2 py-3 text-white backdrop-blur-xl [backdrop-filter:saturate(180%)_blur(20px)]">
+    <aside className="flex w-14 shrink-0 flex-col border-r border-border bg-[#f5f5f7] px-2 py-3 text-[#1d1d1f] backdrop-blur-xl [backdrop-filter:saturate(180%)_blur(20px)] dark:border-sidebar-border dark:bg-black/80 dark:text-white">
       <div className="flex h-10 items-center justify-center">
         <button
           type="button"
@@ -125,7 +125,7 @@ export function AppSidebar() {
           }}
           title="TeleFlow Home"
           aria-label="TeleFlow Home"
-          className="flex h-8 w-8 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+          className="flex h-8 w-8 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 dark:focus-visible:ring-white/60"
         >
           <img
             src={appLogo}
