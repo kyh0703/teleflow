@@ -7,6 +7,7 @@ import { usePbxInstances, type PbxInstanceSettings } from '@/features/settings/s
 import { useI18n } from '@/lib/i18n/provider';
 import type { SipInstanceNode } from '../../types/scenario';
 import { DEFAULT_CODECS, isDefaultStartNodeLabel } from '../../types/scenario';
+import { getLocalEndpointMode, type LocalEndpointMode } from '../../lib/local-endpoint';
 import { CodecListItem } from './codec-list-item';
 
 interface SipInstancePropertiesProps {
@@ -36,7 +37,8 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
   const selectedPbxInstanceId = data.pbxInstanceId || data.serverId || 'none';
   const registerEnabled = Boolean(data.register);
   const registerAuthEnabled = registerEnabled && Boolean(data.registerAuth);
-  const localEndpointEnabled = Boolean(data.useCustomLocalEndpoint);
+  const localEndpointMode = getLocalEndpointMode(data);
+  const localEndpointEnabled = localEndpointMode === 'manual';
 
   const moveCodec = (fromIndex: number, toIndex: number) => {
     const currentCodecs = data.codecs && data.codecs.length > 0 ? data.codecs : [...DEFAULT_CODECS];
@@ -150,19 +152,26 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
           <h4 className="text-base font-semibold text-foreground">{copy.localEndpointTitle}</h4>
         </div>
 
-        <div className="flex items-center justify-between gap-4 rounded-lg border border-border px-3 py-2">
-          <Label htmlFor="custom-local-endpoint">{copy.manualLocalEndpointLabel}</Label>
-          <Switch
-            id="custom-local-endpoint"
-            checked={localEndpointEnabled}
-            onCheckedChange={(checked) =>
+        <div className="space-y-2">
+          <Label htmlFor="local-endpoint-mode">{copy.localEndpointModeLabel}</Label>
+          <Select
+            value={localEndpointMode}
+            onValueChange={(value) =>
               onUpdate(
-                checked
+                (value as LocalEndpointMode) === 'manual'
                   ? { useCustomLocalEndpoint: true, localIp: '' }
                   : { useCustomLocalEndpoint: false, localIp: '', localPort: '' }
               )
             }
-          />
+          >
+            <SelectTrigger id="local-endpoint-mode">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="auto">{copy.autoLocalEndpointLabel}</SelectItem>
+              <SelectItem value="manual">{copy.manualLocalEndpointLabel}</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
         {localEndpointEnabled ? (

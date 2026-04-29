@@ -22,6 +22,7 @@ import { LoadScenario, SaveScenario } from '../../../../../bindings/teleflow/int
 import { useUndoRedo, type FlowSnapshot } from '../hooks/use-undo-redo';
 import { stripStoredSipInstanceIds } from '../lib/instance-assignment';
 import { applyEventTimeoutDefaults } from '../lib/event-defaults';
+import { normalizeLocalEndpointNodes } from '../lib/local-endpoint';
 import type { ValidationError } from '../lib/validation';
 import { getHelperLines } from '../lib/helper-line';
 import { buildFlowEdgeID } from '../lib/flow-ids';
@@ -96,7 +97,9 @@ function parseFlowJSON(json: string): FlowSnapshot {
 
   return {
     nodes: Array.isArray(parsed.nodes)
-      ? stripNodeDragHandle(applyEventTimeoutDefaults(stripStoredSipInstanceIds(parsed.nodes)))
+      ? normalizeLocalEndpointNodes(
+          stripNodeDragHandle(applyEventTimeoutDefaults(stripStoredSipInstanceIds(parsed.nodes)))
+        )
       : [],
     edges: Array.isArray(parsed.edges)
       ? parsed.edges.map((edge) => ({
