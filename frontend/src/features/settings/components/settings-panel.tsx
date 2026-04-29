@@ -1,15 +1,9 @@
+import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
 import { Plus, Trash2 } from 'lucide-react';
+import { useCallback, useMemo } from 'react';
 import { toast } from 'sonner';
 import { showConfirmModal } from '@/components/modal/confirm-modal';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import {
   Table,
   TableBody,
@@ -23,30 +17,8 @@ import {
   useAppSettingsActions,
   usePbxInstances,
   type PbxInstanceSettings,
-  type SIPTransport,
 } from '../store/app-settings-store';
 import { showPbxSettingsModal } from './pbx-settings-modal';
-
-function isValidIPv4(value: string): boolean {
-  const trimmedValue = value.trim();
-  if (trimmedValue === '') {
-    return true;
-  }
-
-  const octets = trimmedValue.split('.');
-  if (octets.length !== 4) {
-    return false;
-  }
-
-  return octets.every((octet) => {
-    if (!/^\d+$/.test(octet)) {
-      return false;
-    }
-
-    const number = Number(octet);
-    return number >= 0 && number <= 255;
-  });
-}
 
 export function SettingsPanel() {
   const pbxInstances = usePbxInstances();
@@ -54,20 +26,44 @@ export function SettingsPanel() {
   const { messages } = useI18n();
   const copy = messages.settingsSip;
 
+  const addModalCopy = useMemo(
+    () => ({
+      title: copy.addModal.title,
+      nameLabel: copy.addModal.nameLabel,
+      addressLabel: copy.addModal.addressLabel,
+      portLabel: copy.addModal.portLabel,
+      transportLabel: copy.addModal.transportLabel,
+      registerIntervalLabel: copy.addModal.registerIntervalLabel,
+      addressPlaceholder: copy.addressPlaceholder,
+      addressValidationMessage: copy.addressValidationMessage,
+      cancelLabel: copy.addModal.cancelLabel,
+      confirmLabel: copy.addModal.confirmLabel,
+    }),
+    [
+      copy.addModal.addressLabel,
+      copy.addModal.cancelLabel,
+      copy.addModal.confirmLabel,
+      copy.addModal.nameLabel,
+      copy.addModal.portLabel,
+      copy.addModal.registerIntervalLabel,
+      copy.addModal.title,
+      copy.addModal.transportLabel,
+      copy.addressPlaceholder,
+      copy.addressValidationMessage,
+    ]
+  );
+
+  const editModalCopy = useMemo(
+    () => ({
+      ...addModalCopy,
+      title: copy.editModal.title,
+    }),
+    [addModalCopy, copy.editModal.title]
+  );
+
   const handleAddInstance = async () => {
     const instance = await showPbxSettingsModal({
-      copy: {
-        title: copy.addModal.title,
-        nameLabel: copy.addModal.nameLabel,
-        addressLabel: copy.addModal.addressLabel,
-        portLabel: copy.addModal.portLabel,
-        transportLabel: copy.addModal.transportLabel,
-        registerIntervalLabel: copy.addModal.registerIntervalLabel,
-        addressPlaceholder: copy.addressPlaceholder,
-        addressValidationMessage: copy.addressValidationMessage,
-        cancelLabel: copy.addModal.cancelLabel,
-        confirmLabel: copy.addModal.confirmLabel,
-      },
+      copy: addModalCopy,
       defaultValue: {
         name: `SIP ${pbxInstances.length + 1}`,
         host: '',
@@ -85,7 +81,7 @@ export function SettingsPanel() {
     toast.success(copy.addSuccess);
   };
 
-  const handleRemoveInstance = async (instance: PbxInstanceSettings) => {
+  const handleRemoveInstance = useCallback(async (instance: PbxInstanceSettings) => {
     const confirmed = await showConfirmModal(
       copy.removeConfirm.replace('{name}', instance.name || copy.unnamedInstance)
     );
@@ -96,11 +92,97 @@ export function SettingsPanel() {
 
     removePbxInstance(instance.id);
     toast.success(copy.removeSuccess);
-  };
+  }, [copy.removeConfirm, copy.removeSuccess, copy.unnamedInstance, removePbxInstance]);
 
-  const handleTransportChange = (instanceId: string, value: string) => {
-    updatePbxInstance(instanceId, { transport: value as SIPTransport });
-  };
+  const handleEditInstance = useCallback(async (instance: PbxInstanceSettings) => {
+    const nextValue = await showPbxSettingsModal({
+      copy: editModalCopy,
+      defaultValue: {
+        name: instance.name,
+        host: instance.host,
+        port: instance.port,
+        transport: instance.transport,
+        registerInterval: instance.registerInterval,
+      },
+    });
+
+    if (!nextValue) {
+      return;
+    }
+
+    updatePbxInstance(instance.id, nextValue);
+  }, [editModalCopy, updatePbxInstance]);
+
+  const columns = useMemo<ColumnDef<PbxInstanceSettings>[]>(
+    () => [
+      {
+        accessorKey: 'name',
+        header: 'Name',
+        cell: ({ getValue }) => (
+          <span className="font-medium text-foreground">
+            {getValue<string>() || copy.unnamedInstance}
+          </span>
+        ),
+      },
+      {
+        accessorKey: 'host',
+        header: 'Address',
+        cell: ({ getValue }) => (
+          <span className="text-muted-foreground">{getValue<string>() || '-'}</span>
+        ),
+      },
+      {
+        accessorKey: 'port',
+        header: 'Port',
+        cell: ({ getValue }) => (
+          <span className="tabular-nums text-muted-foreground">{getValue<string>() || '-'}</span>
+        ),
+      },
+      {
+        accessorKey: 'transport',
+        header: 'Transport',
+        cell: ({ getValue }) => (
+          <span className="text-muted-foreground">{getValue<string>() || '-'}</span>
+        ),
+      },
+      {
+        accessorKey: 'registerInterval',
+        header: 'Expires',
+        cell: ({ getValue }) => (
+          <span className="tabular-nums text-muted-foreground">{getValue<string>() || '-'}</span>
+        ),
+      },
+      {
+        id: 'actions',
+        header: '',
+        cell: ({ row }) => (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            onClick={(event) => {
+              event.stopPropagation();
+              void handleRemoveInstance(row.original);
+            }}
+            onDoubleClick={(event) => event.stopPropagation()}
+            aria-label={copy.deleteLabel}
+            title={copy.deleteTitle}
+          >
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        ),
+        size: 56,
+      },
+    ],
+    [copy.deleteLabel, copy.deleteTitle, copy.unnamedInstance, handleRemoveInstance]
+  );
+
+  const table = useReactTable({
+    data: pbxInstances,
+    columns,
+    getCoreRowModel: getCoreRowModel(),
+  });
 
   return (
     <div className="space-y-6 p-5">
@@ -115,102 +197,38 @@ export function SettingsPanel() {
       <div className="overflow-hidden rounded-lg border border-border bg-card dark:bg-[#242426]">
         <Table>
           <TableHeader className="bg-[#f5f5f7] dark:bg-[#1d1d1f]">
-            <TableRow className="hover:bg-transparent">
-              <TableHead>Name</TableHead>
-              <TableHead>Address</TableHead>
-              <TableHead>Port</TableHead>
-              <TableHead>Transport</TableHead>
-              <TableHead>Expires</TableHead>
-              <TableHead className="w-[56px]" />
-            </TableRow>
+            {table.getHeaderGroups().map((headerGroup) => (
+              <TableRow key={headerGroup.id} className="hover:bg-transparent">
+                {headerGroup.headers.map((header) => (
+                  <TableHead
+                    key={header.id}
+                    className={header.column.id === 'actions' ? 'w-[56px]' : undefined}
+                  >
+                    {header.isPlaceholder
+                      ? null
+                      : flexRender(header.column.columnDef.header, header.getContext())}
+                  </TableHead>
+                ))}
+              </TableRow>
+            ))}
           </TableHeader>
           <TableBody>
-            {pbxInstances.length > 0 ? (
-              pbxInstances.map((instance) => {
-                const isAddressValid = isValidIPv4(instance.host);
-
-                return (
-                  <TableRow key={instance.id}>
-                    <TableCell>
-                      <Input
-                        value={instance.name}
-                        onChange={(event) =>
-                          updatePbxInstance(instance.id, { name: event.target.value })
-                        }
-                        placeholder="SIP 1"
-                      />
+            {table.getRowModel().rows.length > 0 ? (
+              table.getRowModel().rows.map((row) => (
+                <TableRow
+                  key={row.id}
+                  className="cursor-default"
+                  onDoubleClick={() => {
+                    void handleEditInstance(row.original);
+                  }}
+                >
+                  {row.getVisibleCells().map((cell) => (
+                    <TableCell key={cell.id}>
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </TableCell>
-                    <TableCell>
-                      <div className="space-y-1">
-                        <Input
-                          value={instance.host}
-                          onChange={(event) =>
-                            updatePbxInstance(instance.id, { host: event.target.value })
-                          }
-                          placeholder={copy.addressPlaceholder}
-                          aria-invalid={!isAddressValid}
-                        />
-                        {!isAddressValid ? (
-                          <p className="text-xs text-destructive">
-                            {copy.addressValidationMessage}
-                          </p>
-                        ) : null}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Input
-                        value={instance.port}
-                        onChange={(event) =>
-                          updatePbxInstance(instance.id, {
-                            port: event.target.value.replace(/[^\d]/g, ''),
-                          })
-                        }
-                        placeholder="5060"
-                        inputMode="numeric"
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <Select
-                        value={instance.transport}
-                        onValueChange={(value) => handleTransportChange(instance.id, value)}
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="UDP">UDP</SelectItem>
-                          <SelectItem value="TCP">TCP</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </TableCell>
-                    <TableCell>
-                      <Input
-                        value={instance.registerInterval}
-                        onChange={(event) =>
-                          updatePbxInstance(instance.id, {
-                            registerInterval: event.target.value.replace(/[^\d]/g, ''),
-                          })
-                        }
-                        placeholder="300"
-                        inputMode="numeric"
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                        onClick={() => handleRemoveInstance(instance)}
-                        aria-label={copy.deleteLabel}
-                        title={copy.deleteTitle}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                );
-              })
+                  ))}
+                </TableRow>
+              ))
             ) : (
               <TableRow>
                 <TableCell colSpan={6} className="h-28 text-center text-sm text-muted-foreground">

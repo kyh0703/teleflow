@@ -66,6 +66,9 @@ vi.mock('@/lib/i18n/provider', () => ({
           cancelLabel: '취소',
           confirmLabel: '저장',
         },
+        editModal: {
+          title: 'PBX 설정 수정',
+        },
         removeConfirm: '"{name}" 인스턴스를 삭제할까요?',
         unnamedInstance: '이름 없는 SIP',
         removeSuccess: 'SIP 인스턴스를 삭제했습니다.',
@@ -75,14 +78,6 @@ vi.mock('@/lib/i18n/provider', () => ({
       },
     },
   }),
-}))
-
-vi.mock('@/components/ui/select', () => ({
-  Select: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  SelectContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  SelectItem: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  SelectTrigger: ({ children }: { children: React.ReactNode }) => <button type="button">{children}</button>,
-  SelectValue: () => <span>Select</span>,
 }))
 
 describe('SettingsPanel delete confirmation', () => {
@@ -102,6 +97,7 @@ describe('SettingsPanel delete confirmation', () => {
       },
     ]
     mocks.removePbxInstance.mockReset()
+    mocks.updatePbxInstance.mockReset()
     mocks.showConfirmModal.mockReset()
     mocks.showPbxSettingsModal.mockReset()
     mocks.toastSuccess.mockReset()
@@ -183,7 +179,83 @@ describe('SettingsPanel delete confirmation', () => {
     })
   })
 
-  it('shows an inline error when the address is not a valid IPv4 value', () => {
+  it('renders SIP settings as readonly table rows', () => {
+    render(<SettingsPanel />)
+
+    expect(screen.getByText('SIP 1')).toBeTruthy()
+    expect(screen.getByText('127.0.0.1')).toBeTruthy()
+    expect(screen.getByText('5060')).toBeTruthy()
+    expect(screen.getByText('UDP')).toBeTruthy()
+    expect(screen.getByText('300')).toBeTruthy()
+    expect(screen.queryByDisplayValue('SIP 1')).toBeNull()
+    expect(screen.queryByDisplayValue('127.0.0.1')).toBeNull()
+  })
+
+  it('opens the PBX modal with row values on double click without immediately updating', async () => {
+    mocks.showPbxSettingsModal.mockResolvedValue(null)
+
+    render(<SettingsPanel />)
+    const row = screen.getByText('SIP 1').closest('tr')
+    expect(row).toBeTruthy()
+
+    fireEvent.doubleClick(row!)
+
+    await waitFor(() => {
+      expect(mocks.showPbxSettingsModal).toHaveBeenCalledWith({
+        copy: {
+          title: 'PBX 설정 수정',
+          nameLabel: '이름',
+          addressLabel: '주소',
+          portLabel: '포트',
+          transportLabel: '전송',
+          registerIntervalLabel: 'Expires',
+          addressPlaceholder: '127.0.0.1',
+          addressValidationMessage: '유효한 IPv4 주소를 입력해 주세요.',
+          cancelLabel: '취소',
+          confirmLabel: '저장',
+        },
+        defaultValue: {
+          name: 'SIP 1',
+          host: '127.0.0.1',
+          port: '5060',
+          transport: 'UDP',
+          registerInterval: '300',
+        },
+      })
+    })
+    expect(mocks.updatePbxInstance).not.toHaveBeenCalled()
+  })
+
+  it('updates the row only after double click modal confirmation', async () => {
+    const modalValue = {
+      name: 'Edited SIP',
+      host: '10.10.10.10',
+      port: '5080',
+      transport: 'TCP',
+      registerInterval: '500',
+    }
+    mocks.showPbxSettingsModal.mockResolvedValue(modalValue)
+
+    render(<SettingsPanel />)
+    const row = screen.getByText('SIP 1').closest('tr')
+    expect(row).toBeTruthy()
+
+    fireEvent.doubleClick(row!)
+
+    await waitFor(() => {
+      expect(mocks.updatePbxInstance).toHaveBeenCalledWith('pbx-1', modalValue)
+    })
+  })
+
+  it('does not open the edit modal from the delete button', () => {
+    render(<SettingsPanel />)
+
+    fireEvent.doubleClick(screen.getByLabelText('SIP 인스턴스 삭제'))
+
+    expect(mocks.showPbxSettingsModal).not.toHaveBeenCalled()
+  })
+
+  it('keeps invalid addresses visible as readonly text', () => {
     mocks.pbxInstances = [
       {
         id: 'pbx-1',
@@ -197,7 +269,7 @@ describe('SettingsPanel delete confirmation', () => {
 
     render(<SettingsPanel />)
 
-    expect(screen.getByDisplayValue('999.999.0.1')).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByText('유효한 IPv4 주소를 입력해 주세요.')).toBeTruthy()
+    expect(screen.getByText('999.999.0.1')).toBeTruthy()
+    expect(screen.queryByText('유효한 IPv4 주소를 입력해 주세요.')).toBeNull()
   })
 })
