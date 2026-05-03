@@ -69,7 +69,7 @@ export function StartPoolProperties({ node, onUpdate }: StartPoolPropertiesProps
 
       <section className="space-y-3">
         <h4 className="text-base font-semibold text-foreground">Performance</h4>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="space-y-2">
           <div className="space-y-2">
             <Label htmlFor="startPoolCps">CPS</Label>
             <Input
