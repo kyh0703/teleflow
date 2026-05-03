@@ -28,7 +28,9 @@ vi.mock('@/lib/i18n/provider', () => ({
         basicInfoTitle: 'DN Settings',
         registerAuthLabel: 'Use authentication',
         localEndpointTitle: 'Port Settings',
-        manualLocalEndpointLabel: 'Manual assignment',
+        localEndpointModeLabel: 'Assignment mode',
+        autoLocalEndpointLabel: 'Auto',
+        manualLocalEndpointLabel: 'Manual',
         localPortLabel: 'Port',
         connectionTitle: 'PBX Settings',
         sipSettingsLabel: 'PBX Settings',
@@ -116,7 +118,7 @@ describe('SipInstanceProperties', () => {
     expect(screen.getByRole('heading', { name: 'PBX Settings' })).toBeInTheDocument();
     expect(screen.queryByText('This SIP DEVICE uses the selected SIP settings when the chain runs.')).not.toBeInTheDocument();
     expect(screen.getByText('Codec Priority')).toBeInTheDocument();
-    expect(screen.getByLabelText('Manual assignment')).toBeInTheDocument();
+    expect(screen.getByLabelText('Assignment mode')).toBeInTheDocument();
     expect(screen.getByLabelText('PBX Settings')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('아이디'), { target: { value: 'bob' } });
@@ -124,6 +126,27 @@ describe('SipInstanceProperties', () => {
 
     fireEvent.change(screen.getByLabelText('패스워드'), { target: { value: 'next-secret' } });
     expect(onUpdate).toHaveBeenLastCalledWith({ authPassword: 'next-secret' });
+  });
+
+  it('defaults port assignment to auto and hides the port field', () => {
+    render(
+      <SipInstanceProperties
+        node={{
+          id: 'sip-1',
+          type: 'sipInstance',
+          position: { x: 0, y: 0 },
+          data: {
+            label: '4300',
+            dn: '4300',
+            register: false,
+          },
+        } as any}
+        onUpdate={vi.fn()}
+      />
+    );
+
+    expect(screen.getByLabelText('Assignment mode')).toHaveTextContent('Auto');
+    expect(screen.queryByLabelText('Port')).not.toBeInTheDocument();
   });
 
   it('shows only the port field when manual assignment is enabled', () => {
@@ -150,6 +173,7 @@ describe('SipInstanceProperties', () => {
 
     expect(screen.queryByLabelText('Local IP')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Local Port')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Assignment mode')).toHaveTextContent('Manual');
     expect(screen.getByLabelText('Port')).toHaveValue('8100');
 
     fireEvent.change(screen.getByLabelText('Port'), { target: { value: '8200' } });

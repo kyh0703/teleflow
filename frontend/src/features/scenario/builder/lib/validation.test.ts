@@ -190,6 +190,25 @@ describe('validateRequiredFields', () => {
     expect(errors).toEqual([]);
   });
 
+  it('does not require a local port when port assignment is automatic', () => {
+    const errors = validateRequiredFields([
+      {
+        id: 'sip-a',
+        type: 'sipInstance',
+        position: { x: 0, y: 0 },
+        data: {
+          label: 'Caller',
+          dn: '200010',
+          register: false,
+          useCustomLocalEndpoint: false,
+          localPort: '',
+        },
+      },
+    ]);
+
+    expect(errors).toEqual([]);
+  });
+
   it('rejects a SIP POOL range that overlaps another Start DN', () => {
     const errors = validateRequiredFields([
       {

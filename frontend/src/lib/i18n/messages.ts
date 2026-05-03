@@ -82,7 +82,9 @@ export const translations = {
       basicInfoTitle: 'DN Settings',
       registerAuthLabel: 'Use authentication',
       localEndpointTitle: 'Port Settings',
-      manualLocalEndpointLabel: 'Manual assignment',
+      localEndpointModeLabel: 'Assignment mode',
+      autoLocalEndpointLabel: 'Auto',
+      manualLocalEndpointLabel: 'Manual',
       localPortLabel: 'Port',
       connectionTitle: 'PBX Settings',
       sipSettingsLabel: 'PBX Settings',
@@ -172,7 +174,9 @@ export const translations = {
       basicInfoTitle: 'DN 설정',
       registerAuthLabel: '인증 사용',
       localEndpointTitle: '포트 설정',
-      manualLocalEndpointLabel: '수동 할당',
+      localEndpointModeLabel: '할당 방식',
+      autoLocalEndpointLabel: '자동',
+      manualLocalEndpointLabel: '수동',
       localPortLabel: '포트',
       connectionTitle: 'PBX 설정',
       sipSettingsLabel: 'PBX 설정',
@@ -249,6 +253,8 @@ export const translations = {
     basicInfoTitle: string;
     registerAuthLabel: string;
     localEndpointTitle: string;
+    localEndpointModeLabel: string;
+    autoLocalEndpointLabel: string;
     manualLocalEndpointLabel: string;
     localPortLabel: string;
     connectionTitle: string;

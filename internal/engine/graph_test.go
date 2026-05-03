@@ -419,6 +419,36 @@ func TestParseScenario_RejectsInvalidCustomLocalPort(t *testing.T) {
 	}
 }
 
+func TestParseScenario_TreatsBlankCustomLocalPortAsAutomatic(t *testing.T) {
+	flowJSON := `{
+  "nodes": [
+    {
+      "id": "sip-a",
+      "type": "sipInstance",
+      "data": {
+        "label": "Caller",
+        "dn": "200010",
+        "register": false,
+        "pbxHost": "100.100.108.141",
+        "pbxPort": "5060",
+        "pbxTransport": "UDP",
+        "useCustomLocalEndpoint": true,
+        "localPort": ""
+      }
+    }
+  ],
+  "edges": []
+}`
+
+	graph, err := ParseScenario(flowJSON)
+	if err != nil {
+		t.Fatalf("expected blank custom local port to fall back to auto, got %v", err)
+	}
+	if graph.Instances["sip-a"].Config.UseCustomLocalEndpoint {
+		t.Fatal("expected custom local endpoint to be disabled")
+	}
+}
+
 func TestParseScenario_StartPoolRejectsOverlappingDN(t *testing.T) {
 	flowJSON := `{
   "nodes": [
