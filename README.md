@@ -40,7 +40,7 @@ TeleFlow는 SIP(Session Initiation Protocol) 통화 시나리오를 드래그앤
 ### 개발 모드
 
 ```bash
-wails3 dev
+task dev
 ```
 
 핫 리로드가 활성화된 개발 서버가 시작됩니다. 프론트엔드 변경 시 자동으로 반영됩니다.
@@ -48,7 +48,7 @@ wails3 dev
 ### 프로덕션 빌드
 
 ```bash
-wails3 build
+task build
 ```
 
 배포 가능한 실행 파일이 `bin/` 디렉토리에 생성됩니다.
@@ -60,8 +60,7 @@ wails3 build
 ### 시작
 
 ```bash
-docker compose -f tools/local-sip-server/compose.yml up -d --build
-docker compose -f tools/local-sip-server/compose.yml ps
+task dev:sip
 ```
 
 ### 중지
@@ -284,8 +283,18 @@ ARS/IVR 시스템에 전화를 걸어 메뉴를 탐색하는 시나리오:
 
 ```
 teleflow/
-├── app.go                  # Wails 앱 진입점
-├── main.go                 # 앱 초기화 및 바인딩
+├── apps/
+│   └── desktop/
+│       ├── app.go          # Wails 앱 서비스 초기화
+│       ├── main.go         # Wails window 및 binding 등록
+│       └── frontend/
+│           └── src/
+│               ├── features/
+│               │   ├── scenario/  # 시나리오 API + 트리 + builder UI
+│               │   ├── execution/ # 실행 로그/타임라인/툴바
+│               │   └── settings/  # 설정 화면
+│               ├── layouts/       # flow/settings 레이아웃
+│               └── routes/        # TanStack Router 파일 라우트
 ├── Taskfile.yml            # Wails v3 task 진입점
 ├── build/config.yml        # Wails v3 dev/build metadata
 ├── internal/
@@ -293,14 +302,9 @@ teleflow/
 │   ├── engine/             # SIP 시나리오 실행 엔진
 │   ├── scenario/           # 시나리오 저장소 (SQLite)
 │   └── update/             # 업데이트 매니페스트 확인 및 저장
-└── frontend/
-    └── src/
-        ├── features/
-        │   ├── scenario/          # 시나리오 API + 트리 + builder UI
-        │   ├── execution/         # 실행 로그/타임라인/툴바
-        │   └── settings/          # 설정 화면
-        ├── layouts/               # flow/settings 레이아웃
-        └── routes/                # TanStack Router 파일 라우트
+└── packages/
+    ├── config/             # future shared tooling/config
+    └── ui/                 # future shared React UI
 ```
 
 ## 라이선스

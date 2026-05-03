@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const frontendDir = resolve(scriptDir, '..');
-const repoRoot = resolve(frontendDir, '..');
+const repoRoot = resolve(frontendDir, '..', '..', '..');
 const sourcePath = resolve(repoRoot, 'build', 'appicon.png');
 const publicDir = resolve(frontendDir, 'public');
 const targetPath = resolve(publicDir, 'favicon.png');

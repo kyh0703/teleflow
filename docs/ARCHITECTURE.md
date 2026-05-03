@@ -8,6 +8,13 @@ TeleFlow는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는
 - React 프론트엔드: 시나리오 빌더, 실행 모니터, 설정/UI 상태
 - 문서 계층: 제품 설명, 요구사항, 설계 근거, 실행 계획, 아카이브
 
+## Repository Layout
+
+- `apps/desktop`: Wails desktop app package and bundled React frontend.
+- `internal`: desktop app이 직접 호출하는 내장 Go service, engine, repository, binding 계층.
+- `packages/ui`: 향후 web/retention 앱과 공유할 React UI 영역.
+- `packages/config`: 향후 app/package 간 공유할 tooling 설정 영역.
+
 ## 기술 스택
 
 | 레이어 | 기술 | 버전 | 용도 |

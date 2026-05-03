@@ -23,13 +23,13 @@ tasks:
   dev:frontend:
     summary: Runs the frontend development server for Wails v3 dev mode.
     cmds:
-      - npm --prefix frontend install
-      - npm --prefix frontend run dev -- --port {{.VITE_PORT}} --strictPort
+      - npm --prefix apps/desktop/frontend install
+      - npm --prefix apps/desktop/frontend run dev -- --port {{.VITE_PORT}} --strictPort
 
   dev:go:
     summary: Runs the local Go/Wails application.
     cmds:
-      - go run -ldflags "{{.GO_LDFLAGS}}" .
+      - go run -ldflags "{{.GO_LDFLAGS}}" ./apps/desktop
 
   dev:sip:
     summary: Runs the local SIP server Docker Compose stack.
@@ -46,26 +46,26 @@ tasks:
   linux:build:
     summary: Builds the Linux desktop application.
     cmds:
-      - npm --prefix frontend install
-      - wails3 generate bindings -clean=true -ts ./...
-      - npm --prefix frontend run build
-      - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}} .
+      - npm --prefix apps/desktop/frontend install
+      - wails3 generate bindings -clean=true -ts -d apps/desktop/frontend/bindings ./...
+      - npm --prefix apps/desktop/frontend run build
+      - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}} ./apps/desktop
 
   darwin:build:
     summary: Builds the macOS desktop application.
     cmds:
-      - npm --prefix frontend install
-      - wails3 generate bindings -clean=true -ts ./...
-      - npm --prefix frontend run build
-      - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}} .
+      - npm --prefix apps/desktop/frontend install
+      - wails3 generate bindings -clean=true -ts -d apps/desktop/frontend/bindings ./...
+      - npm --prefix apps/desktop/frontend run build
+      - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}} ./apps/desktop
 
   windows:build:
     summary: Builds the Windows desktop application.
     cmds:
-      - npm --prefix frontend install
-      - wails3 generate bindings -clean=true -ts ./...
-      - npm --prefix frontend run build
-      - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}}.exe .
+      - npm --prefix apps/desktop/frontend install
+      - wails3 generate bindings -clean=true -ts -d apps/desktop/frontend/bindings ./...
+      - npm --prefix apps/desktop/frontend run build
+      - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}}.exe ./apps/desktop
 
   run:
     summary: Runs the built application.
