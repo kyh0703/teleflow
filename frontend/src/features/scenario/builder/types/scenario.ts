@@ -44,9 +44,10 @@ export const AVAILABLE_CODECS = ['PCMU', 'PCMA'] as const;
 export const DEFAULT_CODECS: string[] = ['PCMU', 'PCMA'];
 export const DEFAULT_CALL_ID = 'call-1';
 export const PLAY_AUDIO_PLAYBACK_MODES = ['loop', 'input_timeout'] as const;
-export const START_NODE_TITLE = 'SIP DEVICE';
-export const START_POOL_TITLE = 'SIP POOL';
+export const START_NODE_TITLE = 'SIP';
+export const START_POOL_TITLE = 'SIP Pool';
 export const START_SOURCE_TITLE = 'SIP Source';
+export const LEGACY_SIP_DEVICE_TITLE = 'SIP DEVICE';
 export const LEGACY_START_TITLE = 'Start';
 export const LEGACY_START_NODE_TITLE = 'Start Node';
 export const LEGACY_SIP_INSTANCE_TITLE = 'SIP Instance';
@@ -59,6 +60,7 @@ export function isDefaultStartNodeLabel(label: string | undefined): boolean {
   return (
     label === '' ||
     label === START_NODE_TITLE ||
+    label === LEGACY_SIP_DEVICE_TITLE ||
     label === LEGACY_START_TITLE ||
     label === LEGACY_START_NODE_TITLE ||
     label === LEGACY_SIP_INSTANCE_TITLE

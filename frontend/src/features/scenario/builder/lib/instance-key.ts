@@ -1,7 +1,7 @@
 import type { Node } from '@xyflow/react';
 import { isDefaultStartNodeLabel, START_NODE_TITLE, START_POOL_TITLE } from '../types/scenario';
 
-const LEGACY_START_POOL_TITLES = new Set(['Start Pool', 'Number Pool', START_POOL_TITLE]);
+const LEGACY_START_POOL_TITLES = new Set(['Start Pool', 'Number Pool', 'SIP POOL', START_POOL_TITLE]);
 
 function isDefaultStartPoolLabel(label: string): boolean {
   return label === '' || LEGACY_START_POOL_TITLES.has(label);
