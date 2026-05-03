@@ -26,6 +26,7 @@ import { normalizeLocalEndpointNodes } from '../lib/local-endpoint';
 import type { ValidationError } from '../lib/validation';
 import { getHelperLines } from '../lib/helper-line';
 import { buildFlowEdgeID } from '../lib/flow-ids';
+import { buildScenarioLoadErrorDetails } from '../lib/scenario-load-error';
 import type { BranchEdgeData } from '../types/scenario';
 import {
   useScenarioActions,
@@ -72,6 +73,25 @@ export interface FlowEditorContextValue {
 }
 
 const AUTOSAVE_DEBOUNCE_MS = 2000;
+
+async function copyScenarioLoadDiagnostics(diagnostics: string): Promise<void> {
+  if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
+    toast.error('Unable to copy diagnostics', {
+      description: 'Clipboard access is not available in this environment.',
+    });
+    return;
+  }
+
+  try {
+    await navigator.clipboard.writeText(diagnostics);
+    toast.success('Scenario diagnostics copied');
+  } catch (error) {
+    console.error('Failed to copy scenario load diagnostics:', error);
+    toast.error('Unable to copy diagnostics', {
+      description: 'Clipboard permission was denied or unavailable.',
+    });
+  }
+}
 
 function stripNodeDragHandle<T extends Node>(nodes: T[]): T[] {
   return nodes.map((node) => ({
@@ -140,7 +160,10 @@ function resolveEffectivePbxInstance(
 }
 
 export function useFlowEditorController(): FlowEditorContextValue {
-  const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
+  const {
+    scenarioId: currentScenarioId,
+    scenarioName: currentScenarioName,
+  } = useCurrentFlowScenario();
   const isDirty = useScenarioIsDirty();
   const pbxInstances = usePbxInstances();
   const { setDirty, setSaveStatus } = useScenarioActions();
@@ -155,6 +178,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
   const selectedNodeIdRef = useRef(selectedNodeId);
+  const currentScenarioNameRef = useRef(currentScenarioName);
   const setCurrentScenarioDirty = useCallback(
     (dirty: boolean) => {
       setDirty(currentScenarioId, dirty);
@@ -181,6 +205,10 @@ export function useFlowEditorController(): FlowEditorContextValue {
   useEffect(() => {
     selectedNodeIdRef.current = selectedNodeId;
   }, [selectedNodeId]);
+
+  useEffect(() => {
+    currentScenarioNameRef.current = currentScenarioName;
+  }, [currentScenarioName]);
 
   const resetTransientState = useCallback(() => {
     setSelectedNodeId(null);
@@ -323,22 +351,35 @@ export function useFlowEditorController(): FlowEditorContextValue {
       try {
         const scenario = await LoadScenario(currentScenarioId);
 
-	        if (cancelled) {
-	          return;
-	        }
+        if (cancelled) {
+          return;
+        }
 
-	        if (!scenario) {
-	          throw new Error('Scenario load returned no scenario.');
-	        }
+        if (!scenario) {
+          throw new Error('Scenario load returned no scenario.');
+        }
 
-	        loadFlowSnapshot(parseFlowJSON(scenario.flow_data));
+        loadFlowSnapshot(parseFlowJSON(scenario.flow_data));
       } catch (error) {
         if (cancelled) {
           return;
         }
 
+        const loadError = buildScenarioLoadErrorDetails(error, {
+          scenarioId: currentScenarioId,
+          scenarioName: currentScenarioNameRef.current,
+        });
+
         console.error('Failed to load scenario:', error);
-        toast.error('Failed to load scenario: ' + error);
+        toast.error(loadError.title, {
+          description: loadError.description,
+          action: {
+            label: 'Copy diagnostics',
+            onClick: () => {
+              void copyScenarioLoadDiagnostics(loadError.diagnostics);
+            },
+          },
+        });
       }
     };
 
