@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"go/build"
 	"net"
 	"os"
 	"path/filepath"
@@ -21,6 +22,16 @@ import (
 	"teleflow/internal/pkg/eventhandler"
 	"teleflow/internal/scenario"
 )
+
+func diagoTestWAVPath(t *testing.T) string {
+	t.Helper()
+
+	path := filepath.Join(build.Default.GOPATH, "pkg", "mod", "github.com/emiago/diago@v0.28.0", "testdata", "files", "demo-echodone.wav")
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("missing diago test wav at %s: %v", path, err)
+	}
+	return path
+}
 
 // TestExecuteChain_BasicSuccess는 ExecuteChain의 기본 구조를 검증한다
 func TestExecuteChain_BasicSuccess(t *testing.T) {
@@ -1097,7 +1108,7 @@ func TestExecuteRinging_Sends183WithSDPWhenFileSelected(t *testing.T) {
 		ID:       "cmd-ringing-early",
 		Type:     "command",
 		Command:  string(SIPCommandRinging),
-		FilePath: "/home/overthinker/go/pkg/mod/github.com/emiago/diago@v0.28.0/testdata/files/demo-echodone.wav",
+		FilePath: diagoTestWAVPath(t),
 	}
 
 	if err := ex.executeRinging(context.Background(), "inst-1", node); err != nil {
@@ -1195,7 +1206,7 @@ func TestExecuteRingingEarlyMediaWritesRTPPackets(t *testing.T) {
 		ID:       "cmd-ringing-rtp",
 		Type:     "command",
 		Command:  string(SIPCommandRinging),
-		FilePath: "/home/overthinker/go/pkg/mod/github.com/emiago/diago@v0.28.0/testdata/files/demo-echodone.wav",
+		FilePath: diagoTestWAVPath(t),
 	}
 
 	if err := ex.executeRinging(context.Background(), "inst-1", node); err != nil {
