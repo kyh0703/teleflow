@@ -22,7 +22,9 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { formatEventLabel } from '../lib/event-label';
 import { NODE_CATEGORY_THEMES } from '../lib/node-category-theme';
-import { START_NODE_TITLE, START_POOL_TITLE } from '../types/scenario';
+
+const INSTANCE_PALETTE_SIP_LABEL = 'SIP';
+const INSTANCE_PALETTE_SIP_POOL_LABEL = 'SIP Pool';
 
 interface PaletteItemProps {
   type: string;
@@ -91,13 +93,13 @@ export function NodePalette() {
       <Section title="Instances" titleClass={instanceTheme.paletteTitleClass}>
         <PaletteItem
           type="sipInstance"
-          label={START_NODE_TITLE}
+          label={INSTANCE_PALETTE_SIP_LABEL}
           icon={Smartphone}
           colorClass={instanceTheme.paletteItemClass}
         />
         <PaletteItem
           type="startPool"
-          label={START_POOL_TITLE}
+          label={INSTANCE_PALETTE_SIP_POOL_LABEL}
           icon={Gauge}
           colorClass={instanceTheme.paletteItemClass}
         />
