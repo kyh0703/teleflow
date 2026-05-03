@@ -7,6 +7,7 @@ import {
   normalizeIncomingMatchMode,
   START_NODE_TITLE,
   START_POOL_TITLE,
+  START_SOURCE_TITLE,
 } from '../types/scenario';
 
 export interface ValidationError {
@@ -156,7 +157,7 @@ export function detectIsolatedNodes(nodes: Node[], edges: Edge[]): ValidationErr
       .map((node) => ({
         type: 'isolated',
         nodeId: node.id,
-        message: `No ${START_NODE_TITLE} found`,
+        message: `No ${START_SOURCE_TITLE} found`,
       }));
   }
 
@@ -173,7 +174,7 @@ export function detectIsolatedNodes(nodes: Node[], edges: Edge[]): ValidationErr
     .map((node) => ({
       type: 'isolated',
       nodeId: node.id,
-      message: `Node is not connected to ${START_NODE_TITLE}`,
+      message: `Node is not connected to a ${START_SOURCE_TITLE}`,
     }));
 }
 
@@ -191,7 +192,7 @@ export function validateInstanceAssignments(nodes: Node[], edges: Edge[]): Valid
         errors.push({
           type: 'instance-assignment',
           nodeId: node.id,
-          message: `${node.type === 'command' ? 'Command' : 'Event'} node is assigned to more than one ${START_NODE_TITLE}`,
+          message: `${node.type === 'command' ? 'Command' : 'Event'} node is assigned to more than one ${START_SOURCE_TITLE}`,
         });
         return;
       }
@@ -204,7 +205,7 @@ export function validateInstanceAssignments(nodes: Node[], edges: Edge[]): Valid
         errors.push({
           type: 'instance-assignment',
           nodeId: node.id,
-          message: `Incoming event must connect to a ${START_NODE_TITLE} chain`,
+          message: `Incoming event must connect to a ${START_SOURCE_TITLE} chain`,
         });
         return;
       }
@@ -212,7 +213,7 @@ export function validateInstanceAssignments(nodes: Node[], edges: Edge[]): Valid
       errors.push({
         type: 'instance-assignment',
         nodeId: node.id,
-        message: `${node.type === 'command' ? 'Command' : 'Event'} node must be connected to a ${START_NODE_TITLE} chain`,
+        message: `${node.type === 'command' ? 'Command' : 'Event'} node must be connected to a ${START_SOURCE_TITLE} chain`,
       });
     }
   });

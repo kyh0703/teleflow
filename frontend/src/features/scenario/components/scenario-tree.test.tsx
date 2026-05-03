@@ -499,7 +499,7 @@ describe('ScenarioTree flow persistence', () => {
 
     await waitFor(() => {
       expect(mocks.toastError).toHaveBeenCalledWith('Required fields missing', {
-        description: 'Start 1000 requires PBX setting',
+        description: 'SIP DEVICE 1000 requires PBX setting',
       })
     })
     expect(mocks.saveScenario).not.toHaveBeenCalled()

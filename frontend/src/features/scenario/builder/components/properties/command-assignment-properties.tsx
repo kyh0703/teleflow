@@ -4,7 +4,7 @@ import { Separator } from '@/components/ui/separator';
 import { useFlowEditorEdges, useFlowEditorNodes } from '../../store/flow-editor-context';
 import { getAssignedInstanceNode } from '../../lib/instance-assignment';
 import { getInstanceDisplayName } from '../../lib/instance-key';
-import type { CommandNode } from '../../types/scenario';
+import { START_SOURCE_TITLE, type CommandNode } from '../../types/scenario';
 
 interface CommandAssignmentPropertiesProps {
   node: CommandNode;
@@ -21,11 +21,11 @@ export function CommandAssignmentProperties({ node }: CommandAssignmentPropertie
   return (
     <>
       <div className="space-y-2">
-        <Label>Assigned Start Number</Label>
+        <Label>Assigned {START_SOURCE_TITLE} Number</Label>
         <div className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
           {assignedInstanceNode
             ? getInstanceDisplayName(assignedInstanceNode)
-            : 'Connect this node to Start from the canvas.'}
+            : `Connect this node to a ${START_SOURCE_TITLE} from the canvas.`}
         </div>
       </div>
 
