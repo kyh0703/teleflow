@@ -158,7 +158,7 @@ describe('CommandProperties', () => {
     expect(onUpdate).toHaveBeenLastCalledWith({ consultCallId: 'consult-next' });
   });
 
-  it('normalizes a legacy Number Pool assignment label to SIP POOL', () => {
+  it('normalizes a legacy Number Pool assignment label to SIP Pool', () => {
     const onUpdate = vi.fn();
     flowState.nodes = [
       {
@@ -197,7 +197,7 @@ describe('CommandProperties', () => {
     );
 
     expect(screen.getByText('Assigned SIP Source Number')).toBeInTheDocument();
-    expect(screen.getByText('SIP POOL')).toBeInTheDocument();
+    expect(screen.getByText('SIP Pool')).toBeInTheDocument();
   });
 
   it('renders nothing for Ringing because its settings are inline on the node', () => {

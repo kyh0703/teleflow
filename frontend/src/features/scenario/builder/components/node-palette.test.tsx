@@ -36,12 +36,12 @@ describe('NodePalette drag and drop', () => {
     const instanceItems = screen.getByRole('group', { name: 'Instances items' })
     const commandItems = screen.getByRole('group', { name: 'Commands items' })
 
-    expect(within(instanceItems).getByText('SIP DEVICE')).toBeInTheDocument()
-    expect(within(instanceItems).getByText('SIP POOL')).toBeInTheDocument()
-    expect(within(commandItems).queryByText('SIP DEVICE')).not.toBeInTheDocument()
-    expect(within(commandItems).queryByText('SIP POOL')).not.toBeInTheDocument()
+    expect(within(instanceItems).getByText('SIP')).toBeInTheDocument()
+    expect(within(instanceItems).getByText('SIP Pool')).toBeInTheDocument()
+    expect(within(commandItems).queryByText('SIP')).not.toBeInTheDocument()
+    expect(within(commandItems).queryByText('SIP Pool')).not.toBeInTheDocument()
 
-    const startItem = within(instanceItems).getByText('SIP DEVICE').closest('[draggable="true"]')
+    const startItem = within(instanceItems).getByText('SIP').closest('[draggable="true"]')
     expect(startItem).not.toBeNull()
 
     const startDragEvent = createDragEvent()
@@ -50,7 +50,7 @@ describe('NodePalette drag and drop', () => {
     expect(startDragEvent.dataTransfer.getData('application/reactflow')).toBe('sipInstance')
     expect(startDragEvent.dataTransfer.effectAllowed).toBe('move')
 
-    const numberPoolItem = within(instanceItems).getByText('SIP POOL').closest('[draggable="true"]')
+    const numberPoolItem = within(instanceItems).getByText('SIP Pool').closest('[draggable="true"]')
     expect(numberPoolItem).not.toBeNull()
 
     const numberPoolDragEvent = createDragEvent()
