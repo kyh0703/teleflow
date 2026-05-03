@@ -26,6 +26,23 @@ tasks:
       - npm --prefix frontend install
       - npm --prefix frontend run dev -- --port {{.VITE_PORT}} --strictPort
 
+  dev:go:
+    summary: Runs the local Go/Wails application.
+    cmds:
+      - go run -ldflags "{{.GO_LDFLAGS}}" .
+
+  dev:sip:
+    summary: Runs the local SIP server Docker Compose stack.
+    dir: tools/local-sip-server
+    cmds:
+      - docker-compose -f compose.yml up -d --build
+
+  dev:sip:down:
+    summary: Stops the local SIP server Docker Compose stack.
+    dir: tools/local-sip-server
+    cmds:
+      - docker-compose -f compose.yml down
+
   linux:build:
     summary: Builds the Linux desktop application.
     cmds:

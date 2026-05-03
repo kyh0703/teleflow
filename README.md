@@ -78,11 +78,13 @@ docker compose -f tools/local-sip-server/compose.yml down -v
 | PBX Port | `5060` |
 | Transport | `UDP` |
 
+SIP Pool 테스트용 계정은 `1000`-`1999` 범위 1000개입니다. 전체 목록은 [`tools/local-sip-server/sip-pool-accounts.csv`](tools/local-sip-server/sip-pool-accounts.csv)에 있습니다.
+
 | DN | Auth ID | Password |
 |----|---------|----------|
-| `1000` | `1000` | `1000pass` |
-| `1001` | `1001` | `1001pass` |
-| `1002` | `1002` | `1002pass` |
+| `1000` | `1000` | `tfp-1000-0aa8d3465610` |
+| `1001` | `1001` | `tfp-1001-b3b2372c05fd` |
+| `1002` | `1002` | `tfp-1002-639ba019271c` |
 
 ### PBX 경유 테스트 번호
 
