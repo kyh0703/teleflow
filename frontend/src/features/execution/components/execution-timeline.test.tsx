@@ -344,6 +344,84 @@ describe('ExecutionTimeline', () => {
     expect(detailText).not.toContain('480 Temporarily unavailable');
   });
 
+  it('shows inbound ringing and answer responses from separated call traces', () => {
+    const callMessages = [
+      {
+        id: 'inbound-call-1',
+        timestamp: 100,
+        nodeId: 'incoming-node',
+        instanceId: 'inst-1001',
+        instanceLabel: '1001',
+        message: 'SIP received INVITE',
+        level: 'info' as const,
+        source: 'sip' as const,
+        sipMessage: {
+          direction: 'received' as const,
+          messageType: 'request' as const,
+          method: 'INVITE',
+          callId: 'inbound-call-id-1',
+          from: '1000',
+          to: '1001',
+        },
+      },
+      {
+        id: 'inbound-call-2',
+        timestamp: 101,
+        nodeId: 'ringing-node',
+        instanceId: 'inst-1001',
+        instanceLabel: '1001',
+        message: 'Ringing response sent',
+        level: 'info' as const,
+        source: 'sip' as const,
+        sipMessage: {
+          direction: 'sent' as const,
+          messageType: 'response' as const,
+          method: 'INVITE',
+          responseCode: 180,
+          reasonPhrase: 'Ringing',
+          callId: 'inbound-call-id-1',
+          from: '1000',
+          to: '1001',
+        },
+      },
+      {
+        id: 'inbound-call-3',
+        timestamp: 102,
+        nodeId: 'answer-node',
+        instanceId: 'inst-1001',
+        instanceLabel: '1001',
+        message: 'Answer succeeded',
+        level: 'info' as const,
+        source: 'sip' as const,
+        sipMessage: {
+          direction: 'sent' as const,
+          messageType: 'response' as const,
+          method: 'INVITE',
+          responseCode: 200,
+          reasonPhrase: 'OK',
+          callId: 'inbound-call-id-1',
+          from: '1000',
+          to: '1001',
+        },
+      },
+    ];
+
+    useExecutionStore.setState((state) => ({
+      ...state,
+      sipMessages: callMessages,
+      callMessages,
+    }));
+
+    render(<ExecutionTimeline />);
+
+    expect(screen.getByRole('button', { name: /1000 -> 1001/i })).toHaveTextContent('Answered');
+
+    const detailText = screen.getByTestId('timeline-detail').textContent || '';
+    expect(detailText).toContain('INVITE');
+    expect(detailText).toContain('180 Ringing');
+    expect(detailText).toContain('200 OK');
+  });
+
   it('separates register groups from call groups in the timeline list', () => {
     useExecutionStore.setState((state) => ({
       ...state,

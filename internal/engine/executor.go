@@ -38,6 +38,8 @@ func isSupportedRejectCode(code int) bool {
 
 func sipResponseReasonPhrase(code int) string {
 	switch code {
+	case sip.StatusOK:
+		return "OK"
 	case sip.StatusTrying:
 		return "Trying"
 	case sip.StatusRinging:
@@ -134,6 +136,39 @@ func sipResponseReasonPhrase(code int) string {
 		return "Not Acceptable"
 	default:
 		return "SIP Response"
+	}
+}
+
+func WithInboundResponseSIPMessage(session *diago.DialogServerSession, responseCode int, reasonPhrase string, note ...string) ActionLogOption {
+	return func(data map[string]interface{}) {
+		if reasonPhrase == "" {
+			reasonPhrase = sipResponseReasonPhrase(responseCode)
+		}
+
+		msg := map[string]interface{}{
+			"direction":    "sent",
+			"messageType":  "response",
+			"method":       string(sip.INVITE),
+			"responseCode": responseCode,
+			"reasonPhrase": reasonPhrase,
+		}
+
+		if session != nil && session.InviteRequest != nil {
+			invite := session.InviteRequest
+			if callID := invite.CallID(); callID != nil && callID.Value() != "" {
+				msg["callId"] = callID.Value()
+			}
+			if from := invite.From(); from != nil {
+				msg["from"] = from.Address.User
+			}
+			msg["to"] = invite.Recipient.User
+		}
+
+		if len(note) > 0 && note[0] != "" {
+			msg["note"] = note[0]
+		}
+
+		data["sipMessage"] = msg
 	}
 }
 
@@ -837,7 +872,13 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 
 	// 성공 로그 (SIP 메시지 상세 정보 포함)
 	ex.engine.emitSIPEvent(instanceID, eventhandler.SIPEventConnected, callID)
-	ex.emitNodeActionLog(node, instanceID, "Answer succeeded", "info")
+	ex.emitNodeActionLog(
+		node,
+		instanceID,
+		"Answer succeeded",
+		"info",
+		WithInboundResponseSIPMessage(serverSession, sip.StatusOK, sipResponseReasonPhrase(sip.StatusOK)),
+	)
 	return nil
 }
 
@@ -870,7 +911,7 @@ func (ex *Executor) executeRinging(ctx context.Context, instanceID string, node 
 			instanceID,
 			"Ringing succeeded (180 Ringing)",
 			"info",
-			WithSIPMessage("sent", "INVITE", sip.StatusRinging, "", "", ""),
+			WithInboundResponseSIPMessage(serverSession, sip.StatusRinging, sipResponseReasonPhrase(sip.StatusRinging)),
 		)
 		return nil
 	}
@@ -905,7 +946,7 @@ func (ex *Executor) executeRinging(ctx context.Context, instanceID string, node 
 		instanceID,
 		fmt.Sprintf("Ringing succeeded (183 Session Progress + SDP, %d bytes played)", bytesPlayed),
 		"info",
-		WithSIPMessage("sent", "INVITE", sip.StatusSessionInProgress, "", "", "", "early-media"),
+		WithInboundResponseSIPMessage(serverSession, sip.StatusSessionInProgress, sipResponseReasonPhrase(sip.StatusSessionInProgress), "early-media"),
 	)
 	return nil
 }
