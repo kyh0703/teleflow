@@ -66,7 +66,7 @@ export function Canvas() {
   useEngineRunningSync(currentScenarioId);
   const saveStatus = useScenarioSaveStatus();
   const activeScenarioId = useExecutionActiveScenarioId();
-  const { showExecutionLog } = useWorkspacePanelActions();
+  const { showExecutionTimeline } = useWorkspacePanelActions();
   const horizontalLine = useFlowEditorHorizontalLine();
   const verticalLine = useFlowEditorVerticalLine();
   const {
@@ -304,7 +304,7 @@ export function Canvas() {
       }
 
       await saveNow({ force: true });
-      showExecutionLog();
+      showExecutionTimeline();
       reset({ clearInspection: false });
       await startScenario(currentScenarioId);
     } catch (error) {

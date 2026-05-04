@@ -39,9 +39,6 @@ export function useValidation() {
     const errors = validate();
 
     if (errors.length === 0) {
-      toast.success(copy.passedTitle, {
-        description: copy.passedDescription,
-      });
       return true;
     }
 
