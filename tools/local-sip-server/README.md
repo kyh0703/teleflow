@@ -47,7 +47,7 @@ docker-compose -f tools/local-sip-server/compose.yml down -v
 | PBX Port | `5060` |
 | Transport | `UDP` |
 | Register | `On` |
-| Register Auth | `On` |
+| Register Auth | `Off` |
 
 테스트 계정은 `1000`-`1999` 범위로 생성되어 있으며 전체 목록은 `sip-pool-accounts.csv`에 있습니다.
 
@@ -55,11 +55,11 @@ docker-compose -f tools/local-sip-server/compose.yml down -v
 
 | DN | Auth ID | Password |
 |----|---------|----------|
-| `1000` | `1000` | `tfp-1000-0aa8d3465610` |
-| `1001` | `1001` | `tfp-1001-b3b2372c05fd` |
-| `1002` | `1002` | `tfp-1002-639ba019271c` |
+| `1000` | `1000` |  |
+| `1001` | `1001` |  |
+| `1002` | `1002` |  |
 
-계정 config를 다시 생성해야 하면 아래 명령을 사용하세요. 기본값은 `1000`부터 1000개이며, `SIP_POOL_START`, `SIP_POOL_COUNT`, `SIP_POOL_MAX_CONTACTS`, `SIP_POOL_PASSWORD_SALT` 환경변수로 조정할 수 있습니다.
+계정 config를 다시 생성해야 하면 아래 명령을 사용하세요. 기본값은 `1000`부터 1000개이며, `SIP_POOL_START`, `SIP_POOL_COUNT`, `SIP_POOL_MAX_CONTACTS` 환경변수로 조정할 수 있습니다.
 
 ```bash
 tools/local-sip-server/scripts/generate-pool-config.sh

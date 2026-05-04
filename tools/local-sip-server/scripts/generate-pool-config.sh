@@ -6,36 +6,12 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 POOL_START="${SIP_POOL_START:-1000}"
 POOL_COUNT="${SIP_POOL_COUNT:-1000}"
 POOL_MAX_CONTACTS="${SIP_POOL_MAX_CONTACTS:-5}"
-PASSWORD_SALT="${SIP_POOL_PASSWORD_SALT:-teleflow-local-sip-pool-v1}"
 
 PJSIP_OUT="$ROOT_DIR/asterisk/pjsip-pool.conf"
 EXTENSIONS_OUT="$ROOT_DIR/asterisk/extensions-pool.conf"
 ACCOUNTS_OUT="$ROOT_DIR/sip-pool-accounts.csv"
 
 MODE="${1:-write}"
-
-hash_for() {
-  local input="$1"
-
-  if command -v shasum >/dev/null 2>&1; then
-    printf '%s' "$input" | shasum -a 256 | awk '{print $1}'
-    return
-  fi
-
-  if command -v sha256sum >/dev/null 2>&1; then
-    printf '%s' "$input" | sha256sum | awk '{print $1}'
-    return
-  fi
-
-  printf '%s' "$input" | cksum | awk '{print $1}'
-}
-
-password_for() {
-  local dn="$1"
-  local digest
-  digest="$(hash_for "$PASSWORD_SALT:$dn")"
-  printf 'tfp-%s-%s' "$dn" "${digest:0:12}"
-}
 
 generate() {
   local out_dir="$1"
@@ -53,9 +29,6 @@ generate() {
     local first_endpoint=1
 
     for ((dn = POOL_START; dn <= end; dn++)); do
-      local password
-      password="$(password_for "$dn")"
-
       if ((first_endpoint)); then
         first_endpoint=0
       else
@@ -69,18 +42,11 @@ transport=transport-udp
 context=local-teleflow
 disallow=all
 allow=ulaw,alaw
-auth=$dn-auth
 aors=$dn
 direct_media=no
 rtp_symmetric=yes
 force_rport=yes
 rewrite_contact=yes
-
-[$dn-auth]
-type=auth
-auth_type=userpass
-username=$dn
-password=$password
 
 [$dn]
 type=aor
@@ -114,7 +80,7 @@ EOF
     printf 'dn,auth_id,password\n'
 
     for ((dn = POOL_START; dn <= end; dn++)); do
-      printf '%s,%s,%s\n' "$dn" "$dn" "$(password_for "$dn")"
+      printf '%s,%s,\n' "$dn" "$dn"
     done
   } >"$accounts_file"
 }
