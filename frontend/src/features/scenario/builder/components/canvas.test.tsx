@@ -351,7 +351,7 @@ describe('Canvas default interaction', () => {
       expect(state.saveNow).toHaveBeenCalledTimes(1);
       expect(state.saveNow).toHaveBeenCalledWith({ force: true });
       expect(state.showExecutionLog).toHaveBeenCalledTimes(1);
-      expect(state.resetExecution).toHaveBeenCalledTimes(1);
+      expect(state.resetExecution).toHaveBeenCalledWith({ clearInspection: false });
       expect(state.startScenario).toHaveBeenCalledWith('scenario-1');
     });
   });
@@ -408,7 +408,7 @@ describe('Canvas default interaction', () => {
       expect(state.saveNow).toHaveBeenCalledWith({ force: true });
     });
     expect(state.showExecutionLog).toHaveBeenCalledTimes(1);
-    expect(state.resetExecution).toHaveBeenCalledTimes(1);
+    expect(state.resetExecution).toHaveBeenCalledWith({ clearInspection: false });
     expect(state.startScenario).toHaveBeenCalledWith('scenario-1');
   });
 
@@ -422,7 +422,10 @@ describe('Canvas default interaction', () => {
 
     await waitFor(() => {
       expect(state.stopScenario).toHaveBeenCalledTimes(1);
-      expect(state.syncEngineRunningState).toHaveBeenCalledWith(false, null);
+      expect(state.syncEngineRunningState).toHaveBeenCalledWith(false, null, undefined, {
+        recordLastResult: false,
+        clearInspection: true,
+      });
     });
     expect(state.showExecutionLog).not.toHaveBeenCalled();
   });

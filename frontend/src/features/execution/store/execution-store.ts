@@ -8,6 +8,8 @@ import type {
   EdgeAnimationMessage,
   InstanceExecutionState,
   InstanceStateEvent,
+  LastRunOutcome,
+  LastRunResult,
   NodeExecutionState,
   NodeStateEvent,
   ScenarioCompletedEvent,
@@ -31,6 +33,7 @@ interface ExecutionStoreState {
   callMessages: ActionLog[];
   edgeAnimations: EdgeAnimationMessage[];
   scenarioError: string | null;
+  lastRunResult: LastRunResult | null;
 }
 
 interface ExecutionStoreActions {
@@ -39,13 +42,14 @@ interface ExecutionStoreActions {
   syncEngineRunningState: (
     running: boolean,
     scenarioId: string | null,
-    observedEpoch?: number
+    observedEpoch?: number,
+    options?: { recordLastResult?: boolean; clearInspection?: boolean }
   ) => void;
   updateNodeState: (event: NodeStateEvent) => void;
   updateInstanceState: (event: InstanceStateEvent) => void;
   addActionLog: (event: ActionLogEvent) => void;
   syncEdgeAnimations: (animations: EdgeAnimationMessage[]) => void;
-  reset: () => void;
+  reset: (options?: { clearInspection?: boolean }) => void;
   getNodeStatus: (nodeId: string) => NodeExecutionState | undefined;
   isRunning: () => boolean;
 }
@@ -115,15 +119,97 @@ function resolveLogSource(event: ActionLogEvent): ActionLogSource {
   return 'backend';
 }
 
-function resetExecutionVisualState(state: ExecutionStoreState) {
+function cloneNodeStates(
+  nodeStates: Record<string, NodeExecutionState>
+): Record<string, NodeExecutionState> {
+  return Object.fromEntries(
+    Object.entries(nodeStates).map(([nodeId, nodeState]) => [nodeId, { ...nodeState }])
+  );
+}
+
+function cloneInstanceStates(
+  instanceStates: Record<string, InstanceExecutionState>
+): Record<string, InstanceExecutionState> {
+  return Object.fromEntries(
+    Object.entries(instanceStates).map(([instanceId, instanceState]) => [
+      instanceId,
+      { ...instanceState },
+    ])
+  );
+}
+
+function findLatestFailedNodeId(nodeStates: Record<string, NodeExecutionState>): string | undefined {
+  return Object.values(nodeStates)
+    .filter((nodeState) => nodeState.status === 'failed')
+    .sort((left, right) => {
+      const rightTime = right.completedAt ?? right.startedAt ?? -1;
+      const leftTime = left.completedAt ?? left.startedAt ?? -1;
+      return rightTime - leftTime;
+    })[0]?.nodeId;
+}
+
+function inferOutcomeFromCurrentState(state: ExecutionStoreState): LastRunOutcome {
+  if (state.scenarioError || findLatestFailedNodeId(state.nodeStates)) {
+    return 'failed';
+  }
+
+  return 'completed';
+}
+
+function settleRunningStatesAsCompleted(state: ExecutionStoreState, finishedAt: number) {
+  Object.values(state.nodeStates).forEach((nodeState) => {
+    if (nodeState.status !== 'running') {
+      return;
+    }
+
+    nodeState.status = 'completed';
+    nodeState.completedAt = nodeState.completedAt ?? finishedAt;
+  });
+
+  Object.values(state.instanceStates).forEach((instanceState) => {
+    if (instanceState.status !== 'running') {
+      return;
+    }
+
+    instanceState.status = 'completed';
+    instanceState.completedAt = instanceState.completedAt ?? finishedAt;
+  });
+}
+
+function snapshotRunResult(
+  state: ExecutionStoreState,
+  outcome: LastRunOutcome,
+  scenarioId: string | null,
+  finishedAt: number,
+  failureReason?: string
+) {
+  state.lastRunResult = {
+    outcome,
+    scenarioId,
+    finishedAt,
+    failedNodeId: outcome === 'failed' ? findLatestFailedNodeId(state.nodeStates) : undefined,
+    failureReason: outcome === 'failed' ? failureReason || state.scenarioError || undefined : undefined,
+    nodeStates: cloneNodeStates(state.nodeStates),
+    instanceStates: cloneInstanceStates(state.instanceStates),
+  };
+}
+
+function resetExecutionVisualState(
+  state: ExecutionStoreState,
+  options: { clearInspection?: boolean } = {}
+) {
   state.status = 'idle';
   state.activeScenarioId = null;
   state.engineSyncEpoch += 1;
   state.timelinePrimedForRun = false;
-  state.nodeStates = {};
-  state.instanceStates = {};
   state.edgeAnimations = [];
   state.scenarioError = null;
+
+  if (options.clearInspection) {
+    state.nodeStates = {};
+    state.instanceStates = {};
+    state.lastRunResult = null;
+  }
 }
 
 function resetTimelineState(state: ExecutionStoreState) {
@@ -139,6 +225,14 @@ function prepareTimelineForRun(state: ExecutionStoreState) {
 
   resetTimelineState(state);
   state.timelinePrimedForRun = true;
+}
+
+function prepareExecutionStateForRun(state: ExecutionStoreState) {
+  state.nodeStates = {};
+  state.instanceStates = {};
+  state.edgeAnimations = [];
+  state.scenarioError = null;
+  state.lastRunResult = null;
 }
 
 function pushBoundedLog(target: ActionLog[], log: ActionLog) {
@@ -162,6 +256,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
     callMessages: [],
     edgeAnimations: [],
     scenarioError: null,
+    lastRunResult: null,
     actions: {
       startListening: () => {
         Events.On(EXECUTION_EVENTS.NODE_STATE, (event) => {
@@ -180,14 +275,18 @@ export const useExecutionStore = createStore<ExecutionStore>(
           const data = runtimeData<ScenarioStartedEvent>(event);
           set((state) => {
             prepareTimelineForRun(state);
+            prepareExecutionStateForRun(state);
+            state.engineSyncEpoch += 1;
             state.status = 'running';
             state.activeScenarioId = data.scenarioId;
-            state.scenarioError = null;
           });
         });
 
-        Events.On(EXECUTION_EVENTS.COMPLETED, (_event) => {
+        Events.On(EXECUTION_EVENTS.COMPLETED, (event) => {
+          const data = runtimeData<ScenarioCompletedEvent>(event);
           set((state) => {
+            settleRunningStatesAsCompleted(state, data.timestamp);
+            snapshotRunResult(state, 'completed', data.scenarioId, data.timestamp);
             resetExecutionVisualState(state);
           });
         });
@@ -195,8 +294,10 @@ export const useExecutionStore = createStore<ExecutionStore>(
         Events.On(EXECUTION_EVENTS.FAILED, (event) => {
           const data = runtimeData<ScenarioFailedEvent>(event);
           set((state) => {
+            snapshotRunResult(state, 'failed', state.activeScenarioId, data.timestamp, data.error);
             state.status = 'failed';
             state.activeScenarioId = null;
+            state.engineSyncEpoch += 1;
             state.edgeAnimations = [];
             state.scenarioError = data.error;
           });
@@ -204,7 +305,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
 
         Events.On(EXECUTION_EVENTS.STOPPED, (_event) => {
           set((state) => {
-            resetExecutionVisualState(state);
+            resetExecutionVisualState(state, { clearInspection: true });
           });
         });
       },
@@ -219,7 +320,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
           EXECUTION_EVENTS.STOPPED
         );
       },
-      syncEngineRunningState: (running, scenarioId, observedEpoch) => {
+      syncEngineRunningState: (running, scenarioId, observedEpoch, options) => {
         set((state) => {
           if (observedEpoch !== undefined && observedEpoch !== state.engineSyncEpoch) {
             return;
@@ -234,7 +335,20 @@ export const useExecutionStore = createStore<ExecutionStore>(
           }
 
           if (state.status === 'running') {
-            resetExecutionVisualState(state);
+            const outcome = inferOutcomeFromCurrentState(state);
+            const finishedAt = Date.now();
+            if (outcome === 'completed') {
+              settleRunningStatesAsCompleted(state, finishedAt);
+            }
+            if (options?.recordLastResult !== false) {
+              snapshotRunResult(
+                state,
+                outcome,
+                state.activeScenarioId || scenarioId,
+                finishedAt
+              );
+            }
+            resetExecutionVisualState(state, { clearInspection: options?.clearInspection });
           }
         });
       },
@@ -315,9 +429,9 @@ export const useExecutionStore = createStore<ExecutionStore>(
           state.edgeAnimations = animations;
         });
       },
-      reset: () => {
+      reset: (options) => {
         set((state) => {
-          resetExecutionVisualState(state);
+          resetExecutionVisualState(state, { clearInspection: options?.clearInspection ?? true });
           state.actionLogs = [];
           resetTimelineState(state);
         });
@@ -351,6 +465,9 @@ export const useExecutionCallMessages = () =>
 
 export const useExecutionScenarioError = () =>
   useExecutionStore((state) => state.scenarioError);
+
+export const useExecutionLastRunResult = () =>
+  useExecutionStore((state) => state.lastRunResult);
 
 export const useExecutionNodeState = (nodeId: string) =>
   useExecutionStore((state) => state.nodeStates[nodeId]);

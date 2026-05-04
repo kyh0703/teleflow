@@ -285,7 +285,10 @@ export function ScenarioTree() {
     try {
       if (isRunningThisScenario) {
         await stopScenario();
-        syncEngineRunningState(false, null);
+        syncEngineRunningState(false, null, undefined, {
+          recordLastResult: false,
+          clearInspection: true,
+        });
         return;
       }
 
@@ -312,7 +315,7 @@ export function ScenarioTree() {
       }
 
       showExecutionLog();
-      reset();
+      reset({ clearInspection: false });
       await startScenario(scenario.id);
     } catch (error) {
       toast.error(
