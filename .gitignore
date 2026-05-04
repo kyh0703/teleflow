@@ -4,3 +4,4 @@ node_modules
 frontend/dist/*
 !frontend/dist/placeholder.txt
 .worktrees/
+graphify-out/

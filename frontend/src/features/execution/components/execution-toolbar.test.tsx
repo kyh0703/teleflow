@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   } | null,
   currentScenarioId: 'scenario-1' as string | null,
   persistFlowSession: vi.fn<(...args: any[]) => Promise<boolean>>(),
-  showExecutionLog: vi.fn(),
+  showExecutionTimeline: vi.fn(),
   resetExecution: vi.fn(),
   syncEngineRunningState: vi.fn(),
   startScenario: vi.fn<(scenarioId: string) => Promise<void>>(),
@@ -45,7 +45,7 @@ vi.mock('@/features/scenario/hooks/use-persist-flow-session', () => ({
 
 vi.mock('@/layouts/store/workspace-panel-store', () => ({
   useWorkspacePanelActions: () => ({
-    showExecutionLog: mocks.showExecutionLog,
+    showExecutionTimeline: mocks.showExecutionTimeline,
   }),
 }))
 
@@ -72,7 +72,7 @@ describe('ExecutionToolbar', () => {
     mocks.currentScenarioId = 'scenario-1'
     mocks.persistFlowSession.mockReset()
     mocks.persistFlowSession.mockResolvedValue(true)
-    mocks.showExecutionLog.mockReset()
+    mocks.showExecutionTimeline.mockReset()
     mocks.resetExecution.mockReset()
     mocks.syncEngineRunningState.mockReset()
     mocks.startScenario.mockReset()
@@ -87,7 +87,7 @@ describe('ExecutionToolbar', () => {
     await waitFor(() => {
       expect(mocks.persistFlowSession).toHaveBeenCalledTimes(1)
       expect(mocks.persistFlowSession).toHaveBeenCalledWith({ force: true, validate: true })
-      expect(mocks.showExecutionLog).toHaveBeenCalledTimes(1)
+      expect(mocks.showExecutionTimeline).toHaveBeenCalledTimes(1)
       expect(mocks.resetExecution).toHaveBeenCalledWith({ clearInspection: false })
       expect(mocks.startScenario).toHaveBeenCalledWith('scenario-1')
     })
@@ -103,7 +103,7 @@ describe('ExecutionToolbar', () => {
     await waitFor(() => {
       expect(mocks.persistFlowSession).toHaveBeenCalledTimes(1)
     })
-    expect(mocks.showExecutionLog).not.toHaveBeenCalled()
+    expect(mocks.showExecutionTimeline).not.toHaveBeenCalled()
     expect(mocks.resetExecution).not.toHaveBeenCalled()
     expect(mocks.startScenario).not.toHaveBeenCalled()
   })
@@ -159,6 +159,6 @@ describe('ExecutionToolbar', () => {
         clearInspection: true,
       })
     })
-    expect(mocks.showExecutionLog).not.toHaveBeenCalled()
+    expect(mocks.showExecutionTimeline).not.toHaveBeenCalled()
   })
 })

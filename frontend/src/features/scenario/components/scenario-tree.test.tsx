@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   clearScenarioSession: vi.fn(),
   resetExecution: vi.fn(),
   syncEngineRunningState: vi.fn(),
-  showExecutionLog: vi.fn(),
+  showExecutionTimeline: vi.fn(),
   setLastOpenedScenario: vi.fn(),
   setLeftPanel: vi.fn(),
   navigate: vi.fn(),
@@ -95,7 +95,7 @@ vi.mock('../hooks/use-current-flow-scenario', () => ({
 
 vi.mock('@/layouts/store/workspace-panel-store', () => ({
   useWorkspacePanelActions: () => ({
-    showExecutionLog: mocks.showExecutionLog,
+    showExecutionTimeline: mocks.showExecutionTimeline,
     setLastOpenedScenario: mocks.setLastOpenedScenario,
     setLeftPanel: mocks.setLeftPanel,
   }),
@@ -159,7 +159,7 @@ describe('ScenarioTree flow persistence', () => {
     mocks.clearScenarioSession.mockReset()
     mocks.resetExecution.mockReset()
     mocks.syncEngineRunningState.mockReset()
-    mocks.showExecutionLog.mockReset()
+    mocks.showExecutionTimeline.mockReset()
     mocks.setLastOpenedScenario.mockReset()
     mocks.setLeftPanel.mockReset()
     mocks.navigate.mockReset()
@@ -427,7 +427,7 @@ describe('ScenarioTree flow persistence', () => {
       expect(mocks.saveNow).toHaveBeenCalledTimes(1)
       expect(mocks.loadScenario).toHaveBeenCalledWith('scenario-2')
       expect(mocks.saveScenario).toHaveBeenCalledWith('scenario-2', expect.any(String))
-      expect(mocks.showExecutionLog).toHaveBeenCalledTimes(1)
+      expect(mocks.showExecutionTimeline).toHaveBeenCalledTimes(1)
       expect(mocks.resetExecution).toHaveBeenCalledWith({ clearInspection: false })
       expect(mocks.startScenario).toHaveBeenCalledWith('scenario-2')
     })
@@ -446,7 +446,7 @@ describe('ScenarioTree flow persistence', () => {
     await waitFor(() => {
       expect(mocks.saveNow).toHaveBeenCalledTimes(1)
     })
-    expect(mocks.showExecutionLog).not.toHaveBeenCalled()
+    expect(mocks.showExecutionTimeline).not.toHaveBeenCalled()
     expect(mocks.resetExecution).not.toHaveBeenCalled()
     expect(mocks.startScenario).not.toHaveBeenCalled()
   })
@@ -549,7 +549,7 @@ describe('ScenarioTree flow persistence', () => {
         clearInspection: true,
       })
     })
-    expect(mocks.showExecutionLog).not.toHaveBeenCalled()
+    expect(mocks.showExecutionTimeline).not.toHaveBeenCalled()
   })
 
   it('renders per-scenario save status indicators from the store map', async () => {

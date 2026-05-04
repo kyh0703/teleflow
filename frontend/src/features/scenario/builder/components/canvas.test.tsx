@@ -14,7 +14,7 @@ const state = {
   validateAndNotify: vi.fn(),
   startScenario: vi.fn(),
   stopScenario: vi.fn(),
-  showExecutionLog: vi.fn(),
+  showExecutionTimeline: vi.fn(),
   resetExecution: vi.fn(),
   syncEngineRunningState: vi.fn(),
 };
@@ -149,7 +149,7 @@ vi.mock('@/features/scenario/hooks/use-current-flow-scenario', () => ({
 
 vi.mock('@/layouts/store/workspace-panel-store', () => ({
   useWorkspacePanelActions: () => ({
-    showExecutionLog: state.showExecutionLog,
+    showExecutionTimeline: state.showExecutionTimeline,
   }),
 }));
 
@@ -264,7 +264,7 @@ describe('Canvas default interaction', () => {
     state.startScenario.mockResolvedValue(undefined);
     state.stopScenario.mockReset();
     state.stopScenario.mockResolvedValue(undefined);
-    state.showExecutionLog.mockReset();
+    state.showExecutionTimeline.mockReset();
     state.resetExecution.mockReset();
     state.syncEngineRunningState.mockReset();
     themeState.resolvedTheme = 'light';
@@ -362,7 +362,7 @@ describe('Canvas default interaction', () => {
     await waitFor(() => {
       expect(state.saveNow).toHaveBeenCalledTimes(1);
       expect(state.saveNow).toHaveBeenCalledWith({ force: true });
-      expect(state.showExecutionLog).toHaveBeenCalledTimes(1);
+      expect(state.showExecutionTimeline).toHaveBeenCalledTimes(1);
       expect(state.resetExecution).toHaveBeenCalledWith({ clearInspection: false });
       expect(state.startScenario).toHaveBeenCalledWith('scenario-1');
     });
@@ -383,7 +383,7 @@ describe('Canvas default interaction', () => {
     await waitFor(() => {
       expect(state.saveNow).toHaveBeenCalledTimes(1);
     });
-    expect(state.showExecutionLog).not.toHaveBeenCalled();
+    expect(state.showExecutionTimeline).not.toHaveBeenCalled();
     expect(state.resetExecution).not.toHaveBeenCalled();
     expect(state.startScenario).not.toHaveBeenCalled();
   });
@@ -399,7 +399,7 @@ describe('Canvas default interaction', () => {
       expect(state.validateAndNotify).toHaveBeenCalledTimes(1);
     });
     expect(state.saveNow).not.toHaveBeenCalled();
-    expect(state.showExecutionLog).not.toHaveBeenCalled();
+    expect(state.showExecutionTimeline).not.toHaveBeenCalled();
     expect(state.resetExecution).not.toHaveBeenCalled();
     expect(state.startScenario).not.toHaveBeenCalled();
   });
@@ -419,7 +419,7 @@ describe('Canvas default interaction', () => {
       expect(state.saveNow).toHaveBeenCalledTimes(1);
       expect(state.saveNow).toHaveBeenCalledWith({ force: true });
     });
-    expect(state.showExecutionLog).toHaveBeenCalledTimes(1);
+    expect(state.showExecutionTimeline).toHaveBeenCalledTimes(1);
     expect(state.resetExecution).toHaveBeenCalledWith({ clearInspection: false });
     expect(state.startScenario).toHaveBeenCalledWith('scenario-1');
   });
@@ -439,6 +439,6 @@ describe('Canvas default interaction', () => {
         clearInspection: true,
       });
     });
-    expect(state.showExecutionLog).not.toHaveBeenCalled();
+    expect(state.showExecutionTimeline).not.toHaveBeenCalled();
   });
 });

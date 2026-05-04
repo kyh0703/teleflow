@@ -137,7 +137,7 @@ export function ScenarioTree() {
   const saveStatusByScenarioId = useScenarioSaveStatusMap();
   const lastOpenedScenarioId = useWorkspaceLastOpenedScenarioId();
   const { clearScenarioSession } = useScenarioActions();
-  const { setLastOpenedScenario, setLeftPanel, showExecutionLog } = useWorkspacePanelActions();
+  const { setLastOpenedScenario, setLeftPanel, showExecutionTimeline } = useWorkspacePanelActions();
   const executionStatus = useExecutionStatus();
   const activeExecutionScenarioId = useExecutionActiveScenarioId();
   const { reset, syncEngineRunningState } = useExecutionActions();
@@ -308,7 +308,7 @@ export function ScenarioTree() {
         await api.saveScenario(scenario.id, prepared.flowData);
       }
 
-      showExecutionLog();
+      showExecutionTimeline();
       reset({ clearInspection: false });
       await startScenario(scenario.id);
     } catch (error) {

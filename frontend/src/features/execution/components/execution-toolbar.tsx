@@ -27,7 +27,7 @@ export function ExecutionToolbar() {
   const { reset, syncEngineRunningState } = useExecutionActions();
   const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
   const persistFlowSession = usePersistFlowSession();
-  const { showExecutionLog } = useWorkspacePanelActions();
+  const { showExecutionTimeline } = useWorkspacePanelActions();
   const { startScenario, stopScenario } = useEngineApi();
   useEngineRunningSync(currentScenarioId);
 
@@ -45,7 +45,7 @@ export function ExecutionToolbar() {
         return;
       }
 
-      showExecutionLog();
+      showExecutionTimeline();
       reset({ clearInspection: false });
       await startScenario(currentScenarioId);
     } catch (error) {

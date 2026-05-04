@@ -210,8 +210,6 @@ export const translations = {
         saveCurrentFailed: 'Failed to save current scenario: {error}',
       },
       validation: {
-        passedTitle: 'Validation passed',
-        passedDescription: 'Scenario is valid and ready to execute',
         cycleTitle: 'Cycle detected',
         cycleDescriptionOne: '1 node is part of a cycle',
         cycleDescriptionMany: '{count} nodes are part of a cycle',
@@ -457,8 +455,6 @@ export const translations = {
         saveCurrentFailed: '현재 시나리오 저장 실패: {error}',
       },
       validation: {
-        passedTitle: '검증 통과',
-        passedDescription: '시나리오를 실행할 수 있습니다',
         cycleTitle: '순환 연결 감지',
         cycleDescriptionOne: '노드 1개가 순환 연결에 포함되어 있습니다',
         cycleDescriptionMany: '노드 {count}개가 순환 연결에 포함되어 있습니다',
@@ -623,8 +619,6 @@ export const translations = {
     unableToSaveBeforeLeave: string;
     errors: Record<'saveFailed' | 'stopFailed' | 'startFailed' | 'saveCurrentFailed', string>;
     validation: {
-      passedTitle: string;
-      passedDescription: string;
       cycleTitle: string;
       cycleDescriptionOne: string;
       cycleDescriptionMany: string;
