@@ -939,6 +939,16 @@ func TestExecuteAnswerUsesLateAnswerForOfferlessInvite(t *testing.T) {
 			sawAnswerIncoming = true
 		}
 		if message == "Answer succeeded" {
+			sipMsg, _ := e.Data["sipMessage"].(map[string]interface{})
+			if sipMsg["messageType"] != "response" ||
+				sipMsg["method"] != "INVITE" ||
+				sipMsg["responseCode"] != sip.StatusOK ||
+				sipMsg["reasonPhrase"] != "OK" ||
+				sipMsg["callId"] != "offerless-answer-call" ||
+				sipMsg["from"] != "caller" ||
+				sipMsg["to"] != "100" {
+				t.Fatalf("unexpected Answer SIP response payload: %#v", sipMsg)
+			}
 			sawAnswerSucceeded = true
 		}
 	}
@@ -1055,7 +1065,12 @@ func TestExecuteRinging_Sends180AndKeepsDialog(t *testing.T) {
 			continue
 		}
 		sipMsg, _ := event.Data["sipMessage"].(map[string]interface{})
-		if sipMsg["method"] != "INVITE" || sipMsg["responseCode"] != sip.StatusRinging {
+		if sipMsg["messageType"] != "response" ||
+			sipMsg["method"] != "INVITE" ||
+			sipMsg["responseCode"] != sip.StatusRinging ||
+			sipMsg["reasonPhrase"] != "Ringing" ||
+			sipMsg["from"] != "4604" ||
+			sipMsg["to"] != "4603" {
 			t.Fatalf("unexpected sipMessage payload: %#v", sipMsg)
 		}
 		if sipMsg["callId"] != "ringing-180" {
