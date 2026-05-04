@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import {
   useExecutionActiveScenarioId,
   useExecutionActions,
+  useExecutionLastRunResult,
   useExecutionStatus,
 } from '../store/execution-store';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
@@ -22,6 +23,7 @@ const statusStyles: Record<string, string> = {
 export function ExecutionToolbar() {
   const status = useExecutionStatus();
   const activeScenarioId = useExecutionActiveScenarioId();
+  const lastRunResult = useExecutionLastRunResult();
   const { reset, syncEngineRunningState } = useExecutionActions();
   const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
   const persistFlowSession = usePersistFlowSession();
@@ -44,7 +46,7 @@ export function ExecutionToolbar() {
       }
 
       showExecutionLog();
-      reset();
+      reset({ clearInspection: false });
       await startScenario(currentScenarioId);
     } catch (error) {
       toast.error('Failed to start scenario', {
@@ -56,7 +58,10 @@ export function ExecutionToolbar() {
   const handleStop = async () => {
     try {
       await stopScenario();
-      syncEngineRunningState(false, null);
+      syncEngineRunningState(false, null, undefined, {
+        recordLastResult: false,
+        clearInspection: true,
+      });
     } catch (error) {
       toast.error('Failed to stop scenario', {
         description: String(error),
@@ -66,6 +71,14 @@ export function ExecutionToolbar() {
 
   const isCurrentScenarioRunning =
     status === 'running' && activeScenarioId === currentScenarioId;
+  const lastRunSummary =
+    status !== 'running' && lastRunResult
+      ? lastRunResult.outcome === 'failed'
+        ? `Last failed${lastRunResult.failedNodeId ? ` at ${lastRunResult.failedNodeId}` : ''}${
+            lastRunResult.failureReason ? `: ${lastRunResult.failureReason}` : ''
+          }`
+        : 'Last completed'
+      : null;
 
   const handleToggle = async () => {
     if (isCurrentScenarioRunning) {
@@ -103,6 +116,18 @@ export function ExecutionToolbar() {
       <span className={`text-xs px-2 py-0.5 rounded-full ${statusStyles[status]}`}>
         {status}
       </span>
+      {lastRunSummary ? (
+        <span
+          className={`max-w-[260px] truncate rounded-full border px-2 py-0.5 text-xs ${
+            lastRunResult?.outcome === 'failed'
+              ? 'border-red-300 bg-red-50 text-red-800'
+              : 'border-green-300 bg-green-50 text-green-800'
+          }`}
+          title={lastRunSummary}
+        >
+          {lastRunSummary}
+        </span>
+      ) : null}
     </div>
   );
 }

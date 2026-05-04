@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   useExecutionActionLogs,
+  useExecutionLastRunResult,
   useExecutionStatus,
 } from '../store/execution-store';
 import type { ActionLog, ActionLogSource } from '../types/execution';
@@ -74,6 +75,7 @@ function formatInstanceBadge(log: ActionLog): string {
 
 export function ExecutionLog() {
   const actionLogs = useExecutionActionLogs();
+  const lastRunResult = useExecutionLastRunResult();
   const status = useExecutionStatus();
   const endRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -98,6 +100,14 @@ export function ExecutionLog() {
 
   // Filter logs based on active filters
   const filteredLogs = actionLogs.filter((log) => activeFilters.has(log.level));
+  const lastRunSummary =
+    status !== 'running' && lastRunResult
+      ? lastRunResult.outcome === 'failed'
+        ? `Last failed${lastRunResult.failedNodeId ? ` at ${lastRunResult.failedNodeId}` : ''}${
+            lastRunResult.failureReason ? `: ${lastRunResult.failureReason}` : ''
+          }`
+        : 'Last completed'
+      : null;
 
   // Check if user is at bottom (for smart auto-scroll)
   const checkIfAtBottom = () => {
@@ -153,9 +163,23 @@ export function ExecutionLog() {
             </button>
           </div>
         </div>
-        <span className="text-xs text-muted-foreground">
-          {filteredLogs.length} / {actionLogs.length} entries
-        </span>
+        <div className="flex min-w-0 items-center gap-2">
+          {lastRunSummary ? (
+            <span
+              className={`max-w-[360px] truncate rounded border px-1.5 py-0.5 text-[10px] font-medium ${
+                lastRunResult?.outcome === 'failed'
+                  ? 'border-red-300 bg-red-50 text-red-800'
+                  : 'border-green-300 bg-green-50 text-green-800'
+              }`}
+              title={lastRunSummary}
+            >
+              {lastRunSummary}
+            </span>
+          ) : null}
+          <span className="shrink-0 text-xs text-muted-foreground">
+            {filteredLogs.length} / {actionLogs.length} entries
+          </span>
+        </div>
       </div>
       <div
         ref={scrollContainerRef}

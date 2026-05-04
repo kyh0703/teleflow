@@ -19,6 +19,7 @@ describe('ExecutionLog', () => {
       sipMessages: [],
       edgeAnimations: [],
       scenarioError: null,
+      lastRunResult: null,
     }))
   })
 
@@ -142,5 +143,25 @@ describe('ExecutionLog', () => {
 
     expect(screen.getByText('LIB')).toHaveClass('bg-[#ededf2]', 'text-[#6e6e73]')
     expect(screen.getByText('SIP')).toHaveClass('bg-primary/[0.10]', 'text-[var(--accent-text)]')
+  })
+
+  it('pins the last failed run summary in the log header after returning to idle', () => {
+    useExecutionStore.setState((state) => ({
+      ...state,
+      status: 'idle',
+      lastRunResult: {
+        outcome: 'failed',
+        scenarioId: 'scenario-1',
+        finishedAt: 200,
+        failedNodeId: 'cmd-1',
+        failureReason: 'Invite failed',
+        nodeStates: {},
+        instanceStates: {},
+      },
+    }))
+
+    render(<ExecutionLog />)
+
+    expect(screen.getByText('Last failed at cmd-1: Invite failed')).toBeInTheDocument()
   })
 })

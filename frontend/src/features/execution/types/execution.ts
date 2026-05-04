@@ -83,6 +83,8 @@ export interface ScenarioStoppedEvent {
   timestamp: number;
 }
 
+export type LastRunOutcome = 'completed' | 'failed';
+
 export interface NodeExecutionState {
   nodeId: string;
   status: NodeExecutionStatus;
@@ -110,4 +112,14 @@ export interface ActionLog {
   level: 'info' | 'warning' | 'error';
   source: ActionLogSource;
   sipMessage?: SIPMessageDetail;
+}
+
+export interface LastRunResult {
+  outcome: LastRunOutcome;
+  scenarioId: string | null;
+  finishedAt: number;
+  failedNodeId?: string;
+  failureReason?: string;
+  nodeStates: Record<string, NodeExecutionState>;
+  instanceStates: Record<string, InstanceExecutionState>;
 }

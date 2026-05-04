@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   activeExecutionScenarioId: null as string | null,
   clearScenarioSession: vi.fn(),
   resetExecution: vi.fn(),
-  syncEngineRunningState: vi.fn<(running: boolean, scenarioId: string | null) => void>(),
+  syncEngineRunningState: vi.fn(),
   showExecutionLog: vi.fn(),
   setLastOpenedScenario: vi.fn(),
   setLeftPanel: vi.fn(),
@@ -428,7 +428,7 @@ describe('ScenarioTree flow persistence', () => {
       expect(mocks.loadScenario).toHaveBeenCalledWith('scenario-2')
       expect(mocks.saveScenario).toHaveBeenCalledWith('scenario-2', expect.any(String))
       expect(mocks.showExecutionLog).toHaveBeenCalledTimes(1)
-      expect(mocks.resetExecution).toHaveBeenCalled()
+      expect(mocks.resetExecution).toHaveBeenCalledWith({ clearInspection: false })
       expect(mocks.startScenario).toHaveBeenCalledWith('scenario-2')
     })
     expect(mocks.navigate).not.toHaveBeenCalled()
@@ -544,7 +544,10 @@ describe('ScenarioTree flow persistence', () => {
 
     await waitFor(() => {
       expect(mocks.stopScenario).toHaveBeenCalled()
-      expect(mocks.syncEngineRunningState).toHaveBeenCalledWith(false, null)
+      expect(mocks.syncEngineRunningState).toHaveBeenCalledWith(false, null, undefined, {
+        recordLastResult: false,
+        clearInspection: true,
+      })
     })
     expect(mocks.showExecutionLog).not.toHaveBeenCalled()
   })

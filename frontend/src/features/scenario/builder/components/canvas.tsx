@@ -283,7 +283,10 @@ export function Canvas() {
     if (isCurrentScenarioRunning) {
       try {
         await stopScenario();
-        syncEngineRunningState(false, null);
+        syncEngineRunningState(false, null, undefined, {
+          recordLastResult: false,
+          clearInspection: true,
+        });
       } catch (error) {
         toast.error(formatMessage(copy.errors.stopFailed, { error: String(error) }));
       }
@@ -302,7 +305,7 @@ export function Canvas() {
 
       await saveNow({ force: true });
       showExecutionLog();
-      reset();
+      reset({ clearInspection: false });
       await startScenario(currentScenarioId);
     } catch (error) {
       toast.error(formatMessage(copy.errors.startFailed, { error: String(error) }));

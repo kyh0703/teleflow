@@ -32,10 +32,11 @@ describe('execution-store', () => {
       callMessages: [],
       edgeAnimations: [],
       scenarioError: null,
+      lastRunResult: null,
     }));
   });
 
-  it('clears visual execution state when the scenario completes', () => {
+  it('returns to idle and preserves the last completed run summary when the scenario completes', () => {
     const { actions } = useExecutionStore.getState();
     actions.startListening();
 
@@ -80,10 +81,35 @@ describe('execution-store', () => {
     const next = useExecutionStore.getState();
     expect(next.status).toBe('idle');
     expect(next.activeScenarioId).toBeNull();
-    expect(next.nodeStates).toEqual({});
-    expect(next.instanceStates).toEqual({});
+    expect(next.nodeStates).toEqual({
+      'evt-1': {
+        nodeId: 'evt-1',
+        status: 'failed',
+        completedAt: 101,
+      },
+    });
+    expect(next.instanceStates).toEqual({
+      'sip-1': {
+        instanceId: 'sip-1',
+        phase: 'register',
+        status: 'completed',
+        completedAt: 102,
+      },
+    });
     expect(next.edgeAnimations).toEqual([]);
     expect(next.actionLogs).toHaveLength(1);
+    expect(next.lastRunResult).toMatchObject({
+      outcome: 'completed',
+      scenarioId: 'scenario-1',
+      finishedAt: 105,
+      nodeStates: {
+        'evt-1': {
+          nodeId: 'evt-1',
+          status: 'failed',
+          completedAt: 101,
+        },
+      },
+    });
   });
 
   it('clears timeline SIP messages when a new scenario starts', () => {
@@ -143,6 +169,28 @@ describe('execution-store', () => {
         },
       ],
       scenarioError: 'old failure',
+      lastRunResult: {
+        outcome: 'failed',
+        scenarioId: 'scenario-1',
+        finishedAt: 199,
+        failedNodeId: 'evt-old',
+        failureReason: 'old failure',
+        nodeStates: {
+          'evt-old': {
+            nodeId: 'evt-old',
+            status: 'failed',
+            completedAt: 198,
+          },
+        },
+        instanceStates: {},
+      },
+      nodeStates: {
+        'evt-old': {
+          nodeId: 'evt-old',
+          status: 'failed',
+          completedAt: 198,
+        },
+      },
     }));
 
     runtimeListeners.get(EXECUTION_EVENTS.STARTED)?.({
@@ -154,10 +202,30 @@ describe('execution-store', () => {
     expect(next.status).toBe('running');
     expect(next.activeScenarioId).toBe('scenario-2');
     expect(next.scenarioError).toBeNull();
+    expect(next.lastRunResult).toBeNull();
+    expect(next.nodeStates).toEqual({});
     expect(next.actionLogs).toHaveLength(1);
     expect(next.sipMessages).toEqual([]);
     expect(next.callMessages).toEqual([]);
     expect(next.registerMessages).toEqual([]);
+  });
+
+  it('ignores stale stopped sync results after a scenario start event', () => {
+    const { actions } = useExecutionStore.getState();
+    actions.startListening();
+    actions.reset({ clearInspection: false });
+    const staleEpoch = useExecutionStore.getState().engineSyncEpoch;
+
+    runtimeListeners.get(EXECUTION_EVENTS.STARTED)?.({
+      scenarioId: 'scenario-2',
+      timestamp: 200,
+    });
+    actions.syncEngineRunningState(false, 'scenario-2', staleEpoch);
+
+    const next = useExecutionStore.getState();
+    expect(next.status).toBe('running');
+    expect(next.activeScenarioId).toBe('scenario-2');
+    expect(next.lastRunResult).toBeNull();
   });
 
   it('preserves pre-start register traces when scenario started arrives after SIP trace collection', () => {
@@ -345,6 +413,57 @@ describe('execution-store', () => {
     });
     expect(next.edgeAnimations).toEqual([]);
     expect(next.scenarioError).toBe('boom');
+    expect(next.lastRunResult).toMatchObject({
+      outcome: 'failed',
+      scenarioId: 'scenario-1',
+      finishedAt: 103,
+      failedNodeId: 'evt-1',
+      failureReason: 'boom',
+      nodeStates: {
+        'evt-1': {
+          nodeId: 'evt-1',
+          status: 'failed',
+          startedAt: 100,
+          completedAt: 101,
+        },
+      },
+    });
+  });
+
+  it('ignores stale running sync results after a scenario failure', () => {
+    const { actions } = useExecutionStore.getState();
+    actions.startListening();
+    const staleEpoch = useExecutionStore.getState().engineSyncEpoch;
+
+    useExecutionStore.setState((state) => ({
+      ...state,
+      status: 'running',
+      activeScenarioId: 'scenario-1',
+      nodeStates: {
+        'evt-1': {
+          nodeId: 'evt-1',
+          status: 'failed',
+          startedAt: 100,
+          completedAt: 101,
+        },
+      },
+    }));
+
+    runtimeListeners.get(EXECUTION_EVENTS.FAILED)?.({
+      error: 'boom',
+      timestamp: 103,
+    });
+    actions.syncEngineRunningState(true, 'scenario-1', staleEpoch);
+
+    const next = useExecutionStore.getState();
+    expect(next.status).toBe('failed');
+    expect(next.activeScenarioId).toBeNull();
+    expect(next.scenarioError).toBe('boom');
+    expect(next.lastRunResult).toMatchObject({
+      outcome: 'failed',
+      failedNodeId: 'evt-1',
+      failureReason: 'boom',
+    });
   });
 
   it('clears visual execution state when the scenario stops', () => {
@@ -383,9 +502,70 @@ describe('execution-store', () => {
     expect(next.activeScenarioId).toBeNull();
     expect(next.nodeStates).toEqual({});
     expect(next.instanceStates).toEqual({});
+    expect(next.lastRunResult).toBeNull();
   });
 
-  it('clears visual execution state when engine sync reports that execution stopped', () => {
+  it('can clear logs for a start attempt without erasing the last failed run inspection state', () => {
+    const { actions } = useExecutionStore.getState();
+
+    useExecutionStore.setState((state) => ({
+      ...state,
+      status: 'failed',
+      nodeStates: {
+        'evt-1': {
+          nodeId: 'evt-1',
+          status: 'failed',
+          completedAt: 101,
+        },
+      },
+      actionLogs: [
+        {
+          id: 'log-1',
+          timestamp: 102,
+          nodeId: 'evt-1',
+          instanceId: 'inst-1',
+          message: 'failed',
+          level: 'error',
+          source: 'action',
+        },
+      ],
+      lastRunResult: {
+        outcome: 'failed',
+        scenarioId: 'scenario-1',
+        finishedAt: 103,
+        failedNodeId: 'evt-1',
+        failureReason: 'boom',
+        nodeStates: {
+          'evt-1': {
+            nodeId: 'evt-1',
+            status: 'failed',
+            completedAt: 101,
+          },
+        },
+        instanceStates: {},
+      },
+    }));
+
+    actions.reset({ clearInspection: false });
+
+    const next = useExecutionStore.getState();
+    expect(next.status).toBe('idle');
+    expect(next.actionLogs).toEqual([]);
+    expect(next.nodeStates).toEqual({
+      'evt-1': {
+        nodeId: 'evt-1',
+        status: 'failed',
+        completedAt: 101,
+      },
+    });
+    expect(next.lastRunResult).toMatchObject({
+      outcome: 'failed',
+      failedNodeId: 'evt-1',
+      failureReason: 'boom',
+    });
+  });
+
+  it('returns to idle and preserves a last run summary when engine sync reports that execution stopped', () => {
     const { actions } = useExecutionStore.getState();
 
     useExecutionStore.setState((state) => ({
@@ -415,9 +595,37 @@ describe('execution-store', () => {
     const next = useExecutionStore.getState();
     expect(next.status).toBe('idle');
     expect(next.activeScenarioId).toBeNull();
-    expect(next.nodeStates).toEqual({});
-    expect(next.instanceStates).toEqual({});
+    expect(next.nodeStates).toEqual({
+      'evt-3': {
+        nodeId: 'evt-3',
+        status: 'completed',
+        startedAt: 210,
+        completedAt: expect.any(Number),
+      },
+    });
+    expect(next.instanceStates).toEqual({
+      'sip-3': {
+        instanceId: 'sip-3',
+        phase: 'register',
+        status: 'completed',
+        startedAt: 205,
+        completedAt: expect.any(Number),
+      },
+    });
     expect(next.edgeAnimations).toEqual([]);
+    expect(next.lastRunResult).toMatchObject({
+      outcome: 'completed',
+      scenarioId: 'scenario-1',
+      nodeStates: {
+        'evt-3': {
+          nodeId: 'evt-3',
+          status: 'completed',
+          startedAt: 210,
+          completedAt: expect.any(Number),
+        },
+      },
+    });
+    expect(next.lastRunResult?.finishedAt).toEqual(expect.any(Number));
   });
 
   it('ignores stale running sync results after stop already reset the execution state', () => {
@@ -451,8 +659,23 @@ describe('execution-store', () => {
     const next = useExecutionStore.getState();
     expect(next.status).toBe('idle');
     expect(next.activeScenarioId).toBeNull();
-    expect(next.nodeStates).toEqual({});
-    expect(next.instanceStates).toEqual({});
+    expect(next.nodeStates).toEqual({
+      'evt-4': {
+        nodeId: 'evt-4',
+        status: 'completed',
+        startedAt: 220,
+        completedAt: expect.any(Number),
+      },
+    });
+    expect(next.instanceStates).toEqual({
+      'sip-4': {
+        instanceId: 'sip-4',
+        phase: 'register',
+        status: 'completed',
+        startedAt: 215,
+        completedAt: expect.any(Number),
+      },
+    });
   });
 
   it('accepts running sync results that match the current engine sync epoch', () => {
