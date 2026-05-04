@@ -216,6 +216,14 @@ func TestExecuteIncomingSkipsUnexpectedCallerUntilMatchArrives(t *testing.T) {
 			foundIgnoreLog = true
 		}
 		if strings.Contains(message, "Incoming event received from 4605 (callID: filtered-call)") {
+			sipMsg, _ := event.Data["sipMessage"].(map[string]interface{})
+			if sipMsg["messageType"] != "request" ||
+				sipMsg["method"] != "INVITE" ||
+				sipMsg["callId"] != "incoming-match" ||
+				sipMsg["from"] != "4605" ||
+				sipMsg["to"] != "4603" {
+				t.Fatalf("unexpected Incoming SIP request payload: %#v", sipMsg)
+			}
 			foundSuccessLog = true
 		}
 	}
