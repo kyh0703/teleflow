@@ -172,6 +172,15 @@ func WithInboundResponseSIPMessage(session *diago.DialogServerSession, responseC
 	}
 }
 
+func WithInboundInviteSIPMessage(session *diago.DialogServerSession) ActionLogOption {
+	return func(data map[string]interface{}) {
+		if session == nil || session.InviteRequest == nil {
+			return
+		}
+		WithSIPTraceMessage("received", session.InviteRequest)(data)
+	}
+}
+
 type inboundAnswerExecutor interface {
 	answerWithRemoteOffer(opts diago.AnswerOptions) error
 	answerWithoutRemoteOffer(opts diago.AnswerOptions) error
@@ -1174,7 +1183,13 @@ func (ex *Executor) executeIncoming(ctx context.Context, instanceID string, node
 			ex.sessions.StoreDialog(instanceID, callID, inDialog)
 
 			// 성공 로그 (SIP 메시지 상세 정보 포함)
-			ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Incoming event received from %s (callID: %s)", fromUser, callID), "info")
+			ex.emitNodeActionLog(
+				node,
+				instanceID,
+				fmt.Sprintf("Incoming event received from %s (callID: %s)", fromUser, callID),
+				"info",
+				WithInboundInviteSIPMessage(inDialog),
+			)
 			return nil
 		case <-ctx.Done():
 			// 타임아웃
