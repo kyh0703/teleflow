@@ -283,7 +283,7 @@ describe('NodeShell side handles', () => {
     expect(screen.getByTestId('node-shell-header')).toHaveClass('border-b');
   });
 
-  it('keeps the running ring without rendering a Running badge', () => {
+  it('makes running nodes visibly active without changing layout handles', () => {
     deleteSelected.mockReset();
     storeState.connection.inProgress = false;
     storeState.connection.fromNode = null;
@@ -297,8 +297,16 @@ describe('NodeShell side handles', () => {
       />
     );
 
-    expect(screen.getByTestId('node-shell')).toHaveClass('ring-[#d2d2d7]');
-    expect(screen.queryByText('Running')).not.toBeInTheDocument();
+    expect(screen.getByTestId('node-shell')).toHaveAttribute('data-execution-status', 'running');
+    expect(screen.getByTestId('node-shell')).toHaveClass(
+      'border-primary/80',
+      'ring-4',
+      'ring-primary/25'
+    );
+    expect(screen.getByTestId('node-running-pulse')).toHaveClass('animate-pulse', 'border-primary/60');
+    expect(screen.getByText('Active')).toBeInTheDocument();
+    expect(screen.getByTestId('target-target')).toHaveAttribute('data-connectable', 'true');
+    expect(screen.getByTestId('source-source')).toHaveAttribute('data-connectable', 'true');
   });
 
   it('keeps non-running status badges intact', () => {
