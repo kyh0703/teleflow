@@ -9,10 +9,14 @@ import {
 import { validateScenario, type ValidationError } from '../lib/validation';
 import { usePbxInstances } from '@/features/settings/store/app-settings-store';
 import { START_SOURCE_TITLE } from '../types/scenario';
+import { formatMessage } from '@/lib/i18n/messages';
+import { useI18n } from '@/lib/i18n/provider';
 
 export function useValidation() {
   const nodes = useFlowEditorNodes();
   const edges = useFlowEditorEdges();
+  const { messages } = useI18n();
+  const copy = messages.flowEditor.validation;
   const pbxInstances = usePbxInstances();
   const validationErrors = useFlowEditorValidationErrors();
   const { setValidationErrors } = useFlowEditorActions();
@@ -35,8 +39,8 @@ export function useValidation() {
     const errors = validate();
 
     if (errors.length === 0) {
-      toast.success('Validation passed', {
-        description: 'Scenario is valid and ready to execute',
+      toast.success(copy.passedTitle, {
+        description: copy.passedDescription,
       });
       return true;
     }
@@ -61,22 +65,30 @@ export function useValidation() {
 
       switch (type) {
         case 'cycle':
-          title = 'Cycle detected';
-          description = `${count} node${count > 1 ? 's are' : ' is'} part of a cycle`;
+          title = copy.cycleTitle;
+          description = count === 1
+            ? copy.cycleDescriptionOne
+            : formatMessage(copy.cycleDescriptionMany, { count });
           break;
         case 'isolated':
-          title = 'Isolated nodes';
-          description = `${count} node${count > 1 ? 's are' : ' is'} not connected to a ${START_SOURCE_TITLE}`;
+          title = copy.isolatedTitle;
+          description = formatMessage(
+            count === 1 ? copy.isolatedDescriptionOne : copy.isolatedDescriptionMany,
+            { count, startSource: START_SOURCE_TITLE }
+          );
           break;
         case 'instance-assignment':
-          title = `Missing ${START_SOURCE_TITLE} assignment`;
-          description = `${count} node${count > 1 ? 's need' : ' needs'} to be assigned to a ${START_SOURCE_TITLE}`;
+          title = formatMessage(copy.instanceAssignmentTitle, { startSource: START_SOURCE_TITLE });
+          description = formatMessage(
+            count === 1 ? copy.instanceAssignmentDescriptionOne : copy.instanceAssignmentDescriptionMany,
+            { count, startSource: START_SOURCE_TITLE }
+          );
           break;
         case 'required-field':
-          title = 'Required fields missing';
+          title = copy.requiredFieldsTitle;
           description = count === 1
             ? typeErrors[0].message
-            : `${count} nodes have missing required fields. First: ${typeErrors[0].message}`;
+            : formatMessage(copy.requiredFieldsMultiple, { count, firstMessage: typeErrors[0].message });
           break;
       }
 

@@ -30,6 +30,7 @@ import { usePbxInstances, type PbxInstanceSettings } from '@/features/settings/s
 import { validateScenario, type ValidationError } from '../builder/lib/validation';
 import { normalizeLocalEndpointNodes } from '../builder/lib/local-endpoint';
 import { useWorkspacePanelActions, useWorkspaceLastOpenedScenarioId } from '@/layouts/store/workspace-panel-store';
+import { useI18n } from '@/lib/i18n/provider';
 import { toast } from 'sonner';
 
 type ScenarioSortMode =
@@ -41,15 +42,6 @@ type ScenarioSortMode =
   | 'created-asc';
 
 const DEFAULT_SCENARIO_SORT_MODE: ScenarioSortMode = 'updated-desc';
-
-const SCENARIO_SORT_OPTIONS: Array<{ value: ScenarioSortMode; label: string }> = [
-  { value: 'name-asc', label: 'Name (A-Z)' },
-  { value: 'name-desc', label: 'Name (Z-A)' },
-  { value: 'updated-desc', label: 'Updated (Newest)' },
-  { value: 'updated-asc', label: 'Updated (Oldest)' },
-  { value: 'created-desc', label: 'Created (Newest)' },
-  { value: 'created-asc', label: 'Created (Oldest)' },
-];
 
 function getStringValue(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
@@ -133,6 +125,8 @@ export function ScenarioTree() {
   const navigate = useNavigate();
   const persistFlowSession = usePersistFlowSession();
   const pbxInstances = usePbxInstances();
+  const { messages } = useI18n();
+  const copy = messages.scenarioTree;
   const { startScenario, stopScenario } = useEngineApi();
   const [scenarios, setScenarios] = useState<ScenarioListItem[]>([]);
   const [sortMode, setSortMode] = useState<ScenarioSortMode>(DEFAULT_SCENARIO_SORT_MODE);
@@ -176,10 +170,10 @@ export function ScenarioTree() {
 
   const handleNewScenario = async () => {
     const name = await showTextInputModal({
-      title: 'Create Scenario',
-      description: '새 시나리오 이름을 입력하세요.',
-      placeholder: 'Scenario name',
-      confirmLabel: 'Create',
+      title: copy.createModal.title,
+      description: copy.createModal.description,
+      placeholder: copy.createModal.placeholder,
+      confirmLabel: copy.createModal.confirmLabel,
     });
     if (!name) {
       return;
@@ -195,7 +189,7 @@ export function ScenarioTree() {
       await loadScenarios();
       await navigateToScenario(newScenario);
     } catch (error) {
-      toast.error('Failed to create scenario: ' + String(error));
+      toast.error(formatCopy(copy.errors.createFailed, { error: String(error) }));
     }
   };
 
@@ -212,17 +206,17 @@ export function ScenarioTree() {
 
       await navigateToScenario(scenario);
     } catch (error) {
-      toast.error('Failed to load scenario: ' + String(error));
+      toast.error(formatCopy(copy.errors.loadFailed, { error: String(error) }));
     }
   };
 
   const handleRename = async (scenario: ScenarioListItem, event: React.MouseEvent) => {
     event.stopPropagation();
     const newName = await showTextInputModal({
-      title: 'Rename Scenario',
-      description: '시나리오 이름을 수정하세요.',
+      title: copy.renameModal.title,
+      description: copy.renameModal.description,
       defaultValue: scenario.name,
-      confirmLabel: 'Rename',
+      confirmLabel: copy.renameModal.confirmLabel,
     });
     if (!newName) {
       return;
@@ -244,14 +238,14 @@ export function ScenarioTree() {
         setLastOpenedScenario(scenario.id, newName);
       }
     } catch (error) {
-      toast.error('Failed to rename scenario: ' + String(error));
+      toast.error(formatCopy(copy.errors.renameFailed, { error: String(error) }));
     }
   };
 
   const handleDelete = async (scenario: ScenarioListItem, event: React.MouseEvent) => {
     event.stopPropagation();
     const shouldDelete = await showConfirmModal(
-      `"${scenario.name}" 시나리오를 삭제할까요?\n이 작업은 되돌릴 수 없습니다.`
+      formatCopy(copy.deleteConfirm, { name: scenario.name })
     );
     if (!shouldDelete) {
       return;
@@ -272,7 +266,7 @@ export function ScenarioTree() {
 
       await loadScenarios();
     } catch (error) {
-      toast.error('Failed to delete scenario: ' + String(error));
+      toast.error(formatCopy(copy.errors.deleteFailed, { error: String(error) }));
     }
   };
 
@@ -303,7 +297,7 @@ export function ScenarioTree() {
         const targetScenario = await api.loadScenario(scenario.id);
         const prepared = snapshotPbxForScenarioRun(targetScenario.flow_data, pbxInstances);
         if (prepared.errors.length > 0) {
-          toast.error('Required fields missing', {
+          toast.error(copy.errors.requiredFieldsMissing, {
             description: prepared.errors[0].message,
           });
           return;
@@ -316,13 +310,16 @@ export function ScenarioTree() {
       await startScenario(scenario.id);
     } catch (error) {
       toast.error(
-        `${isRunningThisScenario ? 'Failed to stop scenario' : 'Failed to run scenario'}: ${String(error)}`
+        formatCopy(isRunningThisScenario ? copy.errors.stopFailed : copy.errors.runFailed, {
+          error: String(error),
+        })
       );
     }
   };
 
   const sortedScenarios = sortScenarios(scenarios, sortMode);
-  const activeSortLabel = getScenarioSortLabel(sortMode);
+  const scenarioSortOptions = getScenarioSortOptions(copy.sortOptions);
+  const activeSortLabel = getScenarioSortLabel(sortMode, scenarioSortOptions);
 
   return (
     <div className="flex h-full flex-col bg-[#f5f5f7] dark:bg-[#1d1d1f]">
@@ -332,8 +329,8 @@ export function ScenarioTree() {
             type="button"
             onClick={handleNewScenario}
             className={cnScenarioHeaderActionButton(false)}
-            title="New Scenario"
-            aria-label="New Scenario"
+            title={copy.createLabel}
+            aria-label={copy.createLabel}
           >
             <SquarePen size={15} aria-hidden="true" />
           </button>
@@ -342,8 +339,8 @@ export function ScenarioTree() {
               <button
                 type="button"
                 className={cnScenarioHeaderActionButton(sortMode !== DEFAULT_SCENARIO_SORT_MODE)}
-                title={`Sort scenarios (${activeSortLabel})`}
-                aria-label="Sort scenarios"
+                title={formatCopy(copy.sortTitle, { mode: activeSortLabel })}
+                aria-label={copy.sortLabel}
               >
                 <ArrowUpDown size={15} aria-hidden="true" />
               </button>
@@ -355,7 +352,7 @@ export function ScenarioTree() {
                   setSortMode(value as ScenarioSortMode);
                 }}
               >
-                {SCENARIO_SORT_OPTIONS.map((option) => (
+                {scenarioSortOptions.map((option) => (
                   <DropdownMenuRadioItem key={option.value} value={option.value}>
                     {option.label}
                   </DropdownMenuRadioItem>
@@ -368,9 +365,9 @@ export function ScenarioTree() {
 
       <div className="flex-1 overflow-y-auto px-1.5 py-2">
         {loading ? (
-          <div className="rounded-lg border border-dashed border-border bg-card p-3 text-xs text-muted-foreground">Loading...</div>
+          <div className="rounded-lg border border-dashed border-border bg-card p-3 text-xs text-muted-foreground">{copy.loading}</div>
         ) : scenarios.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border bg-card p-3 text-xs text-muted-foreground">No scenarios yet</div>
+          <div className="rounded-lg border border-dashed border-border bg-card p-3 text-xs text-muted-foreground">{copy.emptyState}</div>
         ) : (
           <div className="flex flex-col">
             {sortedScenarios.map((scenario) => {
@@ -395,15 +392,15 @@ export function ScenarioTree() {
                       {isActive ? (
                         <span
                           className="flex h-3 w-3 flex-shrink-0 items-center justify-center text-[var(--accent-text)]"
-                          aria-label="Current scenario"
-                          title="Current scenario"
+                          aria-label={copy.currentScenario}
+                          title={copy.currentScenario}
                         >
                           <ChevronRight size={10} strokeWidth={2.4} aria-hidden="true" />
                         </span>
                       ) : null}
                       <span
-                        aria-label={`Save status: ${getScenarioSaveStatusLabel(saveStatus)}`}
-                        title={`Save status: ${getScenarioSaveStatusLabel(saveStatus)}`}
+                        aria-label={formatCopy(copy.saveStatus, { status: getScenarioSaveStatusLabel(saveStatus, copy.saveStatuses) })}
+                        title={formatCopy(copy.saveStatus, { status: getScenarioSaveStatusLabel(saveStatus, copy.saveStatuses) })}
                         className={cnScenarioSaveStatusDot(saveStatus)}
                         data-save-status={saveStatus}
                       />
@@ -422,7 +419,7 @@ export function ScenarioTree() {
                         void handleRunScenario(scenario, e);
                       }}
                       className="rounded-lg p-1 transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
-                      title={isRunningThisScenario ? 'Stop scenario' : 'Run scenario'}
+                      title={isRunningThisScenario ? copy.actions.stop : copy.actions.run}
                       disabled={isAnotherScenarioRunning}
                     >
                       {isRunningThisScenario ? (
@@ -438,7 +435,7 @@ export function ScenarioTree() {
                         void handleRename(scenario, e);
                       }}
                       className="rounded-lg p-1 transition-colors hover:bg-secondary"
-                      title="Rename"
+                      title={copy.actions.rename}
                     >
                       <Pencil size={12} className="text-muted-foreground" />
                     </button>
@@ -447,7 +444,7 @@ export function ScenarioTree() {
                         void handleDelete(scenario, e);
                       }}
                       className="rounded-lg p-1 transition-colors hover:bg-secondary"
-                      title="Delete"
+                      title={copy.actions.delete}
                     >
                       <Trash2 size={12} className="text-destructive" />
                     </button>
@@ -492,20 +489,44 @@ function cnScenarioSaveStatusDot(saveStatus: ScenarioSaveStatus) {
   return 'h-1.5 w-1.5 flex-shrink-0 rounded-full bg-primary';
 }
 
-function getScenarioSaveStatusLabel(saveStatus: ScenarioSaveStatus) {
+function getScenarioSaveStatusLabel(
+  saveStatus: ScenarioSaveStatus,
+  labels: Record<'modified' | 'saving' | 'saved', string>
+) {
   if (saveStatus === 'modified') {
-    return 'unsaved changes';
+    return labels.modified;
   }
 
   if (saveStatus === 'saving') {
-    return 'saving';
+    return labels.saving;
   }
 
-  return 'saved';
+  return labels.saved;
 }
 
-function getScenarioSortLabel(sortMode: ScenarioSortMode) {
-  return SCENARIO_SORT_OPTIONS.find((option) => option.value === sortMode)?.label ?? 'Updated (Newest)';
+function getScenarioSortOptions(labels: Record<'nameAsc' | 'nameDesc' | 'updatedDesc' | 'updatedAsc' | 'createdDesc' | 'createdAsc', string>) {
+  return [
+    { value: 'name-asc' as const, label: labels.nameAsc },
+    { value: 'name-desc' as const, label: labels.nameDesc },
+    { value: 'updated-desc' as const, label: labels.updatedDesc },
+    { value: 'updated-asc' as const, label: labels.updatedAsc },
+    { value: 'created-desc' as const, label: labels.createdDesc },
+    { value: 'created-asc' as const, label: labels.createdAsc },
+  ] satisfies Array<{ value: ScenarioSortMode; label: string }>;
+}
+
+function getScenarioSortLabel(
+  sortMode: ScenarioSortMode,
+  options: Array<{ value: ScenarioSortMode; label: string }>
+) {
+  return options.find((option) => option.value === sortMode)?.label ?? options[2]?.label ?? '';
+}
+
+function formatCopy(template: string, values: Record<string, string>) {
+  return Object.entries(values).reduce(
+    (message, [key, value]) => message.replaceAll(`{${key}}`, value),
+    template
+  );
 }
 
 function sortScenarios(scenarios: ScenarioListItem[], sortMode: ScenarioSortMode) {

@@ -3,6 +3,7 @@ import type { ComponentType } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import appLogo from '@/assets/images/logo-universal.png';
+import { useI18n } from '@/lib/i18n/provider';
 import { cn } from '@/lib/utils';
 import { usePersistFlowSession } from '@/features/scenario/hooks/use-persist-flow-session';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
@@ -44,6 +45,8 @@ function AppActionButton({
 }
 
 export function AppSidebar() {
+  const { messages } = useI18n();
+  const copy = messages.appSidebar;
   const location = useLocation();
   const navigate = useNavigate();
   const persistFlowSession = usePersistFlowSession();
@@ -70,7 +73,7 @@ export function AppSidebar() {
     try {
       await navigate({ to });
     } catch (error) {
-      toast.error(`Failed to navigate: ${String(error)}`);
+      toast.error(copy.navigateFailed.replace('{error}', String(error)));
     }
   };
 
@@ -123,8 +126,8 @@ export function AppSidebar() {
           onClick={() => {
             void handleNavigate('/flow');
           }}
-          title="TeleFlow Home"
-          aria-label="TeleFlow Home"
+          title={copy.home}
+          aria-label={copy.home}
           className="flex h-8 w-8 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 dark:focus-visible:ring-white/60"
         >
           <img
@@ -137,7 +140,7 @@ export function AppSidebar() {
       </div>
       <nav className="mt-1 flex flex-col gap-1.5">
         <AppActionButton
-          label="Tree"
+          label={copy.tree}
           icon={FolderTree}
           isActive={isScenarioPanelActive}
           onClick={() => {
@@ -145,7 +148,7 @@ export function AppSidebar() {
           }}
         />
         <AppActionButton
-          label="Components"
+          label={copy.components}
           icon={Component}
           isActive={isPalettePanelActive}
           onClick={() => {
@@ -156,13 +159,13 @@ export function AppSidebar() {
 
       <div className="mt-auto flex flex-col items-center gap-1.5">
         <AppActionButton
-          label="Console"
+          label={copy.console}
           icon={SquareTerminal}
           isActive={isConsoleOpen}
           onClick={toggleConsole}
         />
         <AppActionButton
-          label="Settings"
+          label={copy.settings}
           icon={Settings}
           isActive={location.pathname.startsWith('/settings')}
           onClick={() => {

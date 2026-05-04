@@ -1,6 +1,22 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NodePalette } from './node-palette'
+
+const mocks = vi.hoisted(() => ({
+  locale: 'en' as 'en' | 'ko',
+}))
+
+vi.mock('@/lib/i18n/provider', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/i18n/messages')>('@/lib/i18n/messages')
+
+  return {
+    useI18n: () => ({
+      locale: mocks.locale,
+      setLocale: vi.fn(),
+      messages: actual.getTranslations(mocks.locale),
+    }),
+  }
+})
 
 function createDragEvent() {
   const store = new Map<string, string>()
@@ -17,6 +33,10 @@ function createDragEvent() {
 }
 
 describe('NodePalette drag and drop', () => {
+  beforeEach(() => {
+    mocks.locale = 'en'
+  })
+
   it('uses the React Flow dataTransfer payload without requiring a provider', () => {
     render(<NodePalette />)
 
@@ -81,5 +101,15 @@ describe('NodePalette drag and drop', () => {
     render(<NodePalette />)
 
     expect(screen.getByText('Ringing')).toBeInTheDocument()
+  })
+
+  it('uses Korean section labels while preserving domain item labels', () => {
+    mocks.locale = 'ko'
+
+    render(<NodePalette />)
+
+    expect(screen.getByRole('group', { name: '인스턴스 items' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '명령' })).toBeInTheDocument()
+    expect(screen.getByText('MakeCall')).toBeInTheDocument()
   })
 })

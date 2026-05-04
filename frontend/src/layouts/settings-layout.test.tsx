@@ -69,6 +69,12 @@ vi.mock('@/lib/i18n/provider', () => ({
             ? 'Select a settings category on the left.'
             : '왼쪽에서 설정 카테고리를 선택해 주세요.',
       },
+      flowConsole: {
+        tabs: {
+          log: mocks.locale === 'en' ? 'Log' : '로그',
+          timeline: mocks.locale === 'en' ? 'Timeline' : '타임라인',
+        },
+      },
     },
   }),
 }))

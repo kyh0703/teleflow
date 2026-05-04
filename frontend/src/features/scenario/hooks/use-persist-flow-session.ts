@@ -5,6 +5,8 @@ import { validateScenario } from '../builder/lib/validation';
 import { useCurrentFlowScenario } from './use-current-flow-scenario';
 import { useScenarioIsDirty } from '../store/scenario-store';
 import { usePbxInstances } from '@/features/settings/store/app-settings-store';
+import { formatMessage } from '@/lib/i18n/messages';
+import { useI18n } from '@/lib/i18n/provider';
 
 interface PersistFlowSessionOptions {
   force?: boolean;
@@ -21,6 +23,8 @@ function getErrorMessage(error: unknown) {
 
 export function usePersistFlowSession() {
   const { scenarioId } = useCurrentFlowScenario();
+  const { messages } = useI18n();
+  const copy = messages.flowEditor;
   const isDirty = useScenarioIsDirty();
   const flowEditorContext = useOptionalFlowEditorContext();
   const pbxInstances = usePbxInstances();
@@ -31,7 +35,7 @@ export function usePersistFlowSession() {
     }
 
     if (!flowEditorContext) {
-      toast.error('Unable to save the current scenario before leaving the editor.');
+      toast.error(copy.unableToSaveBeforeLeave);
       return false;
     }
 
@@ -40,7 +44,7 @@ export function usePersistFlowSession() {
       flowEditorContext.actions.setValidationErrors(errors);
 
       if (errors.length > 0) {
-        toast.error('Required fields missing', {
+        toast.error(copy.validation.requiredFieldsTitle, {
           description: errors[0].message,
         });
         return false;
@@ -51,8 +55,8 @@ export function usePersistFlowSession() {
       await flowEditorContext.actions.saveNow({ force: options.force });
       return true;
     } catch (error) {
-      toast.error(`Failed to save current scenario: ${getErrorMessage(error)}`);
+      toast.error(formatMessage(copy.errors.saveCurrentFailed, { error: getErrorMessage(error) }));
       return false;
     }
-  }, [flowEditorContext, isDirty, pbxInstances, scenarioId]);
+  }, [copy, flowEditorContext, isDirty, pbxInstances, scenarioId]);
 }

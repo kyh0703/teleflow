@@ -1,9 +1,29 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { CanvasToolbar } from './canvas-toolbar'
 
+const mocks = vi.hoisted(() => ({
+  locale: 'en' as 'en' | 'ko',
+}))
+
+vi.mock('@/lib/i18n/provider', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/i18n/messages')>('@/lib/i18n/messages')
+
+  return {
+    useI18n: () => ({
+      locale: mocks.locale,
+      setLocale: vi.fn(),
+      messages: actual.getTranslations(mocks.locale),
+    }),
+  }
+})
+
 describe('CanvasToolbar', () => {
+  beforeEach(() => {
+    mocks.locale = 'en'
+  })
+
   it('renders icon-only controls with accessible labels', () => {
     render(
       <CanvasToolbar
@@ -132,5 +152,26 @@ describe('CanvasToolbar', () => {
       'title',
       'Save scenario (Ctrl+S) • saved',
     )
+  })
+
+  it('uses Korean labels and save status metadata when Korean locale is selected', () => {
+    mocks.locale = 'ko'
+
+    render(
+      <CanvasToolbar
+        canSave
+        canRun
+        isRunning={false}
+        onSave={vi.fn()}
+        onRunToggle={vi.fn()}
+        saveStatus="modified"
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: '시나리오 저장' })).toHaveAttribute(
+      'title',
+      '시나리오 저장 (Ctrl+S) • 저장되지 않은 변경',
+    )
+    expect(screen.getByRole('button', { name: '현재 시나리오 실행' })).toBeInTheDocument()
   })
 })

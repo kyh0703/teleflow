@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { useFlowEditorActions } from '../store/flow-editor-context';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
+import { formatMessage } from '@/lib/i18n/messages';
+import { useI18n } from '@/lib/i18n/provider';
 import { useCopyPaste } from './use-copy-paste';
 import { useDelete } from './use-delete';
 import { useSelect } from './use-select';
@@ -18,6 +20,8 @@ function isEditableTarget(target: EventTarget | null): boolean {
 
 export function useKeyBinding() {
   const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
+  const { messages } = useI18n();
+  const editorCopy = messages.flowEditor;
   const { saveNow, undo, redo, setSelectedNode } = useFlowEditorActions();
   const { validateAndNotify } = useValidation();
   const { selectAll } = useSelect();
@@ -42,7 +46,7 @@ export function useKeyBinding() {
         event.preventDefault();
 
         if (!currentScenarioId) {
-          toast.error('Create or select a scenario first');
+          toast.error(editorCopy.createOrSelectScenarioFirst);
           return;
         }
 
@@ -50,9 +54,9 @@ export function useKeyBinding() {
 
         try {
           await saveNow();
-          toast.success('Scenario saved successfully');
+          toast.success(editorCopy.saveSuccess);
         } catch (error) {
-          toast.error('Failed to save scenario: ' + error);
+          toast.error(formatMessage(editorCopy.errors.saveFailed, { error: String(error) }));
         }
 
         return;
@@ -89,6 +93,7 @@ export function useKeyBinding() {
     canDelete,
     currentScenarioId,
     deleteSelected,
+    editorCopy,
     redo,
     saveNow,
     undo,

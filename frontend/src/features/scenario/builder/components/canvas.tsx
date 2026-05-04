@@ -32,6 +32,8 @@ import {
 } from '@/features/execution/store/execution-store';
 import { useEngineApi } from '@/features/execution/hooks/use-engine-api';
 import { useEngineRunningSync } from '@/features/execution/hooks/use-engine-running-sync';
+import { formatMessage } from '@/lib/i18n/messages';
+import { useI18n } from '@/lib/i18n/provider';
 import { useKeyBinding } from '../hooks/use-key-binding';
 import { useSelect } from '../hooks/use-select';
 import { useValidation } from '../hooks/use-validation';
@@ -51,6 +53,8 @@ import { applyEventTimeoutDefault } from '../lib/event-defaults';
 export function Canvas() {
   const { screenToFlowPosition } = useReactFlow();
   const { resolvedTheme } = useTheme();
+  const { messages } = useI18n();
+  const copy = messages.flowEditor;
   const shortcutTargetRef = useRef<HTMLDivElement>(null);
   const { selectNode } = useSelect();
   const { validateAndNotify } = useValidation();
@@ -256,15 +260,15 @@ export function Canvas() {
 
   const handleSave = async () => {
     if (!currentScenarioId) {
-      toast.error('No scenario selected. Create or select a scenario first.');
+      toast.error(copy.noScenarioSelected);
       return;
     }
 
     try {
       await saveNow();
-      toast.success('Scenario saved successfully');
+      toast.success(copy.saveSuccess);
     } catch (error) {
-      toast.error('Failed to save scenario: ' + error);
+      toast.error(formatMessage(copy.errors.saveFailed, { error: String(error) }));
     }
   };
 
@@ -281,13 +285,13 @@ export function Canvas() {
         await stopScenario();
         syncEngineRunningState(false, null);
       } catch (error) {
-        toast.error('Failed to stop scenario: ' + error);
+        toast.error(formatMessage(copy.errors.stopFailed, { error: String(error) }));
       }
       return;
     }
 
     if (!currentScenarioId) {
-      toast.error('No scenario selected. Create or select a scenario first.');
+      toast.error(copy.noScenarioSelected);
       return;
     }
 
@@ -301,7 +305,7 @@ export function Canvas() {
       reset();
       await startScenario(currentScenarioId);
     } catch (error) {
-      toast.error('Failed to start scenario: ' + error);
+      toast.error(formatMessage(copy.errors.startFailed, { error: String(error) }));
     }
   };
 

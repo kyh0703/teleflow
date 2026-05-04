@@ -1,6 +1,7 @@
 import { Play, Save, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/lib/i18n/provider';
 import type { ScenarioSaveStatus } from '@/features/scenario/store/scenario-store';
 
 interface CanvasToolbarProps {
@@ -33,16 +34,19 @@ function getSaveButtonTone(canSave: boolean, saveStatus: ScenarioSaveStatus) {
   return 'border-[#d2d2d7] bg-[#fafafc] text-[#1d1d1f] hover:bg-[#ededf2] dark:border-white/14 dark:bg-[#2a2a2d] dark:text-white dark:hover:bg-[#303033]';
 }
 
-function getSaveStatusLabel(saveStatus: ScenarioSaveStatus) {
+function getSaveStatusLabel(
+  saveStatus: ScenarioSaveStatus,
+  labels: Record<'modified' | 'saving' | 'saved', string>
+) {
   if (saveStatus === 'modified') {
-    return 'unsaved changes';
+    return labels.modified;
   }
 
   if (saveStatus === 'saving') {
-    return 'saving';
+    return labels.saving;
   }
 
-  return 'saved';
+  return labels.saved;
 }
 
 function getRunButtonTone(canRun: boolean, isRunning: boolean) {
@@ -65,7 +69,9 @@ export function CanvasToolbar({
   onRunToggle,
   saveStatus,
 }: CanvasToolbarProps) {
-  const saveStatusLabel = getSaveStatusLabel(saveStatus);
+  const { messages } = useI18n();
+  const copy = messages.canvasToolbar;
+  const saveStatusLabel = getSaveStatusLabel(saveStatus, copy.saveStatuses);
 
   return (
     <div className="flex items-center gap-1.5">
@@ -76,8 +82,8 @@ export function CanvasToolbar({
         className={cn('group', toolbarButtonChrome, getSaveButtonTone(canSave, saveStatus))}
         onClick={onSave}
         disabled={!canSave}
-        title={`Save scenario (Ctrl+S) • ${saveStatusLabel}`}
-        aria-label="Save scenario"
+        title={copy.saveTitle.replace('{status}', saveStatusLabel)}
+        aria-label={copy.saveLabel}
         data-save-status={saveStatus}
       >
         <Save className={cn(toolbarIconMotion, saveStatus === 'saving' ? 'animate-pulse' : '')} />
@@ -89,8 +95,8 @@ export function CanvasToolbar({
         className={cn('group', toolbarButtonChrome, getRunButtonTone(canRun, isRunning))}
         onClick={onRunToggle}
         disabled={!canRun}
-        title={isRunning ? 'Stop current scenario' : 'Run current scenario'}
-        aria-label={isRunning ? 'Stop current scenario' : 'Run current scenario'}
+        title={isRunning ? copy.stopLabel : copy.runLabel}
+        aria-label={isRunning ? copy.stopLabel : copy.runLabel}
       >
         {isRunning ? <Square className={toolbarIconMotion} /> : <Play className={toolbarIconMotion} />}
       </Button>
