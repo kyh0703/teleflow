@@ -20,6 +20,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
+import { useI18n } from '@/lib/i18n/provider';
 import { formatEventLabel } from '../lib/event-label';
 import { NODE_CATEGORY_THEMES } from '../lib/node-category-theme';
 import { START_NODE_TITLE, START_POOL_TITLE } from '../types/scenario';
@@ -82,13 +83,15 @@ function Section({ title, children, defaultOpen = true, titleClass }: SectionPro
 }
 
 export function NodePalette() {
+  const { messages } = useI18n();
+  const copy = messages.nodePalette;
   const instanceTheme = NODE_CATEGORY_THEMES.sipInstance;
   const commandTheme = NODE_CATEGORY_THEMES.command;
   const eventTheme = NODE_CATEGORY_THEMES.event;
 
   return (
     <div className="space-y-4 rounded-lg border border-border bg-[#f5f5f7] p-3 backdrop-blur-sm dark:bg-[#1d1d1f]">
-      <Section title="Instances" titleClass={instanceTheme.paletteTitleClass}>
+      <Section title={copy.sections.instances} titleClass={instanceTheme.paletteTitleClass}>
         <PaletteItem
           type="sipInstance"
           label={START_NODE_TITLE}
@@ -105,7 +108,7 @@ export function NodePalette() {
 
       <Separator className="bg-border/70" />
 
-      <Section title="Commands" titleClass={commandTheme.paletteTitleClass}>
+      <Section title={copy.sections.commands} titleClass={commandTheme.paletteTitleClass}>
         <PaletteItem
           type="command-MakeCall"
           label="MakeCall"
@@ -176,7 +179,7 @@ export function NodePalette() {
 
       <Separator className="bg-border/70" />
 
-      <Section title="Events" titleClass={eventTheme.paletteTitleClass}>
+      <Section title={copy.sections.events} titleClass={eventTheme.paletteTitleClass}>
         <PaletteItem
           type="event-Incoming"
           label={formatEventLabel('Incoming')}

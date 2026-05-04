@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   isDirty: false,
   saveNow: vi.fn<(...args: any[]) => Promise<void>>(),
   leftPanel: 'scenario' as 'scenario' | 'palette' | 'closed',
+  locale: 'en' as 'en' | 'ko',
 }))
 
 vi.mock('@tanstack/react-router', () => ({
@@ -69,6 +70,18 @@ vi.mock('../../bindings/teleflow/internal/binding/updatebinding', () => ({
   GetAppVersion: vi.fn().mockResolvedValue(''),
 }))
 
+vi.mock('@/lib/i18n/provider', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/i18n/messages')>('@/lib/i18n/messages')
+
+  return {
+    useI18n: () => ({
+      locale: mocks.locale,
+      setLocale: vi.fn(),
+      messages: actual.getTranslations(mocks.locale),
+    }),
+  }
+})
+
 describe('AppSidebar flow persistence guard', () => {
   afterEach(() => {
     document.body.innerHTML = ''
@@ -80,6 +93,7 @@ describe('AppSidebar flow persistence guard', () => {
     mocks.saveNow.mockReset()
     mocks.saveNow.mockResolvedValue(undefined)
     mocks.leftPanel = 'scenario'
+    mocks.locale = 'en'
     mocks.toggleConsole.mockReset()
     mocks.toggleLeftPanel.mockReset()
     mocks.setLeftPanel.mockReset()

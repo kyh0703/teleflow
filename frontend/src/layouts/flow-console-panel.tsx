@@ -1,5 +1,6 @@
 import { ExecutionLog } from '@/features/execution/components/execution-log';
 import { ExecutionTimeline } from '@/features/execution/components/execution-timeline';
+import { useI18n } from '@/lib/i18n/provider';
 import {
   ResizableHandle,
   ResizablePanel,
@@ -12,6 +13,8 @@ import {
 } from './store/workspace-panel-store';
 
 export function FlowConsolePanel({ children }: { children: React.ReactNode }) {
+  const { messages } = useI18n();
+  const copy = messages.flowConsole;
   const consolePanelSize = useWorkspaceConsolePanelSize();
   const consoleTab = useWorkspaceConsoleTab();
   const effectiveConsolePanelSize = Math.max(consolePanelSize, 33);
@@ -55,7 +58,7 @@ export function FlowConsolePanel({ children }: { children: React.ReactNode }) {
                   : 'text-muted-foreground hover:bg-card hover:text-foreground dark:hover:bg-[#2a2a2d]'
                 }`}
             >
-              Log
+              {copy.tabs.log}
             </button>
             <button
               onClick={() => setBottomTab('timeline')}
@@ -64,7 +67,7 @@ export function FlowConsolePanel({ children }: { children: React.ReactNode }) {
                   : 'text-muted-foreground hover:bg-card hover:text-foreground dark:hover:bg-[#2a2a2d]'
                 }`}
             >
-              Timeline
+              {copy.tabs.timeline}
             </button>
           </div>
           <div className="min-h-0 flex-1 overflow-hidden">

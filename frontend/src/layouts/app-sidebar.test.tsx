@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   setLeftPanel: vi.fn(),
   navigate: vi.fn(),
   leftPanel: 'scenario' as 'scenario' | 'palette' | 'closed',
+  locale: 'en' as 'en' | 'ko',
 }))
 
 vi.mock('@tanstack/react-router', () => ({
@@ -45,6 +46,18 @@ vi.mock('@/components/modal/confirm-modal', () => ({
   showConfirmModal: vi.fn(),
 }))
 
+vi.mock('@/lib/i18n/provider', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/i18n/messages')>('@/lib/i18n/messages')
+
+  return {
+    useI18n: () => ({
+      locale: mocks.locale,
+      setLocale: vi.fn(),
+      messages: actual.getTranslations(mocks.locale),
+    }),
+  }
+})
+
 afterEach(() => {
   cleanup()
 })
@@ -53,6 +66,7 @@ describe('AppSidebar', () => {
   beforeEach(() => {
     mocks.pathname = '/flow/scenario-1'
     mocks.leftPanel = 'scenario'
+    mocks.locale = 'en'
     mocks.toggleConsole.mockReset()
     mocks.toggleLeftPanel.mockReset()
     mocks.setLeftPanel.mockReset()
@@ -105,5 +119,17 @@ describe('AppSidebar', () => {
 
     expect(screen.getByLabelText('Components').className).toContain('bg-primary')
     expect(screen.getByLabelText('Tree').className).not.toContain('bg-primary')
+  })
+
+  it('uses Korean labels for icon-only navigation buttons when Korean locale is selected', () => {
+    mocks.locale = 'ko'
+
+    render(<AppSidebar />)
+
+    expect(screen.getByLabelText('TeleFlow 홈')).toBeInTheDocument()
+    expect(screen.getByLabelText('시나리오 목록')).toBeInTheDocument()
+    expect(screen.getByLabelText('컴포넌트')).toBeInTheDocument()
+    expect(screen.getByLabelText('콘솔')).toBeInTheDocument()
+    expect(screen.getByLabelText('설정')).toBeInTheDocument()
   })
 })

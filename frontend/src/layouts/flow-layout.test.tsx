@@ -42,6 +42,18 @@ vi.mock('@/features/execution/components/execution-timeline', () => ({
   ExecutionTimeline: () => <div>Execution Timeline</div>,
 }))
 
+vi.mock('@/lib/i18n/provider', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/i18n/messages')>('@/lib/i18n/messages')
+
+  return {
+    useI18n: () => ({
+      locale: 'en',
+      setLocale: vi.fn(),
+      messages: actual.getTranslations('en'),
+    }),
+  }
+})
+
 vi.mock('./app-sidebar', () => ({
   AppSidebar: () => <aside>Sidebar</aside>,
 }))

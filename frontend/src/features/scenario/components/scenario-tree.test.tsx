@@ -37,6 +37,7 @@ const mocks = vi.hoisted(() => ({
   startScenario: vi.fn(),
   stopScenario: vi.fn(),
   showTextInputModal: vi.fn<(...args: any[]) => Promise<string | null>>(),
+  locale: 'en' as 'en' | 'ko',
 }))
 
 vi.mock('@tanstack/react-router', () => ({
@@ -129,6 +130,18 @@ vi.mock('@/components/modal/text-input-modal', () => ({
   showTextInputModal: mocks.showTextInputModal,
 }))
 
+vi.mock('@/lib/i18n/provider', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/i18n/messages')>('@/lib/i18n/messages')
+
+  return {
+    useI18n: () => ({
+      locale: mocks.locale,
+      setLocale: vi.fn(),
+      messages: actual.getTranslations(mocks.locale),
+    }),
+  }
+})
+
 describe('ScenarioTree flow persistence', () => {
   afterEach(() => {
     cleanup()
@@ -177,6 +190,7 @@ describe('ScenarioTree flow persistence', () => {
     mocks.startScenario.mockReset()
     mocks.stopScenario.mockReset()
     mocks.showTextInputModal.mockReset()
+    mocks.locale = 'en'
 
     mocks.listScenarios.mockResolvedValue([
       {
@@ -207,7 +221,7 @@ describe('ScenarioTree flow persistence', () => {
     await waitFor(() => {
       expect(mocks.showTextInputModal).toHaveBeenCalledWith({
         title: 'Create Scenario',
-        description: '새 시나리오 이름을 입력하세요.',
+        description: 'Enter a scenario name.',
         placeholder: 'Scenario name',
         confirmLabel: 'Create',
       })
@@ -234,6 +248,19 @@ describe('ScenarioTree flow persistence', () => {
     expect(createButton).not.toHaveTextContent('New Scenario')
     expect(sortButton.className).toContain('h-8')
     expect(sortButton.className).toContain('w-8')
+  })
+
+  it('uses Korean copy for primary scenario actions when Korean locale is selected', async () => {
+    mocks.locale = 'ko'
+
+    render(<ScenarioTree />)
+
+    const createButton = await screen.findByRole('button', { name: '새 시나리오' })
+    const sortButton = screen.getByRole('button', { name: '시나리오 정렬' })
+
+    expect(createButton).toHaveAttribute('title', '새 시나리오')
+    expect(sortButton).toHaveAttribute('title', '시나리오 정렬 (수정일 (최신순))')
+    expect(screen.getAllByTitle('저장 상태: 저장됨').length).toBeGreaterThan(0)
   })
 
   it('opens a sort dropdown and applies the selected sort criteria', async () => {
