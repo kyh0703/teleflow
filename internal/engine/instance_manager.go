@@ -276,11 +276,12 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) error {
 
 		options := []diago.DiagoOption{
 			diago.WithTransport(diago.Transport{
-				Transport:    transport,
-				BindHost:     bindHost,
-				BindPort:     port,
-				ExternalHost: externalHost,
-				ExternalPort: port,
+				Transport:      transport,
+				BindHost:       bindHost,
+				BindPort:       port,
+				ExternalHost:   externalHost,
+				ExternalPort:   port,
+				RewriteContact: true,
 			}),
 			diago.WithMediaConfig(diago.MediaConfig{
 				Codecs: codecs,
