@@ -24,6 +24,11 @@ interface NodeShellProps {
 
 function getStatusBadge(status: NodeStatus) {
   switch (status) {
+    case 'running':
+      return {
+        label: 'Active',
+        className: 'border-primary/35 bg-primary/[0.12] text-[var(--accent-text)] dark:border-[#2997ff]/45 dark:bg-[#2997ff]/15 dark:text-[#8ecbff]',
+      };
     case 'completed':
       return {
         label: 'Done',
@@ -43,7 +48,7 @@ function getStatusBadge(status: NodeStatus) {
 function getRingClassName(status: NodeStatus) {
   switch (status) {
     case 'running':
-      return 'ring-2 ring-[#d2d2d7] dark:ring-white/18';
+      return 'border-primary/80 ring-4 ring-primary/25 shadow-[0_0_0_1px_rgba(0,113,227,0.85),0_0_28px_rgba(0,113,227,0.42)] dark:border-[#2997ff] dark:ring-[#2997ff]/35 dark:shadow-[0_0_0_1px_rgba(41,151,255,0.95),0_0_34px_rgba(41,151,255,0.55)]';
     case 'completed':
       return 'ring-2 ring-primary/20';
     case 'failed':
@@ -93,6 +98,7 @@ export function NodeShell({
     <BuilderDeleteContextMenu onDelete={() => deleteNode(nodeId)}>
       <div
         data-testid="node-shell"
+        data-execution-status={status ?? 'idle'}
         className={cn(
           'relative min-w-[228px] rounded-lg border border-border bg-card text-left shadow-[rgba(0,0,0,0.22)_3px_5px_30px_0px] backdrop-blur-sm transition-[box-shadow,border-color,transform] duration-150 dark:bg-[#242426]',
           toneTheme?.shellClass,
@@ -102,6 +108,13 @@ export function NodeShell({
           isSourceNode && 'border-[#6e6e73]'
         )}
       >
+        {status === 'running' ? (
+          <div
+            data-testid="node-running-pulse"
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-1 rounded-[0.7rem] border border-primary/60 opacity-80 shadow-[0_0_18px_rgba(0,113,227,0.38)] animate-pulse dark:border-[#2997ff]/75 dark:shadow-[0_0_24px_rgba(41,151,255,0.5)]"
+          />
+        ) : null}
         {showTargetHandle && (
           <LimitHandle
             type="target"
