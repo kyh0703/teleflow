@@ -3,10 +3,12 @@ package engine
 import (
 	"context"
 	"errors"
+	"go/build"
 	"net"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"testing"
@@ -21,6 +23,31 @@ import (
 	"teleflow/internal/pkg/eventhandler"
 	"teleflow/internal/scenario"
 )
+
+func testDiagoAudioFixture(t *testing.T) string {
+	t.Helper()
+
+	version := "v0.28.0"
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, dep := range info.Deps {
+			if dep.Path == "github.com/emiago/diago" && dep.Version != "" {
+				version = dep.Version
+				break
+			}
+		}
+	}
+
+	modCache := os.Getenv("GOMODCACHE")
+	if modCache == "" {
+		modCache = filepath.Join(build.Default.GOPATH, "pkg", "mod")
+	}
+
+	filePath := filepath.Join(modCache, "github.com", "emiago", "diago@"+version, "testdata", "files", "demo-echodone.wav")
+	if _, err := os.Stat(filePath); err != nil {
+		t.Fatalf("diago audio fixture not found at %s: %v", filePath, err)
+	}
+	return filePath
+}
 
 // TestExecuteChain_BasicSuccess는 ExecuteChain의 기본 구조를 검증한다
 func TestExecuteChain_BasicSuccess(t *testing.T) {
@@ -1120,7 +1147,7 @@ func TestExecuteRinging_Sends183WithSDPWhenFileSelected(t *testing.T) {
 		ID:       "cmd-ringing-early",
 		Type:     "command",
 		Command:  string(SIPCommandRinging),
-		FilePath: "/home/overthinker/go/pkg/mod/github.com/emiago/diago@v0.28.0/testdata/files/demo-echodone.wav",
+		FilePath: testDiagoAudioFixture(t),
 	}
 
 	if err := ex.executeRinging(context.Background(), "inst-1", node); err != nil {
@@ -1218,7 +1245,7 @@ func TestExecuteRingingEarlyMediaWritesRTPPackets(t *testing.T) {
 		ID:       "cmd-ringing-rtp",
 		Type:     "command",
 		Command:  string(SIPCommandRinging),
-		FilePath: "/home/overthinker/go/pkg/mod/github.com/emiago/diago@v0.28.0/testdata/files/demo-echodone.wav",
+		FilePath: testDiagoAudioFixture(t),
 	}
 
 	if err := ex.executeRinging(context.Background(), "inst-1", node); err != nil {
@@ -1605,7 +1632,8 @@ func TestWithSIPTraceMessage_Request(t *testing.T) {
 	})
 
 	data := map[string]interface{}{}
-	WithSIPTraceMessage("sent", req)(data)
+	raw := "INVITE sip:4603@pbx.example.com SIP/2.0\r\nCall-ID: sip-call-1\r\n\r\n"
+	WithSIPTraceMessage("sent", req, raw)(data)
 
 	sipMsg, ok := data["sipMessage"].(map[string]interface{})
 	if !ok {
@@ -1627,6 +1655,9 @@ func TestWithSIPTraceMessage_Request(t *testing.T) {
 	if sipMsg["to"] != "4603" {
 		t.Fatalf("expected to user 4603, got %#v", sipMsg["to"])
 	}
+	if sipMsg["raw"] != raw {
+		t.Fatalf("expected raw SIP message to be preserved, got %#v", sipMsg["raw"])
+	}
 }
 
 func TestWithSIPTraceMessage_Response(t *testing.T) {
@@ -1645,7 +1676,8 @@ func TestWithSIPTraceMessage_Response(t *testing.T) {
 	res := sip.NewResponseFromRequest(req, sip.StatusTrying, "Trying", nil)
 
 	data := map[string]interface{}{}
-	WithSIPTraceMessage("received", res)(data)
+	raw := "SIP/2.0 100 Trying\r\nCall-ID: sip-call-2\r\n\r\n"
+	WithSIPTraceMessage("received", res, raw)(data)
 
 	sipMsg, ok := data["sipMessage"].(map[string]interface{})
 	if !ok {
@@ -1666,6 +1698,9 @@ func TestWithSIPTraceMessage_Response(t *testing.T) {
 	}
 	if sipMsg["callId"] != "sip-call-2" {
 		t.Fatalf("expected sip-call-2 callId, got %#v", sipMsg["callId"])
+	}
+	if sipMsg["raw"] != raw {
+		t.Fatalf("expected raw SIP response to be preserved, got %#v", sipMsg["raw"])
 	}
 }
 

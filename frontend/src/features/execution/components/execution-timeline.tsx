@@ -647,6 +647,15 @@ function resolveRowLaneIds(row: TimelineRow, lanes: TimelineLane[]): { fromLaneI
   return {};
 }
 
+function getRowLogs(row: TimelineRow): ActionLog[] {
+  return [row.sent, row.received].filter((log): log is ActionLog => Boolean(log));
+}
+
+function formatRawLogTitle(log: ActionLog): string {
+  const label = formatMessageLabel(log.sipMessage);
+  return `${log.sipMessage?.direction === 'received' ? 'Received' : 'Sent'}${label ? ` · ${label}` : ''}`;
+}
+
 export function ExecutionTimeline() {
   const sipMessages = useExecutionSipMessages();
   const registerMessages = useExecutionRegisterMessages();
@@ -654,6 +663,7 @@ export function ExecutionTimeline() {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [isAtBottom, setIsAtBottom] = useState(true);
   const [selectedCallId, setSelectedCallId] = useState<string | null>(null);
+  const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
   const useSeparatedStreams = registerMessages.length > 0 || callMessages.length > 0 || sipMessages.length === 0;
   const legacyTimelineGroups = useMemo(
     () => (useSeparatedStreams ? [] : buildLegacyTimelineGroups(sipMessages)),
@@ -693,6 +703,19 @@ export function ExecutionTimeline() {
   }, [timelineGroups]);
 
   const selectedGroup = timelineGroups.find((group) => group.id === selectedCallId) || timelineGroups[0] || null;
+  const selectedRawRow = useMemo(
+    () => selectedGroup?.rows.find((row) => row.id === selectedRowId) || null,
+    [selectedGroup, selectedRowId]
+  );
+
+  useEffect(() => {
+    if (!selectedGroup || !selectedRowId) {
+      return;
+    }
+    if (!selectedGroup.rows.some((row) => row.id === selectedRowId)) {
+      setSelectedRowId(null);
+    }
+  }, [selectedGroup, selectedRowId]);
 
   const checkIfAtBottom = () => {
     if (!scrollContainerRef.current) return;
@@ -931,7 +954,21 @@ export function ExecutionTimeline() {
                       : `M ${fromX} ${y} L ${toX} ${y}`;
 
                   return (
-                    <g key={row.id} aria-label={row.label}>
+                    <g
+                      key={row.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${row.label} raw SIP message`}
+                      className="cursor-pointer"
+                      onClick={() => setSelectedRowId(row.id)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          setSelectedRowId(row.id);
+                        }
+                      }}
+                    >
+                      <title>Raw SIP message</title>
                       <text
                         x={TIMESTAMP_X}
                         y={y}
@@ -984,6 +1021,32 @@ export function ExecutionTimeline() {
                 })}
               </svg>
           </div>
+          {selectedRawRow ? (
+            <div className="max-h-64 shrink-0 overflow-auto border-t border-border bg-[#fafafc] p-3 dark:bg-[#161617]">
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <span className="text-xs font-semibold text-foreground">Raw SIP Message</span>
+                <span className="text-[10px] text-muted-foreground">
+                  {formatTime(selectedRawRow.timestamp)}
+                </span>
+              </div>
+              <div className="space-y-3">
+                {getRowLogs(selectedRawRow).map((log) => (
+                  <section key={log.id} className="rounded-md border border-border bg-background">
+                    <div className="border-b border-border px-3 py-1.5 text-[10px] font-semibold uppercase text-muted-foreground">
+                      {formatRawLogTitle(log)}
+                    </div>
+                    {log.sipMessage?.raw ? (
+                      <pre className="whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11px] leading-5 text-foreground">
+                        {log.sipMessage.raw}
+                      </pre>
+                    ) : (
+                      <div className="px-3 py-2 text-xs text-muted-foreground">Raw SIP unavailable</div>
+                    )}
+                  </section>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
       </div>
     </div>

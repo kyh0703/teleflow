@@ -132,7 +132,7 @@ type registerTransactionEntry struct {
 	tx registerTransaction
 }
 
-type sipTraceHandler func(instanceID, direction string, msg sip.Message)
+type sipTraceHandler func(instanceID, direction string, msg sip.Message, rawMessage ...string)
 type cleanupErrorHandler func(instanceID, message string)
 
 type localEndpointKey struct {
@@ -565,7 +565,7 @@ func (im *InstanceManager) handleSIPTrace(direction string, laddr string, sipmsg
 		return
 	}
 
-	traceFn(instanceID, direction, msg)
+	traceFn(instanceID, direction, msg, string(sipmsg))
 }
 
 func (im *InstanceManager) resolveTraceTarget(laddr string) (string, sipTraceHandler) {
