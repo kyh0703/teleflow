@@ -30,6 +30,16 @@ The color story is starkly binary. Product sections alternate between pure black
 - **Link Blue** (`#0066cc`): `--sk-body-link-color`, inline text links. Slightly darker than Apple Blue for text-level readability.
 - **Bright Blue** (`#2997ff`): Links on dark backgrounds. Higher luminance for contrast on black sections.
 
+### Scenario Builder Semantic Flow
+- **Flow Success** (`#16a34a`): Normal scenario edges, completed node state, successful execution stream. Use this instead of Apple Blue when the color communicates execution progress rather than generic interactivity.
+- **Flow Active** (`#0f9f6e`): Running node outline, active pulse, active edge animation. The stronger green separates live execution from selected UI chrome.
+- **Flow Failure** (`#b42318`): Failure branches, failed node state, validation/error execution status.
+- **Flow Success Surface** (`#ecfdf3`): Success badges and light execution status backgrounds.
+- **Flow Failure Surface** (`#fff1ee`): Failure badges and light execution status backgrounds.
+- **Dark Flow Success** (`#4ade80`): Success/active indicators on dark backgrounds.
+- **Dark Flow Failure** (`#ff8a7a`): Failure indicators on dark backgrounds.
+- Rule: Apple Blue remains for selection, buttons, focus, and generic interaction. Green/red are reserved for execution meaning so running flows are visually distinct from selected nodes and handles.
+
 ### Text
 - **White** (`#ffffff`): Text on dark backgrounds, button text on blue/dark CTAs.
 - **Near Black** (`#1d1d1f`): Primary body text on light backgrounds.
