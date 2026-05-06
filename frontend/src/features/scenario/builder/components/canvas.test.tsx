@@ -114,7 +114,7 @@ vi.mock('./nodes', () => ({
 
 vi.mock('../edges/branch-edge', () => ({
   BRANCH_EDGE_COLORS: {
-    default: '#0071e3',
+    default: '#16a34a',
   },
   edgeTypes: {},
 }));
@@ -276,11 +276,11 @@ describe('Canvas default interaction', () => {
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-draggable', 'true');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-connectable', 'true');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connect-on-click', 'false');
-    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connection-line-stroke', '#0071e3');
+    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connection-line-stroke', '#16a34a');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connection-line-stroke-width', '1.5');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connection-line-type', 'bezier');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-has-connection-line-component', 'false');
-    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-default-marker-color', '#0071e3');
+    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-default-marker-color', '#16a34a');
     expect(screen.getByTestId('canvas-toolbar')).toBeInTheDocument();
     expect(screen.getByTestId('minimap')).toHaveAttribute('data-bg-color', 'transparent');
     expect(screen.getByTestId('minimap')).toHaveAttribute('data-mask-color', 'rgba(255, 255, 255, 0.18)');

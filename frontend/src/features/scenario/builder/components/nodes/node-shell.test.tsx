@@ -299,11 +299,11 @@ describe('NodeShell side handles', () => {
 
     expect(screen.getByTestId('node-shell')).toHaveAttribute('data-execution-status', 'running');
     expect(screen.getByTestId('node-shell')).toHaveClass(
-      'border-primary/80',
+      'border-[var(--flow-active)]',
       'ring-4',
-      'ring-primary/25'
+      'ring-[var(--flow-active-ring)]'
     );
-    expect(screen.getByTestId('node-running-pulse')).toHaveClass('animate-pulse', 'border-primary/60');
+    expect(screen.getByTestId('node-running-pulse')).toHaveClass('animate-pulse', 'border-[var(--flow-active)]');
     expect(screen.getByText('Active')).toBeInTheDocument();
     expect(screen.getByTestId('target-target')).toHaveAttribute('data-connectable', 'true');
     expect(screen.getByTestId('source-source')).toHaveAttribute('data-connectable', 'true');
@@ -325,6 +325,10 @@ describe('NodeShell side handles', () => {
     );
 
     expect(screen.getByText('Done')).toBeInTheDocument();
+    expect(screen.getByText('Done')).toHaveClass(
+      'border-[var(--flow-success-border)]',
+      'bg-[var(--flow-success-bg)]'
+    );
 
     rerender(
       <NodeShell
@@ -336,6 +340,10 @@ describe('NodeShell side handles', () => {
     );
 
     expect(screen.getByText('Issue')).toBeInTheDocument();
+    expect(screen.getByText('Issue')).toHaveClass(
+      'border-[var(--flow-failure-border)]',
+      'bg-[var(--flow-failure-bg)]'
+    );
   });
 
   it('deletes the current node from the context menu', () => {

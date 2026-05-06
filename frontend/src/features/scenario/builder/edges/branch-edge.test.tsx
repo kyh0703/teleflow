@@ -84,7 +84,7 @@ describe('BranchEdge', () => {
 
     render(<BranchEdge {...props} />);
 
-    expect(screen.getByTestId('branch-edge-active-stream')).toHaveAttribute('stroke', '#0071e3');
+    expect(screen.getByTestId('branch-edge-active-stream')).toHaveAttribute('stroke', '#16a34a');
     expect(screen.getByTestId('branch-edge-active-stream')).toHaveAttribute(
       'stroke-dasharray',
       '8 14'
@@ -124,9 +124,9 @@ describe('BranchEdge', () => {
     });
     expect(screen.getByTestId('base-edge')).toHaveAttribute('data-path', 'M 16 24 C 32 24 64 96 128 96');
     expect(screen.getByTestId('base-edge')).toHaveAttribute('data-marker-end', 'url(#arrow)');
-    expect(screen.getByTestId('base-edge')).toHaveAttribute('data-stroke', '#0071e3');
+    expect(screen.getByTestId('base-edge')).toHaveAttribute('data-stroke', '#16a34a');
     expect(screen.getByText('ok')).toHaveStyle({
-      background: '#0071e3',
+      background: '#16a34a',
       color: '#ffffff',
       transform: 'translate(-50%, -50%) translate(72px, 50px)',
     });
