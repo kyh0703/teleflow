@@ -1328,6 +1328,47 @@ func TestCreateInstances_AutoPortSkipsReservedCustomLocalEndpoint(t *testing.T) 
 	}
 }
 
+func TestCreateInstances_EnablesDialogContactRewrite(t *testing.T) {
+	im := NewInstanceManager()
+	im.basePort = 15450
+	im.nextPort = 15450
+
+	graph := &ExecutionGraph{
+		Instances: map[string]*InstanceChain{
+			"caller": {
+				Config: SipInstanceConfig{
+					ID:      "caller",
+					DN:      "1000",
+					PBXHost: "127.0.0.1",
+					PBXPort: "5060",
+				},
+			},
+		},
+		Nodes: map[string]*GraphNode{},
+	}
+
+	if err := im.CreateInstances(graph); err != nil {
+		t.Fatalf("CreateInstances failed: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = im.Cleanup()
+	})
+
+	inst, err := im.GetInstance("caller")
+	if err != nil {
+		t.Fatalf("caller instance not found: %v", err)
+	}
+
+	dialog, err := inst.UA.NewDialog(sip.Uri{Scheme: "sip", User: "1001", Host: "127.0.0.1", Port: 5060}, diago.NewDialogOptions{})
+	if err != nil {
+		t.Fatalf("NewDialog failed: %v", err)
+	}
+
+	if !dialog.DialogClientSession.UA.RewriteContact {
+		t.Fatal("expected dialogs to rewrite Contact to response source for routable ACK/BYE requests")
+	}
+}
+
 func TestHandleSIPTrace_CapturesRegisterMessagesForKnownInstance(t *testing.T) {
 	im := NewInstanceManager()
 	im.instances["inst-1"] = &ManagedInstance{Port: 15060}
