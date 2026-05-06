@@ -6,7 +6,7 @@
 
 - Asterisk 기반 로컬 SIP registrar / PBX
 - SIP Pool 성능 테스트용 계정 `1000`-`1999` 1000개
-- 앱 설정/import 보조용 계정 목록 `sip-pool-accounts.csv`
+- Docker image build 시 Asterisk 계정 config로 반영되는 계정 목록 `sip-pool-accounts.csv`
 - PBX 경유 테스트용 helper extension
   - `600`: `Echo()`로 미디어 왕복 확인
   - `700`: 등록된 `1001`로 라우팅
@@ -49,20 +49,26 @@ docker-compose -f tools/local-sip-server/compose.yml down -v
 | Register | `On` |
 | Register Auth | `Off` |
 
-테스트 계정은 `1000`-`1999` 범위로 생성되어 있으며 전체 목록은 `sip-pool-accounts.csv`에 있습니다.
+테스트 계정은 `1000`-`1999` 범위로 생성되어 있으며 전체 목록은 `sip-pool-accounts.csv`에 있습니다. Docker image build 시 이 CSV를 읽어 `/etc/asterisk/pjsip-pool.conf`를 생성합니다. 현재 CSV는 DN 목록만 관리하며 인증 계정은 생성하지 않습니다.
 
 샘플:
 
-| DN | Auth ID | Password |
-|----|---------|----------|
-| `1000` | `1000` |  |
-| `1001` | `1001` |  |
-| `1002` | `1002` |  |
+| DN |
+|----|
+| `1000` |
+| `1001` |
+| `1002` |
 
 계정 config를 다시 생성해야 하면 아래 명령을 사용하세요. 기본값은 `1000`부터 1000개이며, `SIP_POOL_START`, `SIP_POOL_COUNT`, `SIP_POOL_MAX_CONTACTS` 환경변수로 조정할 수 있습니다.
 
 ```bash
 tools/local-sip-server/scripts/generate-pool-config.sh
+```
+
+CSV를 직접 수정한 뒤 로컬 파일에 반영하려면 아래 명령을 사용하세요. Docker build는 이 동작을 자동으로 수행합니다.
+
+```bash
+tools/local-sip-server/scripts/generate-pool-config.sh --from-csv
 ```
 
 ## Recommended Manual Checks
