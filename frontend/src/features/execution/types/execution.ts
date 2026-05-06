@@ -26,6 +26,7 @@ export interface SIPMessageDetail {
   from?: string;
   to?: string;
   note?: string;
+  raw?: string;
 }
 
 export interface EdgeAnimationMessage {

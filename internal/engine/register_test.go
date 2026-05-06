@@ -351,7 +351,7 @@ func TestManagedRegisterTransaction_EmitsRegisterTraces(t *testing.T) {
 		callID     string
 	}
 	var traces []traceSnapshot
-	inst.traceFn = func(instanceID, direction string, msg sip.Message) {
+	inst.traceFn = func(instanceID, direction string, msg sip.Message, rawMessage ...string) {
 		trace := traceSnapshot{
 			instanceID: instanceID,
 			direction:  direction,

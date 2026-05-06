@@ -119,10 +119,13 @@ func WithSIPMessage(direction, method string, responseCode int, callID, from, to
 	}
 }
 
-func WithSIPTraceMessage(direction string, msg sip.Message) ActionLogOption {
+func WithSIPTraceMessage(direction string, msg sip.Message, rawMessage ...string) ActionLogOption {
 	return func(data map[string]interface{}) {
 		detail := map[string]interface{}{
 			"direction": direction,
+		}
+		if len(rawMessage) > 0 && rawMessage[0] != "" {
+			detail["raw"] = rawMessage[0]
 		}
 
 		if callID := msg.CallID(); callID != nil && callID.Value() != "" {

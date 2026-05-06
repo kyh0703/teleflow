@@ -576,7 +576,7 @@ func (e *Engine) emitSIPEvent(instanceID string, eventType eventhandler.SIPEvent
 	}
 }
 
-func (e *Engine) emitTracedSIPMessage(instanceID, direction string, msg sip.Message) {
+func (e *Engine) emitTracedSIPMessage(instanceID, direction string, msg sip.Message, rawMessage ...string) {
 	message := "SIP trace"
 	switch m := msg.(type) {
 	case *sip.Request:
@@ -586,7 +586,7 @@ func (e *Engine) emitTracedSIPMessage(instanceID, direction string, msg sip.Mess
 	}
 
 	e.emitActionLog("", instanceID, message, "info",
-		WithSIPTraceMessage(direction, msg),
+		WithSIPTraceMessage(direction, msg, rawMessage...),
 		func(data map[string]interface{}) {
 			data["source"] = "sip"
 		},

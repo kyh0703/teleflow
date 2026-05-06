@@ -560,7 +560,7 @@ func TestCleanup_AllowsUnregisterTraceCallbacks(t *testing.T) {
 		method       string
 		responseCode int
 	}
-	im.SetSIPTraceHandler(func(instanceID, direction string, msg sip.Message) {
+	im.SetSIPTraceHandler(func(instanceID, direction string, msg sip.Message, rawMessage ...string) {
 		trace := struct {
 			instanceID   string
 			direction    string
@@ -1374,10 +1374,14 @@ func TestHandleSIPTrace_CapturesRegisterMessagesForKnownInstance(t *testing.T) {
 	im.instances["inst-1"] = &ManagedInstance{Port: 15060}
 
 	var captured []sip.Message
+	var capturedRaw []string
 	var capturedInstanceID string
 	var capturedDirection string
-	im.SetSIPTraceHandler(func(instanceID, direction string, msg sip.Message) {
+	im.SetSIPTraceHandler(func(instanceID, direction string, msg sip.Message, rawMessage ...string) {
 		captured = append(captured, msg)
+		if len(rawMessage) > 0 {
+			capturedRaw = append(capturedRaw, rawMessage[0])
+		}
 		capturedInstanceID = instanceID
 		capturedDirection = direction
 	})
@@ -1429,6 +1433,9 @@ func TestHandleSIPTrace_CapturesRegisterMessagesForKnownInstance(t *testing.T) {
 	if registerReq.Method != sip.REGISTER {
 		t.Fatalf("expected REGISTER method, got %s", registerReq.Method)
 	}
+	if capturedRaw[1] != rawRegister {
+		t.Fatalf("expected raw REGISTER to be preserved, got %#v", capturedRaw[1])
+	}
 
 	rawRegisterResponse := strings.Join([]string{
 		"SIP/2.0 200 OK",
@@ -1453,6 +1460,9 @@ func TestHandleSIPTrace_CapturesRegisterMessagesForKnownInstance(t *testing.T) {
 	}
 	if registerRes.StatusCode != sip.StatusOK {
 		t.Fatalf("expected 200 OK, got %d", registerRes.StatusCode)
+	}
+	if capturedRaw[2] != rawRegisterResponse {
+		t.Fatalf("expected raw REGISTER response to be preserved, got %#v", capturedRaw[2])
 	}
 }
 

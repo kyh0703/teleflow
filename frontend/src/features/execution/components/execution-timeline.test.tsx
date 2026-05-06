@@ -159,6 +159,84 @@ describe('ExecutionTimeline', () => {
     expect(screen.getByText(/ACK/)).toBeInTheDocument();
   });
 
+  it('opens raw SIP text when a timeline row is clicked', () => {
+    const rawInvite = [
+      'INVITE sip:4603@pbx.example.com SIP/2.0',
+      'Via: SIP/2.0/UDP 127.0.0.1:15060;branch=z9hG4bK-raw',
+      'Call-ID: raw-call-1',
+      'Content-Length: 0',
+      '',
+      '',
+    ].join('\r\n');
+
+    useExecutionStore.setState((state) => ({
+      ...state,
+      sipMessages: [
+        {
+          id: 'sip-raw-1',
+          timestamp: 100,
+          nodeId: '',
+          instanceId: 'inst-1',
+          instanceLabel: '4604',
+          message: 'SIP sent INVITE',
+          level: 'info',
+          source: 'sip',
+          sipMessage: {
+            direction: 'sent',
+            messageType: 'request',
+            method: 'INVITE',
+            callId: 'raw-call-1',
+            from: '4604',
+            to: '4603',
+            raw: rawInvite,
+          },
+        },
+      ],
+    }));
+
+    render(<ExecutionTimeline />);
+
+    expect(screen.queryByText('Raw SIP Message')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('INVITE raw SIP message'));
+
+    expect(screen.getByText('Raw SIP Message')).toBeInTheDocument();
+    expect(screen.getByText(/Sent · INVITE/)).toBeInTheDocument();
+    expect(screen.getByText(/INVITE sip:4603@pbx.example.com SIP\/2.0/)).toBeInTheDocument();
+    expect(screen.getByText(/Via: SIP\/2.0\/UDP 127.0.0.1:15060/)).toBeInTheDocument();
+  });
+
+  it('shows an unavailable raw state for legacy timeline rows', () => {
+    useExecutionStore.setState((state) => ({
+      ...state,
+      sipMessages: [
+        {
+          id: 'sip-legacy-1',
+          timestamp: 100,
+          nodeId: '',
+          instanceId: 'inst-1',
+          instanceLabel: '4604',
+          message: 'SIP sent ACK',
+          level: 'info',
+          source: 'sip',
+          sipMessage: {
+            direction: 'sent',
+            messageType: 'request',
+            method: 'ACK',
+            callId: 'legacy-call-1',
+          },
+        },
+      ],
+    }));
+
+    render(<ExecutionTimeline />);
+
+    fireEvent.click(screen.getByLabelText('ACK raw SIP message'));
+
+    expect(screen.getByText('Raw SIP Message')).toBeInTheDocument();
+    expect(screen.getByText('Raw SIP unavailable')).toBeInTheDocument();
+  });
+
   it('keeps a visual PBX ladder even when only one local instance is present', () => {
     useExecutionStore.setState((state) => ({
       ...state,

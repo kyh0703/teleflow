@@ -357,6 +357,42 @@ describe('execution-store', () => {
     expect(next.registerMessages).toEqual([]);
   });
 
+  it('preserves raw SIP text on action logs and timeline streams', () => {
+    const { actions } = useExecutionStore.getState();
+    actions.startListening();
+
+    const raw = [
+      'INVITE sip:1001@pbx.local SIP/2.0',
+      'Via: SIP/2.0/UDP 127.0.0.1:15060;branch=z9hG4bK-raw',
+      'Call-ID: raw-call-1',
+      'Content-Length: 0',
+      '',
+      '',
+    ].join('\r\n');
+
+    runtimeListeners.get(EXECUTION_EVENTS.ACTION_LOG)?.({
+      timestamp: 197,
+      nodeId: '',
+      instanceId: 'inst-1000',
+      instanceLabel: '1000',
+      message: 'SIP sent INVITE',
+      level: 'info',
+      source: 'sip',
+      sipMessage: {
+        direction: 'sent',
+        messageType: 'request',
+        method: 'INVITE',
+        callId: 'raw-call-1',
+        raw,
+      },
+    });
+
+    const next = useExecutionStore.getState();
+    expect(next.actionLogs[0].sipMessage?.raw).toBe(raw);
+    expect(next.sipMessages[0].sipMessage?.raw).toBe(raw);
+    expect(next.callMessages[0].sipMessage?.raw).toBe(raw);
+  });
+
   it('preserves failed status and scenario error when the scenario fails', () => {
     const { actions } = useExecutionStore.getState();
     actions.startListening();
