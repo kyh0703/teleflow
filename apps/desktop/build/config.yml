@@ -16,7 +16,7 @@ dev_mode:
     dir:
       - .git
       - node_modules
-      - apps/desktop/frontend
+      - frontend
       - bin
     file:
       - .DS_Store
@@ -24,10 +24,7 @@ dev_mode:
       - .gitkeep
     watched_extension:
       - "*.go"
-      - "*.js"
-      - "*.ts"
-      - "*.tsx"
-    git_ignore: true
+    git: true
   executes:
     - cmd: wails3 task build DEV=true
       type: blocking
