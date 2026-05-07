@@ -3,10 +3,13 @@ version: '3'
 vars:
   APP_NAME: teleflow
   BIN_DIR: bin
+  DESKTOP_DIR: apps/desktop
+  DESKTOP_FRONTEND_DIR: apps/desktop/frontend
+  DESKTOP_CONFIG: apps/desktop/build/config.yml
   VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
   APP_VERSION:
     sh: >-
-      awk 'BEGIN { in_info=0 } /^info:/ { in_info=1; next } /^[^[:space:]]/ { in_info=0 } in_info && /^[[:space:]]+version:/ { value=$2; gsub(/"/, "", value); print value; exit }' build/config.yml
+      awk 'BEGIN { in_info=0 } /^info:/ { in_info=1; next } /^[^[:space:]]/ { in_info=0 } in_info && /^[[:space:]]+version:/ { value=$2; gsub(/"/, "", value); print value; exit }' {{.DESKTOP_CONFIG}}
   GO_LDFLAGS: -X teleflow/internal/version.Version={{.APP_VERSION}}
 
 tasks:
@@ -18,18 +21,18 @@ tasks:
   dev:
     summary: Runs the Wails v3 development watcher.
     cmds:
-      - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
+      - wails3 dev -config ./{{.DESKTOP_CONFIG}} -port {{.VITE_PORT}}
 
   dev:frontend:
     summary: Runs the frontend development server for Wails v3 dev mode.
     cmds:
-      - npm --prefix frontend install
-      - npm --prefix frontend run dev -- --port {{.VITE_PORT}} --strictPort
+      - npm --prefix {{.DESKTOP_FRONTEND_DIR}} install
+      - npm --prefix {{.DESKTOP_FRONTEND_DIR}} run dev -- --port {{.VITE_PORT}} --strictPort
 
   dev:go:
     summary: Runs the local Go/Wails application.
     cmds:
-      - go run -ldflags "{{.GO_LDFLAGS}}" .
+      - go run -ldflags "{{.GO_LDFLAGS}}" ./{{.DESKTOP_DIR}}
 
   dev:sip:
     summary: Runs the local SIP server Docker Compose stack.
@@ -46,26 +49,26 @@ tasks:
   linux:build:
     summary: Builds the Linux desktop application.
     cmds:
-      - npm --prefix frontend install
-      - wails3 generate bindings -clean=true -ts ./...
-      - npm --prefix frontend run build
-      - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}} .
+      - npm --prefix {{.DESKTOP_FRONTEND_DIR}} install
+      - wails3 generate bindings -clean=true -d {{.DESKTOP_FRONTEND_DIR}}/bindings -ts ./...
+      - npm --prefix {{.DESKTOP_FRONTEND_DIR}} run build
+      - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}} ./{{.DESKTOP_DIR}}
 
   darwin:build:
     summary: Builds the macOS desktop application.
     cmds:
-      - npm --prefix frontend install
-      - wails3 generate bindings -clean=true -ts ./...
-      - npm --prefix frontend run build
-      - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}} .
+      - npm --prefix {{.DESKTOP_FRONTEND_DIR}} install
+      - wails3 generate bindings -clean=true -d {{.DESKTOP_FRONTEND_DIR}}/bindings -ts ./...
+      - npm --prefix {{.DESKTOP_FRONTEND_DIR}} run build
+      - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}} ./{{.DESKTOP_DIR}}
 
   windows:build:
     summary: Builds the Windows desktop application.
     cmds:
-      - npm --prefix frontend install
-      - wails3 generate bindings -clean=true -ts ./...
-      - npm --prefix frontend run build
-      - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}}.exe .
+      - npm --prefix {{.DESKTOP_FRONTEND_DIR}} install
+      - wails3 generate bindings -clean=true -d {{.DESKTOP_FRONTEND_DIR}}/bindings -ts ./...
+      - npm --prefix {{.DESKTOP_FRONTEND_DIR}} run build
+      - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}}.exe ./{{.DESKTOP_DIR}}
 
   run:
     summary: Runs the built application.
