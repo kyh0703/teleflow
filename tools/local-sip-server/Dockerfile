@@ -6,7 +6,10 @@ RUN apt-get update \
         asterisk-core-sounds-en \
     && rm -rf /var/lib/apt/lists/*
 
-COPY asterisk/ /etc/asterisk/
+COPY . /opt/teleflow-local-sip-server/
+
+RUN /opt/teleflow-local-sip-server/scripts/generate-pool-config.sh --from-csv \
+    && cp -r /opt/teleflow-local-sip-server/asterisk/* /etc/asterisk/
 
 EXPOSE 5060/udp
 EXPOSE 10000-10099/udp

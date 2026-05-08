@@ -6,6 +6,7 @@ TeleFlow는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는
 
 - Go 백엔드: SIP 엔진, 시나리오 실행기, Wails 바인딩
 - React 프론트엔드: 시나리오 빌더, 실행 모니터, 설정/UI 상태
+- Apps 계층: `apps/desktop`은 Wails 데스크톱 앱, `apps/web`은 향후 제품/판매/다운로드 웹 surface
 - 문서 계층: 제품 설명, 요구사항, 설계 근거, 실행 계획, 아카이브
 
 ## 기술 스택
@@ -53,12 +54,16 @@ TeleFlow는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는
 - **SIP Engine**: diago 기반 N개 SIP UA 인스턴스 관리
 - **Scenario Runner**: 시나리오 그래프를 순회하며 Command 실행/Event 대기
 - **Wails Bindings**: 프론트엔드와 통신하는 Go 구조체
+- **Desktop Entrypoint**: `apps/desktop`이 Wails 앱 시작점과 데스크톱 전용 build/frontend asset을 소유한다.
+- **Core Packages**: `internal/`은 루트에 유지해 데스크톱 앱이 공유하는 SIP/SQLite/바인딩 로직을 담는다.
 
 ### React Frontend 구조
 
 - **Scenario Builder**: XYFlow 기반 드래그앤드롭 시나리오 에디터
 - **Execution Monitor**: 실시간 메시지 애니메이션 + 로그/타임라인 패널
 - **Node Palette**: Command/Event 노드를 사이드바에서 캔버스로 드래그
+- **Desktop Frontend**: 현재 React 앱은 `apps/desktop/frontend`에 둔다.
+- **Web Surface**: `apps/web`은 추후 public website, sales/download/docs surface를 위해 예약한다.
 
 ### Frontend Route / Workspace 계약
 

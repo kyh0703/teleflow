@@ -24,12 +24,9 @@ dev_mode:
       - .gitkeep
     watched_extension:
       - "*.go"
-      - "*.js"
-      - "*.ts"
-      - "*.tsx"
-    git_ignore: true
+    git: true
   executes:
-    - cmd: wails3 build DEV=true
+    - cmd: wails3 task build DEV=true
       type: blocking
     - cmd: wails3 task dev:frontend
       type: background
