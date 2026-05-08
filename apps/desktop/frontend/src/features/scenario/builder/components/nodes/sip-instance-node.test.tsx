@@ -9,6 +9,7 @@ import { SipInstanceNode } from './sip-instance-node';
 interface MockNodeShellProps {
   status?: 'running' | 'completed' | 'failed' | 'error' | null;
   title: string;
+  icon?: ReactNode;
   children?: ReactNode;
   tone?: 'sipInstance' | 'command' | 'event';
   selected?: boolean;
@@ -56,6 +57,7 @@ vi.mock('./node-shell', () => ({
     return (
       <div>
         <div>{props.title}</div>
+        <div data-testid="node-icon">{props.icon}</div>
         {props.children}
       </div>
     );
@@ -74,7 +76,7 @@ describe('SipInstanceNode', () => {
   });
 
   it('still forwards sip instance tone and neutral selection through the shared shell', () => {
-    render(
+    const { container } = render(
       <SipInstanceNode
         {...({
           id: 'sip-1',
@@ -84,13 +86,14 @@ describe('SipInstanceNode', () => {
             label: '4300',
             dn: '4300',
             pbxInstanceId: 'pbx-1',
-            register: true,
+            register: false,
             codecs: ['PCMU'],
           },
         } as any)}
       />
     );
 
+    expect(container.querySelector('.lucide-phone')).toBeInTheDocument();
     expect(state.nodeShellProps[0]).toEqual(
       expect.objectContaining({
         title: 'Phone',
@@ -211,9 +214,9 @@ describe('SipInstanceNode', () => {
     expect(state.nodeShellProps[0]?.status).toBe('completed');
   });
 
-  it('falls back to assigned chain status when registration is disabled', () => {
+  it('falls back to assigned chain status for trunks because registration is disabled', () => {
     state.nodes = [
-      { id: 'sip-1', type: 'sipInstance', data: { dn: '100' } },
+      { id: 'sip-1', type: 'trunk', data: { label: 'trunk' } },
       { id: 'cmd-1', type: 'command', data: { command: 'Answer' } },
     ];
     state.edges = [{ id: 'edge-1', source: 'sip-1', target: 'cmd-1' }];
@@ -229,11 +232,10 @@ describe('SipInstanceNode', () => {
       <SipInstanceNode
         {...({
           id: 'sip-1',
-          type: 'sipInstance',
+          type: 'trunk',
           selected: false,
           data: {
-            label: '100',
-            dn: '100',
+            label: 'trunk',
             register: false,
           },
         } as any)}

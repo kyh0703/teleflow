@@ -68,7 +68,7 @@ describe('SipInstanceProperties', () => {
     expect(screen.queryByPlaceholderText('4300')).not.toBeInTheDocument();
   });
 
-  it('shows register auth controls only when register is enabled', () => {
+  it('removes the Phone register toggle and keeps auth controls available', () => {
     render(
       <SipInstanceProperties
         node={{
@@ -85,7 +85,8 @@ describe('SipInstanceProperties', () => {
       />
     );
 
-    expect(screen.queryByLabelText('Use authentication')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Register')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Use authentication')).toBeInTheDocument();
     expect(screen.queryByLabelText('아이디')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('패스워드')).not.toBeInTheDocument();
   });
@@ -122,10 +123,10 @@ describe('SipInstanceProperties', () => {
     expect(screen.getByLabelText('Registrar')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('아이디'), { target: { value: 'bob' } });
-    expect(onUpdate).toHaveBeenLastCalledWith({ authId: 'bob' });
+    expect(onUpdate).toHaveBeenLastCalledWith({ authId: 'bob', register: true });
 
     fireEvent.change(screen.getByLabelText('패스워드'), { target: { value: 'next-secret' } });
-    expect(onUpdate).toHaveBeenLastCalledWith({ authPassword: 'next-secret' });
+    expect(onUpdate).toHaveBeenLastCalledWith({ authPassword: 'next-secret', register: true });
   });
 
   it('defaults port assignment to auto and hides the port field', () => {
@@ -177,6 +178,34 @@ describe('SipInstanceProperties', () => {
     expect(screen.getByLabelText('Port')).toHaveValue('8100');
 
     fireEvent.change(screen.getByLabelText('Port'), { target: { value: '8200' } });
-    expect(onUpdate).toHaveBeenLastCalledWith({ localPort: '8200', localIp: '' });
+    expect(onUpdate).toHaveBeenLastCalledWith({ localPort: '8200', localIp: '', register: true });
+  });
+
+  it('does not force register data when editing a Trunk', () => {
+    const onUpdate = vi.fn();
+
+    render(
+      <SipInstanceProperties
+        node={{
+          id: 'trunk-1',
+          type: 'trunk',
+          position: { x: 0, y: 0 },
+          data: {
+            label: 'trunk',
+            register: false,
+            useCustomLocalEndpoint: true,
+            localPort: '8300',
+          },
+        } as any}
+        onUpdate={onUpdate}
+      />
+    );
+
+    expect(screen.queryByLabelText('Register')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Use authentication')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Trunk Peer')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Port'), { target: { value: '8400' } });
+    expect(onUpdate).toHaveBeenLastCalledWith({ localPort: '8400', localIp: '' });
   });
 });
