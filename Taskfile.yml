@@ -13,40 +13,52 @@ vars:
   GO_LDFLAGS: -X teleflow/internal/version.Version={{.APP_VERSION}}
 
 tasks:
+  default:
+    silent: true
+    cmds:
+      - task --list
+
   build:
+    desc: Builds the Wails v3 desktop application.
     summary: Builds the Wails v3 desktop application.
     cmds:
       - task: "{{OS}}:build"
 
   dev:
+    desc: Runs the Wails v3 development watcher.
     summary: Runs the Wails v3 development watcher.
     cmds:
       - wails3 dev -config ./{{.DESKTOP_CONFIG}} -port {{.VITE_PORT}}
 
   dev:frontend:
+    desc: Runs the frontend development server for Wails v3 dev mode.
     summary: Runs the frontend development server for Wails v3 dev mode.
     cmds:
       - npm --prefix {{.DESKTOP_FRONTEND_DIR}} install
       - npm --prefix {{.DESKTOP_FRONTEND_DIR}} run dev -- --port {{.VITE_PORT}} --strictPort
 
   dev:go:
+    desc: Runs the local Go/Wails application.
     summary: Runs the local Go/Wails application.
     cmds:
       - go run -ldflags "{{.GO_LDFLAGS}}" ./{{.DESKTOP_DIR}}
 
   dev:sip:
+    desc: Runs the local SIP server Docker Compose stack.
     summary: Runs the local SIP server Docker Compose stack.
     dir: tools/local-sip-server
     cmds:
       - docker-compose -f compose.yml up -d --build
 
   dev:sip:down:
+    desc: Stops the local SIP server Docker Compose stack.
     summary: Stops the local SIP server Docker Compose stack.
     dir: tools/local-sip-server
     cmds:
       - docker-compose -f compose.yml down
 
   linux:build:
+    desc: Builds the Linux desktop application.
     summary: Builds the Linux desktop application.
     cmds:
       - npm --prefix {{.DESKTOP_FRONTEND_DIR}} install
@@ -55,6 +67,7 @@ tasks:
       - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}} ./{{.DESKTOP_DIR}}
 
   darwin:build:
+    desc: Builds the macOS desktop application.
     summary: Builds the macOS desktop application.
     cmds:
       - npm --prefix {{.DESKTOP_FRONTEND_DIR}} install
@@ -63,6 +76,7 @@ tasks:
       - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}} ./{{.DESKTOP_DIR}}
 
   windows:build:
+    desc: Builds the Windows desktop application.
     summary: Builds the Windows desktop application.
     cmds:
       - npm --prefix {{.DESKTOP_FRONTEND_DIR}} install
@@ -71,6 +85,7 @@ tasks:
       - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}}.exe ./{{.DESKTOP_DIR}}
 
   run:
+    desc: Runs the built application.
     summary: Runs the built application.
     cmds:
       - ./{{.BIN_DIR}}/{{.APP_NAME}}
