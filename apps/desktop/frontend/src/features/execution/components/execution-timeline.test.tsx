@@ -748,6 +748,110 @@ describe('ExecutionTimeline', () => {
     expect(detailText).not.toContain('INVITE');
   });
 
+  it('shows both registered DNs when register response delivery is out of order', () => {
+    const { actions } = useExecutionStore.getState();
+
+    act(() => {
+      actions.addActionLog({
+        timestamp: 100,
+        nodeId: '',
+        instanceId: 'inst-1000',
+        instanceLabel: '1000',
+        message: 'SIP sent REGISTER',
+        level: 'info',
+        source: 'sip',
+        sipMessage: {
+          direction: 'sent',
+          messageType: 'request',
+          method: 'REGISTER',
+          callId: 'register-1000',
+          from: '1000',
+        },
+      });
+      actions.addActionLog({
+        timestamp: 101,
+        nodeId: '',
+        instanceId: 'inst-1000',
+        instanceLabel: '1000',
+        message: 'SIP received 200 OK',
+        level: 'info',
+        source: 'sip',
+        sipMessage: {
+          direction: 'received',
+          messageType: 'response',
+          responseCode: 200,
+          reasonPhrase: 'OK',
+          callId: 'register-1000',
+          from: '1000',
+        },
+      });
+      actions.addActionLog({
+        timestamp: 102,
+        nodeId: '',
+        instanceId: 'inst-1001',
+        instanceLabel: '1001',
+        message: 'SIP received 200 OK',
+        level: 'info',
+        source: 'sip',
+        sipMessage: {
+          direction: 'received',
+          messageType: 'response',
+          responseCode: 200,
+          reasonPhrase: 'OK',
+          callId: 'register-1001',
+          from: '1001',
+        },
+      });
+      actions.addActionLog({
+        timestamp: 103,
+        nodeId: '',
+        instanceId: 'inst-1001',
+        instanceLabel: '1001',
+        message: 'SIP sent REGISTER',
+        level: 'info',
+        source: 'sip',
+        sipMessage: {
+          direction: 'sent',
+          messageType: 'request',
+          method: 'REGISTER',
+          callId: 'register-1001',
+          from: '1001',
+        },
+      });
+      actions.addActionLog({
+        timestamp: 200,
+        nodeId: '',
+        instanceId: 'inst-1000',
+        instanceLabel: '1000',
+        message: 'SIP sent INVITE',
+        level: 'info',
+        source: 'sip',
+        sipMessage: {
+          direction: 'sent',
+          messageType: 'request',
+          method: 'INVITE',
+          callId: 'call-1',
+          from: '1000',
+          to: '1001',
+        },
+      });
+    });
+
+    render(<ExecutionTimeline />);
+
+    expect(screen.getByText('Register')).toBeInTheDocument();
+    expect(screen.getByText('Calls')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /1000 Register/i })).toHaveTextContent('2 msgs');
+    expect(screen.getByRole('button', { name: /1001 Register/i })).toHaveTextContent('2 msgs');
+
+    fireEvent.click(screen.getByRole('button', { name: /1001 Register/i }));
+
+    const detailText = screen.getByTestId('timeline-detail').textContent || '';
+    expect(detailText).toContain('REGISTER');
+    expect(detailText).toContain('200 OK');
+    expect(detailText).not.toContain('INVITE');
+  });
+
   it('does not treat REGISTER auth challenge 401 as a failed register status', () => {
     useExecutionStore.setState((state) => ({
       ...state,

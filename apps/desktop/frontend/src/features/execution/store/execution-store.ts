@@ -72,11 +72,17 @@ function runtimeData<T>(event: RuntimeEvent<T> | T): T {
 }
 
 type TimelineClassifiableLog =
-  | Pick<ActionLog, 'sipMessage' | 'callId'>
-  | Pick<ActionLogEvent, 'sipMessage' | 'callId'>;
+  | Pick<ActionLog, 'sipMessage' | 'callId' | 'message'>
+  | Pick<ActionLogEvent, 'sipMessage' | 'callId' | 'message'>;
 
 function getSipMethod(log: TimelineClassifiableLog): string {
-  return log.sipMessage?.method?.trim().toUpperCase() || '';
+  const explicitMethod = log.sipMessage?.method?.trim().toUpperCase();
+  if (explicitMethod) {
+    return explicitMethod;
+  }
+
+  const messageMatch = log.message.match(/\b(?:sent|received|recv)\s+([A-Z]+)\b/i);
+  return messageMatch?.[1]?.trim().toUpperCase() || '';
 }
 
 function getSipCallId(log: TimelineClassifiableLog): string {
@@ -99,6 +105,24 @@ function isRegisterTimelineMessage(log: TimelineClassifiableLog, state: Executio
   }
 
   return state.registerMessages.some((message) => timelineMessageMatchesCallId(message, callId));
+}
+
+function promoteMatchingCallMessagesToRegister(state: ExecutionStoreState, registerLog: ActionLog) {
+  const callId = getSipCallId(registerLog);
+  if (!callId) {
+    return;
+  }
+
+  const promoted: ActionLog[] = [];
+  state.callMessages = state.callMessages.filter((message) => {
+    if (!timelineMessageMatchesCallId(message, callId)) {
+      return true;
+    }
+    promoted.push(message);
+    return false;
+  });
+
+  promoted.forEach((message) => pushBoundedLog(state.registerMessages, message));
 }
 
 function resolveLogSource(event: ActionLogEvent): ActionLogSource {
@@ -417,6 +441,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
           if (event.sipMessage) {
             pushBoundedLog(state.sipMessages, newLog);
             if (isRegisterTimelineMessage(newLog, state)) {
+              promoteMatchingCallMessagesToRegister(state, newLog);
               pushBoundedLog(state.registerMessages, newLog);
             } else {
               pushBoundedLog(state.callMessages, newLog);

@@ -309,6 +309,84 @@ describe('execution-store', () => {
     expect(next.callMessages).toEqual([]);
   });
 
+  it('promotes earlier method-less responses when the matching REGISTER request arrives later', () => {
+    const { actions } = useExecutionStore.getState();
+    actions.startListening();
+
+    runtimeListeners.get(EXECUTION_EVENTS.ACTION_LOG)?.({
+      timestamp: 190,
+      nodeId: '',
+      instanceId: 'inst-1001',
+      instanceLabel: '1001',
+      message: 'SIP received 200 OK',
+      level: 'info',
+      source: 'sip',
+      sipMessage: {
+        direction: 'received',
+        messageType: 'response',
+        responseCode: 200,
+        reasonPhrase: 'OK',
+        callId: 'register-call-1001',
+      },
+    });
+
+    expect(useExecutionStore.getState().registerMessages).toEqual([]);
+    expect(useExecutionStore.getState().callMessages).toHaveLength(1);
+
+    runtimeListeners.get(EXECUTION_EVENTS.ACTION_LOG)?.({
+      timestamp: 191,
+      nodeId: '',
+      instanceId: 'inst-1001',
+      instanceLabel: '1001',
+      message: 'SIP sent REGISTER',
+      level: 'info',
+      source: 'sip',
+      sipMessage: {
+        direction: 'sent',
+        messageType: 'request',
+        method: 'REGISTER',
+        callId: 'register-call-1001',
+      },
+    });
+
+    const next = useExecutionStore.getState();
+    expect(next.sipMessages).toHaveLength(2);
+    expect(next.callMessages).toEqual([]);
+    expect(next.registerMessages).toHaveLength(2);
+    expect(next.registerMessages.map((message) => message.message)).toEqual([
+      'SIP received 200 OK',
+      'SIP sent REGISTER',
+    ]);
+  });
+
+  it('classifies REGISTER requests from the action log message when the SIP method is missing', () => {
+    const { actions } = useExecutionStore.getState();
+    actions.startListening();
+
+    runtimeListeners.get(EXECUTION_EVENTS.ACTION_LOG)?.({
+      timestamp: 190,
+      nodeId: '',
+      instanceId: 'inst-1000',
+      instanceLabel: '1000',
+      message: 'SIP sent REGISTER',
+      level: 'info',
+      source: 'sip',
+      sipMessage: {
+        direction: 'sent',
+        messageType: 'request',
+        callId: 'register-call-1000',
+      },
+    });
+
+    const next = useExecutionStore.getState();
+    expect(next.callMessages).toEqual([]);
+    expect(next.registerMessages).toHaveLength(1);
+    expect(next.registerMessages[0]).toMatchObject({
+      instanceId: 'inst-1000',
+      instanceLabel: '1000',
+    });
+  });
+
   it('keeps method-less call responses in the call timeline stream by Call-ID', () => {
     const { actions } = useExecutionStore.getState();
     actions.startListening();
