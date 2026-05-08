@@ -72,11 +72,13 @@ describe('command-number', () => {
     expect(
       getSipInstanceNumberSuggestions([
         { id: 'a', type: 'sipInstance', position: { x: 0, y: 0 }, data: { dn: '4300' } } as any,
+        { id: 'phone-a', type: 'phone', position: { x: 0, y: 0 }, data: { dn: '4301' } } as any,
+        { id: 'trunk-a', type: 'trunk', position: { x: 0, y: 0 }, data: { label: 'Inbound Trunk' } } as any,
         { id: 'b', type: 'sipInstance', position: { x: 0, y: 0 }, data: { dn: '4300' } } as any,
         { id: 'c', type: 'sipInstance', position: { x: 0, y: 0 }, data: { dn: '4300_1' } } as any,
         { id: 'd', type: 'sipInstance', position: { x: 0, y: 0 }, data: { dn: '  ' } } as any,
       ])
-    ).toEqual(['4300', '4300_1']);
+    ).toEqual(['4300', '4301', '4300_1']);
   });
 
   it('recognizes number-first, context-only, and inline-editor commands', () => {

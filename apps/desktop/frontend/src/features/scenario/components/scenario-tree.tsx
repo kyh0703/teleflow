@@ -29,6 +29,7 @@ import { useCurrentFlowScenario } from '../hooks/use-current-flow-scenario';
 import { usePbxInstances, type PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
 import { validateScenario, type ValidationError } from '../builder/lib/validation';
 import { normalizeLocalEndpointNodes } from '../builder/lib/local-endpoint';
+import { isStartSourceNodeType } from '../builder/types/scenario';
 import { useWorkspacePanelActions, useWorkspaceLastOpenedScenarioId } from '@/layouts/store/workspace-panel-store';
 import { useI18n } from '@/lib/i18n/provider';
 import { toast } from 'sonner';
@@ -76,7 +77,7 @@ function snapshotPbxForScenarioRun(
   const nodes = Array.isArray(parsed.nodes) ? normalizeLocalEndpointNodes(parsed.nodes) : [];
   const edges = Array.isArray(parsed.edges) ? parsed.edges : [];
   const nodesWithPbxSnapshot = nodes.map((node) => {
-    if (node.type !== 'sipInstance' && node.type !== 'startPool') {
+    if (!isStartSourceNodeType(node.type)) {
       return node;
     }
 

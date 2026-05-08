@@ -4,7 +4,7 @@ import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { usePbxInstances, type PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
-import { START_POOL_TITLE, type StartPoolNode } from '../../types/scenario';
+import { isTrunkPoolNodeType, START_POOL_TITLE, TRUNK_POOL_TITLE, type StartPoolNode } from '../../types/scenario';
 
 interface StartPoolPropertiesProps {
   node: StartPoolNode;
@@ -25,16 +25,18 @@ function getSipInstanceLabel(instance: PbxInstanceSettings) {
 
 export function StartPoolProperties({ node, onUpdate }: StartPoolPropertiesProps) {
   const { data } = node;
+  const isTrunkPool = isTrunkPoolNodeType(node.type);
   const sipInstances = usePbxInstances();
   const selectedPbxInstanceId = data.pbxInstanceId || data.serverId || 'none';
-  const registerEnabled = Boolean(data.register);
+  const registerEnabled = !isTrunkPool && data.register !== false;
   const localEndpointEnabled = Boolean(data.useCustomLocalEndpoint);
 
   return (
     <div className="space-y-4 nodrag">
       <section className="space-y-3">
-        <h4 className="text-base font-semibold text-foreground">{START_POOL_TITLE}</h4>
-        <div className="grid grid-cols-2 gap-2">
+        <h4 className="text-base font-semibold text-foreground">{isTrunkPool ? TRUNK_POOL_TITLE : START_POOL_TITLE}</h4>
+        {!isTrunkPool ? (
+          <div className="grid grid-cols-2 gap-2">
           <div className="space-y-2">
             <Label htmlFor="startPoolStartDn">Start DN</Label>
             <Input
@@ -54,8 +56,10 @@ export function StartPoolProperties({ node, onUpdate }: StartPoolPropertiesProps
             />
           </div>
         </div>
+        ) : null}
 
-        <div className="flex items-center justify-between gap-4 rounded-lg border border-border px-3 py-2">
+        {!isTrunkPool ? (
+          <div className="flex items-center justify-between gap-4 rounded-lg border border-border px-3 py-2">
           <Label htmlFor="startPoolRegister">Register</Label>
           <Switch
             id="startPoolRegister"
@@ -63,6 +67,7 @@ export function StartPoolProperties({ node, onUpdate }: StartPoolPropertiesProps
             onCheckedChange={(checked) => onUpdate({ register: checked })}
           />
         </div>
+        ) : null}
       </section>
 
       <Separator />
@@ -105,7 +110,7 @@ export function StartPoolProperties({ node, onUpdate }: StartPoolPropertiesProps
       <section className="space-y-3">
         <h4 className="text-base font-semibold text-foreground">Connection</h4>
         <div className="space-y-2">
-          <Label htmlFor="startPoolPbxInstanceId">SIP Settings</Label>
+          <Label htmlFor="startPoolPbxInstanceId">{isTrunkPool ? 'Trunk Peer' : 'Registrar'}</Label>
           <Select
             value={selectedPbxInstanceId}
             onValueChange={(value) =>

@@ -56,28 +56,48 @@ describe('NodePalette drag and drop', () => {
     const instanceItems = screen.getByRole('group', { name: 'Instances items' })
     const commandItems = screen.getByRole('group', { name: 'Commands items' })
 
-    expect(within(instanceItems).getByText('SIP')).toBeInTheDocument()
-    expect(within(instanceItems).getByText('SIP Pool')).toBeInTheDocument()
-    expect(within(commandItems).queryByText('SIP')).not.toBeInTheDocument()
-    expect(within(commandItems).queryByText('SIP Pool')).not.toBeInTheDocument()
+    expect(within(instanceItems).getByText('Phone')).toBeInTheDocument()
+    expect(within(instanceItems).getByText('Trunk')).toBeInTheDocument()
+    expect(within(instanceItems).getByText('Phone Pool')).toBeInTheDocument()
+    expect(within(instanceItems).getByText('Trunk Pool')).toBeInTheDocument()
+    expect(within(commandItems).queryByText('Phone Pool')).not.toBeInTheDocument()
+    expect(within(commandItems).queryByText('Trunk Pool')).not.toBeInTheDocument()
 
-    const startItem = within(instanceItems).getByText('SIP').closest('[draggable="true"]')
+    const startItem = within(instanceItems).getByText('Phone').closest('[draggable="true"]')
     expect(startItem).not.toBeNull()
 
     const startDragEvent = createDragEvent()
     fireEvent.dragStart(startItem as Element, startDragEvent)
 
-    expect(startDragEvent.dataTransfer.getData('application/reactflow')).toBe('sipInstance')
+    expect(startDragEvent.dataTransfer.getData('application/reactflow')).toBe('phone')
     expect(startDragEvent.dataTransfer.effectAllowed).toBe('move')
 
-    const numberPoolItem = within(instanceItems).getByText('SIP Pool').closest('[draggable="true"]')
+    const trunkItem = within(instanceItems).getByText('Trunk').closest('[draggable="true"]')
+    expect(trunkItem).not.toBeNull()
+
+    const trunkDragEvent = createDragEvent()
+    fireEvent.dragStart(trunkItem as Element, trunkDragEvent)
+
+    expect(trunkDragEvent.dataTransfer.getData('application/reactflow')).toBe('trunk')
+    expect(trunkDragEvent.dataTransfer.effectAllowed).toBe('move')
+
+    const numberPoolItem = within(instanceItems).getByText('Phone Pool').closest('[draggable="true"]')
     expect(numberPoolItem).not.toBeNull()
 
     const numberPoolDragEvent = createDragEvent()
     fireEvent.dragStart(numberPoolItem as Element, numberPoolDragEvent)
 
-    expect(numberPoolDragEvent.dataTransfer.getData('application/reactflow')).toBe('startPool')
+    expect(numberPoolDragEvent.dataTransfer.getData('application/reactflow')).toBe('phonePool')
     expect(numberPoolDragEvent.dataTransfer.effectAllowed).toBe('move')
+
+    const trunkPoolItem = within(instanceItems).getByText('Trunk Pool').closest('[draggable="true"]')
+    expect(trunkPoolItem).not.toBeNull()
+
+    const trunkPoolDragEvent = createDragEvent()
+    fireEvent.dragStart(trunkPoolItem as Element, trunkPoolDragEvent)
+
+    expect(trunkPoolDragEvent.dataTransfer.getData('application/reactflow')).toBe('trunkPool')
+    expect(trunkPoolDragEvent.dataTransfer.effectAllowed).toBe('move')
   })
 
   it('uses refreshed command contrast classes for the command palette', () => {

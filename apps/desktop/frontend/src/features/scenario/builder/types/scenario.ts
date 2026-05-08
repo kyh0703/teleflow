@@ -2,6 +2,10 @@ import type { Node } from '@xyflow/react';
 
 // Node categories constant
 export const NODE_CATEGORIES = {
+  PHONE: 'phone',
+  TRUNK: 'trunk',
+  PHONE_POOL: 'phonePool',
+  TRUNK_POOL: 'trunkPool',
   SIP_INSTANCE: 'sipInstance',
   START_POOL: 'startPool',
   COMMAND: 'command',
@@ -44,17 +48,67 @@ export const AVAILABLE_CODECS = ['PCMU', 'PCMA'] as const;
 export const DEFAULT_CODECS: string[] = ['PCMU', 'PCMA'];
 export const DEFAULT_CALL_ID = 'call-1';
 export const PLAY_AUDIO_PLAYBACK_MODES = ['loop', 'input_timeout'] as const;
-export const START_NODE_TITLE = 'SIP';
-export const START_POOL_TITLE = 'SIP Pool';
-export const START_SOURCE_TITLE = 'SIP Source';
+export const PHONE_NODE_TITLE = 'Phone';
+export const TRUNK_NODE_TITLE = 'Trunk';
+export const PHONE_POOL_TITLE = 'Phone Pool';
+export const TRUNK_POOL_TITLE = 'Trunk Pool';
+export const START_NODE_TITLE = PHONE_NODE_TITLE;
+export const START_POOL_TITLE = PHONE_POOL_TITLE;
+export const START_SOURCE_TITLE = 'Phone or Trunk';
 export const LEGACY_SIP_DEVICE_TITLE = 'SIP DEVICE';
 export const LEGACY_START_TITLE = 'Start';
 export const LEGACY_START_NODE_TITLE = 'Start Node';
 export const LEGACY_SIP_INSTANCE_TITLE = 'SIP Instance';
 
-// Builder start nodes keep the legacy persisted type for scenario/runtime compatibility.
-export const START_NODE_TYPE = NODE_CATEGORIES.SIP_INSTANCE;
-export const START_POOL_TYPE = NODE_CATEGORIES.START_POOL;
+export const START_NODE_TYPE = NODE_CATEGORIES.PHONE;
+export const START_POOL_TYPE = NODE_CATEGORIES.PHONE_POOL;
+export const LEGACY_START_NODE_TYPE = NODE_CATEGORIES.SIP_INSTANCE;
+export const LEGACY_START_POOL_TYPE = NODE_CATEGORIES.START_POOL;
+
+export const START_SOURCE_NODE_TYPES = [
+  NODE_CATEGORIES.PHONE,
+  NODE_CATEGORIES.TRUNK,
+  NODE_CATEGORIES.PHONE_POOL,
+  NODE_CATEGORIES.TRUNK_POOL,
+  NODE_CATEGORIES.SIP_INSTANCE,
+  NODE_CATEGORIES.START_POOL,
+] as const;
+
+export function normalizeStartSourceNodeType(type: string | undefined): string {
+  switch (type) {
+    case NODE_CATEGORIES.SIP_INSTANCE:
+      return NODE_CATEGORIES.PHONE;
+    case NODE_CATEGORIES.START_POOL:
+      return NODE_CATEGORIES.PHONE_POOL;
+    default:
+      return type || '';
+  }
+}
+
+export function isStartSourceNodeType(type: string | undefined): boolean {
+  return START_SOURCE_NODE_TYPES.includes(type as (typeof START_SOURCE_NODE_TYPES)[number]);
+}
+
+export function isPhoneNodeType(type: string | undefined): boolean {
+  return normalizeStartSourceNodeType(type) === NODE_CATEGORIES.PHONE;
+}
+
+export function isTrunkNodeType(type: string | undefined): boolean {
+  return normalizeStartSourceNodeType(type) === NODE_CATEGORIES.TRUNK;
+}
+
+export function isPhonePoolNodeType(type: string | undefined): boolean {
+  return normalizeStartSourceNodeType(type) === NODE_CATEGORIES.PHONE_POOL;
+}
+
+export function isTrunkPoolNodeType(type: string | undefined): boolean {
+  return normalizeStartSourceNodeType(type) === NODE_CATEGORIES.TRUNK_POOL;
+}
+
+export function isPoolNodeType(type: string | undefined): boolean {
+  const normalized = normalizeStartSourceNodeType(type);
+  return normalized === NODE_CATEGORIES.PHONE_POOL || normalized === NODE_CATEGORIES.TRUNK_POOL;
+}
 
 export function isDefaultStartNodeLabel(label: string | undefined): boolean {
   return (
@@ -88,7 +142,7 @@ export interface SipInstanceNodeData extends Record<string, unknown> {
   codecs?: string[]; // ["PCMU", "PCMA"] — codec priority order
 }
 
-export type SipInstanceNode = Node<SipInstanceNodeData, 'sipInstance'>;
+export type SipInstanceNode = Node<SipInstanceNodeData, 'phone' | 'trunk' | 'sipInstance'>;
 
 export interface StartPoolNodeData extends Record<string, unknown> {
   label: string;
@@ -111,7 +165,7 @@ export interface StartPoolNodeData extends Record<string, unknown> {
   codecs?: string[];
 }
 
-export type StartPoolNode = Node<StartPoolNodeData, 'startPool'>;
+export type StartPoolNode = Node<StartPoolNodeData, 'phonePool' | 'trunkPool' | 'startPool'>;
 
 // Command Node
 export interface CommandNodeData extends Record<string, unknown> {

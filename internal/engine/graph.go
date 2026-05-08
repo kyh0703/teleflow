@@ -64,6 +64,7 @@ type GraphNode struct {
 type SipInstanceConfig struct {
 	ID                      string
 	Label                   string
+	Kind                    string
 	DN                      string
 	Register                bool
 	RegisterAuth            bool
@@ -82,6 +83,7 @@ type SipInstanceConfig struct {
 
 // StartPoolConfig describes a range-backed Start Pool node.
 type StartPoolConfig struct {
+	Kind             string
 	StartDN          string
 	EndDN            string
 	CPS              int
@@ -119,16 +121,22 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 		Nodes:     make(map[string]*GraphNode),
 	}
 
-	// 1. sipInstance 노드를 SipInstanceConfig로 변환
-	nodeTypeMap := make(map[string]string) // nodeID -> type (sipInstance|startPool|command|event)
+	// 1. start source 노드를 SipInstanceConfig로 변환
+	nodeTypeMap := make(map[string]string) // nodeID -> canonical type
 	dnToInstanceID := make(map[string]string)
 	for _, node := range flow.Nodes {
-		nodeTypeMap[node.ID] = node.Type
+		canonicalType := normalizeStartSourceNodeType(node.Type)
+		if canonicalType == "" {
+			canonicalType = node.Type
+		}
+		nodeTypeMap[node.ID] = canonicalType
 
-		if node.Type == "sipInstance" || node.Type == "startPool" {
+		if isStartSourceNodeType(canonicalType) {
+			instanceKind := instanceKindForNodeType(canonicalType)
 			config := SipInstanceConfig{
 				ID:                      node.ID,
 				Label:                   getStringField(node.Data, "label", ""),
+				Kind:                    instanceKind,
 				Register:                getBoolField(node.Data, "register", true),
 				RegisterAuth:            getBoolField(node.Data, "registerAuth", false),
 				AuthID:                  getStringField(node.Data, "authId", ""),
@@ -157,51 +165,67 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 				}
 			}
 
+			if config.Kind == "trunk" {
+				config.Register = false
+			}
+
 			var poolConfig *StartPoolConfig
-			if node.Type == "startPool" {
-				startDN := strings.TrimSpace(getStringField(node.Data, "startDn", ""))
-				endDN := strings.TrimSpace(getStringField(node.Data, "endDn", ""))
-				if startDN == "" || endDN == "" {
-					return nil, fmt.Errorf("startPool %s requires startDn and endDn", node.ID)
-				}
-				if err := validateDNRange(startDN, endDN); err != nil {
-					return nil, fmt.Errorf("startPool %s: %w", node.ID, err)
-				}
-				config.DN = startDN
+			if isPoolNodeType(canonicalType) {
 				cps, err := getRequiredIntField(node.Data, "cps")
 				if err != nil {
-					return nil, fmt.Errorf("startPool %s requires valid cps: %w", node.ID, err)
+					return nil, fmt.Errorf("%s %s requires valid cps: %w", canonicalType, node.ID, err)
 				}
 				maxCalls, err := getRequiredIntField(node.Data, "maxCall")
 				if err != nil {
-					return nil, fmt.Errorf("startPool %s requires valid maxCall: %w", node.ID, err)
+					return nil, fmt.Errorf("%s %s requires valid maxCall: %w", canonicalType, node.ID, err)
 				}
 				concurrencyCalls, err := getRequiredIntField(node.Data, "concurrencyCall")
 				if err != nil {
-					return nil, fmt.Errorf("startPool %s requires valid concurrencyCall: %w", node.ID, err)
+					return nil, fmt.Errorf("%s %s requires valid concurrencyCall: %w", canonicalType, node.ID, err)
 				}
 				poolConfig = &StartPoolConfig{
-					StartDN:          startDN,
-					EndDN:            endDN,
+					Kind:             canonicalType,
 					CPS:              cps,
 					MaxCalls:         maxCalls,
 					ConcurrencyCalls: concurrencyCalls,
 				}
+				if canonicalType == "trunkPool" {
+					config.Register = false
+				} else {
+					startDN := strings.TrimSpace(getStringField(node.Data, "startDn", ""))
+					endDN := strings.TrimSpace(getStringField(node.Data, "endDn", ""))
+					if startDN == "" || endDN == "" {
+						return nil, fmt.Errorf("phonePool %s requires startDn and endDn", node.ID)
+					}
+					if err := validateDNRange(startDN, endDN); err != nil {
+						return nil, fmt.Errorf("phonePool %s: %w", node.ID, err)
+					}
+					config.DN = startDN
+					poolConfig.StartDN = startDN
+					poolConfig.EndDN = endDN
+				}
 				if poolConfig.CPS <= 0 || poolConfig.MaxCalls <= 0 || poolConfig.ConcurrencyCalls <= 0 {
-					return nil, fmt.Errorf("startPool %s requires positive cps, maxCall, and concurrencyCall", node.ID)
+					return nil, fmt.Errorf("%s %s requires positive cps, maxCall, and concurrencyCall", canonicalType, node.ID)
 				}
 				if poolConfig.MaxCalls > maxStartPoolCalls {
-					return nil, fmt.Errorf("startPool %s maxCall is too large: maximum %d", node.ID, maxStartPoolCalls)
+					return nil, fmt.Errorf("%s %s maxCall is too large: maximum %d", canonicalType, node.ID, maxStartPoolCalls)
 				}
 				if poolConfig.ConcurrencyCalls > maxStartPoolConcurrency {
-					return nil, fmt.Errorf("startPool %s concurrencyCall is too large: maximum %d", node.ID, maxStartPoolConcurrency)
+					return nil, fmt.Errorf("%s %s concurrencyCall is too large: maximum %d", canonicalType, node.ID, maxStartPoolConcurrency)
 				}
 			} else {
-				config.DN = getStringField(node.Data, "dn", "")
+				if config.Kind != "trunk" {
+					config.DN = getStringField(node.Data, "dn", "")
+					if strings.TrimSpace(config.DN) == "" {
+						return nil, fmt.Errorf("phone %s requires dn", node.ID)
+					}
+				}
 			}
 
-			if err := claimInstanceDNs(dnToInstanceID, node.ID, config.DN, poolConfig); err != nil {
-				return nil, err
+			if config.Kind == "phone" {
+				if err := claimInstanceDNs(dnToInstanceID, node.ID, config.DN, poolConfig); err != nil {
+					return nil, err
+				}
 			}
 
 			graph.Instances[node.ID] = &InstanceChain{
@@ -280,7 +304,7 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 			isFailure = branchType == "failure"
 		}
 
-		if sourceType == "sipInstance" || sourceType == "startPool" {
+		if isStartSourceNodeType(sourceType) {
 			// Start source -> command/event: StartNodes에 추가
 			if targetExists {
 				instance := graph.Instances[edge.Source]
@@ -322,6 +346,36 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 	}
 
 	return graph, nil
+}
+
+func normalizeStartSourceNodeType(nodeType string) string {
+	switch nodeType {
+	case "sipInstance", "phone":
+		return "phone"
+	case "startPool", "phonePool":
+		return "phonePool"
+	case "trunk":
+		return "trunk"
+	case "trunkPool":
+		return "trunkPool"
+	default:
+		return ""
+	}
+}
+
+func isStartSourceNodeType(nodeType string) bool {
+	return nodeType == "phone" || nodeType == "trunk" || nodeType == "phonePool" || nodeType == "trunkPool"
+}
+
+func isPoolNodeType(nodeType string) bool {
+	return nodeType == "phonePool" || nodeType == "trunkPool"
+}
+
+func instanceKindForNodeType(nodeType string) string {
+	if nodeType == "trunk" || nodeType == "trunkPool" {
+		return "trunk"
+	}
+	return "phone"
 }
 
 func claimInstanceDNs(dnToInstanceID map[string]string, instanceID string, dn string, poolConfig *StartPoolConfig) error {
@@ -375,7 +429,7 @@ func FilterRunnableFlowData(flowData string) (string, error) {
 	queue := make([]string, 0)
 
 	for _, node := range flow.Nodes {
-		if node.Type != "sipInstance" && node.Type != "startPool" {
+		if !isStartSourceNodeType(normalizeStartSourceNodeType(node.Type)) {
 			continue
 		}
 
@@ -396,7 +450,7 @@ func FilterRunnableFlowData(flowData string) (string, error) {
 
 			allowTarget := false
 			switch currentNode.Type {
-			case "sipInstance", "startPool":
+			case "sipInstance", "startPool", "phone", "trunk", "phonePool", "trunkPool":
 				allowTarget = targetNode.Type == "command" || targetNode.Type == "event"
 			case "command", "event":
 				allowTarget = targetNode.Type == "command" || targetNode.Type == "event"

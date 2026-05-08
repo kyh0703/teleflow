@@ -64,7 +64,7 @@ describe('SipInstanceProperties', () => {
       />
     );
 
-    expect(screen.getByLabelText('Number')).toHaveAttribute('placeholder', 'Enter SIP number');
+    expect(screen.getByLabelText('DN')).toHaveAttribute('placeholder', 'Enter DN');
     expect(screen.queryByPlaceholderText('4300')).not.toBeInTheDocument();
   });
 
@@ -119,7 +119,7 @@ describe('SipInstanceProperties', () => {
     expect(screen.queryByText('This SIP uses the selected SIP settings when the chain runs.')).not.toBeInTheDocument();
     expect(screen.getByText('Codec Priority')).toBeInTheDocument();
     expect(screen.getByLabelText('Assignment mode')).toBeInTheDocument();
-    expect(screen.getByLabelText('PBX Settings')).toBeInTheDocument();
+    expect(screen.getByLabelText('Registrar')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('아이디'), { target: { value: 'bob' } });
     expect(onUpdate).toHaveBeenLastCalledWith({ authId: 'bob' });

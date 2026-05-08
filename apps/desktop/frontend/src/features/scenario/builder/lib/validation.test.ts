@@ -98,13 +98,13 @@ describe('validateRequiredFields', () => {
       expect.arrayContaining([
         expect.objectContaining({
           nodeId: 'sip-a',
-          message: 'SIP requires Number',
+          message: 'Phone requires Number',
         }),
       ])
     );
   });
 
-  it('requires valid range and performance controls for SIP Pool', () => {
+  it('requires valid range and performance controls for Phone Pool', () => {
     const errors = validateRequiredFields([
       {
         id: 'pool-a',
@@ -124,25 +124,25 @@ describe('validateRequiredFields', () => {
       expect.arrayContaining([
         expect.objectContaining({
           nodeId: 'pool-a',
-          message: 'SIP Pool end DN must be greater than or equal to start DN',
+          message: 'Phone Pool end DN must be greater than or equal to start DN',
         }),
         expect.objectContaining({
           nodeId: 'pool-a',
-          message: 'SIP Pool requires CPS greater than 0',
+          message: 'Phone Pool requires CPS greater than 0',
         }),
         expect.objectContaining({
           nodeId: 'pool-a',
-          message: 'SIP Pool requires MAX_CALL greater than 0',
+          message: 'Phone Pool requires MAX_CALL greater than 0',
         }),
         expect.objectContaining({
           nodeId: 'pool-a',
-          message: 'SIP Pool requires CONCURRENCY_CALL greater than 0',
+          message: 'Phone Pool requires CONCURRENCY_CALL greater than 0',
         }),
       ])
     );
   });
 
-  it('rejects malformed SIP Pool DN range input', () => {
+  it('rejects malformed Phone Pool DN range input', () => {
     const errors = validateRequiredFields([
       {
         id: 'pool-a',
@@ -162,13 +162,13 @@ describe('validateRequiredFields', () => {
       expect.arrayContaining([
         expect.objectContaining({
           nodeId: 'pool-a',
-          message: 'SIP Pool DN range must be numeric',
+          message: 'Phone Pool DN range must be numeric',
         }),
       ])
     );
   });
 
-  it('accepts a valid SIP Pool range and local endpoint override', () => {
+  it('accepts a valid Phone Pool range and local endpoint override', () => {
     const errors = validateRequiredFields([
       {
         id: 'pool-a',
@@ -183,6 +183,34 @@ describe('validateRequiredFields', () => {
           useCustomLocalEndpoint: true,
           localIp: '100.100.108.141',
           localPort: '8120',
+        },
+      },
+    ]);
+
+    expect(errors).toEqual([]);
+  });
+
+  it('accepts Trunk and Trunk Pool without caller identity fields', () => {
+    const errors = validateRequiredFields([
+      {
+        id: 'trunk-a',
+        type: 'trunk',
+        position: { x: 0, y: 0 },
+        data: {
+          label: 'Inbound Trunk',
+          register: false,
+        },
+      },
+      {
+        id: 'trunk-pool-a',
+        type: 'trunkPool',
+        position: { x: 0, y: 0 },
+        data: {
+          label: 'Trunk Pool',
+          cps: 2,
+          maxCall: 10,
+          concurrencyCall: 3,
+          register: false,
         },
       },
     ]);
@@ -209,7 +237,7 @@ describe('validateRequiredFields', () => {
     expect(errors).toEqual([]);
   });
 
-  it('rejects a SIP Pool range that overlaps another Start DN', () => {
+  it('rejects a Phone Pool range that overlaps another Start DN', () => {
     const errors = validateRequiredFields([
       {
         id: 'sip-a',
@@ -245,7 +273,7 @@ describe('validateRequiredFields', () => {
     );
   });
 
-  it('rejects an oversized SIP Pool range before expanding DNs', () => {
+  it('rejects an oversized Phone Pool range before expanding DNs', () => {
     const errors = validateRequiredFields([
       {
         id: 'pool-a',
@@ -265,13 +293,13 @@ describe('validateRequiredFields', () => {
       expect.arrayContaining([
         expect.objectContaining({
           nodeId: 'pool-a',
-          message: 'SIP Pool range is too large',
+          message: 'Phone Pool range is too large',
         }),
       ])
     );
   });
 
-  it('rejects oversized SIP Pool performance controls', () => {
+  it('rejects oversized Phone Pool performance controls', () => {
     const errors = validateRequiredFields([
       {
         id: 'pool-a',
@@ -291,17 +319,17 @@ describe('validateRequiredFields', () => {
       expect.arrayContaining([
         expect.objectContaining({
           nodeId: 'pool-a',
-          message: 'SIP Pool MAX_CALL is too large',
+          message: 'Phone Pool MAX_CALL is too large',
         }),
         expect.objectContaining({
           nodeId: 'pool-a',
-          message: 'SIP Pool CONCURRENCY_CALL is too large',
+          message: 'Phone Pool CONCURRENCY_CALL is too large',
         }),
       ])
     );
   });
 
-  it('rejects non-integer SIP Pool controls and malformed local ports', () => {
+  it('rejects non-integer Phone Pool controls and malformed local ports', () => {
     const errors = validateRequiredFields([
       {
         id: 'pool-a',
@@ -324,15 +352,15 @@ describe('validateRequiredFields', () => {
       expect.arrayContaining([
         expect.objectContaining({
           nodeId: 'pool-a',
-          message: 'SIP Pool requires CPS greater than 0',
+          message: 'Phone Pool requires CPS greater than 0',
         }),
         expect.objectContaining({
           nodeId: 'pool-a',
-          message: 'SIP Pool requires MAX_CALL greater than 0',
+          message: 'Phone Pool requires MAX_CALL greater than 0',
         }),
         expect.objectContaining({
           nodeId: 'pool-a',
-          message: 'SIP Pool requires CONCURRENCY_CALL greater than 0',
+          message: 'Phone Pool requires CONCURRENCY_CALL greater than 0',
         }),
         expect.objectContaining({
           nodeId: 'pool-a',
@@ -342,7 +370,7 @@ describe('validateRequiredFields', () => {
     );
   });
 
-  it('preserves unequal-width SIP Pool start DN for overlap checks', () => {
+  it('preserves unequal-width Phone Pool start DN for overlap checks', () => {
     const errors = validateRequiredFields([
       {
         id: 'sip-a',
@@ -403,7 +431,7 @@ describe('validateRequiredFields', () => {
     expect(errors).not.toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          message: 'No SIP Source found for number 4605',
+          message: 'No Phone or Trunk found for number 4605',
         }),
       ])
     );
@@ -613,7 +641,7 @@ describe('validateInstanceAssignments', () => {
       expect.arrayContaining([
         expect.objectContaining({
           nodeId: 'cmd-shared',
-          message: 'Command node is assigned to more than one SIP Source',
+          message: 'Command node is assigned to more than one Phone or Trunk',
         }),
       ])
     );
@@ -673,7 +701,7 @@ describe('validatePbxRequirements', () => {
     expect(errors).toEqual([
       expect.objectContaining({
         nodeId: 'start-1',
-        message: 'SIP 1000 requires PBX setting',
+        message: 'Phone 1000 requires PBX setting',
       }),
     ]);
   });
@@ -712,11 +740,11 @@ describe('validatePbxRequirements', () => {
     expect(errors).toEqual([
       expect.objectContaining({
         nodeId: 'start-1',
-        message: 'SIP 1000 requires PBX setting',
+        message: 'Phone 1000 requires PBX setting',
       }),
       expect.objectContaining({
         nodeId: 'start-2',
-        message: 'SIP 2000 requires PBX setting',
+        message: 'Phone 2000 requires PBX setting',
       }),
     ]);
   });
@@ -779,12 +807,42 @@ describe('validatePbxRequirements', () => {
     expect(errors).toEqual([
       expect.objectContaining({
         nodeId: 'start-1',
-        message: 'SIP 1000 requires PBX setting',
+        message: 'Phone 1000 requires PBX setting',
       }),
     ]);
   });
 
-  it('requires a PBX setting for register-enabled SIP Pool', () => {
+  it('requires a PBX setting for Trunk number-first outbound commands', () => {
+    const errors = validatePbxRequirements(
+      [
+        {
+          id: 'trunk-1',
+          type: 'trunk',
+          position: { x: 0, y: 0 },
+          data: { label: 'Inbound Trunk', register: false },
+        },
+        {
+          id: 'make-call',
+          type: 'command',
+          position: { x: 0, y: 0 },
+          data: { command: 'MakeCall', number: '1001' },
+        },
+      ],
+      [{ id: 'trunk-1-make-call', source: 'trunk-1', target: 'make-call' }],
+      {
+        pbxInstances: [],
+      }
+    );
+
+    expect(errors).toEqual([
+      expect.objectContaining({
+        nodeId: 'trunk-1',
+        message: 'Trunk requires PBX setting',
+      }),
+    ]);
+  });
+
+  it('requires a PBX setting for register-enabled Phone Pool', () => {
     const errors = validatePbxRequirements(
       [
         {
@@ -808,7 +866,7 @@ describe('validatePbxRequirements', () => {
     expect(errors).toEqual([
       expect.objectContaining({
         nodeId: 'pool-1',
-        message: 'SIP Pool 200010-200019 requires PBX setting',
+        message: 'Phone Pool 200010-200019 requires PBX setting',
       }),
     ]);
   });

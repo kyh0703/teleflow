@@ -1,4 +1,5 @@
 import type { Edge, Node } from '@xyflow/react';
+import { isStartSourceNodeType } from '../types/scenario';
 
 export interface InstanceAssignmentResult {
   assignedInstanceIds: Map<string, string>;
@@ -10,7 +11,7 @@ function isCommandOrEvent(node: Node | undefined): boolean {
 }
 
 function isStartSource(node: Node | undefined): boolean {
-  return node?.type === 'sipInstance' || node?.type === 'startPool';
+  return isStartSourceNodeType(node?.type);
 }
 
 export function stripStoredSipInstanceIds<T extends Node>(nodes: T[]): T[] {

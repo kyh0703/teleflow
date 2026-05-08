@@ -6,6 +6,7 @@ import {
   PhoneOff,
   Smartphone,
   Gauge,
+  Network,
   Volume2,
   Hash,
   Ear,
@@ -23,7 +24,7 @@ import { Separator } from '@/components/ui/separator';
 import { useI18n } from '@/lib/i18n/provider';
 import { formatEventLabel } from '../lib/event-label';
 import { NODE_CATEGORY_THEMES } from '../lib/node-category-theme';
-import { START_NODE_TITLE, START_POOL_TITLE } from '../types/scenario';
+import { PHONE_NODE_TITLE, PHONE_POOL_TITLE, TRUNK_NODE_TITLE, TRUNK_POOL_TITLE } from '../types/scenario';
 
 interface PaletteItemProps {
   type: string;
@@ -93,14 +94,26 @@ export function NodePalette() {
     <div className="space-y-4 rounded-lg border border-border bg-[#f5f5f7] p-3 backdrop-blur-sm dark:bg-[#1d1d1f]">
       <Section title={copy.sections.instances} titleClass={instanceTheme.paletteTitleClass}>
         <PaletteItem
-          type="sipInstance"
-          label={START_NODE_TITLE}
+          type="phone"
+          label={PHONE_NODE_TITLE}
           icon={Smartphone}
           colorClass={instanceTheme.paletteItemClass}
         />
         <PaletteItem
-          type="startPool"
-          label={START_POOL_TITLE}
+          type="trunk"
+          label={TRUNK_NODE_TITLE}
+          icon={Network}
+          colorClass={instanceTheme.paletteItemClass}
+        />
+        <PaletteItem
+          type="phonePool"
+          label={PHONE_POOL_TITLE}
+          icon={Gauge}
+          colorClass={instanceTheme.paletteItemClass}
+        />
+        <PaletteItem
+          type="trunkPool"
+          label={TRUNK_POOL_TITLE}
           icon={Gauge}
           colorClass={instanceTheme.paletteItemClass}
         />

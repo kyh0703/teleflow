@@ -366,6 +366,9 @@ func registeredDNsForChain(chain *InstanceChain) ([]string, error) {
 	if chain == nil {
 		return nil, nil
 	}
+	if chain.Config.Kind == "trunk" {
+		return nil, nil
+	}
 	if chain.Pool != nil {
 		return expandDNRange(chain.Pool.StartDN, chain.Pool.EndDN)
 	}
@@ -858,9 +861,12 @@ func buildOutboundInviteOptions(inst *ManagedInstance) (diago.InviteOptions, err
 }
 
 func buildOutboundInviteOptionsForDN(inst *ManagedInstance, sourceDN string) (diago.InviteOptions, error) {
-	dn := strings.TrimSpace(sourceDN)
-	if dn == "" {
-		return diago.InviteOptions{}, fmt.Errorf("outbound invite requires DN")
+	identity := strings.TrimSpace(sourceDN)
+	if identity == "" {
+		if inst.Config.Kind != "trunk" {
+			return diago.InviteOptions{}, fmt.Errorf("outbound invite requires DN")
+		}
+		identity = "Anonymous"
 	}
 
 	fromHost := strings.TrimSpace(inst.Config.PBXHost)
@@ -870,7 +876,7 @@ func buildOutboundInviteOptionsForDN(inst *ManagedInstance, sourceDN string) (di
 
 	contactURI := sip.Uri{
 		Scheme: "sip",
-		User:   dn,
+		User:   identity,
 		Host:   resolveExternalHost(inst.Config, resolveBindHost(inst.Config)),
 		Port:   inst.Port,
 	}
@@ -885,10 +891,10 @@ func buildOutboundInviteOptionsForDN(inst *ManagedInstance, sourceDN string) (di
 	opts := diago.InviteOptions{
 		Headers: []sip.Header{
 			&sip.FromHeader{
-				DisplayName: dn,
+				DisplayName: identity,
 				Address: sip.Uri{
 					Scheme: "sip",
-					User:   dn,
+					User:   identity,
 					Host:   fromHost,
 				},
 				Params: fromParams,
@@ -898,9 +904,9 @@ func buildOutboundInviteOptionsForDN(inst *ManagedInstance, sourceDN string) (di
 			},
 		},
 	}
-	if inst.Config.Register {
+	if inst.Config.Register && inst.Config.Kind != "trunk" {
 		authConfig := inst.Config
-		authConfig.DN = dn
+		authConfig.DN = identity
 		if username, password, ok := resolveRegisterDigestAuth(authConfig); ok {
 			opts.Username = username
 			opts.Password = password

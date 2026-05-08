@@ -1053,6 +1053,36 @@ func TestBuildOutboundInviteOptions_UsesDNForFromAndContact(t *testing.T) {
 	}
 }
 
+func TestBuildOutboundInviteOptions_TrunkFallsBackToAnonymousIdentity(t *testing.T) {
+	inst := &ManagedInstance{
+		Config: SipInstanceConfig{
+			Kind:    "trunk",
+			PBXHost: "100.100.108.151",
+		},
+		Port: 15060,
+	}
+
+	opts, err := buildOutboundInviteOptions(inst)
+	if err != nil {
+		t.Fatalf("buildOutboundInviteOptions failed: %v", err)
+	}
+
+	req := sip.NewRequest(sip.INVITE, sip.Uri{Scheme: "sip", User: "9000", Host: "100.100.108.151", Port: 5060})
+	for _, header := range opts.Headers {
+		req.AppendHeader(header)
+	}
+
+	if from := req.From(); from == nil || from.Address.User != "Anonymous" || from.DisplayName != "Anonymous" {
+		t.Fatalf("unexpected From header: %#v", from)
+	}
+	if contact := req.Contact(); contact == nil || contact.Address.User != "Anonymous" || contact.Address.Port != 15060 {
+		t.Fatalf("unexpected Contact header: %#v", contact)
+	}
+	if opts.Username != "" || opts.Password != "" {
+		t.Fatalf("expected trunk anonymous invite not to use register auth credentials, got %q/%q", opts.Username, opts.Password)
+	}
+}
+
 func TestBuildOutboundInviteOptions_UsesRegisterAuthCredentialsWhenRegisterEnabled(t *testing.T) {
 	inst := &ManagedInstance{
 		Config: SipInstanceConfig{

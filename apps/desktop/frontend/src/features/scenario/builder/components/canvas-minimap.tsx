@@ -25,6 +25,10 @@ function getMiniMapNodeColor(node: Node, resolvedTheme?: string) {
 
   switch (node.type) {
     case 'sipInstance':
+    case 'phone':
+    case 'trunk':
+    case 'phonePool':
+    case 'trunkPool':
       return isDark ? '#3a3a3c' : '#ffffff';
     case 'command':
       return isDark ? '#424245' : '#ededf2';
@@ -40,6 +44,10 @@ function getMiniMapNodeStrokeColor(node: Node, resolvedTheme?: string) {
 
   switch (node.type) {
     case 'sipInstance':
+    case 'phone':
+    case 'trunk':
+    case 'phonePool':
+    case 'trunkPool':
       return isDark ? '#86868b' : '#d2d2d7';
     case 'command':
       return isDark ? '#a1a1a6' : '#c7c7cc';

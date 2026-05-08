@@ -1,6 +1,7 @@
 import type { Node } from '@xyflow/react';
 
 import type { CommandNodeData } from '../types/scenario';
+import { isPhoneNodeType } from '../types/scenario';
 
 const NUMBER_COMMANDS = new Set(['MakeCall', 'BlindTransfer']);
 const REJECT_COMMAND_ALIASES = new Set(['Reject', 'Respond']);
@@ -188,7 +189,7 @@ export function getSipInstanceNumberSuggestions(nodes: Node[]): string[] {
   const suggestions: string[] = [];
 
   nodes.forEach((node) => {
-    if (node.type !== 'sipInstance') {
+    if (!isPhoneNodeType(node.type)) {
       return;
     }
 

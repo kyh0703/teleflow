@@ -1,5 +1,14 @@
 import type { Node } from '@xyflow/react';
-import { isDefaultStartNodeLabel, START_NODE_TITLE, START_POOL_TITLE } from '../types/scenario';
+import {
+  isDefaultStartNodeLabel,
+  isPhonePoolNodeType,
+  isTrunkNodeType,
+  isTrunkPoolNodeType,
+  START_NODE_TITLE,
+  START_POOL_TITLE,
+  TRUNK_NODE_TITLE,
+  TRUNK_POOL_TITLE,
+} from '../types/scenario';
 
 const LEGACY_START_POOL_TITLES = new Set(['Start Pool', 'Number Pool', 'SIP POOL', START_POOL_TITLE]);
 
@@ -13,9 +22,17 @@ export function getInstanceDisplayName(node: Node): string {
   const startDn = typeof node.data?.startDn === 'string' ? node.data.startDn.trim() : '';
   const endDn = typeof node.data?.endDn === 'string' ? node.data.endDn.trim() : '';
 
-  if (node.type === 'startPool') {
+  if (isTrunkPoolNodeType(node.type)) {
+    return label && !isDefaultStartPoolLabel(label) ? label : TRUNK_POOL_TITLE;
+  }
+
+  if (isPhonePoolNodeType(node.type)) {
     if (startDn && endDn) return `${START_POOL_TITLE} ${startDn}-${endDn}`;
     return label && !isDefaultStartPoolLabel(label) ? label : START_POOL_TITLE;
+  }
+
+  if (isTrunkNodeType(node.type)) {
+    return label && !isDefaultStartNodeLabel(label) ? label : TRUNK_NODE_TITLE;
   }
 
   if (dn) return dn;

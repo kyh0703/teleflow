@@ -5,6 +5,10 @@ import { EventNode } from './event-node';
 
 // ReactFlow requires nodeTypes to be a stable reference (defined outside components)
 export const nodeTypes = {
+  phone: SipInstanceNode,
+  trunk: SipInstanceNode,
+  phonePool: StartPoolNode,
+  trunkPool: StartPoolNode,
   sipInstance: SipInstanceNode,
   startPool: StartPoolNode,
   command: CommandNode,

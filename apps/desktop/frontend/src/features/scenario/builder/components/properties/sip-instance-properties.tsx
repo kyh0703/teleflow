@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { usePbxInstances, type PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
 import { useI18n } from '@/lib/i18n/provider';
 import type { SipInstanceNode } from '../../types/scenario';
-import { DEFAULT_CODECS, isDefaultStartNodeLabel } from '../../types/scenario';
+import { DEFAULT_CODECS, isDefaultStartNodeLabel, isTrunkNodeType } from '../../types/scenario';
 import { getLocalEndpointMode, type LocalEndpointMode } from '../../lib/local-endpoint';
 import { CodecListItem } from './codec-list-item';
 
@@ -33,9 +33,10 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
   const { messages } = useI18n();
   const copy = messages.sipInstanceProperties;
   const nodeLabel = typeof data.label === 'string' ? data.label.trim() : '';
+  const isTrunk = isTrunkNodeType(node.type);
   const numberValue = data.dn || (nodeLabel && !isDefaultStartNodeLabel(nodeLabel) ? nodeLabel : '');
   const selectedPbxInstanceId = data.pbxInstanceId || data.serverId || 'none';
-  const registerEnabled = Boolean(data.register);
+  const registerEnabled = !isTrunk && data.register !== false;
   const registerAuthEnabled = registerEnabled && Boolean(data.registerAuth);
   const localEndpointMode = getLocalEndpointMode(data);
   const localEndpointEnabled = localEndpointMode === 'manual';
@@ -52,13 +53,14 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
 
   return (
     <div className="space-y-4 nodrag">
-      <section className="space-y-3">
+      {!isTrunk ? (
+        <section className="space-y-3">
         <div className="space-y-1">
           <h4 className="text-base font-semibold text-foreground">{copy.basicInfoTitle}</h4>
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="dn">Number</Label>
+          <Label htmlFor="dn">DN</Label>
           <Input
             id="dn"
             value={numberValue}
@@ -66,7 +68,7 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
               const value = e.target.value;
               onUpdate({ dn: value, label: value });
             }}
-            placeholder="Enter SIP number"
+            placeholder="Enter DN"
           />
         </div>
 
@@ -143,9 +145,10 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
             ) : null}
           </div>
         ) : null}
-      </section>
+        </section>
+      ) : null}
 
-      <Separator />
+      {!isTrunk ? <Separator /> : null}
 
       <section className="space-y-3">
         <div className="space-y-1">
@@ -196,7 +199,7 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="pbxInstanceId">{copy.sipSettingsLabel}</Label>
+          <Label htmlFor="pbxInstanceId">{isTrunk ? 'Trunk Peer' : 'Registrar'}</Label>
           <Select
             value={selectedPbxInstanceId}
             onValueChange={(value) =>

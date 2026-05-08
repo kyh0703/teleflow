@@ -28,6 +28,7 @@ import { getHelperLines } from '../lib/helper-line';
 import { buildFlowEdgeID } from '../lib/flow-ids';
 import { buildScenarioLoadErrorDetails } from '../lib/scenario-load-error';
 import type { BranchEdgeData } from '../types/scenario';
+import { isStartSourceNodeType, normalizeStartSourceNodeType } from '../types/scenario';
 import {
   useScenarioActions,
   useScenarioIsDirty,
@@ -115,11 +116,19 @@ function parseFlowJSON(json: string): FlowSnapshot {
 
   const parsed = JSON.parse(json) as { nodes?: Node[]; edges?: Edge[] };
 
+  const normalizeLoadedNodeTypes = <T extends Node>(nodes: T[]): T[] =>
+    nodes.map((node) => {
+      const normalizedType = normalizeStartSourceNodeType(node.type);
+      return normalizedType && normalizedType !== node.type
+        ? ({ ...node, type: normalizedType } as T)
+        : node;
+    });
+
   return {
     nodes: Array.isArray(parsed.nodes)
-      ? normalizeLocalEndpointNodes(
+      ? normalizeLoadedNodeTypes(normalizeLocalEndpointNodes(
           stripNodeDragHandle(applyEventTimeoutDefaults(stripStoredSipInstanceIds(parsed.nodes)))
-        )
+        ))
       : [],
     edges: Array.isArray(parsed.edges)
       ? parsed.edges.map((edge) => ({
@@ -244,7 +253,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
 
   const toFlowJSON = useCallback(() => {
     const nodesWithPbxSnapshot = applyEventTimeoutDefaults(stripStoredSipInstanceIds(nodesRef.current)).map((node) => {
-      if (node.type !== 'sipInstance' && node.type !== 'startPool') {
+      if (!isStartSourceNodeType(node.type)) {
         return node;
       }
 
@@ -460,12 +469,6 @@ export function useFlowEditorController(): FlowEditorContextValue {
           type: 'branch',
           data: { branchType: 'success' } as BranchEdgeData,
         };
-
-        const sourceNode = nodesRef.current.find((node) => node.id === connection.source);
-        const targetNode = nodesRef.current.find((node) => node.id === connection.target);
-        const shouldAutoAssignInstance =
-          sourceNode?.type === 'sipInstance' &&
-          (targetNode?.type === 'command' || targetNode?.type === 'event');
 
         pushHistory();
 

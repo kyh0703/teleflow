@@ -4,6 +4,12 @@ import { isRejectCommand } from './command-number';
 import { normalizeEventName } from './event-label';
 import {
   isDefaultStartNodeLabel,
+  isPhoneNodeType,
+  isPhonePoolNodeType,
+  isPoolNodeType,
+  isStartSourceNodeType,
+  isTrunkNodeType,
+  isTrunkPoolNodeType,
   normalizeIncomingMatchMode,
   START_NODE_TITLE,
   START_POOL_TITLE,
@@ -147,13 +153,13 @@ export function detectCycles(nodes: Node[], edges: Edge[]): ValidationError[] {
  */
 export function detectIsolatedNodes(nodes: Node[], edges: Edge[]): ValidationError[] {
   const startSourceIds = nodes
-    .filter((node) => node.type === 'sipInstance' || node.type === 'startPool')
+    .filter((node) => isStartSourceNodeType(node.type))
     .map((node) => node.id);
 
   if (startSourceIds.length === 0) {
     // No start sources - all other nodes are isolated
     return nodes
-      .filter((node) => node.type !== 'sipInstance' && node.type !== 'startPool')
+      .filter((node) => !isStartSourceNodeType(node.type))
       .map((node) => ({
         type: 'isolated',
         nodeId: node.id,
@@ -319,7 +325,7 @@ export function validateRequiredFields(nodes: Node[]): ValidationError[] {
           });
         }
       }
-    } else if (node.type === 'sipInstance') {
+    } else if (isPhoneNodeType(node.type)) {
       if (!data.dn || data.dn.trim() === '') {
         errors.push({
           type: 'required-field',
@@ -331,10 +337,13 @@ export function validateRequiredFields(nodes: Node[]): ValidationError[] {
         claimValidationDN(usedDNs, dn, node.id, errors);
       }
       validateLocalEndpoint(node, data, errors);
-    } else if (node.type === 'startPool') {
-      const startDn = getStringValue(data.startDn);
-      const endDn = getStringValue(data.endDn);
-      if (!startDn || !endDn) {
+    } else if (isTrunkNodeType(node.type)) {
+      validateLocalEndpoint(node, data, errors);
+    } else if (isPoolNodeType(node.type)) {
+      if (!isTrunkPoolNodeType(node.type)) {
+        const startDn = getStringValue(data.startDn);
+        const endDn = getStringValue(data.endDn);
+        if (!startDn || !endDn) {
         errors.push({
           type: 'required-field',
           nodeId: node.id,
@@ -368,6 +377,7 @@ export function validateRequiredFields(nodes: Node[]): ValidationError[] {
             claimValidationDN(usedDNs, String(dn).padStart(width, '0'), node.id, errors);
           }
         }
+      }
       }
 
       if (getPositiveInteger(data.cps) <= 0) {
@@ -502,13 +512,19 @@ function isPbxRoutedCommand(node: Node): boolean {
 
 function getStartNodeReference(node: Node): string | null {
   const data = node.data as Record<string, unknown>;
-  if (node.type === 'startPool') {
+  if (isPhonePoolNodeType(node.type)) {
     const startDn = getStringValue(data.startDn);
     const endDn = getStringValue(data.endDn);
     if (startDn && endDn) {
       return `${START_POOL_TITLE} ${startDn}-${endDn}`;
     }
     return START_POOL_TITLE;
+  }
+  if (isTrunkPoolNodeType(node.type)) {
+    return 'Trunk Pool';
+  }
+  if (isTrunkNodeType(node.type)) {
+    return 'Trunk';
   }
 
   const dn = getStringValue(data.dn);
@@ -539,7 +555,7 @@ export function validatePbxRequirements(
 
   nodes.forEach((node) => {
     if (
-      (node.type === 'sipInstance' || node.type === 'startPool') &&
+      isStartSourceNodeType(node.type) &&
       isRegisterEnabled(node.data as Record<string, unknown>)
     ) {
       instanceIdsRequiringPbx.add(node.id);
@@ -557,7 +573,7 @@ export function validatePbxRequirements(
   const missingPbxNodes = nodes
     .filter(
       (node) =>
-        (node.type === 'sipInstance' || node.type === 'startPool') &&
+        isStartSourceNodeType(node.type) &&
         instanceIdsRequiringPbx.has(node.id)
     )
     .filter((node) => !hasEffectivePbx(node.data as Record<string, unknown>, options));

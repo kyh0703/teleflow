@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { NodeProps } from '@xyflow/react';
-import { Smartphone } from 'lucide-react';
+import { Network, Smartphone } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import {
   useExecutionInstanceState,
@@ -10,7 +10,7 @@ import {
 import { usePbxInstances, type PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
 import type { SipInstanceNode } from '../../types/scenario';
 import { DEFAULT_CODECS } from '../../types/scenario';
-import { START_NODE_TITLE } from '../../types/scenario';
+import { isTrunkNodeType, START_NODE_TITLE, TRUNK_NODE_TITLE } from '../../types/scenario';
 import { useFlowEditorEdges, useFlowEditorNodes, useFlowEditorValidationErrors } from '../../store/flow-editor-context';
 import { getSipInstanceExecutionState } from '../../lib/execution-progress';
 import { resolveInstanceAssignments } from '../../lib/instance-assignment';
@@ -74,12 +74,14 @@ const registerSummaryBadgeClassName =
 const authSummaryBadgeClassName =
   'rounded-md border-[#d2d2d7] bg-[#fafafc] px-1.5 py-0.5 text-[10px] text-[#6e6e73] dark:border-white/14 dark:bg-[#2a2a2d] dark:text-white/72';
 
-export function SipInstanceNode({ data, id, selected }: NodeProps<SipInstanceNode>) {
+export function SipInstanceNode({ data, id, selected, type }: NodeProps<SipInstanceNode>) {
   const validationErrors = useFlowEditorValidationErrors();
   const nodes = useFlowEditorNodes();
   const edges = useFlowEditorEdges();
   const sipInstances = usePbxInstances();
   const hasError = validationErrors.some((error) => error.nodeId === id);
+  const isTrunk = isTrunkNodeType(type);
+  const registerEnabled = !isTrunk && data.register !== false;
   const nodeStates = useExecutionNodeStates();
   const instanceStates = useExecutionInstanceStates();
   const instanceState = useExecutionInstanceState(id);
@@ -100,8 +102,8 @@ export function SipInstanceNode({ data, id, selected }: NodeProps<SipInstanceNod
   return (
     <NodeShell
       nodeId={id}
-      title={START_NODE_TITLE}
-      icon={<Smartphone className="h-4 w-4" />}
+      title={isTrunk ? TRUNK_NODE_TITLE : START_NODE_TITLE}
+      icon={isTrunk ? <Network className="h-4 w-4" /> : <Smartphone className="h-4 w-4" />}
       tone="sipInstance"
       selected={selected}
       status={
@@ -109,18 +111,18 @@ export function SipInstanceNode({ data, id, selected }: NodeProps<SipInstanceNod
           ? 'error'
           : getSipInstanceExecutionState(
               id,
-              Boolean(data.register),
+              registerEnabled,
               instanceStates,
               assignedInstanceIds,
               nodeStates
             )
       }
-      headerBadge={getRegisterRuntimeBadge(Boolean(data.register), instanceState)}
+      headerBadge={getRegisterRuntimeBadge(registerEnabled, instanceState)}
       showTargetHandle={false}
     >
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          {data.register ? (
+          {registerEnabled ? (
             <Badge
               variant="outline"
               className={registerSummaryBadgeClassName}
@@ -128,23 +130,25 @@ export function SipInstanceNode({ data, id, selected }: NodeProps<SipInstanceNod
               Register
             </Badge>
           ) : null}
-          {data.register && data.registerAuth ? (
+          {registerEnabled && data.registerAuth ? (
             <Badge variant="outline" className={authSummaryBadgeClassName}>
               Auth
             </Badge>
           ) : null}
         </div>
-        <div className="flex items-start justify-between gap-3 text-xs">
-          <span className="pt-0.5 text-muted-foreground">DN</span>
-          <span
-            className="max-w-[148px] break-all text-right font-medium leading-5 text-card-foreground"
-            title={data.dn || data.label || 'Not set'}
-          >
-            {data.dn || data.label || 'Not set'}
-          </span>
-        </div>
+        {!isTrunk ? (
+          <div className="flex items-start justify-between gap-3 text-xs">
+            <span className="pt-0.5 text-muted-foreground">DN</span>
+            <span
+              className="max-w-[148px] break-all text-right font-medium leading-5 text-card-foreground"
+              title={data.dn || data.label || 'Not set'}
+            >
+              {data.dn || data.label || 'Not set'}
+            </span>
+          </div>
+        ) : null}
         <div className="flex items-center justify-between gap-3 text-xs">
-          <span className="text-muted-foreground">SIP Config</span>
+          <span className="text-muted-foreground">{isTrunk ? 'Trunk Peer' : 'Registrar'}</span>
           <span className="max-w-[148px] truncate font-medium text-card-foreground" title={sipLabel}>
             {sipLabel}
           </span>

@@ -7,7 +7,7 @@ import { SipInstanceProperties } from './properties/sip-instance-properties';
 import { StartPoolProperties } from './properties/start-pool-properties';
 import { CommandProperties } from './properties/command-properties';
 import { FileQuestion } from 'lucide-react';
-import type { SipInstanceNode, StartPoolNode, CommandNode } from '../types/scenario';
+import { isPoolNodeType, isPhoneNodeType, isTrunkNodeType, type SipInstanceNode, type StartPoolNode, type CommandNode } from '../types/scenario';
 import { nodeHasPropertiesPanel } from '../lib/command-number';
 
 export function PropertiesPanel() {
@@ -36,14 +36,14 @@ export function PropertiesPanel() {
   return (
     <div className="space-y-4">
       {/* Properties Form */}
-      {selectedNode.type === 'sipInstance' && (
+      {(isPhoneNodeType(selectedNode.type) || isTrunkNodeType(selectedNode.type)) && (
         <SipInstanceProperties
           node={selectedNode as SipInstanceNode}
           onUpdate={handleUpdate}
         />
       )}
 
-      {selectedNode.type === 'startPool' && (
+      {isPoolNodeType(selectedNode.type) && (
         <StartPoolProperties
           node={selectedNode as StartPoolNode}
           onUpdate={handleUpdate}

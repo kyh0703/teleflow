@@ -1,4 +1,5 @@
 import type { Node } from '@xyflow/react';
+import { isStartSourceNodeType } from '../types/scenario';
 
 export const LOCAL_ENDPOINT_MODES = ['auto', 'manual'] as const;
 export type LocalEndpointMode = (typeof LOCAL_ENDPOINT_MODES)[number];
@@ -30,7 +31,7 @@ export function normalizeLocalEndpointData<T extends Record<string, unknown>>(da
 
 export function normalizeLocalEndpointNodes<T extends Node>(nodes: T[]): T[] {
   return nodes.map((node) => {
-    if (node.type !== 'sipInstance' && node.type !== 'startPool') {
+    if (!isStartSourceNodeType(node.type)) {
       return node;
     }
 

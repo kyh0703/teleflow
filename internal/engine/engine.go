@@ -86,7 +86,8 @@ func preferLogLabel(primary, fallback string) string {
 func buildInstanceLogLabels(graph *ExecutionGraph) map[string]string {
 	labels := make(map[string]string, len(graph.Instances))
 	for instanceID, chain := range graph.Instances {
-		labels[instanceID] = preferLogLabel(chain.Config.DN, preferLogLabel(chain.Config.Label, instanceID))
+		identity := chain.Config.DN
+		labels[instanceID] = preferLogLabel(identity, preferLogLabel(chain.Config.Label, instanceID))
 	}
 
 	return labels
@@ -132,6 +133,9 @@ func (e *Engine) startStandardRegistration(ctx context.Context, instanceID strin
 }
 
 func (e *Engine) startPoolRegistrations(ctx context.Context, instanceID string, chain *InstanceChain, keepAlive bool) ([]registrationLoop, error) {
+	if chain.Pool.Kind == "trunkPool" {
+		return nil, nil
+	}
 	poolDNs, err := expandDNRange(chain.Pool.StartDN, chain.Pool.EndDN)
 	if err != nil {
 		return nil, fmt.Errorf("instance %s pool range failed: %w", instanceID, err)
@@ -343,12 +347,12 @@ func (e *Engine) executeStartPool(ctx context.Context, instanceID string, chain 
 		return nil
 	}
 
-	dns, err := expandDNRange(chain.Pool.StartDN, chain.Pool.EndDN)
+	identities, err := expandPoolIdentities(chain.Pool)
 	if err != nil {
 		return err
 	}
-	if len(dns) == 0 {
-		return fmt.Errorf("start pool has no DNs")
+	if len(identities) == 0 {
+		return fmt.Errorf("start pool has no identities")
 	}
 
 	cps := maxInt(chain.Pool.CPS, 1)
@@ -359,7 +363,14 @@ func (e *Engine) executeStartPool(ctx context.Context, instanceID string, chain 
 		interval = time.Nanosecond
 	}
 
-	e.emitActionLog("", instanceID, fmt.Sprintf("Start Pool running: cps=%d maxCall=%d concurrencyCall=%d", cps, maxCalls, concurrency), "info")
+	poolLabel := "Phone Pool"
+	identityLabel := "DN"
+	if chain.Pool.Kind == "trunkPool" {
+		poolLabel = "Trunk Pool"
+	} else if chain.Pool.Kind == "" {
+		poolLabel = "Start Pool"
+	}
+	e.emitActionLog("", instanceID, fmt.Sprintf("%s running: cps=%d maxCall=%d concurrencyCall=%d", poolLabel, cps, maxCalls, concurrency), "info")
 
 	poolCtx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
@@ -408,9 +419,13 @@ func (e *Engine) executeStartPool(ctx context.Context, instanceID string, chain 
 		case sem <- struct{}{}:
 		}
 
-		sourceDN := dns[callIndex%len(dns)]
-		startNode := clonePoolChain(chain.StartNodes[callIndex%len(chain.StartNodes)], sourceDN, fmt.Sprintf("%s-call-%d", instanceID, callIndex+1))
-		e.emitActionLog(startNode.ID, instanceID, fmt.Sprintf("Start Pool call %d/%d using DN %s", callIndex+1, maxCalls, sourceDN), "info")
+		sourceIdentity := identities[callIndex%len(identities)]
+		startNode := clonePoolChain(chain.StartNodes[callIndex%len(chain.StartNodes)], chain.Pool.Kind, sourceIdentity, fmt.Sprintf("%s-call-%d", instanceID, callIndex+1))
+		if sourceIdentity == "" {
+			e.emitActionLog(startNode.ID, instanceID, fmt.Sprintf("%s call %d/%d", poolLabel, callIndex+1, maxCalls), "info")
+		} else {
+			e.emitActionLog(startNode.ID, instanceID, fmt.Sprintf("%s call %d/%d using %s %s", poolLabel, callIndex+1, maxCalls, identityLabel, sourceIdentity), "info")
+		}
 
 		wg.Add(1)
 		go func(node *GraphNode) {
@@ -431,8 +446,18 @@ func (e *Engine) executeStartPool(ctx context.Context, instanceID string, chain 
 		return err
 	}
 
-	e.emitActionLog("", instanceID, fmt.Sprintf("Start Pool completed: attempted=%d", maxCalls), "info")
+	e.emitActionLog("", instanceID, fmt.Sprintf("%s completed: attempted=%d", poolLabel, maxCalls), "info")
 	return nil
+}
+
+func expandPoolIdentities(pool *StartPoolConfig) ([]string, error) {
+	if pool == nil {
+		return nil, nil
+	}
+	if pool.Kind == "trunkPool" {
+		return []string{""}, nil
+	}
+	return expandDNRange(pool.StartDN, pool.EndDN)
 }
 
 func (e *Engine) waitForPoolCallSlotReleased(ctx context.Context, instanceID string, callID string) error {
@@ -458,7 +483,13 @@ func (e *Engine) waitForPoolCallSlotReleased(ctx context.Context, instanceID str
 	}
 }
 
-func clonePoolChain(node *GraphNode, sourceDN string, callID string) *GraphNode {
+func clonePoolChain(node *GraphNode, poolKindOrSourceIdentity string, sourceIdentityOrCallID string, callIDParts ...string) *GraphNode {
+	sourceIdentity := poolKindOrSourceIdentity
+	callID := sourceIdentityOrCallID
+	if len(callIDParts) > 0 {
+		sourceIdentity = sourceIdentityOrCallID
+		callID = callIDParts[0]
+	}
 	visited := make(map[*GraphNode]*GraphNode)
 	var clone func(*GraphNode) *GraphNode
 	clone = func(current *GraphNode) *GraphNode {
@@ -479,7 +510,9 @@ func clonePoolChain(node *GraphNode, sourceDN string, callID string) *GraphNode 
 		} else {
 			copied.Data = make(map[string]interface{}, 1)
 		}
-		copied.Data["sourceDn"] = sourceDN
+		if sourceIdentity != "" {
+			copied.Data["sourceDn"] = sourceIdentity
+		}
 		visited[current] = &copied
 		copied.SuccessNext = clone(current.SuccessNext)
 		copied.FailureNext = clone(current.FailureNext)

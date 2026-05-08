@@ -95,7 +95,7 @@ describe('CommandProperties', () => {
       />
     );
 
-    expect(screen.queryByText('Assigned SIP Source Number')).not.toBeInTheDocument();
+    expect(screen.queryByText('Assigned Phone or Trunk Number')).not.toBeInTheDocument();
     expect(screen.getByText('Playback Mode')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Enable user input timeout' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByLabelText('User Input Timeout (ms)')).toHaveValue(2400);
@@ -158,7 +158,7 @@ describe('CommandProperties', () => {
     expect(onUpdate).toHaveBeenLastCalledWith({ consultCallId: 'consult-next' });
   });
 
-  it('normalizes a legacy Number Pool assignment label to SIP Pool', () => {
+  it('normalizes a legacy Number Pool assignment label to Phone Pool', () => {
     const onUpdate = vi.fn();
     flowState.nodes = [
       {
@@ -196,8 +196,8 @@ describe('CommandProperties', () => {
       />
     );
 
-    expect(screen.getByText('Assigned SIP Source Number')).toBeInTheDocument();
-    expect(screen.getByText('SIP Pool')).toBeInTheDocument();
+    expect(screen.getByText('Assigned Phone or Trunk Number')).toBeInTheDocument();
+    expect(screen.getByText('Phone Pool')).toBeInTheDocument();
   });
 
   it('renders nothing for Ringing because its settings are inline on the node', () => {
@@ -219,7 +219,7 @@ describe('CommandProperties', () => {
     );
 
     expect(container.firstChild).toBeNull();
-    expect(screen.queryByText('Assigned SIP Source Number')).not.toBeInTheDocument();
+    expect(screen.queryByText('Assigned Phone or Trunk Number')).not.toBeInTheDocument();
     expect(screen.queryByText('Early Media File')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Select File' })).not.toBeInTheDocument();
   });

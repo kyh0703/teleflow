@@ -220,6 +220,42 @@ func TestParseScenario_StartPool(t *testing.T) {
 	}
 }
 
+func TestParseScenario_PhoneTrunkSplitTypes(t *testing.T) {
+	flowJSON := `{
+  "nodes": [
+    {"id": "phone-a", "type": "phone", "data": {"dn": "1000", "register": true}},
+    {"id": "trunk-a", "type": "trunk", "data": {"label": "Inbound Trunk"}},
+    {"id": "phone-pool", "type": "phonePool", "data": {"startDn": "2000", "endDn": "2001", "register": true, "cps": 1, "maxCall": 2, "concurrencyCall": 1}},
+    {"id": "trunk-pool", "type": "trunkPool", "data": {"cps": 1, "maxCall": 2, "concurrencyCall": 1}},
+    {"id": "evt-1", "type": "event", "data": {"event": "Incoming"}}
+  ],
+  "edges": [
+    {"id": "edge-1", "source": "trunk-pool", "target": "evt-1"}
+  ]
+}`
+
+	graph, err := ParseScenario(flowJSON)
+	if err != nil {
+		t.Fatalf("ParseScenario failed: %v", err)
+	}
+
+	if graph.Instances["phone-a"].Config.Kind != "phone" || graph.Instances["phone-a"].Config.DN != "1000" {
+		t.Fatalf("unexpected phone config: %#v", graph.Instances["phone-a"].Config)
+	}
+	if graph.Instances["trunk-a"].Config.Kind != "trunk" || graph.Instances["trunk-a"].Config.Register {
+		t.Fatalf("unexpected trunk config: %#v", graph.Instances["trunk-a"].Config)
+	}
+	if graph.Instances["phone-pool"].Pool.Kind != "phonePool" || graph.Instances["phone-pool"].Pool.StartDN != "2000" {
+		t.Fatalf("unexpected phone pool config: %#v", graph.Instances["phone-pool"].Pool)
+	}
+	if graph.Instances["trunk-pool"].Pool.Kind != "trunkPool" || graph.Instances["trunk-pool"].Pool.CPS != 1 {
+		t.Fatalf("unexpected trunk pool config: %#v", graph.Instances["trunk-pool"].Pool)
+	}
+	if graph.Instances["trunk-pool"].Config.Register {
+		t.Fatal("trunk pool must not enable range registration")
+	}
+}
+
 func TestParseScenario_StartPoolRejectsInvalidRange(t *testing.T) {
 	flowJSON := `{
   "nodes": [

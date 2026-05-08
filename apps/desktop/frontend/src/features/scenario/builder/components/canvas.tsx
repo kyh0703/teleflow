@@ -43,7 +43,7 @@ import { nodeTypes } from './nodes';
 import { CanvasToolbar } from './canvas-toolbar';
 import { CanvasMinimap } from './canvas-minimap';
 import { HelperLines } from './helper-lines';
-import { INSTANCE_COLORS, DEFAULT_CODECS, START_POOL_TITLE } from '../types/scenario';
+import { INSTANCE_COLORS, DEFAULT_CODECS, START_POOL_TITLE, isStartSourceNodeType } from '../types/scenario';
 import type { EdgeAnimationMessage } from '@/features/execution/types/execution';
 import { formatEventLabel } from '../lib/event-label';
 import { createFlowNodeID } from '../lib/flow-ids';
@@ -112,25 +112,23 @@ export function Canvas() {
     let nodeType: string;
     let nodeData: Record<string, unknown>;
 
-    if (dragType === 'sipInstance') {
-      // Count existing SIP instances for color assignment
-      const instanceCount = nodes.filter((n) => n.type === 'sipInstance').length;
-      nodeType = 'sipInstance';
+    if (dragType === 'phone' || dragType === 'trunk') {
+      const instanceCount = nodes.filter((n) => n.type === 'phone' || n.type === 'trunk' || n.type === 'sipInstance').length;
+      nodeType = dragType;
       nodeData = {
         label: '',
-        dn: '',
-        register: true,
+        ...(dragType === 'phone' ? { dn: '', register: true } : { register: false }),
         color: INSTANCE_COLORS[instanceCount % INSTANCE_COLORS.length],
         codecs: [...DEFAULT_CODECS],
       };
-    } else if (dragType === 'startPool') {
-      const poolCount = nodes.filter((n) => n.type === 'startPool').length;
-      nodeType = 'startPool';
+    } else if (dragType === 'phonePool' || dragType === 'trunkPool') {
+      const poolCount = nodes.filter((n) => n.type === 'phonePool' || n.type === 'trunkPool' || n.type === 'startPool').length;
+      nodeType = dragType;
       nodeData = {
-        label: START_POOL_TITLE,
-        startDn: '',
-        endDn: '',
-        register: true,
+        label: dragType === 'phonePool' ? START_POOL_TITLE : 'Trunk Pool',
+        ...(dragType === 'phonePool'
+          ? { startDn: '', endDn: '', register: true }
+          : { register: false }),
         cps: 1,
         maxCall: 1,
         concurrencyCall: 1,
@@ -226,7 +224,7 @@ export function Canvas() {
 
     // Prevent connecting TO a start source node (they have no target handle)
     const targetNode = nodes.find((node) => node.id === connection.target);
-    if (targetNode && (targetNode.type === 'sipInstance' || targetNode.type === 'startPool')) {
+    if (targetNode && isStartSourceNodeType(targetNode.type)) {
       return false;
     }
 

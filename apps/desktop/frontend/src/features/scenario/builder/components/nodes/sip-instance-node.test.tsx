@@ -93,7 +93,7 @@ describe('SipInstanceNode', () => {
 
     expect(state.nodeShellProps[0]).toEqual(
       expect.objectContaining({
-        title: 'SIP',
+        title: 'Phone',
         tone: 'sipInstance',
         selected: true,
         showTargetHandle: false,
@@ -101,7 +101,7 @@ describe('SipInstanceNode', () => {
     );
     expect(screen.getByText('HQ SIP')).toBeInTheDocument();
     expect(screen.getByText('pbx.example.com:5070')).toBeInTheDocument();
-    expect(screen.getByText('SIP Config')).toBeInTheDocument();
+    expect(screen.getByText('Registrar')).toBeInTheDocument();
     expect(screen.getByText('Endpoint')).toBeInTheDocument();
     expect(screen.getByText('Register')).toBeInTheDocument();
     expect(screen.queryByText('Auth')).not.toBeInTheDocument();
