@@ -36,17 +36,20 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
   const isTrunk = isTrunkNodeType(node.type);
   const numberValue = data.dn || (nodeLabel && !isDefaultStartNodeLabel(nodeLabel) ? nodeLabel : '');
   const selectedPbxInstanceId = data.pbxInstanceId || data.serverId || 'none';
-  const registerEnabled = !isTrunk && data.register !== false;
+  const registerEnabled = !isTrunk;
   const registerAuthEnabled = registerEnabled && Boolean(data.registerAuth);
   const localEndpointMode = getLocalEndpointMode(data);
   const localEndpointEnabled = localEndpointMode === 'manual';
+  const updateNodeData = (patch: Partial<SipInstanceNode['data']>) => {
+    onUpdate(isTrunk ? patch : { ...patch, register: true });
+  };
 
   const moveCodec = (fromIndex: number, toIndex: number) => {
     const currentCodecs = data.codecs && data.codecs.length > 0 ? data.codecs : [...DEFAULT_CODECS];
     const newCodecs = [...currentCodecs];
     const [removed] = newCodecs.splice(fromIndex, 1);
     newCodecs.splice(toIndex, 0, removed);
-    onUpdate({ codecs: newCodecs });
+    updateNodeData({ codecs: newCodecs });
   };
 
   const displayCodecs = data.codecs && data.codecs.length > 0 ? data.codecs : DEFAULT_CODECS;
@@ -55,96 +58,72 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
     <div className="space-y-4 nodrag">
       {!isTrunk ? (
         <section className="space-y-3">
-        <div className="space-y-1">
-          <h4 className="text-base font-semibold text-foreground">{copy.basicInfoTitle}</h4>
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="dn">DN</Label>
-          <Input
-            id="dn"
-            value={numberValue}
-            onChange={(e) => {
-              const value = e.target.value;
-              onUpdate({ dn: value, label: value });
-            }}
-            placeholder="Enter DN"
-          />
-        </div>
-
-        <Separator />
-
-        <div className="flex items-center justify-between gap-4 rounded-lg border border-border px-3 py-2">
-          <div>
-            <Label htmlFor="register-enabled">Register</Label>
+          <div className="space-y-1">
+            <h4 className="text-base font-semibold text-foreground">{copy.basicInfoTitle}</h4>
           </div>
-          <Switch
-            id="register-enabled"
-            checked={registerEnabled}
-            onCheckedChange={(checked) =>
-              onUpdate(
-                checked
-                  ? { register: true }
-                  : {
-                      register: false,
-                      registerAuth: false,
-                      authId: '',
-                      authPassword: '',
-                    }
-              )
-            }
-          />
-        </div>
 
-        {registerEnabled ? (
-          <div className="space-y-3 rounded-lg border border-border px-3 py-3">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <Label htmlFor="register-auth-enabled">{copy.registerAuthLabel}</Label>
+          <div className="space-y-2">
+            <Label htmlFor="dn">DN</Label>
+            <Input
+              id="dn"
+              value={numberValue}
+              onChange={(e) => {
+                const value = e.target.value;
+                updateNodeData({ dn: value, label: value });
+              }}
+              placeholder="Enter DN"
+            />
+          </div>
+
+          {registerEnabled ? (
+            <div className="space-y-3 rounded-lg border border-border px-3 py-3">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <Label htmlFor="register-auth-enabled">{copy.registerAuthLabel}</Label>
+                </div>
+                <Switch
+                  id="register-auth-enabled"
+                  checked={registerAuthEnabled}
+                  onCheckedChange={(checked) =>
+                    updateNodeData(
+                      checked
+                        ? { registerAuth: true }
+                        : {
+                            registerAuth: false,
+                            authId: '',
+                            authPassword: '',
+                          }
+                    )
+                  }
+                />
               </div>
-              <Switch
-                id="register-auth-enabled"
-                checked={registerAuthEnabled}
-                onCheckedChange={(checked) =>
-                  onUpdate(
-                    checked
-                      ? { registerAuth: true }
-                      : {
-                          registerAuth: false,
-                          authId: '',
-                          authPassword: '',
-                        }
-                  )
-                }
-              />
+
+              {registerAuthEnabled ? (
+                <div className="space-y-3">
+                  <div className="space-y-2">
+                    <Label htmlFor="authId">아이디</Label>
+                    <Input
+                      id="authId"
+                      value={data.authId || ''}
+                      onChange={(e) => updateNodeData({ authId: e.target.value })}
+                      placeholder="auth-user"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="authPassword">패스워드</Label>
+                    <Input
+                      id="authPassword"
+                      type="password"
+                      value={data.authPassword || ''}
+                      onChange={(e) => updateNodeData({ authPassword: e.target.value })}
+                      placeholder="password"
+                    />
+                  </div>
+                </div>
+              ) : null}
             </div>
-
-            {registerAuthEnabled ? (
-              <div className="space-y-3">
-                <div className="space-y-2">
-                  <Label htmlFor="authId">아이디</Label>
-                  <Input
-                    id="authId"
-                    value={data.authId || ''}
-                    onChange={(e) => onUpdate({ authId: e.target.value })}
-                    placeholder="auth-user"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="authPassword">패스워드</Label>
-                  <Input
-                    id="authPassword"
-                    type="password"
-                    value={data.authPassword || ''}
-                    onChange={(e) => onUpdate({ authPassword: e.target.value })}
-                    placeholder="password"
-                  />
-                </div>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
+          ) : null}
         </section>
       ) : null}
 
@@ -160,7 +139,7 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
           <Select
             value={localEndpointMode}
             onValueChange={(value) =>
-              onUpdate(
+              updateNodeData(
                 (value as LocalEndpointMode) === 'manual'
                   ? { useCustomLocalEndpoint: true, localIp: '' }
                   : { useCustomLocalEndpoint: false, localIp: '', localPort: '' }
@@ -183,7 +162,7 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
             <Input
               id="localPort"
               value={data.localPort || ''}
-              onChange={(e) => onUpdate({ localPort: e.target.value, localIp: '' })}
+              onChange={(e) => updateNodeData({ localPort: e.target.value, localIp: '' })}
               inputMode="numeric"
               placeholder="8100"
             />
@@ -203,7 +182,7 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
           <Select
             value={selectedPbxInstanceId}
             onValueChange={(value) =>
-              onUpdate({
+              updateNodeData({
                 pbxInstanceId: value === 'none' ? undefined : value,
                 serverId: value === 'none' ? undefined : value,
               })

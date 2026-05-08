@@ -223,7 +223,7 @@ func TestParseScenario_StartPool(t *testing.T) {
 func TestParseScenario_PhoneTrunkSplitTypes(t *testing.T) {
 	flowJSON := `{
   "nodes": [
-    {"id": "phone-a", "type": "phone", "data": {"dn": "1000", "register": true}},
+    {"id": "phone-a", "type": "phone", "data": {"dn": "1000", "register": false}},
     {"id": "trunk-a", "type": "trunk", "data": {"label": "Inbound Trunk"}},
     {"id": "phone-pool", "type": "phonePool", "data": {"startDn": "2000", "endDn": "2001", "register": true, "cps": 1, "maxCall": 2, "concurrencyCall": 1}},
     {"id": "trunk-pool", "type": "trunkPool", "data": {"cps": 1, "maxCall": 2, "concurrencyCall": 1}},
@@ -241,6 +241,9 @@ func TestParseScenario_PhoneTrunkSplitTypes(t *testing.T) {
 
 	if graph.Instances["phone-a"].Config.Kind != "phone" || graph.Instances["phone-a"].Config.DN != "1000" {
 		t.Fatalf("unexpected phone config: %#v", graph.Instances["phone-a"].Config)
+	}
+	if !graph.Instances["phone-a"].Config.Register {
+		t.Fatal("phone must force registration even when saved data has register false")
 	}
 	if graph.Instances["trunk-a"].Config.Kind != "trunk" || graph.Instances["trunk-a"].Config.Register {
 		t.Fatalf("unexpected trunk config: %#v", graph.Instances["trunk-a"].Config)

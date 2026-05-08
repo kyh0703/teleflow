@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { NodeProps } from '@xyflow/react';
-import { Network, Smartphone } from 'lucide-react';
+import { Network, Phone } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import {
   useExecutionInstanceState,
@@ -81,7 +81,7 @@ export function SipInstanceNode({ data, id, selected, type }: NodeProps<SipInsta
   const sipInstances = usePbxInstances();
   const hasError = validationErrors.some((error) => error.nodeId === id);
   const isTrunk = isTrunkNodeType(type);
-  const registerEnabled = !isTrunk && data.register !== false;
+  const registerEnabled = !isTrunk;
   const nodeStates = useExecutionNodeStates();
   const instanceStates = useExecutionInstanceStates();
   const instanceState = useExecutionInstanceState(id);
@@ -103,7 +103,7 @@ export function SipInstanceNode({ data, id, selected, type }: NodeProps<SipInsta
     <NodeShell
       nodeId={id}
       title={isTrunk ? TRUNK_NODE_TITLE : START_NODE_TITLE}
-      icon={isTrunk ? <Network className="h-4 w-4" /> : <Smartphone className="h-4 w-4" />}
+      icon={isTrunk ? <Network className="h-4 w-4" /> : <Phone className="h-4 w-4" />}
       tone="sipInstance"
       selected={selected}
       status={

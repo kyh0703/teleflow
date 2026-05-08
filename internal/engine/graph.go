@@ -168,6 +168,9 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 			if config.Kind == "trunk" {
 				config.Register = false
 			}
+			if node.Type == "phone" {
+				config.Register = true
+			}
 
 			var poolConfig *StartPoolConfig
 			if isPoolNodeType(canonicalType) {
