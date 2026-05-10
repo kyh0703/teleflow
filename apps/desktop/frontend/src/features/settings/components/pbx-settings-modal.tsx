@@ -50,10 +50,6 @@ type ShowPbxSettingsModalOptions = {
 
 function isValidIPv4(value: string): boolean {
   const trimmedValue = value.trim();
-  if (trimmedValue === '') {
-    return true;
-  }
-
   const octets = trimmedValue.split('.');
   if (octets.length !== 4) {
     return false;
@@ -76,7 +72,11 @@ function normalizeNumericInput(value: string): string {
 function createPbxSettingsSchema(copy: PbxSettingsModalCopy) {
   return z.object({
     name: z.string(),
-    host: z.string().refine(isValidIPv4, copy.addressValidationMessage),
+    host: z
+      .string()
+      .trim()
+      .min(1, copy.addressValidationMessage)
+      .refine(isValidIPv4, copy.addressValidationMessage),
     port: z.string(),
     transport: z.enum(['UDP', 'TCP']),
     registerInterval: z.string(),
@@ -90,7 +90,7 @@ export function PbxSettingsModal({
 }: Readonly<PbxSettingsModalProps>) {
   const schema = createPbxSettingsSchema(copy);
   const {
-    formState: { errors },
+    formState: { errors, isValid },
     handleSubmit,
     register,
     setFocus,
@@ -205,7 +205,7 @@ export function PbxSettingsModal({
         <Button type="button" variant="outline" onClick={() => onClose?.(null)}>
           {copy.cancelLabel}
         </Button>
-        <Button type="submit" disabled={Boolean(errors.host)}>
+        <Button type="submit" disabled={!isValid}>
           {copy.confirmLabel}
         </Button>
       </ModalAction>
