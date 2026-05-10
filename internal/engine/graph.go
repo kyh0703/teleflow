@@ -66,6 +66,7 @@ type SipInstanceConfig struct {
 	Label                   string
 	Kind                    string
 	DN                      string
+	ANI                     string
 	Register                bool
 	RegisterAuth            bool
 	AuthID                  string
@@ -141,6 +142,7 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 				RegisterAuth:            getBoolField(node.Data, "registerAuth", false),
 				AuthID:                  getStringField(node.Data, "authId", ""),
 				AuthPassword:            getStringField(node.Data, "authPassword", ""),
+				ANI:                     getStringField(node.Data, "ani", ""),
 				Color:                   getStringField(node.Data, "color", ""),
 				Codecs:                  getStringArrayField(node.Data, "codecs", []string{"PCMU", "PCMA"}),
 				PBXHost:                 getStringField(node.Data, "pbxHost", ""),
@@ -332,6 +334,7 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 	if err := propagateInstanceIDs(graph); err != nil {
 		return nil, err
 	}
+	applyTrunkIncomingANIDefaults(graph)
 
 	// 4. 검증: 모든 command/event 노드는 최종적으로 인스턴스가 결정되어야 함
 	for _, node := range graph.Nodes {
@@ -550,6 +553,36 @@ func propagateInstanceIDs(graph *ExecutionGraph) error {
 	}
 
 	return nil
+}
+
+func applyTrunkIncomingANIDefaults(graph *ExecutionGraph) {
+	if graph == nil {
+		return
+	}
+
+	for _, node := range graph.Nodes {
+		if node == nil || node.Type != "event" || node.Event != string(eventhandler.SIPEventIncoming) {
+			continue
+		}
+		if strings.TrimSpace(node.IncomingNumber) != "" {
+			continue
+		}
+		if getStringField(node.Data, "matchMode", "") == incomingMatchModeAnyCaller {
+			continue
+		}
+
+		instance := graph.Instances[node.InstanceID]
+		if instance == nil || instance.Config.Kind != "trunk" {
+			continue
+		}
+
+		ani := strings.TrimSpace(instance.Config.ANI)
+		if ani == "" {
+			continue
+		}
+
+		node.IncomingNumber = ani
+	}
 }
 
 // getStringField는 map[string]interface{}에서 안전하게 string 값을 추출한다

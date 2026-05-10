@@ -1095,6 +1095,109 @@ func TestParseScenario_AllowsIncomingWithoutNumberForAnyCallerMode(t *testing.T)
 	}
 }
 
+func TestParseScenario_DefaultsTrunkIncomingNumberFromANI(t *testing.T) {
+	flowJSON := `{
+  "nodes": [
+    {
+      "id": "trunk-a",
+      "type": "trunk",
+      "data": {
+        "label": "Inbound Trunk",
+        "ani": "07012345678",
+        "register": false
+      }
+    },
+    {
+      "id": "evt-1",
+      "type": "event",
+      "data": {
+        "event": "Incoming"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-1",
+      "source": "trunk-a",
+      "target": "evt-1",
+      "sourceHandle": "success"
+    }
+  ]
+}`
+
+	graph, err := ParseScenario(flowJSON)
+	if err != nil {
+		t.Fatalf("expected trunk incoming ANI to parse, got error: %v", err)
+	}
+
+	trunk := graph.Instances["trunk-a"]
+	if trunk == nil {
+		t.Fatal("expected trunk-a instance to exist")
+	}
+	if trunk.Config.ANI != "07012345678" {
+		t.Fatalf("expected trunk ANI 07012345678, got %q", trunk.Config.ANI)
+	}
+	if trunk.Config.Register {
+		t.Fatal("trunk must remain non-registering")
+	}
+
+	node := graph.Nodes["evt-1"]
+	if node == nil {
+		t.Fatal("expected evt-1 node to exist")
+	}
+	if node.InstanceID != "trunk-a" {
+		t.Fatalf("expected evt-1 instanceID trunk-a, got %q", node.InstanceID)
+	}
+	if node.IncomingNumber != "07012345678" {
+		t.Fatalf("expected incoming number from trunk ANI, got %q", node.IncomingNumber)
+	}
+}
+
+func TestParseScenario_PreservesExplicitIncomingNumberOverTrunkANI(t *testing.T) {
+	flowJSON := `{
+  "nodes": [
+    {
+      "id": "trunk-a",
+      "type": "trunk",
+      "data": {
+        "label": "Inbound Trunk",
+        "ani": "07012345678",
+        "register": false
+      }
+    },
+    {
+      "id": "evt-1",
+      "type": "event",
+      "data": {
+        "event": "Incoming",
+        "number": "0212345678"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-1",
+      "source": "trunk-a",
+      "target": "evt-1",
+      "sourceHandle": "success"
+    }
+  ]
+}`
+
+	graph, err := ParseScenario(flowJSON)
+	if err != nil {
+		t.Fatalf("expected explicit incoming number to parse, got error: %v", err)
+	}
+
+	node := graph.Nodes["evt-1"]
+	if node == nil {
+		t.Fatal("expected evt-1 node to exist")
+	}
+	if node.IncomingNumber != "0212345678" {
+		t.Fatalf("expected explicit incoming number to win over trunk ANI, got %q", node.IncomingNumber)
+	}
+}
+
 func TestParseScenario_RejectsCrossInstanceMerge(t *testing.T) {
 	flowJSON := `{
   "nodes": [
