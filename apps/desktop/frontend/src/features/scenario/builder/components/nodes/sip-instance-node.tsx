@@ -146,7 +146,17 @@ export function SipInstanceNode({ data, id, selected, type }: NodeProps<SipInsta
               {data.dn || data.label || 'Not set'}
             </span>
           </div>
-        ) : null}
+        ) : (
+          <div className="flex items-start justify-between gap-3 text-xs">
+            <span className="pt-0.5 text-muted-foreground">ANI</span>
+            <span
+              className="max-w-[148px] break-all text-right font-medium leading-5 text-card-foreground"
+              title={data.ani || 'Not set'}
+            >
+              {data.ani || 'Not set'}
+            </span>
+          </div>
+        )}
         <div className="flex items-center justify-between gap-3 text-xs">
           <span className="text-muted-foreground">{isTrunk ? 'Trunk Peer' : 'Registrar'}</span>
           <span className="max-w-[148px] truncate font-medium text-card-foreground" title={sipLabel}>

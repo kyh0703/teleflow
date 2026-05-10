@@ -56,7 +56,23 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
 
   return (
     <div className="space-y-4 nodrag">
-      {!isTrunk ? (
+      {isTrunk ? (
+        <section className="space-y-3">
+          <div className="space-y-1">
+            <h4 className="text-base font-semibold text-foreground">ANI Settings</h4>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="ani">ANI</Label>
+            <Input
+              id="ani"
+              value={data.ani || ''}
+              onChange={(e) => updateNodeData({ ani: e.target.value })}
+              placeholder="Enter ANI"
+            />
+          </div>
+        </section>
+      ) : (
         <section className="space-y-3">
           <div className="space-y-1">
             <h4 className="text-base font-semibold text-foreground">{copy.basicInfoTitle}</h4>
@@ -125,9 +141,9 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
             </div>
           ) : null}
         </section>
-      ) : null}
+      )}
 
-      {!isTrunk ? <Separator /> : null}
+      <Separator />
 
       <section className="space-y-3">
         <div className="space-y-1">

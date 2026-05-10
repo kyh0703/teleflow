@@ -125,6 +125,7 @@ export function isDefaultStartNodeLabel(label: string | undefined): boolean {
 export interface SipInstanceNodeData extends Record<string, unknown> {
   label: string;
   dn?: string;
+  ani?: string;
   register: boolean;
   registerAuth?: boolean;
   authId?: string;

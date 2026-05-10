@@ -192,6 +192,7 @@ describe('SipInstanceProperties', () => {
           position: { x: 0, y: 0 },
           data: {
             label: 'trunk',
+            ani: '07012345678',
             register: false,
             useCustomLocalEndpoint: true,
             localPort: '8300',
@@ -203,7 +204,11 @@ describe('SipInstanceProperties', () => {
 
     expect(screen.queryByLabelText('Register')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Use authentication')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('ANI')).toHaveValue('07012345678');
     expect(screen.getByLabelText('Trunk Peer')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('ANI'), { target: { value: '0212345678' } });
+    expect(onUpdate).toHaveBeenLastCalledWith({ ani: '0212345678' });
 
     fireEvent.change(screen.getByLabelText('Port'), { target: { value: '8400' } });
     expect(onUpdate).toHaveBeenLastCalledWith({ localPort: '8400', localIp: '' });

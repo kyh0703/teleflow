@@ -216,7 +216,7 @@ describe('SipInstanceNode', () => {
 
   it('falls back to assigned chain status for trunks because registration is disabled', () => {
     state.nodes = [
-      { id: 'sip-1', type: 'trunk', data: { label: 'trunk' } },
+      { id: 'sip-1', type: 'trunk', data: { label: 'trunk', ani: '07012345678' } },
       { id: 'cmd-1', type: 'command', data: { command: 'Answer' } },
     ];
     state.edges = [{ id: 'edge-1', source: 'sip-1', target: 'cmd-1' }];
@@ -236,6 +236,7 @@ describe('SipInstanceNode', () => {
           selected: false,
           data: {
             label: 'trunk',
+            ani: '07012345678',
             register: false,
           },
         } as any)}
@@ -243,6 +244,8 @@ describe('SipInstanceNode', () => {
     );
 
     expect(state.nodeShellProps[0]?.status).toBe('completed');
+    expect(screen.getByText('ANI')).toBeInTheDocument();
+    expect(screen.getByText('07012345678')).toBeInTheDocument();
     expect(screen.queryByText('Register')).not.toBeInTheDocument();
     expect(screen.queryByText('Auth')).not.toBeInTheDocument();
   });
