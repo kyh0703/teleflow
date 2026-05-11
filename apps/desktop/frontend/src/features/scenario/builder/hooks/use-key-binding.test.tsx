@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useKeyBinding } from './use-key-binding';
 
 const mocks = {
@@ -7,6 +7,9 @@ const mocks = {
   undo: vi.fn(),
   redo: vi.fn(),
   validateAndNotify: vi.fn(),
+  copy: vi.fn(),
+  cut: vi.fn(),
+  paste: vi.fn(),
 };
 
 function TestHarness() {
@@ -14,7 +17,10 @@ function TestHarness() {
 
   return (
     <div>
-      <button type="button">canvas</button>
+      <div id="xyflow" data-testid="flow-shortcut-target" tabIndex={0}>
+        canvas
+      </div>
+      <button type="button">outside action</button>
       <input aria-label="editor-input" />
     </div>
   );
@@ -40,9 +46,9 @@ vi.mock('@/features/scenario/hooks/use-current-flow-scenario', () => ({
 
 vi.mock('./use-copy-paste', () => ({
   useCopyPaste: () => ({
-    copy: vi.fn(),
-    cut: vi.fn(),
-    paste: vi.fn(),
+    copy: mocks.copy,
+    cut: mocks.cut,
+    paste: mocks.paste,
   }),
 }));
 
@@ -89,11 +95,17 @@ vi.mock('@/lib/i18n/provider', async () => {
 });
 
 describe('useKeyBinding shortcuts', () => {
-  it('does not assign any action to Space', () => {
+  beforeEach(() => {
     mocks.saveNow.mockReset();
     mocks.undo.mockReset();
     mocks.redo.mockReset();
     mocks.validateAndNotify.mockReset();
+    mocks.copy.mockReset();
+    mocks.cut.mockReset();
+    mocks.paste.mockReset();
+  });
+
+  it('does not assign any action to Space', () => {
     mocks.validateAndNotify.mockReturnValue(true);
 
     render(<TestHarness />);
@@ -106,8 +118,6 @@ describe('useKeyBinding shortcuts', () => {
   });
 
   it('runs save on ctrl+s', () => {
-    mocks.saveNow.mockReset();
-    mocks.validateAndNotify.mockReset();
     mocks.validateAndNotify.mockReturnValue(true);
 
     render(<TestHarness />);
@@ -121,8 +131,6 @@ describe('useKeyBinding shortcuts', () => {
   });
 
   it('still saves drafts on ctrl+s when validation fails', () => {
-    mocks.saveNow.mockReset();
-    mocks.validateAndNotify.mockReset();
     mocks.validateAndNotify.mockReturnValue(false);
 
     render(<TestHarness />);
@@ -133,5 +141,44 @@ describe('useKeyBinding shortcuts', () => {
     });
 
     expect(mocks.saveNow).toHaveBeenCalledTimes(1);
+  });
+
+  it('handles copy, cut, and paste on keydown once', () => {
+    render(<TestHarness />);
+    const flowTarget = screen.getByTestId('flow-shortcut-target');
+
+    fireEvent.keyDown(flowTarget, { key: 'c', ctrlKey: true });
+    fireEvent.keyDown(flowTarget, { key: 'x', ctrlKey: true });
+    fireEvent.keyDown(flowTarget, { key: 'v', ctrlKey: true });
+
+    expect(mocks.copy).toHaveBeenCalledTimes(1);
+    expect(mocks.cut).toHaveBeenCalledTimes(1);
+    expect(mocks.paste).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not consume copy, cut, or paste outside the flow shortcut target', () => {
+    render(<TestHarness />);
+    const outsideButton = screen.getByRole('button', { name: 'outside action' });
+
+    fireEvent.keyDown(outsideButton, { key: 'c', ctrlKey: true });
+    fireEvent.keyDown(outsideButton, { key: 'x', ctrlKey: true });
+    fireEvent.keyDown(outsideButton, { key: 'v', ctrlKey: true });
+
+    expect(mocks.copy).not.toHaveBeenCalled();
+    expect(mocks.cut).not.toHaveBeenCalled();
+    expect(mocks.paste).not.toHaveBeenCalled();
+  });
+
+  it('does not copy, cut, or paste while an editable field has focus', () => {
+    render(<TestHarness />);
+    const input = screen.getByLabelText('editor-input');
+
+    fireEvent.keyDown(input, { key: 'c', ctrlKey: true });
+    fireEvent.keyDown(input, { key: 'x', ctrlKey: true });
+    fireEvent.keyDown(input, { key: 'v', ctrlKey: true });
+
+    expect(mocks.copy).not.toHaveBeenCalled();
+    expect(mocks.cut).not.toHaveBeenCalled();
+    expect(mocks.paste).not.toHaveBeenCalled();
   });
 });

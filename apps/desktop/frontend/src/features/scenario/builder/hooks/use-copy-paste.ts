@@ -21,17 +21,44 @@ function cloneValue<T>(value: T): T {
 }
 
 function cloneNode(node: Node): Node {
-  return {
+  const nextNode = {
     ...node,
     data: cloneValue(node.data),
     position: { ...node.position },
   };
+
+  delete nextNode.dragging;
+  delete nextNode.height;
+  delete nextNode.measured;
+  delete nextNode.resizing;
+  delete nextNode.selected;
+  delete nextNode.width;
+
+  return nextNode;
 }
 
 function cloneEdge(edge: Edge): Edge {
-  return {
+  const nextEdge = {
     ...edge,
     data: edge.data ? cloneValue(edge.data) : edge.data,
+  };
+
+  delete nextEdge.selected;
+
+  return nextEdge;
+}
+
+function selectNode(node: Node): Node {
+  return {
+    ...node,
+    selected: true,
+  };
+}
+
+function selectEdge(edge: Edge): Edge {
+  return {
+    ...edge,
+    selected: true,
   };
 }
 
@@ -108,9 +135,8 @@ export function useCopyPaste() {
       idMap.set(node.id, nextId);
 
       return {
-        ...cloneNode(node),
+        ...selectNode(cloneNode(node)),
         id: nextId,
-        selected: true,
         position: {
           x: node.position.x - reference.x + reference.x + offset,
           y: node.position.y - reference.y + reference.y + offset,
@@ -127,11 +153,10 @@ export function useCopyPaste() {
         }
 
         acc.push({
-          ...cloneEdge(edge),
+          ...selectEdge(cloneEdge(edge)),
           id: buildFlowEdgeID(source, target),
           source,
           target,
-          selected: true,
         });
 
         return acc;
