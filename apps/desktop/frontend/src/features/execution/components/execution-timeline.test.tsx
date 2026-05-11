@@ -852,6 +852,99 @@ describe('ExecutionTimeline', () => {
     expect(detailText).not.toContain('INVITE');
   });
 
+  it('defaults to the latest call when cleanup register traces arrive after the call', () => {
+    const callMessages = [
+      {
+        id: 'call-1',
+        timestamp: 100,
+        nodeId: '',
+        instanceId: 'inst-1000',
+        instanceLabel: '1000',
+        message: 'SIP sent INVITE',
+        level: 'info' as const,
+        source: 'sip' as const,
+        sipMessage: {
+          direction: 'sent' as const,
+          messageType: 'request' as const,
+          method: 'INVITE',
+          callId: 'call-1',
+          from: '1000',
+          to: '1001',
+        },
+      },
+      {
+        id: 'call-2',
+        timestamp: 101,
+        nodeId: '',
+        instanceId: 'inst-1000',
+        instanceLabel: '1000',
+        message: 'SIP received 200 OK',
+        level: 'info' as const,
+        source: 'sip' as const,
+        sipMessage: {
+          direction: 'received' as const,
+          messageType: 'response' as const,
+          responseCode: 200,
+          reasonPhrase: 'OK',
+          callId: 'call-1',
+          from: '1000',
+          to: '1001',
+        },
+      },
+    ];
+    const registerMessages = [
+      {
+        id: 'cleanup-register-1',
+        timestamp: 200,
+        nodeId: '',
+        instanceId: 'inst-1000',
+        instanceLabel: '1000',
+        message: 'SIP sent REGISTER',
+        level: 'info' as const,
+        source: 'sip' as const,
+        sipMessage: {
+          direction: 'sent' as const,
+          messageType: 'request' as const,
+          method: 'REGISTER',
+          callId: 'register-cleanup-1',
+          from: '1000',
+        },
+      },
+      {
+        id: 'cleanup-register-2',
+        timestamp: 201,
+        nodeId: '',
+        instanceId: 'inst-1000',
+        instanceLabel: '1000',
+        message: 'SIP received 200 OK',
+        level: 'info' as const,
+        source: 'sip' as const,
+        sipMessage: {
+          direction: 'received' as const,
+          messageType: 'response' as const,
+          method: 'REGISTER',
+          responseCode: 200,
+          reasonPhrase: 'OK',
+          callId: 'register-cleanup-1',
+          from: '1000',
+        },
+      },
+    ];
+
+    useExecutionStore.setState((state) => ({
+      ...state,
+      sipMessages: [...callMessages, ...registerMessages],
+      registerMessages,
+      callMessages,
+    }));
+
+    render(<ExecutionTimeline />);
+
+    const detailText = screen.getByTestId('timeline-detail').textContent || '';
+    expect(detailText).toContain('INVITE');
+    expect(detailText).not.toContain('REGISTER');
+  });
+
   it('does not treat REGISTER auth challenge 401 as a failed register status', () => {
     useExecutionStore.setState((state) => ({
       ...state,

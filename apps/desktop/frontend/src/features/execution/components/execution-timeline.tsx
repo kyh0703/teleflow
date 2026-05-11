@@ -55,9 +55,9 @@ export function ExecutionTimeline() {
       if (current && timelineGroups.some((group) => group.id === current)) {
         return current;
       }
-      return timelineGroups[0].id;
+      return callGroups[0]?.id || timelineGroups[0].id;
     });
-  }, [timelineGroups]);
+  }, [callGroups, timelineGroups]);
 
   const selectedGroup = timelineGroups.find((group) => group.id === selectedCallId) || timelineGroups[0] || null;
   const selectedRawRow = useMemo(
