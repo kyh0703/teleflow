@@ -18,6 +18,22 @@ function isEditableTarget(target: EventTarget | null): boolean {
   );
 }
 
+function isFlowShortcutTarget(target: EventTarget | null): boolean {
+  const flowRoot = document.getElementById('xyflow');
+
+  if (!flowRoot) {
+    return false;
+  }
+
+  if (target instanceof Node && flowRoot.contains(target)) {
+    return true;
+  }
+
+  const activeElement = document.activeElement;
+
+  return activeElement instanceof Node && flowRoot.contains(activeElement);
+}
+
 export function useKeyBinding() {
   const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
   const { messages } = useI18n();
@@ -32,9 +48,6 @@ export function useKeyBinding() {
     setSelectedNode(null);
     selectAll();
   });
-  useShortcut(['Meta+c', 'Control+c'], copy);
-  useShortcut(['Meta+x', 'Control+x'], cut);
-  useShortcut(['Meta+v', 'Control+v'], paste);
 
   useEffect(() => {
     const handleKeyDown = async (event: KeyboardEvent) => {
@@ -66,6 +79,24 @@ export function useKeyBinding() {
         return;
       }
 
+      if (hasModifier && key === 'c' && isFlowShortcutTarget(event.target)) {
+        event.preventDefault();
+        copy();
+        return;
+      }
+
+      if (hasModifier && key === 'x' && isFlowShortcutTarget(event.target)) {
+        event.preventDefault();
+        cut();
+        return;
+      }
+
+      if (hasModifier && key === 'v' && isFlowShortcutTarget(event.target)) {
+        event.preventDefault();
+        paste();
+        return;
+      }
+
       if (hasModifier && key === 'z' && !event.shiftKey) {
         event.preventDefault();
         undo();
@@ -91,9 +122,12 @@ export function useKeyBinding() {
     };
   }, [
     canDelete,
+    copy,
     currentScenarioId,
+    cut,
     deleteSelected,
     editorCopy,
+    paste,
     redo,
     saveNow,
     undo,
