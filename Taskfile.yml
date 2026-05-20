@@ -1,7 +1,8 @@
 version: '3'
 
 vars:
-  APP_NAME: teleflow
+  DESKTOP_APP_NAME: TeleFlow
+  CLI_APP_NAME: teleflow
   BIN_DIR: bin
   DESKTOP_DIR: apps/desktop
   DESKTOP_FRONTEND_DIR: apps/desktop/frontend
@@ -64,7 +65,7 @@ tasks:
       - npm --prefix {{.DESKTOP_FRONTEND_DIR}} install
       - wails3 generate bindings -clean=true -d {{.DESKTOP_FRONTEND_DIR}}/bindings -ts ./...
       - npm --prefix {{.DESKTOP_FRONTEND_DIR}} run build
-      - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}} ./{{.DESKTOP_DIR}}
+      - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.DESKTOP_APP_NAME}} ./{{.DESKTOP_DIR}}
 
   darwin:build:
     desc: Builds the macOS desktop application.
@@ -73,7 +74,7 @@ tasks:
       - npm --prefix {{.DESKTOP_FRONTEND_DIR}} install
       - wails3 generate bindings -clean=true -d {{.DESKTOP_FRONTEND_DIR}}/bindings -ts ./...
       - npm --prefix {{.DESKTOP_FRONTEND_DIR}} run build
-      - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}} ./{{.DESKTOP_DIR}}
+      - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.DESKTOP_APP_NAME}} ./{{.DESKTOP_DIR}}
 
   windows:build:
     desc: Builds the Windows desktop application.
@@ -82,10 +83,35 @@ tasks:
       - npm --prefix {{.DESKTOP_FRONTEND_DIR}} install
       - wails3 generate bindings -clean=true -d {{.DESKTOP_FRONTEND_DIR}}/bindings -ts ./...
       - npm --prefix {{.DESKTOP_FRONTEND_DIR}} run build
-      - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}}.exe ./{{.DESKTOP_DIR}}
+      - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.DESKTOP_APP_NAME}}.exe ./{{.DESKTOP_DIR}}
+
+  cli:build:
+    desc: Builds the TeleFlow CLI.
+    summary: Builds the TeleFlow CLI.
+    cmds:
+      - go build -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.CLI_APP_NAME}} ./cmd/teleflow
+
+  cli:install:
+    desc: Installs the TeleFlow CLI into ~/.local/bin.
+    summary: Builds the TeleFlow CLI and links it into ~/.local/bin. If ~/.local/bin is not on PATH but ~/bin is, links there too.
+    cmds:
+      - task: cli:build
+      - mkdir -p "$HOME/.local/bin"
+      - ln -sf "$(pwd)/{{.BIN_DIR}}/{{.CLI_APP_NAME}}" "$HOME/.local/bin/{{.CLI_APP_NAME}}"
+      - |
+        case ":$PATH:" in
+          *":$HOME/.local/bin:"*) ;;
+          *":$HOME/bin:"*)
+            mkdir -p "$HOME/bin"
+            ln -sf "$(pwd)/{{.BIN_DIR}}/{{.CLI_APP_NAME}}" "$HOME/bin/{{.CLI_APP_NAME}}"
+            ;;
+          *)
+            printf '%s\n' "warning: $HOME/.local/bin is not on PATH; add it to use {{.CLI_APP_NAME}} by name"
+            ;;
+        esac
 
   run:
     desc: Runs the built application.
     summary: Runs the built application.
     cmds:
-      - ./{{.BIN_DIR}}/{{.APP_NAME}}
+      - ./{{.BIN_DIR}}/{{.DESKTOP_APP_NAME}}

@@ -3,12 +3,11 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"teleflow/internal/binding"
+	"teleflow/internal/config"
 	"teleflow/internal/engine"
 	"teleflow/internal/scenario"
 	"teleflow/internal/update"
@@ -29,18 +28,10 @@ type App struct {
 
 // NewApp creates a new App application struct
 func NewApp() *App {
-	// Determine database path
-	configDir, err := os.UserConfigDir()
+	dbPath, err := config.ScenarioDBPath()
 	if err != nil {
-		panic(fmt.Sprintf("failed to get user config dir: %v", err))
+		panic(err)
 	}
-
-	dbDir := filepath.Join(configDir, "teleflow")
-	if err := os.MkdirAll(dbDir, 0755); err != nil {
-		panic(fmt.Sprintf("failed to create config directory: %v", err))
-	}
-
-	dbPath := filepath.Join(dbDir, "scenarios.db")
 
 	// Initialize repository
 	repo, err := scenario.NewRepository(dbPath)
