@@ -25,6 +25,7 @@ type cleanupTraceRegisterTransaction struct {
 }
 
 func (tx *cleanupTraceRegisterTransaction) Register(context.Context) error { return nil }
+func (tx *cleanupTraceRegisterTransaction) Qualify(context.Context) error  { return nil }
 func (tx *cleanupTraceRegisterTransaction) QualifyLoop(ctx context.Context) error {
 	<-ctx.Done()
 	return ctx.Err()

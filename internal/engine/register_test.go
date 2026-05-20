@@ -20,6 +20,7 @@ import (
 type stubRegisterTransaction struct{}
 
 func (stubRegisterTransaction) Register(context.Context) error   { return nil }
+func (stubRegisterTransaction) Qualify(context.Context) error    { return nil }
 func (stubRegisterTransaction) Unregister(context.Context) error { return nil }
 func (stubRegisterTransaction) Close() error                     { return nil }
 func (stubRegisterTransaction) QualifyLoop(ctx context.Context) error {
@@ -30,6 +31,7 @@ func (stubRegisterTransaction) QualifyLoop(ctx context.Context) error {
 type failingRegisterTransaction struct{}
 
 func (failingRegisterTransaction) Register(context.Context) error    { return context.DeadlineExceeded }
+func (failingRegisterTransaction) Qualify(context.Context) error     { return nil }
 func (failingRegisterTransaction) Unregister(context.Context) error  { return nil }
 func (failingRegisterTransaction) Close() error                      { return nil }
 func (failingRegisterTransaction) QualifyLoop(context.Context) error { return nil }
@@ -41,6 +43,7 @@ type observingRegisterTransaction struct {
 }
 
 func (t *observingRegisterTransaction) Register(context.Context) error { return nil }
+func (t *observingRegisterTransaction) Qualify(context.Context) error  { return nil }
 
 func (t *observingRegisterTransaction) Unregister(context.Context) error {
 	t.unregisterCalled.Store(true)
@@ -61,6 +64,7 @@ type poolKeepAliveRegisterTransaction struct {
 }
 
 func (t *poolKeepAliveRegisterTransaction) Register(context.Context) error   { return nil }
+func (t *poolKeepAliveRegisterTransaction) Qualify(context.Context) error    { return nil }
 func (t *poolKeepAliveRegisterTransaction) Unregister(context.Context) error { return nil }
 func (t *poolKeepAliveRegisterTransaction) Close() error                     { return nil }
 

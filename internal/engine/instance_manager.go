@@ -28,6 +28,7 @@ var unregisterCleanupWorkers = 16
 
 type registerTransaction interface {
 	Register(ctx context.Context) error
+	Qualify(ctx context.Context) error
 	QualifyLoop(ctx context.Context) error
 	Unregister(ctx context.Context) error
 	Close() error
@@ -717,7 +718,7 @@ func (im *InstanceManager) StartRegistration(ctx context.Context, instanceID str
 	return errCh, nil
 }
 
-func (im *InstanceManager) StartPoolRegistration(ctx context.Context, instanceID string, dn string, keepAlive bool) (<-chan error, error) {
+func (im *InstanceManager) StartPoolRegistrationTx(ctx context.Context, instanceID string, dn string) (registerTransaction, error) {
 	inst, err := im.GetInstance(instanceID)
 	if err != nil {
 		return nil, err
@@ -758,6 +759,15 @@ func (im *InstanceManager) StartPoolRegistration(ctx context.Context, instanceID
 	}
 	inst.registerTxs = append(inst.registerTxs, registerTransactionEntry{dn: dn, tx: tx})
 	im.mu.Unlock()
+
+	return tx, nil
+}
+
+func (im *InstanceManager) StartPoolRegistration(ctx context.Context, instanceID string, dn string, keepAlive bool) (<-chan error, error) {
+	tx, err := im.StartPoolRegistrationTx(ctx, instanceID, dn)
+	if err != nil || tx == nil {
+		return nil, err
+	}
 
 	if !keepAlive {
 		return nil, nil

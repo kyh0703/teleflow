@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/emiago/sipgo/sip"
+	"teleflow/internal/engine/txpool"
 	"teleflow/internal/pkg/eventhandler"
 	"teleflow/internal/scenario"
 )
@@ -43,9 +44,85 @@ const (
 
 const instancePhaseRegister = "register"
 
+var startPoolRegisterWorkers = 16
+var startPoolQualifyWorkers = 16
+
 type registrationLoop struct {
 	instanceID string
 	errCh      <-chan error
+}
+
+type poolRegistrationStartTx struct {
+	im         *InstanceManager
+	instanceID string
+	dn         string
+	mu         *sync.Mutex
+	registered *[]registerTransactionEntry
+}
+
+func (t *poolRegistrationStartTx) Run(ctx context.Context) error {
+	tx, err := t.im.StartPoolRegistrationTx(ctx, t.instanceID, t.dn)
+	if err != nil {
+		return fmt.Errorf("register failed for DN %s: %w", t.dn, err)
+	}
+	if tx == nil {
+		return nil
+	}
+
+	t.mu.Lock()
+	*t.registered = append(*t.registered, registerTransactionEntry{dn: t.dn, tx: tx})
+	t.mu.Unlock()
+	return nil
+}
+
+func (t *poolRegistrationStartTx) Close() error {
+	return nil
+}
+
+type registerQualifyTx struct {
+	dn string
+	tx registerTransaction
+}
+
+func (t registerQualifyTx) Run(ctx context.Context) error {
+	if t.tx == nil {
+		return nil
+	}
+	if err := t.tx.Qualify(ctx); err != nil {
+		return fmt.Errorf("qualify failed for DN %s: %w", t.dn, err)
+	}
+	return nil
+}
+
+func (t registerQualifyTx) Close() error {
+	return nil
+}
+
+type poolCallTx struct {
+	engine         *Engine
+	instanceID     string
+	node           *GraphNode
+	poolLabel      string
+	identityLabel  string
+	sourceIdentity string
+	callNumber     int
+	maxCalls       int
+}
+
+func (t *poolCallTx) Run(ctx context.Context) error {
+	if t.sourceIdentity == "" {
+		t.engine.emitActionLog(t.node.ID, t.instanceID, fmt.Sprintf("%s call %d/%d", t.poolLabel, t.callNumber, t.maxCalls), "info")
+	} else {
+		t.engine.emitActionLog(t.node.ID, t.instanceID, fmt.Sprintf("%s call %d/%d using %s %s", t.poolLabel, t.callNumber, t.maxCalls, t.identityLabel, t.sourceIdentity), "info")
+	}
+	if err := t.engine.executor.ExecuteChain(ctx, t.instanceID, t.node); err != nil {
+		return err
+	}
+	return t.engine.waitForPoolCallSlotReleased(ctx, t.instanceID, callIDOrDefault(t.node))
+}
+
+func (t *poolCallTx) Close() error {
+	return nil
 }
 
 // NewEngine는 새로운 Engine을 생성한다
@@ -142,19 +219,46 @@ func (e *Engine) startPoolRegistrations(ctx context.Context, instanceID string, 
 	}
 
 	e.emitActionLog("", instanceID, fmt.Sprintf("Registering Start Pool DNs %s-%s", chain.Pool.StartDN, chain.Pool.EndDN), "info")
-	registerLoops := make([]registrationLoop, 0, len(poolDNs))
+
+	var registeredMu sync.Mutex
+	registeredTxs := make([]registerTransactionEntry, 0, len(poolDNs))
+	registerTxs := make([]txpool.Tx, 0, len(poolDNs))
 	for _, dn := range poolDNs {
-		regErrCh, err := e.im.StartPoolRegistration(ctx, instanceID, dn, keepAlive)
-		if err != nil {
-			return nil, fmt.Errorf("instance %s register failed for DN %s: %w", instanceID, dn, err)
-		}
-		if regErrCh != nil {
-			registerLoops = append(registerLoops, registrationLoop{instanceID: instanceID, errCh: regErrCh})
-		}
+		registerTxs = append(registerTxs, &poolRegistrationStartTx{
+			im:         e.im,
+			instanceID: instanceID,
+			dn:         dn,
+			mu:         &registeredMu,
+			registered: &registeredTxs,
+		})
+	}
+
+	registerPool := txpool.RegisterTxPool{Workers: startPoolRegisterWorkers}
+	if err := registerPool.Register(ctx, registerTxs); err != nil {
+		return nil, fmt.Errorf("instance %s register failed: %w", instanceID, err)
 	}
 
 	e.emitActionLog("", instanceID, fmt.Sprintf("Registered %d Start Pool DNs", len(poolDNs)), "info")
-	return registerLoops, nil
+	if !keepAlive || len(registeredTxs) == 0 {
+		return nil, nil
+	}
+
+	qualifyTxs := make([]txpool.Tx, 0, len(registeredTxs))
+	for _, entry := range registeredTxs {
+		qualifyTxs = append(qualifyTxs, registerQualifyTx{dn: entry.dn, tx: entry.tx})
+	}
+
+	qualifyPool := txpool.RegisterTxPool{Workers: startPoolQualifyWorkers}
+	errCh := qualifyPool.KeepAlive(ctx, registerKeepAliveInterval(chain.Config), qualifyTxs)
+	return []registrationLoop{{instanceID: instanceID, errCh: errCh}}, nil
+}
+
+func registerKeepAliveInterval(config SipInstanceConfig) time.Duration {
+	interval := time.Duration(config.RegisterIntervalSeconds) * time.Second
+	if interval <= 0 {
+		return 300 * time.Second
+	}
+	return interval
 }
 
 // StartScenario는 시나리오 실행을 시작한다
@@ -358,10 +462,6 @@ func (e *Engine) executeStartPool(ctx context.Context, instanceID string, chain 
 	cps := maxInt(chain.Pool.CPS, 1)
 	maxCalls := maxInt(chain.Pool.MaxCalls, 1)
 	concurrency := maxInt(chain.Pool.ConcurrencyCalls, 1)
-	interval := time.Second / time.Duration(cps)
-	if interval <= 0 {
-		interval = time.Nanosecond
-	}
 
 	poolLabel := "Phone Pool"
 	identityLabel := "DN"
@@ -372,77 +472,25 @@ func (e *Engine) executeStartPool(ctx context.Context, instanceID string, chain 
 	}
 	e.emitActionLog("", instanceID, fmt.Sprintf("%s running: cps=%d maxCall=%d concurrencyCall=%d", poolLabel, cps, maxCalls, concurrency), "info")
 
-	poolCtx, cancel := context.WithCancel(ctx)
-	var wg sync.WaitGroup
-	var firstErr error
-	var firstErrMu sync.Mutex
-	recordErr := func(err error) {
-		if err == nil {
-			return
-		}
-		firstErrMu.Lock()
-		if firstErr == nil {
-			firstErr = err
-			cancel()
-		}
-		firstErrMu.Unlock()
+	callPool := txpool.CallTxPool{
+		CPS:     cps,
+		Max:     maxCalls,
+		Workers: concurrency,
 	}
-	currentErr := func(fallback error) error {
-		firstErrMu.Lock()
-		defer firstErrMu.Unlock()
-		if firstErr != nil {
-			return firstErr
-		}
-		return fallback
-	}
-	defer func() {
-		cancel()
-		wg.Wait()
-	}()
-
-	sem := make(chan struct{}, concurrency)
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-
-	for callIndex := 0; callIndex < maxCalls; callIndex++ {
-		if callIndex > 0 {
-			select {
-			case <-poolCtx.Done():
-				return currentErr(poolCtx.Err())
-			case <-ticker.C:
-			}
-		}
-
-		select {
-		case <-poolCtx.Done():
-			return currentErr(poolCtx.Err())
-		case sem <- struct{}{}:
-		}
-
+	if err := callPool.Run(ctx, func(callIndex int) (txpool.Tx, error) {
 		sourceIdentity := identities[callIndex%len(identities)]
 		startNode := clonePoolChain(chain.StartNodes[callIndex%len(chain.StartNodes)], chain.Pool.Kind, sourceIdentity, fmt.Sprintf("%s-call-%d", instanceID, callIndex+1))
-		if sourceIdentity == "" {
-			e.emitActionLog(startNode.ID, instanceID, fmt.Sprintf("%s call %d/%d", poolLabel, callIndex+1, maxCalls), "info")
-		} else {
-			e.emitActionLog(startNode.ID, instanceID, fmt.Sprintf("%s call %d/%d using %s %s", poolLabel, callIndex+1, maxCalls, identityLabel, sourceIdentity), "info")
-		}
-
-		wg.Add(1)
-		go func(node *GraphNode) {
-			defer wg.Done()
-			defer func() {
-				<-sem
-			}()
-			if err := e.executor.ExecuteChain(poolCtx, instanceID, node); err != nil {
-				recordErr(err)
-				return
-			}
-			recordErr(e.waitForPoolCallSlotReleased(poolCtx, instanceID, callIDOrDefault(node)))
-		}(startNode)
-	}
-
-	wg.Wait()
-	if err := currentErr(nil); err != nil {
+		return &poolCallTx{
+			engine:         e,
+			instanceID:     instanceID,
+			node:           startNode,
+			poolLabel:      poolLabel,
+			identityLabel:  identityLabel,
+			sourceIdentity: sourceIdentity,
+			callNumber:     callIndex + 1,
+			maxCalls:       maxCalls,
+		}, nil
+	}); err != nil {
 		return err
 	}
 
