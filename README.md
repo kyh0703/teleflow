@@ -285,7 +285,9 @@ ARS/IVR 시스템에 전화를 걸어 메뉴를 탐색하는 시나리오:
 ```
 teleflow/
 ├── Taskfile.yml            # Wails v3 task 진입점
+├── VERSION                 # desktop/CLI 공통 릴리스 버전
 ├── apps/
+│   ├── cli/                # TeleFlow CLI entrypoint
 │   ├── desktop/
 │   │   ├── app.go          # Wails service wiring
 │   │   ├── main.go         # Wails desktop entrypoint
@@ -298,7 +300,7 @@ teleflow/
 │   │           │   └── settings/   # 설정 화면
 │   │           ├── layouts/        # flow/settings 레이아웃
 │   │           └── routes/         # TanStack Router 파일 라우트
-│   └── web/               # 제품/판매/다운로드 웹 surface 자리
+│   └── web/                # 제품/판매/다운로드 웹 surface 자리
 ├── internal/
 │   ├── binding/            # Wails Go↔Frontend 바인딩
 │   ├── engine/             # SIP 시나리오 실행 엔진

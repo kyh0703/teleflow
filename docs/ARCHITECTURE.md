@@ -6,7 +6,7 @@ TeleFlow는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는
 
 - Go 백엔드: SIP 엔진, 시나리오 실행기, Wails 바인딩
 - React 프론트엔드: 시나리오 빌더, 실행 모니터, 설정/UI 상태
-- Apps 계층: `apps/desktop`은 Wails 데스크톱 앱, `apps/web`은 향후 제품/판매/다운로드 웹 surface
+- Apps 계층: `apps/desktop`은 Wails 데스크톱 앱, `apps/cli`는 CLI surface, `apps/web`은 향후 제품/판매/다운로드 웹 surface
 - 문서 계층: 제품 설명, 요구사항, 설계 근거, 실행 계획, 아카이브
 
 ## 기술 스택
@@ -55,6 +55,7 @@ TeleFlow는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는
 - **Scenario Runner**: 시나리오 그래프를 순회하며 Command 실행/Event 대기
 - **Wails Bindings**: 프론트엔드와 통신하는 Go 구조체
 - **Desktop Entrypoint**: `apps/desktop`이 Wails 앱 시작점과 데스크톱 전용 build/frontend asset을 소유한다.
+- **CLI Entrypoint**: `apps/cli`가 CLI 실행 surface를 소유하고 `internal/`의 엔진/저장소를 재사용한다.
 - **Core Packages**: `internal/`은 루트에 유지해 데스크톱 앱이 공유하는 SIP/SQLite/바인딩 로직을 담는다.
 
 ### React Frontend 구조
@@ -135,6 +136,8 @@ TeleFlow는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는
 
 ## Source Of Truth
 
+- 릴리스 버전: 루트 [../VERSION](../VERSION)
+- Desktop package metadata: `apps/desktop/build/config.yml`의 `info.version`은 루트 `VERSION`을 mirror하며 `task version:check`가 drift를 차단한다.
 - 현재 운영 상태: [STATE.md](STATE.md)
 - 릴리스/마일스톤 흐름: [ROADMAP.md](ROADMAP.md)
 - active version이 있으면 해당 `docs/vN/designs/`
