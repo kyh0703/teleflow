@@ -12,13 +12,13 @@ import (
 	"github.com/emiago/sipgo/sip"
 	"teleflow/internal/engine/txpool"
 	"teleflow/internal/pkg/eventhandler"
-	"teleflow/internal/scenario"
+	"teleflow/internal/ports"
 )
 
 // Engine는 시나리오 실행 엔진
 type Engine struct {
 	ctx            context.Context
-	repo           *scenario.Repository
+	repo           ports.ScenarioRepository
 	emitter        EventEmitter
 	im             *InstanceManager
 	executor       *Executor
@@ -126,7 +126,7 @@ func (t *poolCallTx) Close() error {
 }
 
 // NewEngine는 새로운 Engine을 생성한다
-func NewEngine(repo *scenario.Repository) *Engine {
+func NewEngine(repo ports.ScenarioRepository) *Engine {
 	e := &Engine{
 		repo:    repo,
 		emitter: nil, // SetContext에서 자동 설정
