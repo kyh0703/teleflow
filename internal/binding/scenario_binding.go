@@ -6,14 +6,14 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	scenarioports "teleflow/internal/core/scenario/ports"
 	"teleflow/internal/logbridge"
-	"teleflow/internal/scenario"
 )
 
 // ScenarioBinding provides frontend bindings for scenario persistence operations
 type ScenarioBinding struct {
 	ctx  context.Context
-	repo *scenario.Repository
+	repo scenarioports.Repository
 }
 
 func scenarioLogLabel(name, fallback string) string {
@@ -34,7 +34,7 @@ func (s *ScenarioBinding) describeScenario(id string) string {
 }
 
 // NewScenarioBinding creates a new ScenarioBinding instance
-func NewScenarioBinding(repo *scenario.Repository) *ScenarioBinding {
+func NewScenarioBinding(repo scenarioports.Repository) *ScenarioBinding {
 	return &ScenarioBinding{
 		repo: repo,
 	}

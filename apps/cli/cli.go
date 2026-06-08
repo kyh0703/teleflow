@@ -13,9 +13,11 @@ import (
 	"text/tabwriter"
 	"time"
 
+	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
 	"teleflow/internal/config"
+	executionports "teleflow/internal/core/execution/ports"
+	scenariodomain "teleflow/internal/core/scenario/domain"
 	"teleflow/internal/engine"
-	"teleflow/internal/scenario"
 )
 
 const (
@@ -37,7 +39,7 @@ type commandConfig struct {
 }
 
 type scenarioRepository interface {
-	ListScenarios(projectID string) ([]scenario.ScenarioListItem, error)
+	ListScenarios(projectID string) ([]scenariodomain.ScenarioListItem, error)
 	Close() error
 }
 
@@ -52,7 +54,7 @@ type cli struct {
 	errOut        io.Writer
 	defaultDBPath func() (string, error)
 	openRepo      func(dbPath string) (scenarioRepository, error)
-	newRunner     func(repo *scenario.Repository) scenarioRunner
+	newRunner     func(repo executionports.ScenarioRepository) scenarioRunner
 }
 
 func newCLI(out, errOut io.Writer) *cli {
@@ -61,9 +63,9 @@ func newCLI(out, errOut io.Writer) *cli {
 		errOut:        errOut,
 		defaultDBPath: config.ScenarioDBPath,
 		openRepo: func(dbPath string) (scenarioRepository, error) {
-			return scenario.NewRepository(dbPath)
+			return scenariosqlite.NewRepository(dbPath)
 		},
-		newRunner: func(repo *scenario.Repository) scenarioRunner {
+		newRunner: func(repo executionports.ScenarioRepository) scenarioRunner {
 			return engine.NewEngine(repo)
 		},
 	}
@@ -144,7 +146,7 @@ func (c *cli) executeList(dbPath string, jsonOutput bool) int {
 }
 
 func (c *cli) executeRun(dbPath string, cfg commandConfig) int {
-	repo, err := scenario.NewRepository(dbPath)
+	repo, err := scenariosqlite.NewRepository(dbPath)
 	if err != nil {
 		fmt.Fprintf(c.errOut, "failed to open database: %v\n", err)
 		return exitFailure

@@ -9,8 +9,9 @@ import (
 	"testing"
 	"time"
 
+	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
+	scenariodomain "teleflow/internal/core/scenario/domain"
 	"teleflow/internal/engine"
-	"teleflow/internal/scenario"
 )
 
 func TestParseCommandListFlags(t *testing.T) {
@@ -76,7 +77,7 @@ func TestParseCommandUsageErrors(t *testing.T) {
 
 func TestExecuteListJSONUsesRepository(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "scenarios.db")
-	repo, err := scenario.NewRepository(dbPath)
+	repo, err := scenariosqlite.NewRepository(dbPath)
 	if err != nil {
 		t.Fatalf("NewRepository failed: %v", err)
 	}
@@ -95,7 +96,7 @@ func TestExecuteListJSONUsesRepository(t *testing.T) {
 		t.Fatalf("expected exit 0, got %d stderr=%s", code, errOut.String())
 	}
 
-	var items []scenario.ScenarioListItem
+	var items []scenariodomain.ScenarioListItem
 	if err := json.Unmarshal(out.Bytes(), &items); err != nil {
 		t.Fatalf("failed to decode list JSON: %v; output=%s", err, out.String())
 	}
@@ -109,7 +110,7 @@ func TestExecuteListJSONUsesRepository(t *testing.T) {
 
 func TestExecuteRunCompletesSavedScenario(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "scenarios.db")
-	repo, err := scenario.NewRepository(dbPath)
+	repo, err := scenariosqlite.NewRepository(dbPath)
 	if err != nil {
 		t.Fatalf("NewRepository failed: %v", err)
 	}

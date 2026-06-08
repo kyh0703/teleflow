@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/emiago/sipgo/sip"
+	"teleflow/internal/core/execution/ports"
 	"teleflow/internal/engine/txpool"
 	"teleflow/internal/pkg/eventhandler"
-	"teleflow/internal/ports"
 )
 
 // Engine는 시나리오 실행 엔진
@@ -139,10 +139,9 @@ func NewEngine(repo ports.ScenarioRepository) *Engine {
 	return e
 }
 
-// SetContext는 Wails runtime context를 설정하고 WailsEventEmitter를 자동 생성한다
+// SetContext stores the runtime context used by long-running engine resources.
 func (e *Engine) SetContext(ctx context.Context) {
 	e.ctx = ctx
-	e.emitter = &WailsEventEmitter{ctx: ctx}
 	e.im.SetContext(ctx)
 }
 

@@ -17,8 +17,6 @@ import (
 	"github.com/emiago/diago/media"
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
-
-	"teleflow/internal/logbridge"
 )
 
 var listenPacket = net.ListenPacket
@@ -135,6 +133,7 @@ type registerTransactionEntry struct {
 
 type sipTraceHandler func(instanceID, direction string, msg sip.Message, rawMessage ...string)
 type cleanupErrorHandler func(instanceID, message string)
+type loggerFactory func(ctx context.Context, instanceID string) *slog.Logger
 
 type localEndpointKey struct {
 	transport string
@@ -153,6 +152,7 @@ type InstanceManager struct {
 	ctx            context.Context
 	traceFn        sipTraceHandler
 	cleanupErrorFn cleanupErrorHandler
+	loggerFn       loggerFactory
 }
 
 // NewInstanceManager는 새로운 InstanceManager를 생성한다
@@ -182,6 +182,12 @@ func (im *InstanceManager) SetCleanupErrorHandler(fn cleanupErrorHandler) {
 	im.mu.Lock()
 	defer im.mu.Unlock()
 	im.cleanupErrorFn = fn
+}
+
+func (im *InstanceManager) SetLoggerFactory(fn loggerFactory) {
+	im.mu.Lock()
+	defer im.mu.Unlock()
+	im.loggerFn = fn
 }
 
 // stringToCodecs는 코덱 이름 문자열 배열을 media.Codec 배열로 변환한다
@@ -271,8 +277,8 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) error {
 
 		// diago 인스턴스 생성 (127.0.0.1에 바인딩)
 		var logger *slog.Logger
-		if im.ctx != nil {
-			logger = logbridge.NewSlogLogger(im.ctx, instanceID)
+		if im.ctx != nil && im.loggerFn != nil {
+			logger = im.loggerFn(im.ctx, instanceID)
 		}
 
 		options := []diago.DiagoOption{

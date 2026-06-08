@@ -6,7 +6,7 @@ import {
   GetUpdateStatus,
   SaveManifestURL,
 } from '../../../../bindings/teleflow/internal/binding/updatebinding';
-import type { State as UpdateState } from '../../../../bindings/teleflow/internal/update/models';
+import type { State as UpdateState } from '../../../../bindings/teleflow/internal/app/update/models';
 
 const copy = {
   title: 'Updates',

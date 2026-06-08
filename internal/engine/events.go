@@ -1,11 +1,9 @@
 package engine
 
 import (
-	"context"
 	"time"
 
 	"github.com/emiago/sipgo/sip"
-	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 const (
@@ -27,21 +25,6 @@ const (
 
 type EventEmitter interface {
 	Emit(eventName string, data map[string]interface{})
-}
-
-type WailsEventEmitter struct {
-	ctx context.Context
-}
-
-func (we *WailsEventEmitter) Emit(eventName string, data map[string]interface{}) {
-	if we.ctx == nil {
-		return
-	}
-
-	app := application.Get()
-	if app != nil {
-		app.Event.Emit(eventName, data)
-	}
 }
 
 func (e *Engine) emitNodeState(nodeID, prevState, newState string) {

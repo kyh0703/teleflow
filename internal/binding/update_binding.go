@@ -5,7 +5,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"teleflow/internal/update"
+	"teleflow/internal/app/update"
 )
 
 type UpdateBinding struct {

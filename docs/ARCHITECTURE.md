@@ -56,7 +56,9 @@ TeleFlow는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는
 - **Wails Bindings**: 프론트엔드와 통신하는 Go 구조체
 - **Desktop Entrypoint**: `apps/desktop`이 Wails 앱 시작점과 데스크톱 전용 build/frontend asset을 소유한다.
 - **CLI Entrypoint**: `apps/cli`가 CLI 실행 surface를 소유하고 `internal/`의 엔진/저장소를 재사용한다.
-- **Core Packages**: `internal/`은 루트에 유지해 데스크톱 앱이 공유하는 SIP/SQLite/바인딩 로직을 담는다.
+- **Core Packages**: `internal/core`는 도메인 모델과 port 계약을 담는다. Wails, SQLite, diago 같은 기술 구현은 직접 import하지 않는다.
+- **Adapters**: `internal/adapters`는 Wails event emitter, SQLite repository 등 core port를 구현하거나 외부 framework와 연결하는 코드를 담는다. `in/out` 디렉터리는 강제하지 않고 기술명으로 구분한다.
+- **App Capabilities**: `internal/app`은 TeleFlow 앱 자체의 운영 기능을 담는다. 현재 `internal/app/update`는 앱 릴리스 manifest 확인과 업데이트 상태 저장을 소유한다.
 
 ### React Frontend 구조
 
@@ -158,6 +160,8 @@ TeleFlow는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는
 - 패키지명: 소문자, 단수형 (`engine`, `scenario`, `binding`)
 - 에러 처리: `fmt.Errorf` + `%w` 래핑
 - 로깅: `slog` 사용
+- 의존 방향: `apps/*`와 `internal/adapters/*`가 `internal/core/*`를 참조한다. `internal/core/*`는 adapter/framework 패키지를 참조하지 않는다.
+- 앱 자체 기능: 제품 도메인이 아닌 배포/버전/설정 같은 기능은 `internal/app/*` 아래에 둔다.
 
 ### TypeScript/React
 

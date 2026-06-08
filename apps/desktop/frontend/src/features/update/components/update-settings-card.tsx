@@ -9,7 +9,7 @@ import {
   GetUpdateStatus,
   SaveManifestURL,
 } from '../../../../bindings/teleflow/internal/binding/updatebinding';
-import type { State as UpdateState } from '../../../../bindings/teleflow/internal/update/models';
+import type { State as UpdateState } from '../../../../bindings/teleflow/internal/app/update/models';
 
 function formatStatus(state: UpdateState | null, copy: ReturnType<typeof useI18n>['messages']['settingsGeneral']['updates']) {
   if (!state) {

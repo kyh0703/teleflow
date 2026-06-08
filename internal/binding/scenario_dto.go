@@ -3,7 +3,7 @@ package binding
 import (
 	"time"
 
-	"teleflow/internal/scenario"
+	"teleflow/internal/core/scenario/domain"
 )
 
 type ScenarioDTO struct {
@@ -31,7 +31,7 @@ func formatBindingTime(value time.Time) string {
 	return value.Format(time.RFC3339Nano)
 }
 
-func newScenarioDTO(source *scenario.Scenario) *ScenarioDTO {
+func newScenarioDTO(source *domain.Scenario) *ScenarioDTO {
 	if source == nil {
 		return nil
 	}
@@ -46,7 +46,7 @@ func newScenarioDTO(source *scenario.Scenario) *ScenarioDTO {
 	}
 }
 
-func newScenarioListItemDTO(source scenario.ScenarioListItem) ScenarioListItemDTO {
+func newScenarioListItemDTO(source domain.ScenarioListItem) ScenarioListItemDTO {
 	return ScenarioListItemDTO{
 		ID:        source.ID,
 		ProjectID: source.ProjectID,

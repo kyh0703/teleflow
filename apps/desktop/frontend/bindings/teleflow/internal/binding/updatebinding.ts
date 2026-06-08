@@ -7,7 +7,7 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as update$0 from "../update/models.js";
+import * as update$0 from "../app/update/models.js";
 
 export function CheckForUpdates(): $CancellablePromise<update$0.State | null> {
     return $Call.ByID(118317088).then(($result: any) => {

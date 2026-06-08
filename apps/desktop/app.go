@@ -6,11 +6,13 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
+	wailsevents "teleflow/internal/adapters/wails/eventemitter"
+	"teleflow/internal/app/update"
 	"teleflow/internal/binding"
 	"teleflow/internal/config"
 	"teleflow/internal/engine"
-	"teleflow/internal/scenario"
-	"teleflow/internal/update"
+	"teleflow/internal/logbridge"
 	"teleflow/internal/version"
 )
 
@@ -22,7 +24,7 @@ type App struct {
 	scenarioBinding *binding.ScenarioBinding
 	mediaBinding    *binding.MediaBinding
 	updateBinding   *binding.UpdateBinding
-	scenarioRepo    *scenario.Repository
+	scenarioRepo    *scenariosqlite.Repository
 	updateRepo      *update.Repository
 }
 
@@ -34,7 +36,7 @@ func NewApp() *App {
 	}
 
 	// Initialize repository
-	repo, err := scenario.NewRepository(dbPath)
+	repo, err := scenariosqlite.NewRepository(dbPath)
 	if err != nil {
 		panic(fmt.Sprintf("failed to initialize scenario repository: %v", err))
 	}
@@ -62,6 +64,8 @@ func NewApp() *App {
 func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	a.ctx = ctx
 	a.engine.SetContext(ctx)
+	a.engine.SetEventEmitter(wailsevents.New(ctx))
+	a.engine.GetInstanceManager().SetLoggerFactory(logbridge.NewSlogLogger)
 	return nil
 }
 
