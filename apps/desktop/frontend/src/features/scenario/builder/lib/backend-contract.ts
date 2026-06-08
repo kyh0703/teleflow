@@ -1,4 +1,4 @@
-import { GetSupportedCommands, GetSupportedEvents } from '../../../../../bindings/teleflow/internal/binding/enginebinding';
+import { GetSupportedCommands, GetSupportedEvents } from '../../../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding';
 import { COMMAND_TYPES, EVENT_TYPES } from '../types/scenario';
 
 function diffContracts(localValues: readonly string[], backendValues: string[], label: string): string[] {

@@ -66,7 +66,7 @@ vi.mock('sonner', () => ({
   },
 }))
 
-vi.mock('../../bindings/teleflow/internal/binding/updatebinding', () => ({
+vi.mock('../../bindings/teleflow/internal/adapters/wails/binding/updatebinding', () => ({
   GetAppVersion: vi.fn().mockResolvedValue(''),
 }))
 

@@ -7,26 +7,26 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as update$0 from "../app/update/models.js";
+import * as update$0 from "../../../app/update/models.js";
 
 export function CheckForUpdates(): $CancellablePromise<update$0.State | null> {
-    return $Call.ByID(118317088).then(($result: any) => {
+    return $Call.ByID(4107980022).then(($result: any) => {
         return $$createType1($result);
     });
 }
 
 export function GetAppVersion(): $CancellablePromise<string> {
-    return $Call.ByID(3485221910);
+    return $Call.ByID(3360748104);
 }
 
 export function GetUpdateStatus(): $CancellablePromise<update$0.State | null> {
-    return $Call.ByID(3510642576).then(($result: any) => {
+    return $Call.ByID(121069238).then(($result: any) => {
         return $$createType1($result);
     });
 }
 
 export function SaveManifestURL(manifestURL: string): $CancellablePromise<update$0.State | null> {
-    return $Call.ByID(1851563838, manifestURL).then(($result: any) => {
+    return $Call.ByID(1853986656, manifestURL).then(($result: any) => {
         return $$createType1($result);
     });
 }

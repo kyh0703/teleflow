@@ -2,7 +2,7 @@ import {
   StartScenario,
   StopScenario,
   IsRunning,
-} from '../../../../bindings/teleflow/internal/binding/enginebinding';
+} from '../../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding';
 
 /**
  * Hook providing typed wrappers around Wails EngineBinding calls

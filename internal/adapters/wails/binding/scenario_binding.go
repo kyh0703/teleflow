@@ -6,8 +6,8 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"teleflow/internal/adapters/wails/logbridge"
 	scenarioports "teleflow/internal/core/scenario/ports"
-	"teleflow/internal/logbridge"
 )
 
 // ScenarioBinding provides frontend bindings for scenario persistence operations

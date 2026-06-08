@@ -14,7 +14,7 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
  * GetSupportedCommands returns backend-supported command names.
  */
 export function GetSupportedCommands(): $CancellablePromise<string[]> {
-    return $Call.ByID(2760022754).then(($result: any) => {
+    return $Call.ByID(103649124).then(($result: any) => {
         return $$createType0($result);
     });
 }
@@ -23,7 +23,7 @@ export function GetSupportedCommands(): $CancellablePromise<string[]> {
  * GetSupportedEvents returns backend-supported event names.
  */
 export function GetSupportedEvents(): $CancellablePromise<string[]> {
-    return $Call.ByID(911823061).then(($result: any) => {
+    return $Call.ByID(657672523).then(($result: any) => {
         return $$createType0($result);
     });
 }
@@ -32,35 +32,35 @@ export function GetSupportedEvents(): $CancellablePromise<string[]> {
  * GetVersion returns the current version
  */
 export function GetVersion(): $CancellablePromise<string> {
-    return $Call.ByID(4253588538);
+    return $Call.ByID(3594123508);
 }
 
 /**
  * IsRunning returns whether a scenario is currently running
  */
 export function IsRunning(): $CancellablePromise<boolean> {
-    return $Call.ByID(2766572749);
+    return $Call.ByID(1567203795);
 }
 
 /**
  * Ping returns "pong" for connectivity testing
  */
 export function Ping(): $CancellablePromise<string> {
-    return $Call.ByID(2770091026);
+    return $Call.ByID(1004903636);
 }
 
 /**
  * StartScenario starts a scenario execution
  */
 export function StartScenario(scenarioID: string): $CancellablePromise<void> {
-    return $Call.ByID(1040119136, scenarioID);
+    return $Call.ByID(2114979194, scenarioID);
 }
 
 /**
  * StopScenario stops the running scenario
  */
 export function StopScenario(): $CancellablePromise<void> {
-    return $Call.ByID(1097300960);
+    return $Call.ByID(2241685542);
 }
 
 // Private type creation functions

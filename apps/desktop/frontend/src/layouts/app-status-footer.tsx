@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { GetAppVersion } from '../../bindings/teleflow/internal/binding/updatebinding';
+import { GetAppVersion } from '../../bindings/teleflow/internal/adapters/wails/binding/updatebinding';
 
 const COPYRIGHT_LABEL = '© TeleFlow';
 

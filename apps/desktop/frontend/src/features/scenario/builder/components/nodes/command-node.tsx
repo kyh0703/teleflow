@@ -20,7 +20,7 @@ import {
 import { useExecutionNodeState } from '@/features/execution/store/execution-store';
 import { NodeShell } from './node-shell';
 import { NumberCombobox } from '../properties/number-combobox';
-import { SelectWAVFile } from '../../../../../../bindings/teleflow/internal/binding/mediabinding';
+import { SelectWAVFile } from '../../../../../../bindings/teleflow/internal/adapters/wails/binding/mediabinding';
 
 const COMMAND_ICONS = {
   MakeCall: Phone,

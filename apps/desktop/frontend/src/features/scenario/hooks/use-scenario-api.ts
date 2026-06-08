@@ -5,11 +5,11 @@ import {
   ListScenarios,
   DeleteScenario,
   RenameScenario,
-} from '../../../../bindings/teleflow/internal/binding/scenariobinding';
+} from '../../../../bindings/teleflow/internal/adapters/wails/binding/scenariobinding';
 import type {
   ScenarioDTO,
   ScenarioListItemDTO,
-} from '../../../../bindings/teleflow/internal/binding/models';
+} from '../../../../bindings/teleflow/internal/adapters/wails/binding/models';
 
 export type ScenarioListItem = ScenarioListItemDTO;
 export type Scenario = ScenarioDTO;

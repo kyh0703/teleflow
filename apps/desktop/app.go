@@ -7,12 +7,12 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
+	"teleflow/internal/adapters/wails/binding"
 	wailsevents "teleflow/internal/adapters/wails/eventemitter"
+	"teleflow/internal/adapters/wails/logbridge"
 	"teleflow/internal/app/update"
-	"teleflow/internal/binding"
 	"teleflow/internal/config"
 	"teleflow/internal/engine"
-	"teleflow/internal/logbridge"
 	"teleflow/internal/version"
 )
 

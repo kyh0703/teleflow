@@ -20,8 +20,8 @@ import (
 	"github.com/emiago/sipgo/sip"
 	"github.com/emiago/sipgo/siptest"
 
+	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
 	"teleflow/internal/pkg/eventhandler"
-	"teleflow/internal/scenario"
 )
 
 func testDiagoAudioFixture(t *testing.T) string {
@@ -406,7 +406,7 @@ func TestIsValidDTMF(t *testing.T) {
 func newTestExecutor(t *testing.T) (*Executor, *TestEventEmitter) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	repo, err := scenario.NewRepository(dbPath)
+	repo, err := scenariosqlite.NewRepository(dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

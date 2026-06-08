@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useExecutionActions, useExecutionStore } from '../store/execution-store';
-import { IsRunning } from '../../../../bindings/teleflow/internal/binding/enginebinding';
+import { IsRunning } from '../../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding';
 
 export function useEngineRunningSync(scenarioId: string | null) {
   const { syncEngineRunningState } = useExecutionActions();

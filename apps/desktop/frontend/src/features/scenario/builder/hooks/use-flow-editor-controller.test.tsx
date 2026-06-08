@@ -30,7 +30,7 @@ const settingsState = vi.hoisted(() => ({
   }>,
 }));
 
-vi.mock('../../../../../bindings/teleflow/internal/binding/scenariobinding', () => ({
+vi.mock('../../../../../bindings/teleflow/internal/adapters/wails/binding/scenariobinding', () => ({
   LoadScenario: bindingMocks.loadScenario,
   SaveScenario: bindingMocks.saveScenario,
 }));

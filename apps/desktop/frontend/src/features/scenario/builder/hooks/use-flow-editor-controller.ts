@@ -18,7 +18,7 @@ import {
   type OnNodesChange,
 } from '@xyflow/react';
 import { toast } from 'sonner';
-import { LoadScenario, SaveScenario } from '../../../../../bindings/teleflow/internal/binding/scenariobinding';
+import { LoadScenario, SaveScenario } from '../../../../../bindings/teleflow/internal/adapters/wails/binding/scenariobinding';
 import { useUndoRedo, type FlowSnapshot } from '../hooks/use-undo-redo';
 import { stripStoredSipInstanceIds } from '../lib/instance-assignment';
 import { applyEventTimeoutDefaults } from '../lib/event-defaults';

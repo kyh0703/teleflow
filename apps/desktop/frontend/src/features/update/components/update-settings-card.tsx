@@ -8,7 +8,7 @@ import {
   CheckForUpdates,
   GetUpdateStatus,
   SaveManifestURL,
-} from '../../../../bindings/teleflow/internal/binding/updatebinding';
+} from '../../../../bindings/teleflow/internal/adapters/wails/binding/updatebinding';
 import type { State as UpdateState } from '../../../../bindings/teleflow/internal/app/update/models';
 
 function formatStatus(state: UpdateState | null, copy: ReturnType<typeof useI18n>['messages']['settingsGeneral']['updates']) {

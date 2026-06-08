@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   getAppVersion: vi.fn(),
 }));
 
-vi.mock('../../bindings/teleflow/internal/binding/updatebinding', () => ({
+vi.mock('../../bindings/teleflow/internal/adapters/wails/binding/updatebinding', () => ({
   GetAppVersion: mocks.getAppVersion,
 }));
 

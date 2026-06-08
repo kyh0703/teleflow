@@ -10,7 +10,7 @@ import (
 	"github.com/go-audio/wav"
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"teleflow/internal/logbridge"
+	"teleflow/internal/adapters/wails/logbridge"
 )
 
 const rawPCMFrameBytes = 320 // 20 ms of 8kHz mono signed 16-bit PCM.

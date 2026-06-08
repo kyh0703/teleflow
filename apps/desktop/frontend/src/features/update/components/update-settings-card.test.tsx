@@ -5,7 +5,7 @@ import {
   CheckForUpdates,
   GetUpdateStatus,
   SaveManifestURL,
-} from '../../../../bindings/teleflow/internal/binding/updatebinding';
+} from '../../../../bindings/teleflow/internal/adapters/wails/binding/updatebinding';
 import type { State as UpdateState } from '../../../../bindings/teleflow/internal/app/update/models';
 
 const copy = {
@@ -57,7 +57,7 @@ vi.mock('sonner', () => ({
   },
 }));
 
-vi.mock('../../../../bindings/teleflow/internal/binding/updatebinding', () => ({
+vi.mock('../../../../bindings/teleflow/internal/adapters/wails/binding/updatebinding', () => ({
   CheckForUpdates: vi.fn(),
   GetUpdateStatus: vi.fn(),
   SaveManifestURL: vi.fn(),

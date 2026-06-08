@@ -7,8 +7,8 @@ import (
 	_ "github.com/emiago/diago" // SIP engine library - imported for dependency tracking
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"teleflow/internal/adapters/wails/logbridge"
 	"teleflow/internal/engine"
-	"teleflow/internal/logbridge"
 	"teleflow/internal/version"
 )
 

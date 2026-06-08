@@ -19,7 +19,7 @@ import * as $models from "./models.js";
  * The name is kept for Wails binding compatibility.
  */
 export function SelectWAVFile(): $CancellablePromise<string> {
-    return $Call.ByID(626853618);
+    return $Call.ByID(265355604);
 }
 
 /**
@@ -27,7 +27,7 @@ export function SelectWAVFile(): $CancellablePromise<string> {
  * The name is kept for Wails binding compatibility.
  */
 export function ValidateWAVFile(filePath: string): $CancellablePromise<$models.WAVValidationResult | null> {
-    return $Call.ByID(3611312588, filePath).then(($result: any) => {
+    return $Call.ByID(1332399138, filePath).then(($result: any) => {
         return $$createType1($result);
     });
 }

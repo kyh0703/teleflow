@@ -17,7 +17,7 @@ import (
 	"github.com/emiago/diago"
 	"github.com/emiago/sipgo/sip"
 
-	"teleflow/internal/scenario"
+	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
 )
 
 // TestEventEmitter is a test implementation of EventEmitter
@@ -88,12 +88,12 @@ func buildTestFlowData(t *testing.T, nodes []FlowNode, edges []FlowEdge) string 
 }
 
 // newTestEngine creates a test engine with temporary database and TestEventEmitter
-func newTestEngine(t *testing.T, basePort int) (*Engine, *scenario.Repository, *TestEventEmitter) {
+func newTestEngine(t *testing.T, basePort int) (*Engine, *scenariosqlite.Repository, *TestEventEmitter) {
 	t.Helper()
 	requireUDPNetworking(t)
 
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	repo, err := scenario.NewRepository(dbPath)
+	repo, err := scenariosqlite.NewRepository(dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

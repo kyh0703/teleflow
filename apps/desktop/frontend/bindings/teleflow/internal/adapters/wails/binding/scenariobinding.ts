@@ -18,7 +18,7 @@ import * as $models from "./models.js";
  * CreateScenario creates a new scenario with the given name
  */
 export function CreateScenario(name: string): $CancellablePromise<$models.ScenarioDTO | null> {
-    return $Call.ByID(3700621888, name).then(($result: any) => {
+    return $Call.ByID(3914123846, name).then(($result: any) => {
         return $$createType1($result);
     });
 }
@@ -27,14 +27,14 @@ export function CreateScenario(name: string): $CancellablePromise<$models.Scenar
  * DeleteScenario deletes a scenario by ID
  */
 export function DeleteScenario(id: string): $CancellablePromise<void> {
-    return $Call.ByID(3803097859, id);
+    return $Call.ByID(2909348465, id);
 }
 
 /**
  * ListScenarios lists all scenarios in the default project
  */
 export function ListScenarios(): $CancellablePromise<$models.ScenarioListItemDTO[]> {
-    return $Call.ByID(1841826873).then(($result: any) => {
+    return $Call.ByID(2951033779).then(($result: any) => {
         return $$createType3($result);
     });
 }
@@ -43,7 +43,7 @@ export function ListScenarios(): $CancellablePromise<$models.ScenarioListItemDTO
  * LoadScenario loads a scenario by ID
  */
 export function LoadScenario(id: string): $CancellablePromise<$models.ScenarioDTO | null> {
-    return $Call.ByID(555436044, id).then(($result: any) => {
+    return $Call.ByID(3437179022, id).then(($result: any) => {
         return $$createType1($result);
     });
 }
@@ -52,14 +52,14 @@ export function LoadScenario(id: string): $CancellablePromise<$models.ScenarioDT
  * RenameScenario renames a scenario
  */
 export function RenameScenario(id: string, newName: string): $CancellablePromise<void> {
-    return $Call.ByID(479966058, id, newName);
+    return $Call.ByID(1174765808, id, newName);
 }
 
 /**
  * SaveScenario saves the flow data for an existing scenario
  */
 export function SaveScenario(id: string, flowData: string): $CancellablePromise<void> {
-    return $Call.ByID(667480985, id, flowData);
+    return $Call.ByID(4055175623, id, flowData);
 }
 
 // Private type creation functions
