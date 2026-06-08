@@ -52,7 +52,7 @@ TeleFlow는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는
 ### Go Backend 구조
 
 - **Execution Application Service**: `internal/app/execution`이 시나리오 실행 use case 진입점과 실행 이벤트 계약을 소유한다.
-- **SIP Runtime Adapter**: `internal/adapters/sip/diagoengine`이 diago 기반 N개 SIP UA 인스턴스 관리와 Command/Event 실행을 담당한다.
+- **SIP Runtime Adapter**: `internal/adapters/sip/diago`가 diago 기반 N개 SIP UA 인스턴스 관리와 Command/Event 실행을 담당한다.
 - **Wails Bindings**: 프론트엔드와 통신하는 Go 구조체. 구현은 `internal/adapters/wails/binding`이 소유한다.
 - **Desktop Entrypoint**: `apps/desktop`이 Wails 앱 시작점과 데스크톱 전용 build/frontend asset을 소유한다.
 - **CLI Entrypoint**: `apps/cli`가 CLI 실행 surface를 소유하고 application service와 저장소 adapter를 조립한다.
@@ -163,7 +163,7 @@ TeleFlow는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는
 - 의존 방향: `apps/*`는 `internal/app/*`와 필요한 adapter를 조립하고, `internal/app/*`는 port와 adapter 구현을 연결한다. `internal/adapters/*`는 `internal/core/*`를 참조할 수 있다. `internal/core/*`는 adapter/framework 패키지를 참조하지 않는다.
 - 앱 자체 기능: 제품 도메인이 아닌 배포/버전/설정 같은 기능은 `internal/app/*` 아래에 둔다.
 - Wails 전용 binding, runtime event, log bridge는 `internal/adapters/wails/*` 아래에 둔다.
-- SIP/diago 전용 runtime 구현은 `internal/adapters/sip/diagoengine/*` 아래에 둔다.
+- SIP/diago 전용 runtime 구현은 `internal/adapters/sip/diago/*` 아래에 둔다.
 
 ### TypeScript/React
 

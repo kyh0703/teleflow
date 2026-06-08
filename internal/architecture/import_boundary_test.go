@@ -20,7 +20,7 @@ var forbiddenCoreImports = []string{
 	"teleflow/internal/adapters/",
 	"teleflow/internal/app/",
 	"teleflow/internal/config",
-	"teleflow/internal/adapters/sip/diagoengine",
+	"teleflow/internal/adapters/sip/diago",
 	"teleflow/internal/pkg/",
 }
 

@@ -14,7 +14,7 @@ import (
 	"text/tabwriter"
 	"time"
 
-	diagoengine "teleflow/internal/adapters/sip/diagoengine"
+	"teleflow/internal/adapters/sip/diago"
 	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
 	appexecution "teleflow/internal/app/execution"
 	"teleflow/internal/config"
@@ -68,7 +68,7 @@ func newCLI(out, errOut io.Writer) *cli {
 			return scenariosqlite.NewRepository(dbPath)
 		},
 		newRunner: func(repo executionports.ScenarioRepository) scenarioRunner {
-			return appexecution.NewService(diagoengine.NewEngine(repo))
+			return appexecution.NewService(diago.NewEngine(repo))
 		},
 	}
 }

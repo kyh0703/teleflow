@@ -6,7 +6,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	diagoengine "teleflow/internal/adapters/sip/diagoengine"
+	"teleflow/internal/adapters/sip/diago"
 	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
 	"teleflow/internal/adapters/wails/binding"
 	wailsevents "teleflow/internal/adapters/wails/eventemitter"
@@ -48,7 +48,7 @@ func NewApp() *App {
 	}
 	updateService := update.NewService(updateRepo, version.Version)
 
-	executionService := appexecution.NewService(diagoengine.NewEngine(repo))
+	executionService := appexecution.NewService(diago.NewEngine(repo))
 
 	return &App{
 		execution:       executionService,

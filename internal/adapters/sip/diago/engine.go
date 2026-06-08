@@ -1,4 +1,4 @@
-package engine
+package diago
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/emiago/sipgo/sip"
-	"teleflow/internal/adapters/sip/diagoengine/txpool"
+	"teleflow/internal/adapters/sip/diago/txpool"
 	"teleflow/internal/core/execution/compiler"
 	"teleflow/internal/core/execution/ports"
 	"teleflow/internal/pkg/eventhandler"

@@ -1,4 +1,4 @@
-package engine
+package diago
 
 import "teleflow/internal/core/execution/domain"
 
