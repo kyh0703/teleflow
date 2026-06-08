@@ -20,7 +20,7 @@ func TestCreateScenario(t *testing.T) {
 	}
 	defer repo.Close()
 
-	scenario, err := repo.CreateScenario("default", "Test Scenario")
+	scenario, err := repo.CreateScenario(context.Background(), "default", "Test Scenario")
 	if err != nil {
 		t.Fatalf("failed to create scenario: %v", err)
 	}
@@ -60,19 +60,19 @@ func TestSaveAndLoadScenario(t *testing.T) {
 	}
 	defer repo.Close()
 
-	scenario, err := repo.CreateScenario("default", "Save Test")
+	scenario, err := repo.CreateScenario(context.Background(), "default", "Save Test")
 	if err != nil {
 		t.Fatalf("failed to create scenario: %v", err)
 	}
 
 	testFlowData := `{"nodes":[{"id":"1","type":"command"}],"edges":[]}`
 
-	err = repo.SaveScenario(scenario.ID, testFlowData)
+	err = repo.SaveScenario(context.Background(), scenario.ID, testFlowData)
 	if err != nil {
 		t.Fatalf("failed to save scenario: %v", err)
 	}
 
-	loaded, err := repo.LoadScenario(scenario.ID)
+	loaded, err := repo.LoadScenario(context.Background(), scenario.ID)
 	if err != nil {
 		t.Fatalf("failed to load scenario: %v", err)
 	}
@@ -100,7 +100,7 @@ func TestSaveScenarioNotFoundReturnsExplicitError(t *testing.T) {
 	}
 	defer repo.Close()
 
-	err = repo.SaveScenario("missing-scenario", `{"nodes":[],"edges":[]}`)
+	err = repo.SaveScenario(context.Background(), "missing-scenario", `{"nodes":[],"edges":[]}`)
 	if err == nil {
 		t.Fatal("expected missing scenario save to fail")
 	}
@@ -128,22 +128,22 @@ func TestListScenariosOrderedByUpdatedAt(t *testing.T) {
 	}
 	defer repo.Close()
 
-	s1, err := repo.CreateScenario("default", "Scenario 1")
+	s1, err := repo.CreateScenario(context.Background(), "default", "Scenario 1")
 	if err != nil {
 		t.Fatalf("failed to create scenario 1: %v", err)
 	}
 
-	s2, err := repo.CreateScenario("default", "Scenario 2")
+	s2, err := repo.CreateScenario(context.Background(), "default", "Scenario 2")
 	if err != nil {
 		t.Fatalf("failed to create scenario 2: %v", err)
 	}
 
-	err = repo.SaveScenario(s1.ID, `{"updated":true}`)
+	err = repo.SaveScenario(context.Background(), s1.ID, `{"updated":true}`)
 	if err != nil {
 		t.Fatalf("failed to update scenario 1: %v", err)
 	}
 
-	scenarios, err := repo.ListScenarios("default")
+	scenarios, err := repo.ListScenarios(context.Background(), "default")
 	if err != nil {
 		t.Fatalf("failed to list scenarios: %v", err)
 	}
@@ -171,17 +171,17 @@ func TestDeleteScenario(t *testing.T) {
 	}
 	defer repo.Close()
 
-	scenario, err := repo.CreateScenario("default", "To Delete")
+	scenario, err := repo.CreateScenario(context.Background(), "default", "To Delete")
 	if err != nil {
 		t.Fatalf("failed to create scenario: %v", err)
 	}
 
-	err = repo.DeleteScenario(scenario.ID)
+	err = repo.DeleteScenario(context.Background(), scenario.ID)
 	if err != nil {
 		t.Fatalf("failed to delete scenario: %v", err)
 	}
 
-	_, err = repo.LoadScenario(scenario.ID)
+	_, err = repo.LoadScenario(context.Background(), scenario.ID)
 	if err != sql.ErrNoRows {
 		t.Errorf("expected sql.ErrNoRows after delete, got %v", err)
 	}
@@ -197,17 +197,17 @@ func TestRenameScenario(t *testing.T) {
 	}
 	defer repo.Close()
 
-	scenario, err := repo.CreateScenario("default", "Old Name")
+	scenario, err := repo.CreateScenario(context.Background(), "default", "Old Name")
 	if err != nil {
 		t.Fatalf("failed to create scenario: %v", err)
 	}
 
-	err = repo.RenameScenario(scenario.ID, "New Name")
+	err = repo.RenameScenario(context.Background(), scenario.ID, "New Name")
 	if err != nil {
 		t.Fatalf("failed to rename scenario: %v", err)
 	}
 
-	loaded, err := repo.LoadScenario(scenario.ID)
+	loaded, err := repo.LoadScenario(context.Background(), scenario.ID)
 	if err != nil {
 		t.Fatalf("failed to load scenario: %v", err)
 	}
@@ -227,7 +227,7 @@ func TestLoadScenarioNotFound(t *testing.T) {
 	}
 	defer repo.Close()
 
-	_, err = repo.LoadScenario("non-existent-id")
+	_, err = repo.LoadScenario(context.Background(), "non-existent-id")
 	if err != sql.ErrNoRows {
 		t.Errorf("expected sql.ErrNoRows for non-existent ID, got %v", err)
 	}

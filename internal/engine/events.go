@@ -27,17 +27,156 @@ type EventEmitter interface {
 	Emit(eventName string, data map[string]interface{})
 }
 
+type NodeStateEvent struct {
+	NodeID        string
+	PreviousState string
+	NewState      string
+	Timestamp     int64
+}
+
+func (p NodeStateEvent) Map() map[string]interface{} {
+	return map[string]interface{}{
+		"nodeId":        p.NodeID,
+		"previousState": p.PreviousState,
+		"newState":      p.NewState,
+		"timestamp":     p.Timestamp,
+	}
+}
+
+type InstanceStateEvent struct {
+	InstanceID    string
+	Phase         string
+	PreviousState string
+	NewState      string
+	Timestamp     int64
+}
+
+func (p InstanceStateEvent) Map() map[string]interface{} {
+	return map[string]interface{}{
+		"instanceId":    p.InstanceID,
+		"phase":         p.Phase,
+		"previousState": p.PreviousState,
+		"newState":      p.NewState,
+		"timestamp":     p.Timestamp,
+	}
+}
+
+type SIPMessageDetail struct {
+	Direction    string
+	MessageType  string
+	Method       string
+	ResponseCode int
+	ReasonPhrase string
+	CallID       string
+	From         string
+	To           string
+	Note         string
+	Raw          string
+}
+
+func (p SIPMessageDetail) Map() map[string]interface{} {
+	data := map[string]interface{}{
+		"direction": p.Direction,
+	}
+	if p.MessageType != "" {
+		data["messageType"] = p.MessageType
+	}
+	if p.Method != "" {
+		data["method"] = p.Method
+	}
+	if p.ResponseCode != 0 {
+		data["responseCode"] = p.ResponseCode
+	}
+	if p.ReasonPhrase != "" {
+		data["reasonPhrase"] = p.ReasonPhrase
+	}
+	if p.CallID != "" {
+		data["callId"] = p.CallID
+	}
+	if p.From != "" {
+		data["from"] = p.From
+	}
+	if p.To != "" {
+		data["to"] = p.To
+	}
+	if p.Note != "" {
+		data["note"] = p.Note
+	}
+	if p.Raw != "" {
+		data["raw"] = p.Raw
+	}
+	return data
+}
+
+type ActionLogEvent struct {
+	NodeID        string
+	InstanceID    string
+	Message       string
+	Level         string
+	Source        string
+	Timestamp     int64
+	Sequence      int64
+	ScenarioName  string
+	InstanceLabel string
+	CallID        string
+	SIPMessage    *SIPMessageDetail
+}
+
+func (p ActionLogEvent) Map() map[string]interface{} {
+	data := map[string]interface{}{
+		"nodeId":     p.NodeID,
+		"instanceId": p.InstanceID,
+		"message":    p.Message,
+		"level":      p.Level,
+		"source":     p.Source,
+		"timestamp":  p.Timestamp,
+		"sequence":   p.Sequence,
+	}
+	if p.ScenarioName != "" {
+		data["scenarioName"] = p.ScenarioName
+	}
+	if p.InstanceLabel != "" {
+		data["instanceLabel"] = p.InstanceLabel
+	}
+	if p.CallID != "" {
+		data["callId"] = p.CallID
+	}
+	if p.SIPMessage != nil {
+		data["sipMessage"] = p.SIPMessage.Map()
+	}
+	return data
+}
+
+type ScenarioLifecycleEvent struct {
+	ScenarioID string
+	Error      string
+	Timestamp  int64
+}
+
+func (p ScenarioLifecycleEvent) Map() map[string]interface{} {
+	data := map[string]interface{}{
+		"timestamp": p.Timestamp,
+	}
+	if p.ScenarioID != "" {
+		data["scenarioId"] = p.ScenarioID
+	}
+	if p.Error != "" {
+		data["error"] = p.Error
+	}
+	return data
+}
+
 func (e *Engine) emitNodeState(nodeID, prevState, newState string) {
 	if e.emitter == nil {
 		return
 	}
 
-	e.emitter.Emit(EventNodeState, map[string]interface{}{
-		"nodeId":        nodeID,
-		"previousState": prevState,
-		"newState":      newState,
-		"timestamp":     time.Now().UnixMilli(),
-	})
+	e.emitter.Emit(EventNodeState, NodeStateEvent{
+		NodeID:        nodeID,
+		PreviousState: prevState,
+		NewState:      newState,
+		Timestamp:     time.Now().UnixMilli(),
+	}.Map())
 }
 
 func (e *Engine) emitInstanceState(instanceID, phase, prevState, newState string) {
@@ -45,98 +184,93 @@ func (e *Engine) emitInstanceState(instanceID, phase, prevState, newState string
 		return
 	}
 
-	e.emitter.Emit(EventInstanceState, map[string]interface{}{
-		"instanceId":    instanceID,
-		"phase":         phase,
-		"previousState": prevState,
-		"newState":      newState,
-		"timestamp":     time.Now().UnixMilli(),
-	})
+	e.emitter.Emit(EventInstanceState, InstanceStateEvent{
+		InstanceID:    instanceID,
+		Phase:         phase,
+		PreviousState: prevState,
+		NewState:      newState,
+		Timestamp:     time.Now().UnixMilli(),
+	}.Map())
 }
 
-type ActionLogOption func(data map[string]interface{})
+type ActionLogOption func(data *ActionLogEvent)
 
 func WithCallID(callID string) ActionLogOption {
-	return func(data map[string]interface{}) {
+	return func(data *ActionLogEvent) {
 		if callID == "" {
 			return
 		}
 
-		data["callId"] = callID
+		data.CallID = callID
 
-		if sipMessage, ok := data["sipMessage"].(map[string]interface{}); ok {
-			existing, _ := sipMessage["callId"].(string)
-			if existing == "" {
-				sipMessage["callId"] = callID
-			}
+		if data.SIPMessage != nil && data.SIPMessage.CallID == "" {
+			data.SIPMessage.CallID = callID
 		}
 	}
 }
 
 func WithSIPMessageCallID(callID string) ActionLogOption {
-	return func(data map[string]interface{}) {
+	return func(data *ActionLogEvent) {
 		if callID == "" {
 			return
 		}
 
-		if sipMessage, ok := data["sipMessage"].(map[string]interface{}); ok {
-			sipMessage["callId"] = callID
+		if data.SIPMessage != nil {
+			data.SIPMessage.CallID = callID
 		}
 	}
 }
 
 func WithSIPMessage(direction, method string, responseCode int, callID, from, to string, note ...string) ActionLogOption {
-	return func(data map[string]interface{}) {
-		msg := map[string]interface{}{
-			"direction":    direction,
-			"method":       method,
-			"responseCode": responseCode,
-			"callId":       callID,
-			"from":         from,
-			"to":           to,
+	return func(data *ActionLogEvent) {
+		msg := &SIPMessageDetail{
+			Direction:    direction,
+			Method:       method,
+			ResponseCode: responseCode,
+			CallID:       callID,
+			From:         from,
+			To:           to,
 		}
 		if len(note) > 0 && note[0] != "" {
-			msg["note"] = note[0]
+			msg.Note = note[0]
 		}
-		data["sipMessage"] = msg
+		data.SIPMessage = msg
 	}
 }
 
 func WithSIPTraceMessage(direction string, msg sip.Message, rawMessage ...string) ActionLogOption {
-	return func(data map[string]interface{}) {
-		detail := map[string]interface{}{
-			"direction": direction,
-		}
+	return func(data *ActionLogEvent) {
+		detail := &SIPMessageDetail{Direction: direction}
 		if len(rawMessage) > 0 && rawMessage[0] != "" {
-			detail["raw"] = rawMessage[0]
+			detail.Raw = rawMessage[0]
 		}
 
 		if callID := msg.CallID(); callID != nil && callID.Value() != "" {
-			detail["callId"] = callID.Value()
+			detail.CallID = callID.Value()
 		}
 
 		if from := msg.From(); from != nil {
-			detail["from"] = from.Address.User
+			detail.From = from.Address.User
 		}
 
 		switch m := msg.(type) {
 		case *sip.Request:
-			detail["messageType"] = "request"
-			detail["method"] = string(m.Method)
-			detail["to"] = m.Recipient.User
+			detail.MessageType = "request"
+			detail.Method = string(m.Method)
+			detail.To = m.Recipient.User
 		case *sip.Response:
-			detail["messageType"] = "response"
-			detail["responseCode"] = m.StatusCode
-			detail["reasonPhrase"] = m.Reason
+			detail.MessageType = "response"
+			detail.ResponseCode = m.StatusCode
+			detail.ReasonPhrase = m.Reason
 			if cseq := m.CSeq(); cseq != nil {
-				detail["method"] = string(cseq.MethodName)
+				detail.Method = string(cseq.MethodName)
 			}
 			if to := msg.To(); to != nil {
-				detail["to"] = to.Address.User
+				detail.To = to.Address.User
 			}
 		}
 
-		data["sipMessage"] = detail
+		data.SIPMessage = detail
 	}
 }
 
@@ -162,27 +296,23 @@ func (e *Engine) emitActionLog(nodeID, instanceID, message, level string, opts .
 	}
 
 	scenarioName, instanceLabel := e.actionLogContext(instanceID)
-	data := map[string]interface{}{
-		"nodeId":     nodeID,
-		"instanceId": instanceID,
-		"message":    message,
-		"level":      level,
-		"source":     "action",
-		"timestamp":  time.Now().UnixMilli(),
-		"sequence":   e.nextActionLogSequence(),
-	}
-	if scenarioName != "" {
-		data["scenarioName"] = scenarioName
-	}
-	if instanceLabel != "" {
-		data["instanceLabel"] = instanceLabel
+	data := &ActionLogEvent{
+		NodeID:        nodeID,
+		InstanceID:    instanceID,
+		Message:       message,
+		Level:         level,
+		Source:        "action",
+		Timestamp:     time.Now().UnixMilli(),
+		Sequence:      e.nextActionLogSequence(),
+		ScenarioName:  scenarioName,
+		InstanceLabel: instanceLabel,
 	}
 
 	for _, opt := range opts {
 		opt(data)
 	}
 
-	e.emitter.Emit(EventActionLog, data)
+	e.emitter.Emit(EventActionLog, data.Map())
 }
 
 func (e *Engine) emitScenarioStarted(scenarioID string) {
@@ -190,10 +320,10 @@ func (e *Engine) emitScenarioStarted(scenarioID string) {
 		return
 	}
 
-	e.emitter.Emit(EventStarted, map[string]interface{}{
-		"scenarioId": scenarioID,
-		"timestamp":  time.Now().UnixMilli(),
-	})
+	e.emitter.Emit(EventStarted, ScenarioLifecycleEvent{
+		ScenarioID: scenarioID,
+		Timestamp:  time.Now().UnixMilli(),
+	}.Map())
 }
 
 func (e *Engine) emitScenarioCompleted(scenarioID string) {
@@ -201,10 +331,10 @@ func (e *Engine) emitScenarioCompleted(scenarioID string) {
 		return
 	}
 
-	e.emitter.Emit(EventCompleted, map[string]interface{}{
-		"scenarioId": scenarioID,
-		"timestamp":  time.Now().UnixMilli(),
-	})
+	e.emitter.Emit(EventCompleted, ScenarioLifecycleEvent{
+		ScenarioID: scenarioID,
+		Timestamp:  time.Now().UnixMilli(),
+	}.Map())
 }
 
 func (e *Engine) emitScenarioFailed(errMsg string) {
@@ -212,10 +342,10 @@ func (e *Engine) emitScenarioFailed(errMsg string) {
 		return
 	}
 
-	e.emitter.Emit(EventFailed, map[string]interface{}{
-		"error":     errMsg,
-		"timestamp": time.Now().UnixMilli(),
-	})
+	e.emitter.Emit(EventFailed, ScenarioLifecycleEvent{
+		Error:     errMsg,
+		Timestamp: time.Now().UnixMilli(),
+	}.Map())
 }
 
 func (e *Engine) emitScenarioStopped() {
@@ -223,7 +353,7 @@ func (e *Engine) emitScenarioStopped() {
 		return
 	}
 
-	e.emitter.Emit(EventStopped, map[string]interface{}{
-		"timestamp": time.Now().UnixMilli(),
-	})
+	e.emitter.Emit(EventStopped, ScenarioLifecycleEvent{
+		Timestamp: time.Now().UnixMilli(),
+	}.Map())
 }

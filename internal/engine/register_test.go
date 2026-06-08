@@ -565,11 +565,11 @@ func TestStartScenario_RegisterOnlyWaitsUntilStopped(t *testing.T) {
 	}
 
 	flowData := buildTestFlowData(t, nodes, nil)
-	scn, err := repo.CreateScenario("default", "register-only")
+	scn, err := repo.CreateScenario(context.Background(), "default", "register-only")
 	if err != nil {
 		t.Fatalf("CreateScenario failed: %v", err)
 	}
-	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+	if err := repo.SaveScenario(context.Background(), scn.ID, flowData); err != nil {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
@@ -673,11 +673,11 @@ func TestStartScenario_RegisterOnlyCanRestartAfterStop(t *testing.T) {
 	}
 
 	flowData := buildTestFlowData(t, nodes, nil)
-	scn, err := repo.CreateScenario("default", "register-restart")
+	scn, err := repo.CreateScenario(context.Background(), "default", "register-restart")
 	if err != nil {
 		t.Fatalf("CreateScenario failed: %v", err)
 	}
-	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+	if err := repo.SaveScenario(context.Background(), scn.ID, flowData); err != nil {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
@@ -779,11 +779,11 @@ func TestStartScenario_NaturalCompletionUnregistersBeforeExecutionContextCancel(
 	}
 
 	flowData := buildTestFlowData(t, nodes, edges)
-	scn, err := repo.CreateScenario("default", "register-cleanup-ordering")
+	scn, err := repo.CreateScenario(context.Background(), "default", "register-cleanup-ordering")
 	if err != nil {
 		t.Fatalf("CreateScenario failed: %v", err)
 	}
-	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+	if err := repo.SaveScenario(context.Background(), scn.ID, flowData); err != nil {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
@@ -846,11 +846,11 @@ func TestStartScenario_RegisterOnlyEmitsInstanceRegisterStates(t *testing.T) {
 	}
 
 	flowData := buildTestFlowData(t, nodes, nil)
-	scn, err := repo.CreateScenario("default", "register-instance-state")
+	scn, err := repo.CreateScenario(context.Background(), "default", "register-instance-state")
 	if err != nil {
 		t.Fatalf("CreateScenario failed: %v", err)
 	}
-	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+	if err := repo.SaveScenario(context.Background(), scn.ID, flowData); err != nil {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
@@ -915,11 +915,11 @@ func TestStartScenario_RegisterFailureEmitsInstanceFailedState(t *testing.T) {
 	}
 
 	flowData := buildTestFlowData(t, nodes, nil)
-	scn, err := repo.CreateScenario("default", "register-instance-fail")
+	scn, err := repo.CreateScenario(context.Background(), "default", "register-instance-fail")
 	if err != nil {
 		t.Fatalf("CreateScenario failed: %v", err)
 	}
-	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+	if err := repo.SaveScenario(context.Background(), scn.ID, flowData); err != nil {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 

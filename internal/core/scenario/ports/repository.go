@@ -1,19 +1,23 @@
 package ports
 
-import "teleflow/internal/core/scenario/domain"
+import (
+	"context"
+
+	"teleflow/internal/core/scenario/domain"
+)
 
 // Repository is the scenario persistence port required by application adapters.
 type Repository interface {
-	CreateScenario(projectID, name string) (*domain.Scenario, error)
-	SaveScenario(id, flowData string) error
-	LoadScenario(id string) (*domain.Scenario, error)
-	ListScenarios(projectID string) ([]domain.ScenarioListItem, error)
-	DeleteScenario(id string) error
-	RenameScenario(id, newName string) error
+	CreateScenario(ctx context.Context, projectID, name string) (*domain.Scenario, error)
+	SaveScenario(ctx context.Context, id, flowData string) error
+	LoadScenario(ctx context.Context, id string) (*domain.Scenario, error)
+	ListScenarios(ctx context.Context, projectID string) ([]domain.ScenarioListItem, error)
+	DeleteScenario(ctx context.Context, id string) error
+	RenameScenario(ctx context.Context, id, newName string) error
 	Close() error
 }
 
 // Loader is the scenario read port required by execution.
 type Loader interface {
-	LoadScenario(id string) (*domain.Scenario, error)
+	LoadScenario(ctx context.Context, id string) (*domain.Scenario, error)
 }

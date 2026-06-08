@@ -140,40 +140,40 @@ func sipResponseReasonPhrase(code int) string {
 }
 
 func WithInboundResponseSIPMessage(session *diago.DialogServerSession, responseCode int, reasonPhrase string, note ...string) ActionLogOption {
-	return func(data map[string]interface{}) {
+	return func(data *ActionLogEvent) {
 		if reasonPhrase == "" {
 			reasonPhrase = sipResponseReasonPhrase(responseCode)
 		}
 
-		msg := map[string]interface{}{
-			"direction":    "sent",
-			"messageType":  "response",
-			"method":       string(sip.INVITE),
-			"responseCode": responseCode,
-			"reasonPhrase": reasonPhrase,
+		msg := &SIPMessageDetail{
+			Direction:    "sent",
+			MessageType:  "response",
+			Method:       string(sip.INVITE),
+			ResponseCode: responseCode,
+			ReasonPhrase: reasonPhrase,
 		}
 
 		if session != nil && session.InviteRequest != nil {
 			invite := session.InviteRequest
 			if callID := invite.CallID(); callID != nil && callID.Value() != "" {
-				msg["callId"] = callID.Value()
+				msg.CallID = callID.Value()
 			}
 			if from := invite.From(); from != nil {
-				msg["from"] = from.Address.User
+				msg.From = from.Address.User
 			}
-			msg["to"] = invite.Recipient.User
+			msg.To = invite.Recipient.User
 		}
 
 		if len(note) > 0 && note[0] != "" {
-			msg["note"] = note[0]
+			msg.Note = note[0]
 		}
 
-		data["sipMessage"] = msg
+		data.SIPMessage = msg
 	}
 }
 
 func WithInboundInviteSIPMessage(session *diago.DialogServerSession) ActionLogOption {
-	return func(data map[string]interface{}) {
+	return func(data *ActionLogEvent) {
 		if session == nil || session.InviteRequest == nil {
 			return
 		}

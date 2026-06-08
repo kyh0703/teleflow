@@ -177,7 +177,7 @@ func checkScenarioMutationResult(result sql.Result, err error, id, failureMessag
 }
 
 // CreateScenario creates a new scenario with the given name
-func (r *Repository) CreateScenario(projectID, name string) (*domain.Scenario, error) {
+func (r *Repository) CreateScenario(ctx context.Context, projectID, name string) (*domain.Scenario, error) {
 	id := uuid.New().String()
 	now := time.Now()
 
@@ -189,7 +189,7 @@ func (r *Repository) CreateScenario(projectID, name string) (*domain.Scenario, e
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
-	if _, err := r.db.NewInsert().Model(record).Exec(context.Background()); err != nil {
+	if _, err := r.db.NewInsert().Model(record).Exec(ctx); err != nil {
 		return nil, fmt.Errorf("failed to create scenario: %w", err)
 	}
 
@@ -197,25 +197,25 @@ func (r *Repository) CreateScenario(projectID, name string) (*domain.Scenario, e
 }
 
 // SaveScenario updates the flow data for an existing scenario
-func (r *Repository) SaveScenario(id, flowData string) error {
+func (r *Repository) SaveScenario(ctx context.Context, id, flowData string) error {
 	result, err := r.db.NewUpdate().
 		Model((*scenarioRecord)(nil)).
 		Set("flow_data = ?", flowData).
 		Set("updated_at = ?", time.Now()).
 		Where("id = ?", id).
 		Returning("NULL").
-		Exec(context.Background())
+		Exec(ctx)
 
 	return checkScenarioMutationResult(result, err, id, "failed to save scenario")
 }
 
 // LoadScenario retrieves a scenario by ID
-func (r *Repository) LoadScenario(id string) (*domain.Scenario, error) {
+func (r *Repository) LoadScenario(ctx context.Context, id string) (*domain.Scenario, error) {
 	record := new(scenarioRecord)
 	if err := r.db.NewSelect().
 		Model(record).
 		Where("id = ?", id).
-		Scan(context.Background()); err != nil {
+		Scan(ctx); err != nil {
 		return nil, err
 	}
 
@@ -223,14 +223,14 @@ func (r *Repository) LoadScenario(id string) (*domain.Scenario, error) {
 }
 
 // ListScenarios retrieves all scenarios for a project, ordered by updated_at DESC
-func (r *Repository) ListScenarios(projectID string) ([]domain.ScenarioListItem, error) {
+func (r *Repository) ListScenarios(ctx context.Context, projectID string) ([]domain.ScenarioListItem, error) {
 	var records []scenarioRecord
 	if err := r.db.NewSelect().
 		Model(&records).
 		Column("id", "project_id", "name", "created_at", "updated_at").
 		Where("project_id = ?", projectID).
 		Order("updated_at DESC").
-		Scan(context.Background()); err != nil {
+		Scan(ctx); err != nil {
 		return nil, fmt.Errorf("failed to list scenarios: %w", err)
 	}
 
@@ -243,25 +243,25 @@ func (r *Repository) ListScenarios(projectID string) ([]domain.ScenarioListItem,
 }
 
 // DeleteScenario removes a scenario by ID
-func (r *Repository) DeleteScenario(id string) error {
+func (r *Repository) DeleteScenario(ctx context.Context, id string) error {
 	result, err := r.db.NewDelete().
 		Model((*scenarioRecord)(nil)).
 		Where("id = ?", id).
 		Returning("NULL").
-		Exec(context.Background())
+		Exec(ctx)
 
 	return checkScenarioMutationResult(result, err, id, "failed to delete scenario")
 }
 
 // RenameScenario updates the name of a scenario
-func (r *Repository) RenameScenario(id, newName string) error {
+func (r *Repository) RenameScenario(ctx context.Context, id, newName string) error {
 	result, err := r.db.NewUpdate().
 		Model((*scenarioRecord)(nil)).
 		Set("name = ?", newName).
 		Set("updated_at = ?", time.Now()).
 		Where("id = ?", id).
 		Returning("NULL").
-		Exec(context.Background())
+		Exec(ctx)
 
 	return checkScenarioMutationResult(result, err, id, "failed to rename scenario")
 }

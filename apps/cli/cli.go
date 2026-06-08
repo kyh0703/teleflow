@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -39,7 +40,7 @@ type commandConfig struct {
 }
 
 type scenarioRepository interface {
-	ListScenarios(projectID string) ([]scenariodomain.ScenarioListItem, error)
+	ListScenarios(ctx context.Context, projectID string) ([]scenariodomain.ScenarioListItem, error)
 	Close() error
 }
 
@@ -113,7 +114,7 @@ func (c *cli) executeList(dbPath string, jsonOutput bool) int {
 	}
 	defer repo.Close()
 
-	scenarios, err := repo.ListScenarios("default")
+	scenarios, err := repo.ListScenarios(context.Background(), "default")
 	if err != nil {
 		fmt.Fprintf(c.errOut, "failed to list scenarios: %v\n", err)
 		return exitFailure

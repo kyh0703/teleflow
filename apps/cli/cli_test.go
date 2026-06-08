@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"path/filepath"
 	"strings"
@@ -81,7 +82,7 @@ func TestExecuteListJSONUsesRepository(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewRepository failed: %v", err)
 	}
-	scn, err := repo.CreateScenario("default", "Saved Scenario")
+	scn, err := repo.CreateScenario(context.Background(), "default", "Saved Scenario")
 	if err != nil {
 		t.Fatalf("CreateScenario failed: %v", err)
 	}
@@ -114,12 +115,12 @@ func TestExecuteRunCompletesSavedScenario(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewRepository failed: %v", err)
 	}
-	scn, err := repo.CreateScenario("default", "Runnable Scenario")
+	scn, err := repo.CreateScenario(context.Background(), "default", "Runnable Scenario")
 	if err != nil {
 		t.Fatalf("CreateScenario failed: %v", err)
 	}
 	flowData := `{"nodes":[{"id":"inst-1","type":"sipInstance","data":{"label":"One","dn":"100","register":false}}],"edges":[]}`
-	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+	if err := repo.SaveScenario(context.Background(), scn.ID, flowData); err != nil {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 	if err := repo.Close(); err != nil {

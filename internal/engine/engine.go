@@ -175,7 +175,7 @@ func (e *Engine) DescribeScenarioLabel(scenarioID string) string {
 		return fallback
 	}
 
-	scn, err := e.repo.LoadScenario(scenarioID)
+	scn, err := e.repo.LoadScenario(context.Background(), scenarioID)
 	if err != nil {
 		return fallback
 	}
@@ -270,7 +270,12 @@ func (e *Engine) StartScenario(scenarioID string) error {
 	e.running = true
 	e.mu.Unlock()
 
-	scn, err := e.repo.LoadScenario(scenarioID)
+	parentCtx := context.Background()
+	if e.ctx != nil {
+		parentCtx = e.ctx
+	}
+
+	scn, err := e.repo.LoadScenario(parentCtx, scenarioID)
 	if err != nil {
 		e.mu.Lock()
 		e.running = false
@@ -295,10 +300,6 @@ func (e *Engine) StartScenario(scenarioID string) error {
 		return err
 	}
 
-	parentCtx := context.Background()
-	if e.ctx != nil {
-		parentCtx = e.ctx
-	}
 	execCtx, cancel := context.WithCancel(parentCtx)
 
 	e.mu.Lock()
@@ -667,8 +668,8 @@ func (e *Engine) emitTracedSIPMessage(instanceID, direction string, msg sip.Mess
 
 	e.emitActionLog("", instanceID, message, "info",
 		WithSIPTraceMessage(direction, msg, rawMessage...),
-		func(data map[string]interface{}) {
-			data["source"] = "sip"
+		func(data *ActionLogEvent) {
+			data.Source = "sip"
 		},
 	)
 

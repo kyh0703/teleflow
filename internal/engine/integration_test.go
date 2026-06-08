@@ -233,15 +233,15 @@ func TestIntegration_SipInstanceRegisterAuthPersistence(t *testing.T) {
 	}
 
 	flowData := buildTestFlowData(t, nodes, nil)
-	scn, err := repo.CreateScenario("default", "test-register-auth-persist")
+	scn, err := repo.CreateScenario(context.Background(), "default", "test-register-auth-persist")
 	if err != nil {
 		t.Fatalf("CreateScenario failed: %v", err)
 	}
-	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+	if err := repo.SaveScenario(context.Background(), scn.ID, flowData); err != nil {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
-	loaded, err := repo.LoadScenario(scn.ID)
+	loaded, err := repo.LoadScenario(context.Background(), scn.ID)
 	if err != nil {
 		t.Fatalf("LoadScenario failed: %v", err)
 	}
@@ -295,15 +295,15 @@ func TestIntegration_SipInstanceRegisterAuthDisabledPath(t *testing.T) {
 	}
 
 	flowData := buildTestFlowData(t, nodes, nil)
-	scn, err := repo.CreateScenario("default", "test-register-auth-disabled")
+	scn, err := repo.CreateScenario(context.Background(), "default", "test-register-auth-disabled")
 	if err != nil {
 		t.Fatalf("CreateScenario failed: %v", err)
 	}
-	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+	if err := repo.SaveScenario(context.Background(), scn.ID, flowData); err != nil {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
-	loaded, err := repo.LoadScenario(scn.ID)
+	loaded, err := repo.LoadScenario(context.Background(), scn.ID)
 	if err != nil {
 		t.Fatalf("LoadScenario failed: %v", err)
 	}
@@ -411,12 +411,12 @@ func TestIntegration_TwoPartyCall(t *testing.T) {
 	flowData := buildTestFlowData(t, nodes, edges)
 
 	// Create and save scenario
-	scn, err := repo.CreateScenario("default", "test-2party")
+	scn, err := repo.CreateScenario(context.Background(), "default", "test-2party")
 	if err != nil {
 		t.Fatalf("CreateScenario failed: %v", err)
 	}
 
-	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+	if err := repo.SaveScenario(context.Background(), scn.ID, flowData); err != nil {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
@@ -546,12 +546,12 @@ func TestIntegration_SingleInstance(t *testing.T) {
 
 	flowData := buildTestFlowData(t, nodes, edges)
 
-	scn, err := repo.CreateScenario("default", "test-single")
+	scn, err := repo.CreateScenario(context.Background(), "default", "test-single")
 	if err != nil {
 		t.Fatalf("CreateScenario failed: %v", err)
 	}
 
-	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+	if err := repo.SaveScenario(context.Background(), scn.ID, flowData); err != nil {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
@@ -618,12 +618,12 @@ func TestIntegration_EventTimeout(t *testing.T) {
 
 	flowData := buildTestFlowData(t, nodes, edges)
 
-	scn, err := repo.CreateScenario("default", "test-timeout")
+	scn, err := repo.CreateScenario(context.Background(), "default", "test-timeout")
 	if err != nil {
 		t.Fatalf("CreateScenario failed: %v", err)
 	}
 
-	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+	if err := repo.SaveScenario(context.Background(), scn.ID, flowData); err != nil {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
@@ -693,12 +693,12 @@ func TestIntegration_FailureBranch(t *testing.T) {
 
 	flowData := buildTestFlowData(t, nodes, edges)
 
-	scn, err := repo.CreateScenario("default", "test-failure-branch")
+	scn, err := repo.CreateScenario(context.Background(), "default", "test-failure-branch")
 	if err != nil {
 		t.Fatalf("CreateScenario failed: %v", err)
 	}
 
-	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+	if err := repo.SaveScenario(context.Background(), scn.ID, flowData); err != nil {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
@@ -768,12 +768,12 @@ func TestIntegration_StopScenario(t *testing.T) {
 
 	flowData := buildTestFlowData(t, nodes, edges)
 
-	scn, err := repo.CreateScenario("default", "test-stop")
+	scn, err := repo.CreateScenario(context.Background(), "default", "test-stop")
 	if err != nil {
 		t.Fatalf("CreateScenario failed: %v", err)
 	}
 
-	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+	if err := repo.SaveScenario(context.Background(), scn.ID, flowData); err != nil {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
@@ -845,12 +845,12 @@ func TestIntegration_ConcurrentStartPrevention(t *testing.T) {
 
 	flowData := buildTestFlowData(t, nodes, edges)
 
-	scn, err := repo.CreateScenario("default", "test-concurrent")
+	scn, err := repo.CreateScenario(context.Background(), "default", "test-concurrent")
 	if err != nil {
 		t.Fatalf("CreateScenario failed: %v", err)
 	}
 
-	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+	if err := repo.SaveScenario(context.Background(), scn.ID, flowData); err != nil {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
@@ -960,12 +960,12 @@ func TestIntegration_TwoPartyCallSimulation(t *testing.T) {
 	flowData := buildTestFlowData(t, nodes, edges)
 
 	// Create and save scenario
-	scn, err := repo.CreateScenario("default", "test-2party-simulation")
+	scn, err := repo.CreateScenario(context.Background(), "default", "test-2party-simulation")
 	if err != nil {
 		t.Fatalf("CreateScenario failed: %v", err)
 	}
 
-	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+	if err := repo.SaveScenario(context.Background(), scn.ID, flowData); err != nil {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
@@ -1043,12 +1043,12 @@ func TestIntegration_EventStreamVerification(t *testing.T) {
 
 	flowData := buildTestFlowData(t, nodes, edges)
 
-	scn, err := repo.CreateScenario("default", "test-event-stream")
+	scn, err := repo.CreateScenario(context.Background(), "default", "test-event-stream")
 	if err != nil {
 		t.Fatalf("CreateScenario failed: %v", err)
 	}
 
-	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+	if err := repo.SaveScenario(context.Background(), scn.ID, flowData); err != nil {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
@@ -1214,12 +1214,12 @@ func TestIntegration_CleanupVerification(t *testing.T) {
 
 	flowData := buildTestFlowData(t, nodes, edges)
 
-	scn, err := repo.CreateScenario("default", "test-cleanup")
+	scn, err := repo.CreateScenario(context.Background(), "default", "test-cleanup")
 	if err != nil {
 		t.Fatalf("CreateScenario failed: %v", err)
 	}
 
-	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+	if err := repo.SaveScenario(context.Background(), scn.ID, flowData); err != nil {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
@@ -1262,12 +1262,12 @@ func TestIntegration_CleanupVerification(t *testing.T) {
 	}
 
 	// Verify restart capability - create a new scenario and run it
-	scn2, err := repo.CreateScenario("default", "test-restart")
+	scn2, err := repo.CreateScenario(context.Background(), "default", "test-restart")
 	if err != nil {
 		t.Fatalf("CreateScenario failed for restart test: %v", err)
 	}
 
-	if err := repo.SaveScenario(scn2.ID, flowData); err != nil {
+	if err := repo.SaveScenario(context.Background(), scn2.ID, flowData); err != nil {
 		t.Fatalf("SaveScenario failed for restart test: %v", err)
 	}
 
@@ -1388,11 +1388,11 @@ func TestIntegration_RegisterCleanupCompletesAfterUnregisterTrace(t *testing.T) 
 	}
 
 	flowData := buildTestFlowData(t, nodes, edges)
-	scn, err := repo.CreateScenario("default", "register-cleanup-completion")
+	scn, err := repo.CreateScenario(context.Background(), "default", "register-cleanup-completion")
 	if err != nil {
 		t.Fatalf("CreateScenario failed: %v", err)
 	}
-	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+	if err := repo.SaveScenario(context.Background(), scn.ID, flowData); err != nil {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
@@ -1534,11 +1534,11 @@ func TestIntegration_RegisterCleanupSurfacesUnregisterFailure(t *testing.T) {
 	}
 
 	flowData := buildTestFlowData(t, nodes, edges)
-	scn, err := repo.CreateScenario("default", "register-cleanup-unregister-failure")
+	scn, err := repo.CreateScenario(context.Background(), "default", "register-cleanup-unregister-failure")
 	if err != nil {
 		t.Fatalf("CreateScenario failed: %v", err)
 	}
-	if err := repo.SaveScenario(scn.ID, flowData); err != nil {
+	if err := repo.SaveScenario(context.Background(), scn.ID, flowData); err != nil {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
@@ -1622,12 +1622,12 @@ func TestIntegration_V1_0_Compatibility(t *testing.T) {
 }`
 
 	// 시나리오 생성 및 저장
-	scn, err := repo.CreateScenario("default", "v1.0-compat")
+	scn, err := repo.CreateScenario(context.Background(), "default", "v1.0-compat")
 	if err != nil {
 		t.Fatalf("CreateScenario failed: %v", err)
 	}
 
-	if err := repo.SaveScenario(scn.ID, flowJSON); err != nil {
+	if err := repo.SaveScenario(context.Background(), scn.ID, flowJSON); err != nil {
 		t.Fatalf("SaveScenario failed (v1.0 format should be accepted): %v", err)
 	}
 

@@ -1568,8 +1568,9 @@ func TestSessionStore_SIPEventBus_NoSubscribers(t *testing.T) {
 // TestWithSIPMessage_Note는 note 파라미터가 포함된 경우를 테스트한다
 func TestWithSIPMessage_Note(t *testing.T) {
 	opt := WithSIPMessage("sent", "INVITE", 200, "", "", "", "sendonly")
-	data := map[string]interface{}{}
-	opt(data)
+	payload := &ActionLogEvent{}
+	opt(payload)
+	data := payload.Map()
 
 	sipMsg, ok := data["sipMessage"].(map[string]interface{})
 	if !ok {
@@ -1589,8 +1590,9 @@ func TestWithSIPMessage_Note(t *testing.T) {
 func TestWithSIPMessage_NoNote(t *testing.T) {
 	// 기존 6개 인자로 호출 (note 없음)
 	opt := WithSIPMessage("sent", "INVITE", 200, "", "", "")
-	data := map[string]interface{}{}
-	opt(data)
+	payload := &ActionLogEvent{}
+	opt(payload)
+	data := payload.Map()
 
 	sipMsg, ok := data["sipMessage"].(map[string]interface{})
 	if !ok {
@@ -1606,8 +1608,9 @@ func TestWithSIPMessage_NoNote(t *testing.T) {
 func TestWithSIPMessage_EmptyNote(t *testing.T) {
 	// 빈 문자열 note → 포함되지 않아야 함
 	opt := WithSIPMessage("sent", "INVITE", 200, "", "", "", "")
-	data := map[string]interface{}{}
-	opt(data)
+	payload := &ActionLogEvent{}
+	opt(payload)
+	data := payload.Map()
 
 	sipMsg, ok := data["sipMessage"].(map[string]interface{})
 	if !ok {
@@ -1631,9 +1634,10 @@ func TestWithSIPTraceMessage_Request(t *testing.T) {
 		Address: sip.Uri{Scheme: "sip", User: "4603", Host: "pbx.example.com"},
 	})
 
-	data := map[string]interface{}{}
+	payload := &ActionLogEvent{}
 	raw := "INVITE sip:4603@pbx.example.com SIP/2.0\r\nCall-ID: sip-call-1\r\n\r\n"
-	WithSIPTraceMessage("sent", req, raw)(data)
+	WithSIPTraceMessage("sent", req, raw)(payload)
+	data := payload.Map()
 
 	sipMsg, ok := data["sipMessage"].(map[string]interface{})
 	if !ok {
@@ -1675,9 +1679,10 @@ func TestWithSIPTraceMessage_Response(t *testing.T) {
 
 	res := sip.NewResponseFromRequest(req, sip.StatusTrying, "Trying", nil)
 
-	data := map[string]interface{}{}
+	payload := &ActionLogEvent{}
 	raw := "SIP/2.0 100 Trying\r\nCall-ID: sip-call-2\r\n\r\n"
-	WithSIPTraceMessage("received", res, raw)(data)
+	WithSIPTraceMessage("received", res, raw)(payload)
+	data := payload.Map()
 
 	sipMsg, ok := data["sipMessage"].(map[string]interface{})
 	if !ok {
@@ -1706,8 +1711,9 @@ func TestWithSIPTraceMessage_Response(t *testing.T) {
 
 func TestWithCallID(t *testing.T) {
 	opt := WithCallID("primary")
-	data := map[string]interface{}{}
-	opt(data)
+	payload := &ActionLogEvent{}
+	opt(payload)
+	data := payload.Map()
 
 	callID, ok := data["callId"].(string)
 	if !ok {
