@@ -6,8 +6,10 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	updatehttp "teleflow/internal/adapters/http/update"
 	"teleflow/internal/adapters/sip/diago"
 	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
+	updatesqlite "teleflow/internal/adapters/sqlite/update"
 	"teleflow/internal/adapters/wails/binding"
 	wailsevents "teleflow/internal/adapters/wails/eventemitter"
 	"teleflow/internal/adapters/wails/logbridge"
@@ -26,7 +28,7 @@ type App struct {
 	mediaBinding    *binding.MediaBinding
 	updateBinding   *binding.UpdateBinding
 	scenarioRepo    *scenariosqlite.Repository
-	updateRepo      *update.Repository
+	updateRepo      *updatesqlite.Repository
 }
 
 // NewApp creates a new App application struct
@@ -42,11 +44,11 @@ func NewApp() *App {
 		panic(fmt.Sprintf("failed to initialize scenario repository: %v", err))
 	}
 
-	updateRepo, err := update.NewRepository(dbPath)
+	updateRepo, err := updatesqlite.NewRepository(dbPath)
 	if err != nil {
 		panic(fmt.Sprintf("failed to initialize update repository: %v", err))
 	}
-	updateService := update.NewService(updateRepo, version.Version)
+	updateService := update.NewService(updateRepo, updatehttp.NewManifestFetcher(nil), version.Version)
 
 	executionService := appexecution.NewService(diago.NewEngine(repo))
 

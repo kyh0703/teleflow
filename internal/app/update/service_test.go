@@ -7,18 +7,26 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
+
+	updatehttp "teleflow/internal/adapters/http/update"
+	updatesqlite "teleflow/internal/adapters/sqlite/update"
+	"teleflow/internal/core/update/domain"
 )
 
 func newTestService(t *testing.T, appVersion string) *Service {
 	t.Helper()
-	repo, err := NewRepository(filepath.Join(t.TempDir(), "updates.db"))
+	repo, err := updatesqlite.NewRepository(filepath.Join(t.TempDir(), "updates.db"))
 	if err != nil {
 		t.Fatalf("NewRepository() error = %v", err)
 	}
 	t.Cleanup(func() {
 		_ = repo.Close()
 	})
-	return NewService(repo, appVersion)
+	return NewService(repo, updatehttp.NewManifestFetcher(serverClient()), appVersion)
+}
+
+func serverClient() *http.Client {
+	return &http.Client{}
 }
 
 func TestSaveManifestURLPersists(t *testing.T) {
@@ -67,7 +75,7 @@ func TestCheckReportsAvailableManifestForCurrentPlatform(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Check() error = %v", err)
 	}
-	if state.Status != "available" {
+	if state.Status != domain.StatusAvailable {
 		t.Fatalf("Status = %q", state.Status)
 	}
 	if !state.UpdateAvailable {
@@ -102,7 +110,7 @@ func TestSaveManifestURLResetsPreviousCheckStateWhenURLChanges(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Check() error = %v", err)
 	}
-	if checked.Status != "available" {
+	if checked.Status != domain.StatusAvailable {
 		t.Fatalf("Status = %q", checked.Status)
 	}
 
@@ -110,7 +118,7 @@ func TestSaveManifestURLResetsPreviousCheckStateWhenURLChanges(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveManifestURL() error = %v", err)
 	}
-	if reset.Status != "idle" {
+	if reset.Status != domain.StatusIdle {
 		t.Fatalf("Status after URL change = %q, want idle", reset.Status)
 	}
 	if reset.RemoteVersion != "" || reset.UpdateAvailable || reset.DownloadURL != "" {
@@ -125,7 +133,7 @@ func TestCheckStoresErrorWhenManifestURLMissing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Check() error = %v", err)
 	}
-	if state.Status != "error" {
+	if state.Status != domain.StatusError {
 		t.Fatalf("Status = %q", state.Status)
 	}
 	if state.Error == "" {
@@ -156,7 +164,7 @@ func TestCheckStoresHTTPErrorState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Check() error = %v", err)
 	}
-	if state.Status != "error" {
+	if state.Status != domain.StatusError {
 		t.Fatalf("Status = %q", state.Status)
 	}
 	if state.Error == "" {
@@ -167,7 +175,7 @@ func TestCheckStoresHTTPErrorState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("State() error = %v", err)
 	}
-	if loaded.Status != "error" || loaded.Error == "" {
+	if loaded.Status != domain.StatusError || loaded.Error == "" {
 		t.Fatalf("persisted state missing error: %+v", loaded)
 	}
 }
