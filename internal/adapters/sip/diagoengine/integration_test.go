@@ -18,6 +18,7 @@ import (
 	"github.com/emiago/sipgo/sip"
 
 	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
+	"teleflow/internal/core/execution/compiler"
 )
 
 // TestEventEmitter is a test implementation of EventEmitter
@@ -246,7 +247,7 @@ func TestIntegration_SipInstanceRegisterAuthPersistence(t *testing.T) {
 		t.Fatalf("LoadScenario failed: %v", err)
 	}
 
-	graph, err := ParseScenario(loaded.FlowData)
+	graph, err := compiler.ParseScenario(loaded.FlowData)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -308,7 +309,7 @@ func TestIntegration_SipInstanceRegisterAuthDisabledPath(t *testing.T) {
 		t.Fatalf("LoadScenario failed: %v", err)
 	}
 
-	graph, err := ParseScenario(loaded.FlowData)
+	graph, err := compiler.ParseScenario(loaded.FlowData)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -1740,7 +1741,7 @@ func TestIntegration_V1_0_MakeCallAnswerRelease_Parse(t *testing.T) {
 }`
 
 	// ParseScenario로 파싱 검증
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed for v1.0 format: %v", err)
 	}

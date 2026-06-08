@@ -11,8 +11,8 @@ import (
 	"time"
 
 	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
+	appexecution "teleflow/internal/app/execution"
 	scenariodomain "teleflow/internal/core/scenario/domain"
-	"teleflow/internal/engine"
 )
 
 func TestParseCommandListFlags(t *testing.T) {
@@ -142,9 +142,9 @@ func TestRunWaitsForTerminalCompletedEvent(t *testing.T) {
 	runner := &fakeRunner{
 		start: func(r *fakeRunner, scenarioID string) error {
 			go func() {
-				r.emit(engine.EventStarted, map[string]interface{}{"scenarioId": scenarioID})
-				r.emit(engine.EventActionLog, map[string]interface{}{"level": "info", "message": "running"})
-				r.emit(engine.EventCompleted, map[string]interface{}{"scenarioId": scenarioID})
+				r.emit(appexecution.EventStarted, map[string]interface{}{"scenarioId": scenarioID})
+				r.emit(appexecution.EventActionLog, map[string]interface{}{"level": "info", "message": "running"})
+				r.emit(appexecution.EventCompleted, map[string]interface{}{"scenarioId": scenarioID})
 			}()
 			return nil
 		},
@@ -167,7 +167,7 @@ func TestRunWaitsForTerminalCompletedEvent(t *testing.T) {
 func TestRunFailedEventMapsToExitFailure(t *testing.T) {
 	runner := &fakeRunner{
 		start: func(r *fakeRunner, scenarioID string) error {
-			go r.emit(engine.EventFailed, map[string]interface{}{"error": "boom"})
+			go r.emit(appexecution.EventFailed, map[string]interface{}{"error": "boom"})
 			return nil
 		},
 	}
@@ -211,12 +211,12 @@ func TestRunTimeoutMapsToExit124AndStops(t *testing.T) {
 
 type fakeRunner struct {
 	mu      sync.Mutex
-	emitter engine.EventEmitter
+	emitter appexecution.EventEmitter
 	stops   int
 	start   func(*fakeRunner, string) error
 }
 
-func (r *fakeRunner) SetEventEmitter(emitter engine.EventEmitter) {
+func (r *fakeRunner) SetEventEmitter(emitter appexecution.EventEmitter) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.emitter = emitter
@@ -233,7 +233,7 @@ func (r *fakeRunner) StopScenario() error {
 	r.mu.Lock()
 	r.stops++
 	r.mu.Unlock()
-	r.emit(engine.EventStopped, map[string]interface{}{})
+	r.emit(appexecution.EventStopped, map[string]interface{}{})
 	return nil
 }
 

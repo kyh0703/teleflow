@@ -4,14 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/emiago/sipgo/sip"
+	"teleflow/internal/adapters/sip/diagoengine/txpool"
+	"teleflow/internal/core/execution/compiler"
 	"teleflow/internal/core/execution/ports"
-	"teleflow/internal/engine/txpool"
 	"teleflow/internal/pkg/eventhandler"
 )
 
@@ -150,6 +152,10 @@ func (e *Engine) SetEventEmitter(emitter EventEmitter) {
 	e.emitter = emitter
 }
 
+func (e *Engine) SetLoggerFactory(fn func(context.Context, string) *slog.Logger) {
+	e.im.SetLoggerFactory(loggerFactory(fn))
+}
+
 func preferLogLabel(primary, fallback string) string {
 	trimmedPrimary := strings.TrimSpace(primary)
 	if trimmedPrimary != "" {
@@ -283,13 +289,13 @@ func (e *Engine) StartScenario(scenarioID string) error {
 		return err
 	}
 
-	flowData, err := FilterRunnableFlowData(scn.FlowData)
+	flowData, err := compiler.FilterRunnableFlowData(scn.FlowData)
 	if err != nil {
 		e.cleanupOnError()
 		return err
 	}
 
-	graph, err := ParseScenario(flowData)
+	graph, err := compiler.ParseScenario(flowData)
 	if err != nil {
 		e.cleanupOnError()
 		return err

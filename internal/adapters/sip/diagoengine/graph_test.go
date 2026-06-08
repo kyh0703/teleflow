@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"teleflow/internal/core/execution/compiler"
 	"teleflow/internal/pkg/eventhandler"
 )
 
@@ -87,7 +88,7 @@ func TestParseScenario_BasicTwoInstance(t *testing.T) {
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -191,7 +192,7 @@ func TestParseScenario_StartPool(t *testing.T) {
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -234,7 +235,7 @@ func TestParseScenario_PhoneTrunkSplitTypes(t *testing.T) {
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -275,7 +276,7 @@ func TestParseScenario_StartPoolRejectsInvalidRange(t *testing.T) {
   "edges": []
 }`
 
-	if _, err := ParseScenario(flowJSON); err == nil {
+	if _, err := compiler.ParseScenario(flowJSON); err == nil {
 		t.Fatal("expected invalid start pool range to fail")
 	}
 }
@@ -312,7 +313,7 @@ func TestParseScenario_StartPoolRejectsNonDigitRange(t *testing.T) {
   "edges": []
 }`, tt.startDN, tt.endDN)
 
-			_, err := ParseScenario(flowJSON)
+			_, err := compiler.ParseScenario(flowJSON)
 			if err == nil {
 				t.Fatal("expected non-digit Start Pool range to fail")
 			}
@@ -341,7 +342,7 @@ func TestParseScenario_StartPoolRejectsTooLargeRange(t *testing.T) {
   "edges": []
 }`
 
-	_, err := ParseScenario(flowJSON)
+	_, err := compiler.ParseScenario(flowJSON)
 	if err == nil {
 		t.Fatal("expected oversized start pool range to fail")
 	}
@@ -390,7 +391,7 @@ func TestParseScenario_StartPoolRejectsOversizedPerformanceControls(t *testing.T
   "edges": []
 }`, tt.maxCall, tt.concur)
 
-			_, err := ParseScenario(flowJSON)
+			_, err := compiler.ParseScenario(flowJSON)
 			if err == nil {
 				t.Fatal("expected oversized performance control to fail")
 			}
@@ -419,7 +420,7 @@ func TestParseScenario_StartPoolRejectsNonIntegerPerformanceControls(t *testing.
   "edges": []
 }`
 
-	_, err := ParseScenario(flowJSON)
+	_, err := compiler.ParseScenario(flowJSON)
 	if err == nil {
 		t.Fatal("expected non-integer Start Pool control to fail")
 	}
@@ -449,7 +450,7 @@ func TestParseScenario_RejectsInvalidCustomLocalPort(t *testing.T) {
   "edges": []
 }`
 
-	_, err := ParseScenario(flowJSON)
+	_, err := compiler.ParseScenario(flowJSON)
 	if err == nil {
 		t.Fatal("expected invalid localPort to fail")
 	}
@@ -479,7 +480,7 @@ func TestParseScenario_TreatsBlankCustomLocalPortAsAutomatic(t *testing.T) {
   "edges": []
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("expected blank custom local port to fall back to auto, got %v", err)
 	}
@@ -513,7 +514,7 @@ func TestParseScenario_StartPoolRejectsOverlappingDN(t *testing.T) {
   "edges": []
 }`
 
-	_, err := ParseScenario(flowJSON)
+	_, err := compiler.ParseScenario(flowJSON)
 	if err == nil {
 		t.Fatal("expected overlapping start pool DN to fail")
 	}
@@ -547,7 +548,7 @@ func TestParseScenario_StartPoolPreservesUnequalWidthStartDNForOverlap(t *testin
   "edges": []
 }`
 
-	_, err := ParseScenario(flowJSON)
+	_, err := compiler.ParseScenario(flowJSON)
 	if err == nil {
 		t.Fatal("expected overlapping unequal-width Start Pool DN to fail")
 	}
@@ -737,7 +738,7 @@ func TestParseScenario_FailureBranch(t *testing.T) {
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -799,7 +800,7 @@ func TestParseScenario_CustomTimeout(t *testing.T) {
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -819,7 +820,7 @@ func TestParseScenario_CustomTimeout(t *testing.T) {
 func TestParseScenario_EmptyFlowData(t *testing.T) {
 	flowJSON := `{}`
 
-	_, err := ParseScenario(flowJSON)
+	_, err := compiler.ParseScenario(flowJSON)
 	if err == nil {
 		t.Fatal("expected error for empty flowData, got nil")
 	}
@@ -865,7 +866,7 @@ func TestParseScenario_MissingInstanceId(t *testing.T) {
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("expected sipInstanceId inference, got error: %v", err)
 	}
@@ -937,7 +938,7 @@ func TestParseScenario_PropagatesInstanceIDThroughChain(t *testing.T) {
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("expected instance propagation across chain, got error: %v", err)
 	}
@@ -983,7 +984,7 @@ func TestParseScenario_DoesNotBindIncomingNumberToSipInstanceDN(t *testing.T) {
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("expected incoming number to remain a filter value, got error: %v", err)
 	}
@@ -1031,7 +1032,7 @@ func TestParseScenario_PreservesExplicitIncomingMatchModeInNodeData(t *testing.T
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("expected incoming matchMode to parse, got error: %v", err)
 	}
@@ -1078,7 +1079,7 @@ func TestParseScenario_AllowsIncomingWithoutNumberForAnyCallerMode(t *testing.T)
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("expected any-caller incoming node to parse, got error: %v", err)
 	}
@@ -1125,7 +1126,7 @@ func TestParseScenario_DefaultsTrunkIncomingNumberFromANI(t *testing.T) {
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("expected trunk incoming ANI to parse, got error: %v", err)
 	}
@@ -1184,7 +1185,7 @@ func TestParseScenario_PreservesExplicitIncomingNumberOverTrunkANI(t *testing.T)
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("expected explicit incoming number to parse, got error: %v", err)
 	}
@@ -1268,7 +1269,7 @@ func TestParseScenario_RejectsCrossInstanceMerge(t *testing.T) {
   ]
 }`
 
-	_, err := ParseScenario(flowJSON)
+	_, err := compiler.ParseScenario(flowJSON)
 	if err == nil {
 		t.Fatal("expected cross-instance merge to fail")
 	}
@@ -1298,7 +1299,7 @@ func TestParseScenario_CodecsField(t *testing.T) {
   "edges": []
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -1338,7 +1339,7 @@ func TestParseScenario_CodecsDefault(t *testing.T) {
   "edges": []
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -1379,7 +1380,7 @@ func TestParseScenario_CodecsEmpty(t *testing.T) {
   "edges": []
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -1420,7 +1421,7 @@ func TestParseScenario_CodecsInvalid(t *testing.T) {
   "edges": []
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -1476,7 +1477,7 @@ func TestParseScenario_PlayAudioFields(t *testing.T) {
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -1530,7 +1531,7 @@ func TestParseScenario_RejectFields(t *testing.T) {
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -1580,7 +1581,7 @@ func TestParseScenario_RingingFields(t *testing.T) {
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -1630,7 +1631,7 @@ func TestParseScenario_LegacyRespondAliasNormalizesToReject(t *testing.T) {
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -1676,7 +1677,7 @@ func TestParseScenario_LegacyRingingEventAliasNormalizesToAlerted(t *testing.T) 
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -1725,7 +1726,7 @@ func TestParseScenario_SendDTMFFields(t *testing.T) {
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -1778,7 +1779,7 @@ func TestParseScenario_SendDTMFDefaults(t *testing.T) {
   "edges": []
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -1828,7 +1829,7 @@ func TestParseScenario_DTMFReceivedFields(t *testing.T) {
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -1875,7 +1876,7 @@ func TestParseScenario_DTMFReceivedNoExpectedDigit(t *testing.T) {
   "edges": []
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -1928,7 +1929,7 @@ func TestParseScenario_BlindTransferFields(t *testing.T) {
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -1986,7 +1987,7 @@ func TestParseScenario_MakeCallNumberFirstWithLegacyFallback(t *testing.T) {
   "edges": []
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -2038,7 +2039,7 @@ func TestParseScenario_MuteTransferFields(t *testing.T) {
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -2095,7 +2096,7 @@ func TestParseScenario_HoldFields(t *testing.T) {
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -2154,7 +2155,7 @@ func TestParseScenario_RetrieveFields(t *testing.T) {
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -2290,7 +2291,7 @@ func TestParseScenario_V1_1_BackwardCompatibility(t *testing.T) {
 }`
 
 	// 검증: v1.1 시나리오가 v1.2 파서에서 에러 없이 파싱됨
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("v1.1 backward compatibility broken — ParseScenario failed: %v", err)
 	}
@@ -2372,7 +2373,7 @@ func TestParseScenario_DefaultCallID(t *testing.T) {
   "edges": []
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -2410,7 +2411,7 @@ func TestParseScenario_CustomCallID(t *testing.T) {
   "edges": []
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -2455,7 +2456,7 @@ func TestParseScenario_InstanceNodeIDUsesInternalKey(t *testing.T) {
   ]
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}
@@ -2507,12 +2508,12 @@ func TestFilterRunnableFlowData_KeepsReachableChainsFromAllInstances(t *testing.
   ]
 }`
 
-	filteredFlow, err := FilterRunnableFlowData(flowJSON)
+	filteredFlow, err := compiler.FilterRunnableFlowData(flowJSON)
 	if err != nil {
 		t.Fatalf("FilterRunnableFlowData failed: %v", err)
 	}
 
-	graph, err := ParseScenario(filteredFlow)
+	graph, err := compiler.ParseScenario(filteredFlow)
 	if err != nil {
 		t.Fatalf("ParseScenario on filtered flow failed: %v", err)
 	}
@@ -2549,12 +2550,12 @@ func TestFilterRunnableFlowData_KeepsRegistrationOnlyInstances(t *testing.T) {
   "edges": []
 }`
 
-	filteredFlow, err := FilterRunnableFlowData(flowJSON)
+	filteredFlow, err := compiler.FilterRunnableFlowData(flowJSON)
 	if err != nil {
 		t.Fatalf("FilterRunnableFlowData failed: %v", err)
 	}
 
-	graph, err := ParseScenario(filteredFlow)
+	graph, err := compiler.ParseScenario(filteredFlow)
 	if err != nil {
 		t.Fatalf("ParseScenario on filtered flow failed: %v", err)
 	}

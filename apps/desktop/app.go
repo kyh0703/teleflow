@@ -6,20 +6,21 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	diagoengine "teleflow/internal/adapters/sip/diagoengine"
 	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
 	"teleflow/internal/adapters/wails/binding"
 	wailsevents "teleflow/internal/adapters/wails/eventemitter"
 	"teleflow/internal/adapters/wails/logbridge"
+	appexecution "teleflow/internal/app/execution"
 	"teleflow/internal/app/update"
 	"teleflow/internal/config"
-	"teleflow/internal/engine"
 	"teleflow/internal/version"
 )
 
 // App struct
 type App struct {
 	ctx             context.Context
-	engine          *engine.Engine
+	execution       *appexecution.Service
 	engineBinding   *binding.EngineBinding
 	scenarioBinding *binding.ScenarioBinding
 	mediaBinding    *binding.MediaBinding
@@ -47,12 +48,11 @@ func NewApp() *App {
 	}
 	updateService := update.NewService(updateRepo, version.Version)
 
-	// Create Engine
-	eng := engine.NewEngine(repo)
+	executionService := appexecution.NewService(diagoengine.NewEngine(repo))
 
 	return &App{
-		engine:          eng,
-		engineBinding:   binding.NewEngineBinding(eng),
+		execution:       executionService,
+		engineBinding:   binding.NewEngineBinding(executionService),
 		scenarioBinding: binding.NewScenarioBinding(repo),
 		mediaBinding:    binding.NewMediaBinding(),
 		updateBinding:   binding.NewUpdateBinding(updateService),
@@ -63,16 +63,16 @@ func NewApp() *App {
 
 func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	a.ctx = ctx
-	a.engine.SetContext(ctx)
-	a.engine.SetEventEmitter(wailsevents.New(ctx))
-	a.engine.GetInstanceManager().SetLoggerFactory(logbridge.NewSlogLogger)
+	a.execution.SetContext(ctx)
+	a.execution.SetEventEmitter(wailsevents.New(ctx))
+	a.execution.SetLoggerFactory(logbridge.NewSlogLogger)
 	return nil
 }
 
 func (a *App) ServiceShutdown() error {
 	// Stop running scenario if any
-	if a.engine != nil && a.engine.IsRunning() {
-		a.engine.StopScenario()
+	if a.execution != nil && a.execution.IsRunning() {
+		a.execution.StopScenario()
 	}
 
 	// Close repository

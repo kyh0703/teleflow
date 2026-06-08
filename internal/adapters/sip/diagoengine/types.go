@@ -2,6 +2,15 @@ package engine
 
 import "teleflow/internal/core/execution/domain"
 
+type FlowData = domain.FlowData
+type FlowNode = domain.FlowNode
+type FlowEdge = domain.FlowEdge
+type GraphNode = domain.GraphNode
+type SipInstanceConfig = domain.SipInstanceConfig
+type StartPoolConfig = domain.StartPoolConfig
+type InstanceChain = domain.InstanceChain
+type ExecutionGraph = domain.ExecutionGraph
+
 type SIPCommandType = domain.SIPCommandType
 
 const (
@@ -18,6 +27,9 @@ const (
 	SIPCommandMuteTransfer  = domain.SIPCommandMuteTransfer
 )
 
+const defaultCallID = domain.DefaultCallID
+const maxStartPoolCalls = domain.MaxStartPoolCalls
+const maxStartPoolConcurrency = domain.MaxStartPoolConcurrency
 const legacySIPCommandRespond = domain.LegacySIPCommandRespond
 
 func SupportedCommands() []string {

@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/emiago/sipgo/sip"
+	"teleflow/internal/core/execution/ports"
 )
 
 const (
@@ -23,9 +24,7 @@ const (
 	NodeStateFailed    = "failed"
 )
 
-type EventEmitter interface {
-	Emit(eventName string, data map[string]interface{})
-}
+type EventEmitter = ports.EventEmitter
 
 type NodeStateEvent struct {
 	NodeID        string

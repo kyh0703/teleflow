@@ -14,11 +14,12 @@ import (
 	"text/tabwriter"
 	"time"
 
+	diagoengine "teleflow/internal/adapters/sip/diagoengine"
 	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
+	appexecution "teleflow/internal/app/execution"
 	"teleflow/internal/config"
 	executionports "teleflow/internal/core/execution/ports"
 	scenariodomain "teleflow/internal/core/scenario/domain"
-	"teleflow/internal/engine"
 )
 
 const (
@@ -45,7 +46,7 @@ type scenarioRepository interface {
 }
 
 type scenarioRunner interface {
-	SetEventEmitter(engine.EventEmitter)
+	SetEventEmitter(appexecution.EventEmitter)
 	StartScenario(scenarioID string) error
 	StopScenario() error
 }
@@ -67,7 +68,7 @@ func newCLI(out, errOut io.Writer) *cli {
 			return scenariosqlite.NewRepository(dbPath)
 		},
 		newRunner: func(repo executionports.ScenarioRepository) scenarioRunner {
-			return engine.NewEngine(repo)
+			return appexecution.NewService(diagoengine.NewEngine(repo))
 		},
 	}
 }
@@ -319,7 +320,7 @@ func (e *runEmitter) Emit(eventName string, data map[string]interface{}) {
 	}
 
 	switch eventName {
-	case engine.EventCompleted, engine.EventFailed, engine.EventStopped:
+	case appexecution.EventCompleted, appexecution.EventFailed, appexecution.EventStopped:
 		e.terminalMu.Do(func() {
 			e.terminal <- terminalEvent{name: eventName, data: data}
 		})
@@ -328,7 +329,7 @@ func (e *runEmitter) Emit(eventName string, data map[string]interface{}) {
 
 func (e *runEmitter) writeTextEvent(eventName string, data map[string]interface{}) {
 	switch eventName {
-	case engine.EventActionLog:
+	case appexecution.EventActionLog:
 		level, _ := data["level"].(string)
 		message, _ := data["message"].(string)
 		if level == "" {
@@ -337,27 +338,27 @@ func (e *runEmitter) writeTextEvent(eventName string, data map[string]interface{
 		if message != "" {
 			fmt.Fprintf(e.out, "[%s] %s\n", level, message)
 		}
-	case engine.EventStarted:
+	case appexecution.EventStarted:
 		scenarioID, _ := data["scenarioId"].(string)
 		if scenarioID == "" {
 			fmt.Fprintln(e.out, "started")
 		} else {
 			fmt.Fprintf(e.out, "started %s\n", scenarioID)
 		}
-	case engine.EventCompleted:
+	case appexecution.EventCompleted:
 		scenarioID, _ := data["scenarioId"].(string)
 		if scenarioID == "" {
 			fmt.Fprintln(e.out, "completed")
 		} else {
 			fmt.Fprintf(e.out, "completed %s\n", scenarioID)
 		}
-	case engine.EventFailed:
+	case appexecution.EventFailed:
 		errMsg, _ := data["error"].(string)
 		if errMsg == "" {
 			errMsg = "scenario failed"
 		}
 		fmt.Fprintf(e.out, "failed: %s\n", errMsg)
-	case engine.EventStopped:
+	case appexecution.EventStopped:
 		fmt.Fprintln(e.out, "stopped")
 	}
 }
@@ -382,9 +383,9 @@ func runScenarioWithRunner(runner scenarioRunner, opts runOptions) int {
 	select {
 	case terminal := <-emitter.terminal:
 		switch terminal.name {
-		case engine.EventCompleted:
+		case appexecution.EventCompleted:
 			return exitSuccess
-		case engine.EventFailed:
+		case appexecution.EventFailed:
 			return exitFailure
 		default:
 			return exitFailure

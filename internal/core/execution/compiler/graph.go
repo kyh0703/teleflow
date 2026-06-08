@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"teleflow/internal/core/execution/domain"
-	"teleflow/internal/pkg/eventhandler"
 )
 
 type FlowData = domain.FlowData
@@ -173,7 +172,7 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 		if node.Type == "command" || node.Type == "event" {
 			sipInstanceID := getStringField(node.Data, "sipInstanceId", "")
 			incomingNumber := ""
-			if node.Type == "event" && normalizeSIPEventAlias(getStringField(node.Data, "event", "")) == string(eventhandler.SIPEventIncoming) {
+			if node.Type == "event" && normalizeSIPEventAlias(getStringField(node.Data, "event", "")) == string(domain.SIPEventIncoming) {
 				incomingNumber = getStringField(node.Data, "number", "")
 			}
 			if sipInstanceID != "" {
@@ -488,7 +487,7 @@ func applyTrunkIncomingANIDefaults(graph *ExecutionGraph) {
 	}
 
 	for _, node := range graph.Nodes {
-		if node == nil || node.Type != "event" || node.Event != string(eventhandler.SIPEventIncoming) {
+		if node == nil || node.Type != "event" || node.Event != string(domain.SIPEventIncoming) {
 			continue
 		}
 		if strings.TrimSpace(node.IncomingNumber) != "" {

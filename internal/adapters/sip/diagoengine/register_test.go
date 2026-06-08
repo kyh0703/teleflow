@@ -15,6 +15,7 @@ import (
 	"github.com/emiago/diago"
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
+	"teleflow/internal/core/execution/compiler"
 )
 
 type stubRegisterTransaction struct{}
@@ -96,7 +97,7 @@ func TestParseScenario_SipInstanceRegisterConfig(t *testing.T) {
   "edges": []
 }`
 
-	graph, err := ParseScenario(flowJSON)
+	graph, err := compiler.ParseScenario(flowJSON)
 	if err != nil {
 		t.Fatalf("ParseScenario failed: %v", err)
 	}

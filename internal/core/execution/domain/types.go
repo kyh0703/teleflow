@@ -1,10 +1,6 @@
 package domain
 
-import (
-	"time"
-
-	"teleflow/internal/pkg/eventhandler"
-)
+import "time"
 
 // FlowData is the scenario flow payload persisted by the frontend.
 type FlowData struct {
@@ -101,6 +97,7 @@ type ExecutionGraph struct {
 }
 
 type SIPCommandType string
+type SIPEventType string
 
 const (
 	SIPCommandMakeCall      SIPCommandType = "MakeCall"
@@ -117,6 +114,18 @@ const (
 )
 
 const (
+	SIPEventIncoming     SIPEventType = "Incoming"
+	SIPEventDisconnected SIPEventType = "Disconnected"
+	SIPEventAlerted      SIPEventType = "Alerted"
+	SIPEventConnected    SIPEventType = "Connected"
+	SIPEventTimeout      SIPEventType = "Timeout"
+	SIPEventDTMFReceived SIPEventType = "DtmfReceived"
+	SIPEventHeld         SIPEventType = "Held"
+	SIPEventRetrieved    SIPEventType = "Retrieved"
+	SIPEventTransferred  SIPEventType = "Transferred"
+)
+
+const (
 	DefaultCallID              = "call-1"
 	LegacySIPCommandRespond    = "Respond"
 	MaxStartPoolDNRange        = 10000
@@ -126,15 +135,15 @@ const (
 )
 
 var legacySIPEventAliases = map[string]string{
-	"INCOMING":     string(eventhandler.SIPEventIncoming),
-	"DISCONNECTED": string(eventhandler.SIPEventDisconnected),
-	"RINGING":      string(eventhandler.SIPEventAlerted),
-	"CONNECTED":    string(eventhandler.SIPEventConnected),
-	"TIMEOUT":      string(eventhandler.SIPEventTimeout),
-	"HELD":         string(eventhandler.SIPEventHeld),
-	"RETRIEVED":    string(eventhandler.SIPEventRetrieved),
-	"TRANSFERRED":  string(eventhandler.SIPEventTransferred),
-	"DTMFReceived": string(eventhandler.SIPEventDTMFReceived),
+	"INCOMING":     string(SIPEventIncoming),
+	"DISCONNECTED": string(SIPEventDisconnected),
+	"RINGING":      string(SIPEventAlerted),
+	"CONNECTED":    string(SIPEventConnected),
+	"TIMEOUT":      string(SIPEventTimeout),
+	"HELD":         string(SIPEventHeld),
+	"RETRIEVED":    string(SIPEventRetrieved),
+	"TRANSFERRED":  string(SIPEventTransferred),
+	"DTMFReceived": string(SIPEventDTMFReceived),
 }
 
 var supportedCommands = []string{
@@ -152,15 +161,15 @@ var supportedCommands = []string{
 }
 
 var supportedEvents = []string{
-	string(eventhandler.SIPEventIncoming),
-	string(eventhandler.SIPEventDisconnected),
-	string(eventhandler.SIPEventAlerted),
-	string(eventhandler.SIPEventConnected),
-	string(eventhandler.SIPEventTimeout),
-	string(eventhandler.SIPEventDTMFReceived),
-	string(eventhandler.SIPEventHeld),
-	string(eventhandler.SIPEventRetrieved),
-	string(eventhandler.SIPEventTransferred),
+	string(SIPEventIncoming),
+	string(SIPEventDisconnected),
+	string(SIPEventAlerted),
+	string(SIPEventConnected),
+	string(SIPEventTimeout),
+	string(SIPEventDTMFReceived),
+	string(SIPEventHeld),
+	string(SIPEventRetrieved),
+	string(SIPEventTransferred),
 }
 
 func SupportedCommands() []string {

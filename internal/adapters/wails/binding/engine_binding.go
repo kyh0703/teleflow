@@ -4,24 +4,23 @@ import (
 	"context"
 	"fmt"
 
-	_ "github.com/emiago/diago" // SIP engine library - imported for dependency tracking
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"teleflow/internal/adapters/wails/logbridge"
-	"teleflow/internal/engine"
+	"teleflow/internal/app/execution"
 	"teleflow/internal/version"
 )
 
 // EngineBinding provides frontend bindings for SIP engine operations
 type EngineBinding struct {
-	ctx    context.Context
-	engine *engine.Engine
+	ctx       context.Context
+	execution *execution.Service
 }
 
 // NewEngineBinding creates a new EngineBinding instance
-func NewEngineBinding(eng *engine.Engine) *EngineBinding {
+func NewEngineBinding(service *execution.Service) *EngineBinding {
 	return &EngineBinding{
-		engine: eng,
+		execution: service,
 	}
 }
 
@@ -43,19 +42,19 @@ func (e *EngineBinding) GetVersion() string {
 
 // GetSupportedCommands returns backend-supported command names.
 func (e *EngineBinding) GetSupportedCommands() []string {
-	return engine.SupportedCommands()
+	return execution.SupportedCommands()
 }
 
 // GetSupportedEvents returns backend-supported event names.
 func (e *EngineBinding) GetSupportedEvents() []string {
-	return engine.SupportedEvents()
+	return execution.SupportedEvents()
 }
 
 // StartScenario starts a scenario execution
 func (e *EngineBinding) StartScenario(scenarioID string) error {
-	message := fmt.Sprintf("Starting scenario: %s", e.engine.DescribeScenarioLabel(scenarioID))
+	message := fmt.Sprintf("Starting scenario: %s", e.execution.DescribeScenarioLabel(scenarioID))
 	logbridge.RuntimeInfo(e.ctx, message)
-	if err := e.engine.StartScenario(scenarioID); err != nil {
+	if err := e.execution.StartScenario(scenarioID); err != nil {
 		logbridge.RuntimeError(e.ctx, "Failed to start scenario", err)
 		return err
 	}
@@ -65,7 +64,7 @@ func (e *EngineBinding) StartScenario(scenarioID string) error {
 // StopScenario stops the running scenario
 func (e *EngineBinding) StopScenario() error {
 	logbridge.RuntimeInfo(e.ctx, "Stopping scenario")
-	if err := e.engine.StopScenario(); err != nil {
+	if err := e.execution.StopScenario(); err != nil {
 		logbridge.RuntimeError(e.ctx, "Failed to stop scenario", err)
 		return err
 	}
@@ -74,5 +73,5 @@ func (e *EngineBinding) StopScenario() error {
 
 // IsRunning returns whether a scenario is currently running
 func (e *EngineBinding) IsRunning() bool {
-	return e.engine.IsRunning()
+	return e.execution.IsRunning()
 }
