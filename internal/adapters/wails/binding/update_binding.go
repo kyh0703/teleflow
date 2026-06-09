@@ -26,18 +26,30 @@ func (u *UpdateBinding) GetAppVersion() string {
 	return u.service.CurrentVersion()
 }
 
-func (u *UpdateBinding) GetUpdateStatus() (*update.State, error) {
-	return u.service.State()
+func (u *UpdateBinding) GetUpdateStatus() (*UpdateStateDTO, error) {
+	state, err := u.service.State()
+	if err != nil {
+		return nil, err
+	}
+	return newUpdateStateDTO(state), nil
 }
 
-func (u *UpdateBinding) SaveManifestURL(manifestURL string) (*update.State, error) {
-	return u.service.SaveManifestURL(manifestURL)
+func (u *UpdateBinding) SaveManifestURL(manifestURL string) (*UpdateStateDTO, error) {
+	state, err := u.service.SaveManifestURL(manifestURL)
+	if err != nil {
+		return nil, err
+	}
+	return newUpdateStateDTO(state), nil
 }
 
-func (u *UpdateBinding) CheckForUpdates() (*update.State, error) {
+func (u *UpdateBinding) CheckForUpdates() (*UpdateStateDTO, error) {
 	ctx := u.ctx
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	return u.service.Check(ctx)
+	state, err := u.service.Check(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return newUpdateStateDTO(state), nil
 }

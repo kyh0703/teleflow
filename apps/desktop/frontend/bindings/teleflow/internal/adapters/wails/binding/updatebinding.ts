@@ -7,12 +7,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as update$0 from "../../../app/update/models.js";
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore: Unused imports
-import * as domain$0 from "../../../core/update/domain/models.js";
+import * as $models from "./models.js";
 
-export function CheckForUpdates(): $CancellablePromise<update$0.State | null> {
+export function CheckForUpdates(): $CancellablePromise<$models.UpdateStateDTO | null> {
     return $Call.ByID(4107980022).then(($result: any) => {
         return $$createType1($result);
     });
@@ -22,18 +19,18 @@ export function GetAppVersion(): $CancellablePromise<string> {
     return $Call.ByID(3360748104);
 }
 
-export function GetUpdateStatus(): $CancellablePromise<update$0.State | null> {
+export function GetUpdateStatus(): $CancellablePromise<$models.UpdateStateDTO | null> {
     return $Call.ByID(121069238).then(($result: any) => {
         return $$createType1($result);
     });
 }
 
-export function SaveManifestURL(manifestURL: string): $CancellablePromise<update$0.State | null> {
+export function SaveManifestURL(manifestURL: string): $CancellablePromise<$models.UpdateStateDTO | null> {
     return $Call.ByID(1853986656, manifestURL).then(($result: any) => {
         return $$createType1($result);
     });
 }
 
 // Private type creation functions
-const $$createType0 = domain$0.State.createFrom;
+const $$createType0 = $models.UpdateStateDTO.createFrom;
 const $$createType1 = $Create.Nullable($$createType0);

@@ -15,5 +15,6 @@ export {
 export {
     ScenarioDTO,
     ScenarioListItemDTO,
+    UpdateStateDTO,
     WAVValidationResult
 } from "./models.js";

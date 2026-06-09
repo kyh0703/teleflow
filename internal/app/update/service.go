@@ -12,8 +12,6 @@ import (
 	"teleflow/internal/core/update/ports"
 )
 
-type State = domain.State
-
 type Service struct {
 	repo       ports.Repository
 	fetcher    ports.ManifestFetcher
@@ -32,11 +30,11 @@ func (s *Service) CurrentVersion() string {
 	return s.appVersion
 }
 
-func (s *Service) State() (*State, error) {
+func (s *Service) State() (*domain.State, error) {
 	return s.repo.State(s.appVersion, platformKey())
 }
 
-func (s *Service) SaveManifestURL(manifestURL string) (*State, error) {
+func (s *Service) SaveManifestURL(manifestURL string) (*domain.State, error) {
 	trimmed := strings.TrimSpace(manifestURL)
 	if trimmed != "" {
 		parsed, err := url.ParseRequestURI(trimmed)
@@ -59,14 +57,14 @@ func (s *Service) SaveManifestURL(manifestURL string) (*State, error) {
 	return s.State()
 }
 
-func (s *Service) Check(ctx context.Context) (*State, error) {
+func (s *Service) Check(ctx context.Context) (*domain.State, error) {
 	manifestURL, err := s.repo.ManifestURL()
 	if err != nil {
 		return nil, err
 	}
 	manifestURL = strings.TrimSpace(manifestURL)
 	if manifestURL == "" {
-		state := State{
+		state := domain.State{
 			AppVersion:  s.appVersion,
 			ManifestURL: manifestURL,
 			CheckedAt:   time.Now(),
@@ -98,8 +96,8 @@ func (s *Service) Check(ctx context.Context) (*State, error) {
 	return &state, nil
 }
 
-func (s *Service) errorState(manifestURL, message string) State {
-	return State{
+func (s *Service) errorState(manifestURL, message string) domain.State {
+	return domain.State{
 		AppVersion:  s.appVersion,
 		ManifestURL: manifestURL,
 		CheckedAt:   time.Now(),

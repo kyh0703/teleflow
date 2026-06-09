@@ -5,6 +5,10 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as time$0 from "../../../../../time/models.js";
+
 export class ScenarioDTO {
     "id": string;
     "project_id": string;
@@ -80,6 +84,54 @@ export class ScenarioListItemDTO {
     static createFrom($$source: any = {}): ScenarioListItemDTO {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new ScenarioListItemDTO($$parsedSource as Partial<ScenarioListItemDTO>);
+    }
+}
+
+export class UpdateStateDTO {
+    "appVersion": string;
+    "manifestUrl": string;
+    "checkedAt"?: time$0.Time;
+    "status": string;
+    "remoteVersion"?: string;
+    "updateAvailable": boolean;
+    "platformKey": string;
+    "downloadUrl"?: string;
+    "size"?: number;
+    "checksum"?: string;
+    "mandatory": boolean;
+    "releaseNotes"?: string;
+    "error"?: string;
+
+    /** Creates a new UpdateStateDTO instance. */
+    constructor($$source: Partial<UpdateStateDTO> = {}) {
+        if (!("appVersion" in $$source)) {
+            this["appVersion"] = "";
+        }
+        if (!("manifestUrl" in $$source)) {
+            this["manifestUrl"] = "";
+        }
+        if (!("status" in $$source)) {
+            this["status"] = "";
+        }
+        if (!("updateAvailable" in $$source)) {
+            this["updateAvailable"] = false;
+        }
+        if (!("platformKey" in $$source)) {
+            this["platformKey"] = "";
+        }
+        if (!("mandatory" in $$source)) {
+            this["mandatory"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new UpdateStateDTO instance from a string or object.
+     */
+    static createFrom($$source: any = {}): UpdateStateDTO {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new UpdateStateDTO($$parsedSource as Partial<UpdateStateDTO>);
     }
 }
 
