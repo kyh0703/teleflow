@@ -1899,8 +1899,8 @@ func TestIntegration_V1_0_MakeCallAnswerRelease_Parse(t *testing.T) {
 	if cmdMake == nil {
 		t.Fatal("cmd-make not found")
 	}
-	if cmdMake.Command != "MakeCall" {
-		t.Errorf("expected command 'MakeCall', got '%s'", cmdMake.Command)
+	if cmdMake.CommandName() != "MakeCall" {
+		t.Errorf("expected command 'MakeCall', got '%s'", cmdMake.CommandName())
 	}
 
 	// 검증: Answer 노드 파싱됨
@@ -1908,8 +1908,8 @@ func TestIntegration_V1_0_MakeCallAnswerRelease_Parse(t *testing.T) {
 	if cmdAnswer == nil {
 		t.Fatal("cmd-answer not found")
 	}
-	if cmdAnswer.Command != "Answer" {
-		t.Errorf("expected command 'Answer', got '%s'", cmdAnswer.Command)
+	if cmdAnswer.CommandName() != "Answer" {
+		t.Errorf("expected command 'Answer', got '%s'", cmdAnswer.CommandName())
 	}
 
 	// 검증: Release 노드 파싱됨
@@ -1917,8 +1917,8 @@ func TestIntegration_V1_0_MakeCallAnswerRelease_Parse(t *testing.T) {
 	if cmdRelease == nil {
 		t.Fatal("cmd-release not found")
 	}
-	if cmdRelease.Command != "Release" {
-		t.Errorf("expected command 'Release', got '%s'", cmdRelease.Command)
+	if cmdRelease.CommandName() != "Release" {
+		t.Errorf("expected command 'Release', got '%s'", cmdRelease.CommandName())
 	}
 
 	// 검증: 엣지 체인 파싱됨 (Answer → Release)

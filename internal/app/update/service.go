@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/url"
 	"runtime"
-	"strconv"
 	"strings"
 	"time"
 
@@ -90,35 +89,8 @@ func (s *Service) Check(ctx context.Context) (*State, error) {
 		return &state, nil
 	}
 
-	parsed := result.Manifest
 	key := platformKey()
-	platform := parsed.Platforms[key]
-	updateAvailable := compareVersions(parsed.Version, s.appVersion) > 0
-	state := State{
-		AppVersion:      s.appVersion,
-		ManifestURL:     manifestURL,
-		CheckedAt:       time.Now(),
-		Status:          domain.StatusCurrent,
-		RemoteVersion:   parsed.Version,
-		UpdateAvailable: updateAvailable,
-		PlatformKey:     key,
-		DownloadURL:     platform.URL,
-		Size:            platform.Size,
-		Checksum:        platform.Checksum,
-		Mandatory:       parsed.Mandatory,
-		ReleaseNotes:    parsed.ReleaseNotes,
-	}
-	if updateAvailable {
-		state.Status = domain.StatusAvailable
-	}
-	if parsed.Version == "" {
-		state.Status = domain.StatusError
-		state.Error = "manifest version is empty"
-	}
-	if updateAvailable && platform.URL == "" {
-		state.Status = domain.StatusError
-		state.Error = fmt.Sprintf("manifest has no asset for platform %s", key)
-	}
+	state := domain.NewCheckedState(s.appVersion, manifestURL, key, time.Now(), result.Manifest)
 
 	if err := s.repo.SaveState(state, result.RawManifest); err != nil {
 		return nil, err
@@ -143,41 +115,4 @@ func platformKey() string {
 		goos = "macos"
 	}
 	return goos + "-" + runtime.GOARCH
-}
-
-func compareVersions(left, right string) int {
-	leftCore, leftPre := splitVersion(left)
-	rightCore, rightPre := splitVersion(right)
-	for i := 0; i < 3; i++ {
-		if leftCore[i] > rightCore[i] {
-			return 1
-		}
-		if leftCore[i] < rightCore[i] {
-			return -1
-		}
-	}
-	if leftPre == rightPre {
-		return 0
-	}
-	if leftPre == "" {
-		return 1
-	}
-	if rightPre == "" {
-		return -1
-	}
-	return strings.Compare(leftPre, rightPre)
-}
-
-func splitVersion(value string) ([3]int, string) {
-	var parts [3]int
-	trimmed := strings.TrimPrefix(strings.TrimSpace(value), "v")
-	core, prerelease, _ := strings.Cut(trimmed, "-")
-	for i, item := range strings.Split(core, ".") {
-		if i >= len(parts) {
-			break
-		}
-		parsed, _ := strconv.Atoi(item)
-		parts[i] = parsed
-	}
-	return parts, prerelease
 }

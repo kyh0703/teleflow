@@ -72,6 +72,46 @@ func TestParseScenarioBuildsTypedCommandAndEventSpecs(t *testing.T) {
 	}
 }
 
+func TestParseScenarioDoesNotPopulateLegacyGraphNodeFields(t *testing.T) {
+	flowJSON := `{
+		"nodes": [
+			{"id":"phone-1","type":"phone","data":{"dn":"1001"}},
+			{"id":"make-1","type":"command","data":{"command":"MakeCall","number":"1002","callId":"primary","timeout":1500}},
+			{"id":"incoming-1","type":"event","data":{"event":"Incoming","number":"1001","timeout":2500}}
+		],
+		"edges": [
+			{"id":"edge-1","source":"phone-1","target":"make-1","sourceHandle":"","data":{}},
+			{"id":"edge-2","source":"make-1","target":"incoming-1","sourceHandle":"","data":{}}
+		]
+	}`
+
+	flowDefinition, err := scenariodomain.NewFlowDefinition(flowJSON)
+	if err != nil {
+		t.Fatalf("NewFlowDefinition() error = %v", err)
+	}
+
+	graph, err := ParseFlowDefinition(flowDefinition)
+	if err != nil {
+		t.Fatalf("ParseFlowDefinition() error = %v", err)
+	}
+
+	makeNode := graph.Nodes["make-1"]
+	if makeNode == nil {
+		t.Fatal("make node not found")
+	}
+	if makeNode.Command != "" || makeNode.CallID != "" || makeNode.Number != "" || makeNode.Timeout != 0 || makeNode.Data != nil {
+		t.Fatalf("command node should not carry legacy fields: %+v", makeNode)
+	}
+
+	incomingNode := graph.Nodes["incoming-1"]
+	if incomingNode == nil {
+		t.Fatal("incoming node not found")
+	}
+	if incomingNode.Event != "" || incomingNode.CallID != "" || incomingNode.IncomingNumber != "" || incomingNode.Timeout != 0 || incomingNode.Data != nil {
+		t.Fatalf("event node should not carry legacy fields: %+v", incomingNode)
+	}
+}
+
 func TestFilterRunnableFlowDefinitionReturnsFlowDefinition(t *testing.T) {
 	flowDefinition, err := scenariodomain.NewFlowDefinition(`{
 		"nodes": [

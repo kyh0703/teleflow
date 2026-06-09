@@ -530,7 +530,6 @@ func clonePoolChain(node *GraphNode, poolKindOrSourceIdentity string, sourceIden
 		}
 
 		copied := *current
-		copied.CallID = callID
 		if current.CommandSpec != nil {
 			commandSpec := *current.CommandSpec
 			commandSpec.CallID = callID
@@ -545,17 +544,6 @@ func clonePoolChain(node *GraphNode, poolKindOrSourceIdentity string, sourceIden
 			eventSpec := *current.EventSpec
 			eventSpec.CallID = callID
 			copied.EventSpec = &eventSpec
-		}
-		if current.Data != nil {
-			copied.Data = make(map[string]interface{}, len(current.Data)+1)
-			for key, value := range current.Data {
-				copied.Data[key] = value
-			}
-		} else {
-			copied.Data = make(map[string]interface{}, 1)
-		}
-		if sourceIdentity != "" {
-			copied.Data["sourceDn"] = sourceIdentity
 		}
 		visited[current] = &copied
 		copied.SuccessNext = clone(current.SuccessNext)

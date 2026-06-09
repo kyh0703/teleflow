@@ -84,8 +84,8 @@ func TestServiceStartScenarioLoadsAndStartsCompiledScenario(t *testing.T) {
 	if makeNode == nil {
 		t.Fatal("compiled MakeCall node not found")
 	}
-	if makeNode.Command != string(executiondomain.SIPCommandMakeCall) {
-		t.Fatalf("command = %q, want %q", makeNode.Command, executiondomain.SIPCommandMakeCall)
+	if makeNode.CommandName() != string(executiondomain.SIPCommandMakeCall) {
+		t.Fatalf("command = %q, want %q", makeNode.CommandName(), executiondomain.SIPCommandMakeCall)
 	}
 	if makeNode.InstanceID != "phone-1" {
 		t.Fatalf("instance ID = %q, want phone-1", makeNode.InstanceID)

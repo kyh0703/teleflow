@@ -47,9 +47,9 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 }
 
 func ParseFlowDefinition(flowDefinition scenariodomain.FlowDefinition) (*ExecutionGraph, error) {
-	var flow FlowData
-	if err := json.Unmarshal([]byte(flowDefinition.String()), &flow); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal flowData: %w", err)
+	flow, err := parseFlowDefinitionPayload(flowDefinition)
+	if err != nil {
+		return nil, err
 	}
 
 	graph := &ExecutionGraph{
@@ -61,43 +61,40 @@ func ParseFlowDefinition(flowDefinition scenariodomain.FlowDefinition) (*Executi
 	nodeTypeMap := make(map[string]string) // nodeID -> canonical type
 	dnToInstanceID := make(map[string]string)
 	for _, node := range flow.Nodes {
-		canonicalType := normalizeStartSourceNodeType(node.Type)
-		if canonicalType == "" {
-			canonicalType = node.Type
-		}
+		canonicalType := node.CanonicalType
 		nodeTypeMap[node.ID] = canonicalType
 
 		if isStartSourceNodeType(canonicalType) {
 			instanceKind := instanceKindForNodeType(canonicalType)
 			config := SipInstanceConfig{
 				ID:                      node.ID,
-				Label:                   getStringField(node.Data, "label", ""),
+				Label:                   node.Start.Label,
 				Kind:                    instanceKind,
-				Register:                getBoolField(node.Data, "register", true),
-				RegisterAuth:            getBoolField(node.Data, "registerAuth", false),
-				AuthID:                  getStringField(node.Data, "authId", ""),
-				AuthPassword:            getStringField(node.Data, "authPassword", ""),
-				ANI:                     getStringField(node.Data, "ani", ""),
-				Color:                   getStringField(node.Data, "color", ""),
-				Codecs:                  getStringArrayField(node.Data, "codecs", []string{"PCMU", "PCMA"}),
-				PBXHost:                 getStringField(node.Data, "pbxHost", ""),
-				PBXPort:                 getStringField(node.Data, "pbxPort", ""),
-				PBXTransport:            getStringField(node.Data, "pbxTransport", "UDP"),
-				RegisterIntervalSeconds: int(getFloatField(node.Data, "registerIntervalSeconds", 300)),
-				UseCustomLocalEndpoint:  getBoolField(node.Data, "useCustomLocalEndpoint", false),
+				Register:                node.Start.Register,
+				RegisterAuth:            node.Start.RegisterAuth,
+				AuthID:                  node.Start.AuthID,
+				AuthPassword:            node.Start.AuthPassword,
+				ANI:                     node.Start.ANI,
+				Color:                   node.Start.Color,
+				Codecs:                  node.Start.Codecs,
+				PBXHost:                 node.Start.PBXHost,
+				PBXPort:                 node.Start.PBXPort,
+				PBXTransport:            node.Start.PBXTransport,
+				RegisterIntervalSeconds: node.Start.RegisterIntervalSeconds,
+				UseCustomLocalEndpoint:  node.Start.UseCustomLocalEndpoint,
 			}
 			if config.UseCustomLocalEndpoint {
-				if !hasNonEmptyField(node.Data, "localPort") {
+				if !node.Start.LocalPortProvided {
 					config.UseCustomLocalEndpoint = false
 				} else {
-					config.LocalIP = getStringField(node.Data, "localIp", "")
-					localPort, err := getRequiredIntField(node.Data, "localPort")
+					localPort, err := node.Start.LocalPort.Int()
 					if err != nil {
 						return nil, fmt.Errorf("%s %s requires valid localPort: %w", node.Type, node.ID, err)
 					}
 					if localPort < 1 || localPort > 65535 {
 						return nil, fmt.Errorf("%s %s localPort must be between 1 and 65535", node.Type, node.ID)
 					}
+					config.LocalIP = node.Start.LocalIP
 					config.LocalPort = localPort
 				}
 			}
@@ -111,15 +108,15 @@ func ParseFlowDefinition(flowDefinition scenariodomain.FlowDefinition) (*Executi
 
 			var poolConfig *StartPoolConfig
 			if isPoolNodeType(canonicalType) {
-				cps, err := getRequiredIntField(node.Data, "cps")
+				cps, err := node.Start.CPS.Int()
 				if err != nil {
 					return nil, fmt.Errorf("%s %s requires valid cps: %w", canonicalType, node.ID, err)
 				}
-				maxCalls, err := getRequiredIntField(node.Data, "maxCall")
+				maxCalls, err := node.Start.MaxCalls.Int()
 				if err != nil {
 					return nil, fmt.Errorf("%s %s requires valid maxCall: %w", canonicalType, node.ID, err)
 				}
-				concurrencyCalls, err := getRequiredIntField(node.Data, "concurrencyCall")
+				concurrencyCalls, err := node.Start.ConcurrencyCalls.Int()
 				if err != nil {
 					return nil, fmt.Errorf("%s %s requires valid concurrencyCall: %w", canonicalType, node.ID, err)
 				}
@@ -132,8 +129,8 @@ func ParseFlowDefinition(flowDefinition scenariodomain.FlowDefinition) (*Executi
 				if canonicalType == "trunkPool" {
 					config.Register = false
 				} else {
-					startDN := strings.TrimSpace(getStringField(node.Data, "startDn", ""))
-					endDN := strings.TrimSpace(getStringField(node.Data, "endDn", ""))
+					startDN := node.Start.StartDN
+					endDN := node.Start.EndDN
 					if startDN == "" || endDN == "" {
 						return nil, fmt.Errorf("phonePool %s requires startDn and endDn", node.ID)
 					}
@@ -155,7 +152,7 @@ func ParseFlowDefinition(flowDefinition scenariodomain.FlowDefinition) (*Executi
 				}
 			} else {
 				if config.Kind != "trunk" {
-					config.DN = getStringField(node.Data, "dn", "")
+					config.DN = node.Start.DN
 					if strings.TrimSpace(config.DN) == "" {
 						return nil, fmt.Errorf("phone %s requires dn", node.ID)
 					}
@@ -179,10 +176,9 @@ func ParseFlowDefinition(flowDefinition scenariodomain.FlowDefinition) (*Executi
 	// 2. command/event 노드를 GraphNode로 변환
 	for _, node := range flow.Nodes {
 		if node.Type == "command" || node.Type == "event" {
-			sipInstanceID := getStringField(node.Data, "sipInstanceId", "")
-			incomingNumber := ""
-			if node.Type == "event" && normalizeSIPEventAlias(getStringField(node.Data, "event", "")) == string(executiondomain.SIPEventIncoming) {
-				incomingNumber = getStringField(node.Data, "number", "")
+			sipInstanceID := node.Command.SIPInstanceID
+			if node.Type == "event" {
+				sipInstanceID = node.Event.SIPInstanceID
 			}
 			if sipInstanceID != "" {
 				if _, exists := graph.Instances[sipInstanceID]; !exists {
@@ -194,47 +190,26 @@ func ParseFlowDefinition(flowDefinition scenariodomain.FlowDefinition) (*Executi
 				ID:         node.ID,
 				Type:       node.Type,
 				InstanceID: sipInstanceID,
-				CallID:     getStringField(node.Data, "callId", defaultCallID),
-				Data:       node.Data, // 원본 데이터 저장
 			}
 
 			if node.Type == "command" {
-				command := normalizeSIPCommandAlias(getStringField(node.Data, "command", ""))
+				command := node.Command.Name
 				if command != "" && !slices.Contains(supportedCommands, command) {
 					return nil, fmt.Errorf("node %s uses unsupported command %s", node.ID, command)
 				}
-				commandData := commandSpecData{
-					Number:         getStringField(node.Data, "number", ""),
-					ResponseCode:   int(getFloatField(node.Data, "responseCode", 0)),
-					TargetURI:      getStringField(node.Data, "targetUri", ""),
-					FilePath:       getStringField(node.Data, "filePath", ""),
-					Digits:         getStringField(node.Data, "digits", ""),
-					IntervalMs:     getFloatField(node.Data, "intervalMs", 100),
-					TransferTarget: getStringField(node.Data, "transferTarget", ""),
-					TargetUser:     getStringField(node.Data, "targetUser", ""),
-					TargetHost:     getStringField(node.Data, "targetHost", ""),
-					PrimaryCallID:  getStringField(node.Data, "primaryCallId", ""),
-					ConsultCallID:  getStringField(node.Data, "consultCallId", ""),
-					SourceDN:       getStringField(node.Data, "sourceDn", ""),
-				}
-				timeoutMs := getFloatField(node.Data, "timeout", 10000)
+				commandData := node.Command.Spec
+				timeoutMs := node.Command.TimeoutMs
 				timeout := time.Duration(timeoutMs) * time.Millisecond
-				gnode.CommandSpec = buildCommandSpec(executiondomain.SIPCommandType(command), gnode.CallID, timeout, commandData)
-				copyLegacyCommandFields(gnode, command, timeout, commandData)
+				gnode.CommandSpec = buildCommandSpec(executiondomain.SIPCommandType(command), node.Command.CallID, timeout, commandData)
 			} else if node.Type == "event" {
-				event := normalizeSIPEventAlias(getStringField(node.Data, "event", ""))
+				event := node.Event.Name
 				if event != "" && !slices.Contains(supportedEvents, event) {
 					return nil, fmt.Errorf("node %s uses unsupported event %s", node.ID, event)
 				}
-				eventData := eventSpecData{
-					ExpectedDigit:  getStringField(node.Data, "expectedDigit", ""),
-					IncomingNumber: incomingNumber,
-					MatchMode:      getStringField(node.Data, "matchMode", ""),
-				}
-				timeoutMs := getFloatField(node.Data, "timeout", 10000)
+				eventData := node.Event.Spec
+				timeoutMs := node.Event.TimeoutMs
 				timeout := time.Duration(timeoutMs) * time.Millisecond
-				gnode.EventSpec = buildEventSpec(executiondomain.SIPEventType(event), gnode.CallID, timeout, eventData)
-				copyLegacyEventFields(gnode, event, timeout, eventData)
+				gnode.EventSpec = buildEventSpec(executiondomain.SIPEventType(event), node.Event.CallID, timeout, eventData)
 			}
 
 			graph.Nodes[node.ID] = gnode
@@ -249,9 +224,7 @@ func ParseFlowDefinition(flowDefinition scenariodomain.FlowDefinition) (*Executi
 		// failure 분기 판단
 		isFailure := edge.SourceHandle == "failure"
 		if !isFailure {
-			// edge.Data의 branchType도 확인
-			branchType := getStringField(edge.Data, "branchType", "")
-			isFailure = branchType == "failure"
+			isFailure = edge.BranchType == "failure"
 		}
 
 		if isStartSourceNodeType(sourceType) {
@@ -546,7 +519,6 @@ func applyTrunkIncomingANIDefaults(graph *ExecutionGraph) {
 		}
 
 		incoming.Number = ani
-		node.IncomingNumber = ani
 	}
 }
 
@@ -617,22 +589,6 @@ func buildCommandSpec(command executiondomain.SIPCommandType, callID string, tim
 	return spec
 }
 
-func copyLegacyCommandFields(node *GraphNode, command string, timeout time.Duration, data commandSpecData) {
-	node.Command = command
-	node.Number = data.Number
-	node.ResponseCode = data.ResponseCode
-	node.TargetURI = data.TargetURI
-	node.FilePath = data.FilePath
-	node.Digits = data.Digits
-	node.IntervalMs = data.IntervalMs
-	node.TransferTarget = data.TransferTarget
-	node.TargetUser = data.TargetUser
-	node.TargetHost = data.TargetHost
-	node.PrimaryCallID = data.PrimaryCallID
-	node.ConsultCallID = data.ConsultCallID
-	node.Timeout = timeout
-}
-
 type eventSpecData struct {
 	ExpectedDigit  string
 	IncomingNumber string
@@ -661,85 +617,6 @@ func buildEventSpec(event executiondomain.SIPEventType, callID string, timeout t
 	}
 
 	return spec
-}
-
-func copyLegacyEventFields(node *GraphNode, event string, timeout time.Duration, data eventSpecData) {
-	node.Event = event
-	node.ExpectedDigit = data.ExpectedDigit
-	node.IncomingNumber = data.IncomingNumber
-	node.Timeout = timeout
-}
-
-// getStringField는 map[string]interface{}에서 안전하게 string 값을 추출한다
-func getStringField(data map[string]interface{}, key, defaultVal string) string {
-	if val, ok := data[key]; ok {
-		if str, ok := val.(string); ok {
-			return str
-		}
-	}
-	return defaultVal
-}
-
-// getBoolField는 map[string]interface{}에서 안전하게 bool 값을 추출한다
-func getBoolField(data map[string]interface{}, key string, defaultVal bool) bool {
-	if val, ok := data[key]; ok {
-		if b, ok := val.(bool); ok {
-			return b
-		}
-	}
-	return defaultVal
-}
-
-// getFloatField는 map[string]interface{}에서 안전하게 float64 값을 추출한다
-func getFloatField(data map[string]interface{}, key string, defaultVal float64) float64 {
-	if val, ok := data[key]; ok {
-		if f, ok := val.(float64); ok {
-			return f
-		}
-	}
-	return defaultVal
-}
-
-func hasNonEmptyField(data map[string]interface{}, key string) bool {
-	val, ok := data[key]
-	if !ok || val == nil {
-		return false
-	}
-
-	if str, ok := val.(string); ok {
-		return strings.TrimSpace(str) != ""
-	}
-
-	return true
-}
-
-func getRequiredIntField(data map[string]interface{}, key string) (int, error) {
-	val, ok := data[key]
-	if !ok {
-		return 0, fmt.Errorf("missing %s", key)
-	}
-
-	switch typed := val.(type) {
-	case float64:
-		if typed != float64(int(typed)) {
-			return 0, fmt.Errorf("%s must be an integer", key)
-		}
-		return int(typed), nil
-	case int:
-		return typed, nil
-	case string:
-		trimmed := strings.TrimSpace(typed)
-		if trimmed == "" {
-			return 0, fmt.Errorf("%s must be an integer", key)
-		}
-		parsed, err := strconv.Atoi(trimmed)
-		if err != nil {
-			return 0, fmt.Errorf("%s must be an integer", key)
-		}
-		return parsed, nil
-	default:
-		return 0, fmt.Errorf("%s must be an integer", key)
-	}
 }
 
 func validateDNRange(startDN, endDN string) error {
@@ -801,22 +678,4 @@ func expandDNRange(startDN, endDN string) ([]string, error) {
 
 func ExpandDNRange(startDN, endDN string) ([]string, error) {
 	return expandDNRange(startDN, endDN)
-}
-
-// getStringArrayField는 map[string]interface{}에서 안전하게 []string 값을 추출한다
-func getStringArrayField(data map[string]interface{}, key string, defaultVal []string) []string {
-	if val, ok := data[key]; ok {
-		if arr, ok := val.([]interface{}); ok {
-			result := make([]string, 0, len(arr))
-			for _, v := range arr {
-				if s, ok := v.(string); ok {
-					result = append(result, s)
-				}
-			}
-			if len(result) > 0 {
-				return result
-			}
-		}
-	}
-	return defaultVal
 }

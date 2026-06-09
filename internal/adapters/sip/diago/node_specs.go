@@ -51,6 +51,26 @@ func makeCallTargetURI(node *GraphNode) string {
 	return node.TargetURI
 }
 
+func makeCallTargetUser(node *GraphNode) string {
+	if node != nil && node.CommandSpec != nil && node.CommandSpec.MakeCall != nil {
+		return node.CommandSpec.MakeCall.TargetUser
+	}
+	if node == nil {
+		return ""
+	}
+	return node.TargetUser
+}
+
+func makeCallTargetHost(node *GraphNode) string {
+	if node != nil && node.CommandSpec != nil && node.CommandSpec.MakeCall != nil {
+		return node.CommandSpec.MakeCall.TargetHost
+	}
+	if node == nil {
+		return ""
+	}
+	return node.TargetHost
+}
+
 func makeCallSourceDN(node *GraphNode, fallback string) string {
 	if node != nil && node.CommandSpec != nil && node.CommandSpec.MakeCall != nil {
 		if sourceDN := strings.TrimSpace(node.CommandSpec.MakeCall.SourceDN); sourceDN != "" {
