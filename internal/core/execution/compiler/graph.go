@@ -8,38 +8,47 @@ import (
 	"strings"
 	"time"
 
-	"teleflow/internal/core/execution/domain"
+	executiondomain "teleflow/internal/core/execution/domain"
+	scenariodomain "teleflow/internal/core/scenario/domain"
 )
 
-type FlowData = domain.FlowData
-type FlowNode = domain.FlowNode
-type FlowEdge = domain.FlowEdge
-type GraphNode = domain.GraphNode
-type SipInstanceConfig = domain.SipInstanceConfig
-type StartPoolConfig = domain.StartPoolConfig
-type InstanceChain = domain.InstanceChain
-type ExecutionGraph = domain.ExecutionGraph
+type FlowData = executiondomain.FlowData
+type FlowNode = executiondomain.FlowNode
+type FlowEdge = executiondomain.FlowEdge
+type GraphNode = executiondomain.GraphNode
+type SipInstanceConfig = executiondomain.SipInstanceConfig
+type StartPoolConfig = executiondomain.StartPoolConfig
+type InstanceChain = executiondomain.InstanceChain
+type ExecutionGraph = executiondomain.ExecutionGraph
 
-const defaultCallID = domain.DefaultCallID
-const maxStartPoolDNRange = domain.MaxStartPoolDNRange
-const maxStartPoolCalls = domain.MaxStartPoolCalls
-const maxStartPoolConcurrency = domain.MaxStartPoolConcurrency
+const defaultCallID = executiondomain.DefaultCallID
+const maxStartPoolDNRange = executiondomain.MaxStartPoolDNRange
+const maxStartPoolCalls = executiondomain.MaxStartPoolCalls
+const maxStartPoolConcurrency = executiondomain.MaxStartPoolConcurrency
 
-var supportedCommands = domain.SupportedCommands()
-var supportedEvents = domain.SupportedEvents()
+var supportedCommands = executiondomain.SupportedCommands()
+var supportedEvents = executiondomain.SupportedEvents()
 
 func normalizeSIPCommandAlias(command string) string {
-	return domain.NormalizeSIPCommandAlias(command)
+	return executiondomain.NormalizeSIPCommandAlias(command)
 }
 
 func normalizeSIPEventAlias(event string) string {
-	return domain.NormalizeSIPEventAlias(event)
+	return executiondomain.NormalizeSIPEventAlias(event)
 }
 
 // ParseScenario는 FlowData JSON 문자열을 ExecutionGraph로 변환한다
 func ParseScenario(flowData string) (*ExecutionGraph, error) {
+	flow, err := scenariodomain.NewFlowDefinition(flowData)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFlowDefinition(flow)
+}
+
+func ParseFlowDefinition(flowDefinition scenariodomain.FlowDefinition) (*ExecutionGraph, error) {
 	var flow FlowData
-	if err := json.Unmarshal([]byte(flowData), &flow); err != nil {
+	if err := json.Unmarshal([]byte(flowDefinition.String()), &flow); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal flowData: %w", err)
 	}
 
@@ -172,7 +181,7 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 		if node.Type == "command" || node.Type == "event" {
 			sipInstanceID := getStringField(node.Data, "sipInstanceId", "")
 			incomingNumber := ""
-			if node.Type == "event" && normalizeSIPEventAlias(getStringField(node.Data, "event", "")) == string(domain.SIPEventIncoming) {
+			if node.Type == "event" && normalizeSIPEventAlias(getStringField(node.Data, "event", "")) == string(executiondomain.SIPEventIncoming) {
 				incomingNumber = getStringField(node.Data, "number", "")
 			}
 			if sipInstanceID != "" {
@@ -190,34 +199,42 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 			}
 
 			if node.Type == "command" {
-				gnode.Command = normalizeSIPCommandAlias(getStringField(node.Data, "command", ""))
-				if gnode.Command != "" && !slices.Contains(supportedCommands, gnode.Command) {
-					return nil, fmt.Errorf("node %s uses unsupported command %s", node.ID, gnode.Command)
+				command := normalizeSIPCommandAlias(getStringField(node.Data, "command", ""))
+				if command != "" && !slices.Contains(supportedCommands, command) {
+					return nil, fmt.Errorf("node %s uses unsupported command %s", node.ID, command)
 				}
-				gnode.Number = getStringField(node.Data, "number", "")
-				gnode.ResponseCode = int(getFloatField(node.Data, "responseCode", 0))
-				gnode.TargetURI = getStringField(node.Data, "targetUri", "")
-				gnode.FilePath = getStringField(node.Data, "filePath", "")
-				gnode.Digits = getStringField(node.Data, "digits", "")
-				gnode.IntervalMs = getFloatField(node.Data, "intervalMs", 100)
-				gnode.TransferTarget = getStringField(node.Data, "transferTarget", "")
-				gnode.TargetUser = getStringField(node.Data, "targetUser", "")
-				gnode.TargetHost = getStringField(node.Data, "targetHost", "")
-				gnode.PrimaryCallID = getStringField(node.Data, "primaryCallId", "")
-				gnode.ConsultCallID = getStringField(node.Data, "consultCallId", "")
+				commandData := commandSpecData{
+					Number:         getStringField(node.Data, "number", ""),
+					ResponseCode:   int(getFloatField(node.Data, "responseCode", 0)),
+					TargetURI:      getStringField(node.Data, "targetUri", ""),
+					FilePath:       getStringField(node.Data, "filePath", ""),
+					Digits:         getStringField(node.Data, "digits", ""),
+					IntervalMs:     getFloatField(node.Data, "intervalMs", 100),
+					TransferTarget: getStringField(node.Data, "transferTarget", ""),
+					TargetUser:     getStringField(node.Data, "targetUser", ""),
+					TargetHost:     getStringField(node.Data, "targetHost", ""),
+					PrimaryCallID:  getStringField(node.Data, "primaryCallId", ""),
+					ConsultCallID:  getStringField(node.Data, "consultCallId", ""),
+					SourceDN:       getStringField(node.Data, "sourceDn", ""),
+				}
 				timeoutMs := getFloatField(node.Data, "timeout", 10000)
-				gnode.Timeout = time.Duration(timeoutMs) * time.Millisecond
-				gnode.CommandSpec = buildCommandSpec(gnode)
+				timeout := time.Duration(timeoutMs) * time.Millisecond
+				gnode.CommandSpec = buildCommandSpec(executiondomain.SIPCommandType(command), gnode.CallID, timeout, commandData)
+				copyLegacyCommandFields(gnode, command, timeout, commandData)
 			} else if node.Type == "event" {
-				gnode.Event = normalizeSIPEventAlias(getStringField(node.Data, "event", ""))
-				if gnode.Event != "" && !slices.Contains(supportedEvents, gnode.Event) {
-					return nil, fmt.Errorf("node %s uses unsupported event %s", node.ID, gnode.Event)
+				event := normalizeSIPEventAlias(getStringField(node.Data, "event", ""))
+				if event != "" && !slices.Contains(supportedEvents, event) {
+					return nil, fmt.Errorf("node %s uses unsupported event %s", node.ID, event)
 				}
-				gnode.ExpectedDigit = getStringField(node.Data, "expectedDigit", "")
-				gnode.IncomingNumber = incomingNumber
+				eventData := eventSpecData{
+					ExpectedDigit:  getStringField(node.Data, "expectedDigit", ""),
+					IncomingNumber: incomingNumber,
+					MatchMode:      getStringField(node.Data, "matchMode", ""),
+				}
 				timeoutMs := getFloatField(node.Data, "timeout", 10000)
-				gnode.Timeout = time.Duration(timeoutMs) * time.Millisecond
-				gnode.EventSpec = buildEventSpec(gnode, getStringField(node.Data, "matchMode", ""))
+				timeout := time.Duration(timeoutMs) * time.Millisecond
+				gnode.EventSpec = buildEventSpec(executiondomain.SIPEventType(event), gnode.CallID, timeout, eventData)
+				copyLegacyEventFields(gnode, event, timeout, eventData)
 			}
 
 			graph.Nodes[node.ID] = gnode
@@ -343,9 +360,21 @@ func claimInstanceDN(dnToInstanceID map[string]string, instanceID string, dn str
 }
 
 func FilterRunnableFlowData(flowData string) (string, error) {
+	flowDefinition, err := scenariodomain.NewFlowDefinition(flowData)
+	if err != nil {
+		return "", err
+	}
+	filtered, err := FilterRunnableFlowDefinition(flowDefinition)
+	if err != nil {
+		return "", err
+	}
+	return filtered.String(), nil
+}
+
+func FilterRunnableFlowDefinition(flowDefinition scenariodomain.FlowDefinition) (scenariodomain.FlowDefinition, error) {
 	var flow FlowData
-	if err := json.Unmarshal([]byte(flowData), &flow); err != nil {
-		return "", fmt.Errorf("failed to unmarshal flowData: %w", err)
+	if err := json.Unmarshal([]byte(flowDefinition.String()), &flow); err != nil {
+		return scenariodomain.FlowDefinition{}, fmt.Errorf("failed to unmarshal flowData: %w", err)
 	}
 
 	nodeByID := make(map[string]FlowNode, len(flow.Nodes))
@@ -423,10 +452,10 @@ func FilterRunnableFlowData(flowData string) (string, error) {
 
 	payload, err := json.Marshal(filtered)
 	if err != nil {
-		return "", fmt.Errorf("failed to marshal filtered flowData: %w", err)
+		return scenariodomain.FlowDefinition{}, fmt.Errorf("failed to marshal filtered flowData: %w", err)
 	}
 
-	return string(payload), nil
+	return scenariodomain.NewFlowDefinition(string(payload))
 }
 
 func propagateInstanceIDs(graph *ExecutionGraph) error {
@@ -489,13 +518,20 @@ func applyTrunkIncomingANIDefaults(graph *ExecutionGraph) {
 	}
 
 	for _, node := range graph.Nodes {
-		if node == nil || node.Type != "event" || node.Event != string(domain.SIPEventIncoming) {
+		if node == nil || node.Type != "event" || node.EventName() != string(executiondomain.SIPEventIncoming) {
 			continue
 		}
-		if strings.TrimSpace(node.IncomingNumber) != "" {
+		if node.EventSpec == nil {
 			continue
 		}
-		if getStringField(node.Data, "matchMode", "") == domain.IncomingMatchModeAnyCaller {
+		incoming := node.EventSpec.Incoming
+		if incoming == nil {
+			continue
+		}
+		if strings.TrimSpace(incoming.Number) != "" {
+			continue
+		}
+		if incoming.MatchMode == executiondomain.IncomingMatchModeAnyCaller {
 			continue
 		}
 
@@ -509,86 +545,129 @@ func applyTrunkIncomingANIDefaults(graph *ExecutionGraph) {
 			continue
 		}
 
+		incoming.Number = ani
 		node.IncomingNumber = ani
-		if node.EventSpec != nil && node.EventSpec.Incoming != nil {
-			node.EventSpec.Incoming.Number = ani
-		}
 	}
 }
 
-func buildCommandSpec(node *GraphNode) *domain.CommandSpec {
-	if node == nil || node.Command == "" {
+type commandSpecData struct {
+	Number         string
+	ResponseCode   int
+	TargetURI      string
+	FilePath       string
+	Digits         string
+	IntervalMs     float64
+	TransferTarget string
+	TargetUser     string
+	TargetHost     string
+	PrimaryCallID  string
+	ConsultCallID  string
+	SourceDN       string
+}
+
+func buildCommandSpec(command executiondomain.SIPCommandType, callID string, timeout time.Duration, data commandSpecData) *executiondomain.CommandSpec {
+	if command == "" {
 		return nil
 	}
 
-	spec := &domain.CommandSpec{
-		Name:    domain.SIPCommandType(node.Command),
-		CallID:  node.CallID,
-		Timeout: node.Timeout,
+	spec := &executiondomain.CommandSpec{
+		Name:    command,
+		CallID:  callID,
+		Timeout: timeout,
 	}
 
-	switch node.Command {
-	case string(domain.SIPCommandMakeCall):
-		spec.MakeCall = &domain.MakeCallCommand{
-			Number:     node.Number,
-			TargetURI:  node.TargetURI,
-			TargetUser: node.TargetUser,
-			TargetHost: node.TargetHost,
+	switch command {
+	case executiondomain.SIPCommandMakeCall:
+		spec.MakeCall = &executiondomain.MakeCallCommand{
+			Number:     data.Number,
+			TargetURI:  data.TargetURI,
+			TargetUser: data.TargetUser,
+			TargetHost: data.TargetHost,
+			SourceDN:   data.SourceDN,
 		}
-	case string(domain.SIPCommandReject):
-		spec.Reject = &domain.RejectCommand{ResponseCode: node.ResponseCode}
-	case string(domain.SIPCommandRinging):
-		spec.Ringing = &domain.RingingCommand{ResponseCode: node.ResponseCode}
-	case string(domain.SIPCommandPlayAudio):
-		spec.PlayAudio = &domain.PlayAudioCommand{FilePath: node.FilePath}
-	case string(domain.SIPCommandSendDTMF):
-		spec.SendDTMF = &domain.SendDTMFCommand{
-			Digits:     node.Digits,
-			Interval:   time.Duration(node.IntervalMs) * time.Millisecond,
-			IntervalMs: node.IntervalMs,
+	case executiondomain.SIPCommandReject:
+		spec.Reject = &executiondomain.RejectCommand{ResponseCode: data.ResponseCode}
+	case executiondomain.SIPCommandRinging:
+		spec.Ringing = &executiondomain.RingingCommand{ResponseCode: data.ResponseCode}
+	case executiondomain.SIPCommandPlayAudio:
+		spec.PlayAudio = &executiondomain.PlayAudioCommand{FilePath: data.FilePath}
+	case executiondomain.SIPCommandSendDTMF:
+		spec.SendDTMF = &executiondomain.SendDTMFCommand{
+			Digits:     data.Digits,
+			Interval:   time.Duration(data.IntervalMs) * time.Millisecond,
+			IntervalMs: data.IntervalMs,
 		}
-	case string(domain.SIPCommandBlindTransfer):
-		spec.BlindTransfer = &domain.BlindTransferCommand{
-			Number:         node.Number,
-			TransferTarget: node.TransferTarget,
-			TargetURI:      node.TargetURI,
-			TargetUser:     node.TargetUser,
-			TargetHost:     node.TargetHost,
+	case executiondomain.SIPCommandBlindTransfer:
+		spec.BlindTransfer = &executiondomain.BlindTransferCommand{
+			Number:         data.Number,
+			TransferTarget: data.TransferTarget,
+			TargetURI:      data.TargetURI,
+			TargetUser:     data.TargetUser,
+			TargetHost:     data.TargetHost,
 		}
-	case string(domain.SIPCommandMuteTransfer):
-		spec.MuteTransfer = &domain.MuteTransferCommand{
-			PrimaryCallID:  node.PrimaryCallID,
-			ConsultCallID:  node.ConsultCallID,
-			TransferTarget: node.TransferTarget,
-			Number:         node.Number,
+	case executiondomain.SIPCommandMuteTransfer:
+		spec.MuteTransfer = &executiondomain.MuteTransferCommand{
+			PrimaryCallID:  data.PrimaryCallID,
+			ConsultCallID:  data.ConsultCallID,
+			TransferTarget: data.TransferTarget,
+			Number:         data.Number,
 		}
 	}
 
 	return spec
 }
 
-func buildEventSpec(node *GraphNode, matchMode string) *domain.EventSpec {
-	if node == nil || node.Event == "" {
+func copyLegacyCommandFields(node *GraphNode, command string, timeout time.Duration, data commandSpecData) {
+	node.Command = command
+	node.Number = data.Number
+	node.ResponseCode = data.ResponseCode
+	node.TargetURI = data.TargetURI
+	node.FilePath = data.FilePath
+	node.Digits = data.Digits
+	node.IntervalMs = data.IntervalMs
+	node.TransferTarget = data.TransferTarget
+	node.TargetUser = data.TargetUser
+	node.TargetHost = data.TargetHost
+	node.PrimaryCallID = data.PrimaryCallID
+	node.ConsultCallID = data.ConsultCallID
+	node.Timeout = timeout
+}
+
+type eventSpecData struct {
+	ExpectedDigit  string
+	IncomingNumber string
+	MatchMode      string
+}
+
+func buildEventSpec(event executiondomain.SIPEventType, callID string, timeout time.Duration, data eventSpecData) *executiondomain.EventSpec {
+	if event == "" {
 		return nil
 	}
 
-	spec := &domain.EventSpec{
-		Name:    domain.SIPEventType(node.Event),
-		CallID:  node.CallID,
-		Timeout: node.Timeout,
+	spec := &executiondomain.EventSpec{
+		Name:    event,
+		CallID:  callID,
+		Timeout: timeout,
 	}
 
-	switch node.Event {
-	case string(domain.SIPEventIncoming):
-		spec.Incoming = &domain.IncomingEvent{
-			Number:    node.IncomingNumber,
-			MatchMode: matchMode,
+	switch event {
+	case executiondomain.SIPEventIncoming:
+		spec.Incoming = &executiondomain.IncomingEvent{
+			Number:    data.IncomingNumber,
+			MatchMode: data.MatchMode,
 		}
-	case string(domain.SIPEventDTMFReceived):
-		spec.DTMFReceived = &domain.DTMFReceivedEvent{ExpectedDigit: node.ExpectedDigit}
+	case executiondomain.SIPEventDTMFReceived:
+		spec.DTMFReceived = &executiondomain.DTMFReceivedEvent{ExpectedDigit: data.ExpectedDigit}
 	}
 
 	return spec
+}
+
+func copyLegacyEventFields(node *GraphNode, event string, timeout time.Duration, data eventSpecData) {
+	node.Event = event
+	node.ExpectedDigit = data.ExpectedDigit
+	node.IncomingNumber = data.IncomingNumber
+	node.Timeout = timeout
 }
 
 // getStringField는 map[string]interface{}에서 안전하게 string 값을 추출한다

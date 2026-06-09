@@ -3,7 +3,6 @@ package execution
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"strings"
 
 	"teleflow/internal/core/execution/compiler"
@@ -11,30 +10,25 @@ import (
 	"teleflow/internal/core/execution/ports"
 )
 
-type EventEmitter = ports.EventEmitter
 type CompiledScenario = ports.CompiledScenario
 
 const (
-	EventNodeState     = "scenario:node-state"
-	EventInstanceState = "scenario:instance-state"
-	EventActionLog     = "scenario:action-log"
-	EventStarted       = "scenario:started"
-	EventCompleted     = "scenario:completed"
-	EventFailed        = "scenario:failed"
-	EventStopped       = "scenario:stopped"
+	EventNodeState     = string(ports.EventNodeState)
+	EventInstanceState = string(ports.EventInstanceState)
+	EventActionLog     = string(ports.EventActionLog)
+	EventStarted       = string(ports.EventStarted)
+	EventCompleted     = string(ports.EventCompleted)
+	EventFailed        = string(ports.EventFailed)
+	EventStopped       = string(ports.EventStopped)
 )
 
 type Runner interface {
-	SetContext(ctx context.Context)
-	SetEventEmitter(EventEmitter)
-	SetLoggerFactory(fn func(context.Context, string) *slog.Logger)
 	StartCompiledScenario(ctx context.Context, scenario CompiledScenario) error
 	StopScenario() error
 	IsRunning() bool
 }
 
 type Service struct {
-	ctx    context.Context
 	repo   ports.ScenarioRepository
 	runner Runner
 }
@@ -54,26 +48,13 @@ func SupportedEvents() []string {
 	return domain.SupportedEvents()
 }
 
-func (s *Service) SetContext(ctx context.Context) {
-	s.ctx = ctx
-	s.runner.SetContext(ctx)
-}
-
-func (s *Service) SetEventEmitter(emitter EventEmitter) {
-	s.runner.SetEventEmitter(emitter)
-}
-
-func (s *Service) SetLoggerFactory(fn func(context.Context, string) *slog.Logger) {
-	s.runner.SetLoggerFactory(fn)
-}
-
-func (s *Service) DescribeScenarioLabel(scenarioID string) string {
+func (s *Service) DescribeScenarioLabel(ctx context.Context, scenarioID string) string {
 	fallback := strings.TrimSpace(scenarioID)
 	if fallback == "" || s.repo == nil {
 		return fallback
 	}
 
-	scn, err := s.repo.LoadScenario(s.requestContext(), scenarioID)
+	scn, err := s.repo.LoadScenario(requestContext(ctx), scenarioID)
 	if err != nil {
 		return fallback
 	}
@@ -85,30 +66,38 @@ func (s *Service) DescribeScenarioLabel(scenarioID string) string {
 	return name
 }
 
-func (s *Service) StartScenario(scenarioID string) error {
+func (s *Service) StartScenario(ctx context.Context, scenarioID string) error {
 	if s.repo == nil {
 		return fmt.Errorf("scenario repository is required")
 	}
 
-	scn, err := s.repo.LoadScenario(s.requestContext(), scenarioID)
+	reqCtx := requestContext(ctx)
+	scn, err := s.repo.LoadScenario(reqCtx, scenarioID)
 	if err != nil {
 		return err
 	}
 
-	flowData, err := compiler.FilterRunnableFlowData(scn.FlowData)
+	flow, err := scn.FlowDefinition()
 	if err != nil {
 		return err
 	}
 
-	graph, err := compiler.ParseScenario(flowData)
+	runnableFlow, err := compiler.FilterRunnableFlowDefinition(flow)
 	if err != nil {
 		return err
 	}
 
-	return s.runner.StartCompiledScenario(s.requestContext(), CompiledScenario{
-		ID:    scn.ID,
-		Name:  scn.Name,
-		Graph: graph,
+	graph, err := compiler.ParseFlowDefinition(runnableFlow)
+	if err != nil {
+		return err
+	}
+
+	return s.runner.StartCompiledScenario(reqCtx, CompiledScenario{
+		ID:        scn.ID,
+		ProjectID: scn.ProjectID,
+		Name:      scn.Name,
+		UpdatedAt: scn.UpdatedAt,
+		Graph:     graph,
 	})
 }
 
@@ -120,9 +109,9 @@ func (s *Service) IsRunning() bool {
 	return s.runner.IsRunning()
 }
 
-func (s *Service) requestContext() context.Context {
-	if s.ctx != nil {
-		return s.ctx
+func requestContext(ctx context.Context) context.Context {
+	if ctx != nil {
+		return ctx
 	}
 	return context.Background()
 }

@@ -20,6 +20,17 @@ type Scenario struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+func (s Scenario) FlowDefinition() (FlowDefinition, error) {
+	return NewFlowDefinition(s.FlowData)
+}
+
+func (s *Scenario) ReplaceFlowDefinition(flow FlowDefinition) {
+	if s == nil {
+		return
+	}
+	s.FlowData = flow.String()
+}
+
 // ScenarioListItem represents a scenario without flow data, for list queries.
 type ScenarioListItem struct {
 	ID        string    `json:"id"`

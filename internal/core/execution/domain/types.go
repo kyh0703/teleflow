@@ -26,11 +26,13 @@ type FlowEdge struct {
 
 // GraphNode is an executable scenario graph node.
 type GraphNode struct {
-	ID             string
-	Type           string
-	InstanceID     string
-	CommandSpec    *CommandSpec
-	EventSpec      *EventSpec
+	ID          string
+	Type        string
+	InstanceID  string
+	CommandSpec *CommandSpec
+	EventSpec   *EventSpec
+	// Deprecated: legacy denormalized fields kept for existing tests and compatibility.
+	// New runtime code should read CommandSpec/EventSpec instead.
 	CallID         string
 	Command        string
 	Number         string
@@ -71,6 +73,7 @@ type MakeCallCommand struct {
 	TargetURI  string
 	TargetUser string
 	TargetHost string
+	SourceDN   string
 }
 
 type RejectCommand struct {

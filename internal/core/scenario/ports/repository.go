@@ -14,7 +14,6 @@ type Repository interface {
 	ListScenarios(ctx context.Context, projectID string) ([]domain.ScenarioListItem, error)
 	DeleteScenario(ctx context.Context, id string) error
 	RenameScenario(ctx context.Context, id, newName string) error
-	Close() error
 }
 
 // Loader is the scenario read port required by execution.

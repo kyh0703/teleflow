@@ -8,188 +8,54 @@ import (
 )
 
 const (
-	EventNodeState     = "scenario:node-state"
-	EventInstanceState = "scenario:instance-state"
-	EventActionLog     = "scenario:action-log"
-	EventStarted       = "scenario:started"
-	EventCompleted     = "scenario:completed"
-	EventFailed        = "scenario:failed"
-	EventStopped       = "scenario:stopped"
+	EventNodeState     = string(ports.EventNodeState)
+	EventInstanceState = string(ports.EventInstanceState)
+	EventActionLog     = string(ports.EventActionLog)
+	EventStarted       = string(ports.EventStarted)
+	EventCompleted     = string(ports.EventCompleted)
+	EventFailed        = string(ports.EventFailed)
+	EventStopped       = string(ports.EventStopped)
 )
 
 const (
-	NodeStatePending   = "pending"
-	NodeStateRunning   = "running"
-	NodeStateCompleted = "completed"
-	NodeStateFailed    = "failed"
+	NodeStatePending   = ports.NodeStatePending
+	NodeStateRunning   = ports.NodeStateRunning
+	NodeStateCompleted = ports.NodeStateCompleted
+	NodeStateFailed    = ports.NodeStateFailed
 )
 
 type EventEmitter = ports.EventEmitter
+type NodeStateEvent = ports.NodeStateEvent
+type InstanceStateEvent = ports.InstanceStateEvent
+type SIPMessageDetail = ports.SIPMessageDetail
+type ActionLogEvent = ports.ActionLogEvent
+type ScenarioLifecycleEvent = ports.ScenarioLifecycleEvent
 
-type NodeStateEvent struct {
-	NodeID        string
-	PreviousState string
-	NewState      string
-	Timestamp     int64
-}
-
-func (p NodeStateEvent) Map() map[string]interface{} {
-	return map[string]interface{}{
-		"nodeId":        p.NodeID,
-		"previousState": p.PreviousState,
-		"newState":      p.NewState,
-		"timestamp":     p.Timestamp,
-	}
-}
-
-type InstanceStateEvent struct {
-	InstanceID    string
-	Phase         string
-	PreviousState string
-	NewState      string
-	Timestamp     int64
-}
-
-func (p InstanceStateEvent) Map() map[string]interface{} {
-	return map[string]interface{}{
-		"instanceId":    p.InstanceID,
-		"phase":         p.Phase,
-		"previousState": p.PreviousState,
-		"newState":      p.NewState,
-		"timestamp":     p.Timestamp,
-	}
-}
-
-type SIPMessageDetail struct {
-	Direction    string
-	MessageType  string
-	Method       string
-	ResponseCode int
-	ReasonPhrase string
-	CallID       string
-	From         string
-	To           string
-	Note         string
-	Raw          string
-}
-
-func (p SIPMessageDetail) Map() map[string]interface{} {
-	data := map[string]interface{}{
-		"direction": p.Direction,
-	}
-	if p.MessageType != "" {
-		data["messageType"] = p.MessageType
-	}
-	if p.Method != "" {
-		data["method"] = p.Method
-	}
-	if p.ResponseCode != 0 {
-		data["responseCode"] = p.ResponseCode
-	}
-	if p.ReasonPhrase != "" {
-		data["reasonPhrase"] = p.ReasonPhrase
-	}
-	if p.CallID != "" {
-		data["callId"] = p.CallID
-	}
-	if p.From != "" {
-		data["from"] = p.From
-	}
-	if p.To != "" {
-		data["to"] = p.To
-	}
-	if p.Note != "" {
-		data["note"] = p.Note
-	}
-	if p.Raw != "" {
-		data["raw"] = p.Raw
-	}
-	return data
-}
-
-type ActionLogEvent struct {
-	NodeID        string
-	InstanceID    string
-	Message       string
-	Level         string
-	Source        string
-	Timestamp     int64
-	Sequence      int64
-	ScenarioName  string
-	InstanceLabel string
-	CallID        string
-	SIPMessage    *SIPMessageDetail
-}
-
-func (p ActionLogEvent) Map() map[string]interface{} {
-	data := map[string]interface{}{
-		"nodeId":     p.NodeID,
-		"instanceId": p.InstanceID,
-		"message":    p.Message,
-		"level":      p.Level,
-		"source":     p.Source,
-		"timestamp":  p.Timestamp,
-		"sequence":   p.Sequence,
-	}
-	if p.ScenarioName != "" {
-		data["scenarioName"] = p.ScenarioName
-	}
-	if p.InstanceLabel != "" {
-		data["instanceLabel"] = p.InstanceLabel
-	}
-	if p.CallID != "" {
-		data["callId"] = p.CallID
-	}
-	if p.SIPMessage != nil {
-		data["sipMessage"] = p.SIPMessage.Map()
-	}
-	return data
-}
-
-type ScenarioLifecycleEvent struct {
-	ScenarioID string
-	Error      string
-	Timestamp  int64
-}
-
-func (p ScenarioLifecycleEvent) Map() map[string]interface{} {
-	data := map[string]interface{}{
-		"timestamp": p.Timestamp,
-	}
-	if p.ScenarioID != "" {
-		data["scenarioId"] = p.ScenarioID
-	}
-	if p.Error != "" {
-		data["error"] = p.Error
-	}
-	return data
-}
-
-func (e *Engine) emitNodeState(nodeID, prevState, newState string) {
+func (e *Engine) emitNodeState(nodeID string, prevState, newState ports.NodeState) {
 	if e.emitter == nil {
 		return
 	}
 
-	e.emitter.Emit(EventNodeState, NodeStateEvent{
+	e.emitter.Emit(NodeStateEvent{
 		NodeID:        nodeID,
 		PreviousState: prevState,
 		NewState:      newState,
 		Timestamp:     time.Now().UnixMilli(),
-	}.Map())
+	})
 }
 
-func (e *Engine) emitInstanceState(instanceID, phase, prevState, newState string) {
+func (e *Engine) emitInstanceState(instanceID, phase string, prevState, newState ports.NodeState) {
 	if e.emitter == nil {
 		return
 	}
 
-	e.emitter.Emit(EventInstanceState, InstanceStateEvent{
+	e.emitter.Emit(InstanceStateEvent{
 		InstanceID:    instanceID,
 		Phase:         phase,
 		PreviousState: prevState,
 		NewState:      newState,
 		Timestamp:     time.Now().UnixMilli(),
-	}.Map())
+	})
 }
 
 type ActionLogOption func(data *ActionLogEvent)
@@ -311,7 +177,7 @@ func (e *Engine) emitActionLog(nodeID, instanceID, message, level string, opts .
 		opt(data)
 	}
 
-	e.emitter.Emit(EventActionLog, data.Map())
+	e.emitter.Emit(*data)
 }
 
 func (e *Engine) emitScenarioStarted(scenarioID string) {
@@ -319,10 +185,11 @@ func (e *Engine) emitScenarioStarted(scenarioID string) {
 		return
 	}
 
-	e.emitter.Emit(EventStarted, ScenarioLifecycleEvent{
+	e.emitter.Emit(ScenarioLifecycleEvent{
+		Event:      ports.EventStarted,
 		ScenarioID: scenarioID,
 		Timestamp:  time.Now().UnixMilli(),
-	}.Map())
+	})
 }
 
 func (e *Engine) emitScenarioCompleted(scenarioID string) {
@@ -330,10 +197,11 @@ func (e *Engine) emitScenarioCompleted(scenarioID string) {
 		return
 	}
 
-	e.emitter.Emit(EventCompleted, ScenarioLifecycleEvent{
+	e.emitter.Emit(ScenarioLifecycleEvent{
+		Event:      ports.EventCompleted,
 		ScenarioID: scenarioID,
 		Timestamp:  time.Now().UnixMilli(),
-	}.Map())
+	})
 }
 
 func (e *Engine) emitScenarioFailed(errMsg string) {
@@ -341,10 +209,11 @@ func (e *Engine) emitScenarioFailed(errMsg string) {
 		return
 	}
 
-	e.emitter.Emit(EventFailed, ScenarioLifecycleEvent{
+	e.emitter.Emit(ScenarioLifecycleEvent{
+		Event:     ports.EventFailed,
 		Error:     errMsg,
 		Timestamp: time.Now().UnixMilli(),
-	}.Map())
+	})
 }
 
 func (e *Engine) emitScenarioStopped() {
@@ -352,7 +221,8 @@ func (e *Engine) emitScenarioStopped() {
 		return
 	}
 
-	e.emitter.Emit(EventStopped, ScenarioLifecycleEvent{
+	e.emitter.Emit(ScenarioLifecycleEvent{
+		Event:     ports.EventStopped,
 		Timestamp: time.Now().UnixMilli(),
-	}.Map())
+	})
 }

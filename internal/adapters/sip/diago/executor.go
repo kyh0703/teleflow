@@ -174,10 +174,11 @@ func WithInboundInviteSIPMessage(session *diago.DialogServerSession) ActionLogOp
 }
 
 func callIDOrDefault(node *GraphNode) string {
-	if node.CallID == "" {
+	callID := nodeCallID(node)
+	if callID == "" {
 		return defaultCallID
 	}
-	return node.CallID
+	return callID
 }
 
 func (ex *Executor) emitNodeActionLog(node *GraphNode, instanceID, message, level string, opts ...ActionLogOption) {
@@ -324,9 +325,11 @@ func (ex *Executor) executeCommand(ctx context.Context, instanceID string, node 
 
 // executeMakeCall은 MakeCall 커맨드를 실행한다
 func (ex *Executor) executeMakeCall(ctx context.Context, instanceID string, node *GraphNode) error {
-	targetLabel := node.Number
+	number := makeCallNumber(node)
+	targetURI := makeCallTargetURI(node)
+	targetLabel := number
 	if strings.TrimSpace(targetLabel) == "" {
-		targetLabel = node.TargetURI
+		targetLabel = targetURI
 	}
 	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("MakeCall to %s", targetLabel), "info")
 
@@ -335,19 +338,19 @@ func (ex *Executor) executeMakeCall(ctx context.Context, instanceID string, node
 		inviteOpts        diago.InviteOptions
 		err               error
 	)
-	if strings.TrimSpace(node.Number) != "" {
-		resolvedTargetURI, err = ex.im.ResolveOutboundNumber(instanceID, node.Number)
+	if strings.TrimSpace(number) != "" {
+		resolvedTargetURI, err = ex.im.ResolveOutboundNumber(instanceID, number)
 		if err != nil {
-			return fmt.Errorf("failed to resolve number %q: %w", node.Number, err)
+			return fmt.Errorf("failed to resolve number %q: %w", number, err)
 		}
 	} else {
-		if node.TargetURI == "" {
+		if targetURI == "" {
 			return fmt.Errorf("MakeCall requires a number")
 		}
 
-		resolvedTargetURI, err = ex.im.ResolveTarget(node.TargetURI)
+		resolvedTargetURI, err = ex.im.ResolveTarget(targetURI)
 		if err != nil {
-			return fmt.Errorf("failed to resolve target %q: %w", node.TargetURI, err)
+			return fmt.Errorf("failed to resolve target %q: %w", targetURI, err)
 		}
 	}
 	if !strings.HasPrefix(resolvedTargetURI, "sip:") {
@@ -365,8 +368,8 @@ func (ex *Executor) executeMakeCall(ctx context.Context, instanceID string, node
 	if err != nil {
 		return fmt.Errorf("failed to get instance: %w", err)
 	}
-	if strings.TrimSpace(node.Number) != "" {
-		sourceDN := getStringField(node.Data, "sourceDn", instance.Config.DN)
+	if strings.TrimSpace(number) != "" {
+		sourceDN := makeCallSourceDN(node, instance.Config.DN)
 		inviteOpts, err = buildOutboundInviteOptionsForDN(instance, sourceDN)
 		if err != nil {
 			return fmt.Errorf("failed to build outbound invite options: %w", err)
@@ -375,8 +378,8 @@ func (ex *Executor) executeMakeCall(ctx context.Context, instanceID string, node
 
 	// 타임아웃 설정 (기본 30초)
 	timeout := 30 * time.Second
-	if node.Timeout > 0 {
-		timeout = node.Timeout
+	if nodeTimeout(node) > 0 {
+		timeout = nodeTimeout(node)
 	}
 	timeoutCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -401,10 +404,10 @@ func (ex *Executor) executeMakeCall(ctx context.Context, instanceID string, node
 	go ex.awaitOutboundInviteConnected(ctx, instanceID, node, dialog, inviteOpts)
 
 	successMessage := "MakeCall succeeded (INVITE sent)"
-	if strings.TrimSpace(node.Number) != "" {
-		successMessage = fmt.Sprintf("MakeCall succeeded (INVITE sent: number %s -> %s)", node.Number, resolvedTargetURI)
-	} else if node.TargetURI != resolvedTargetURI {
-		successMessage = fmt.Sprintf("MakeCall succeeded (INVITE sent: %s -> %s)", node.TargetURI, resolvedTargetURI)
+	if strings.TrimSpace(number) != "" {
+		successMessage = fmt.Sprintf("MakeCall succeeded (INVITE sent: number %s -> %s)", number, resolvedTargetURI)
+	} else if targetURI != resolvedTargetURI {
+		successMessage = fmt.Sprintf("MakeCall succeeded (INVITE sent: %s -> %s)", targetURI, resolvedTargetURI)
 	}
 	ex.emitNodeActionLog(node, instanceID, successMessage, "info")
 	return nil
@@ -585,7 +588,8 @@ func (ex *Executor) executeRinging(ctx context.Context, instanceID string, node 
 		return fmt.Errorf("Ringing requires a pending incoming dialog for callID %s; use Answer or PlayAudio for established dialogs", callID)
 	}
 
-	if strings.TrimSpace(node.FilePath) == "" {
+	filePath := nodeFilePath(node)
+	if strings.TrimSpace(filePath) == "" {
 		ex.emitNodeActionLog(node, instanceID, "Ringing with 180 Ringing", "info")
 		if err := serverSession.Ringing(); err != nil {
 			return fmt.Errorf("Ringing failed: %w", err)
@@ -601,7 +605,7 @@ func (ex *Executor) executeRinging(ctx context.Context, instanceID string, node 
 		return nil
 	}
 
-	if err := ensureAudioFileExists(node.FilePath); err != nil {
+	if err := ensureAudioFileExists(filePath); err != nil {
 		ex.emitNodeActionLog(node, instanceID, err.Error(), "error")
 		return err
 	}
@@ -611,7 +615,7 @@ func (ex *Executor) executeRinging(ctx context.Context, instanceID string, node 
 		return fmt.Errorf("Ringing failed to get instance %s: %w", instanceID, err)
 	}
 
-	fileName := filepath.Base(node.FilePath)
+	fileName := filepath.Base(filePath)
 	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Ringing with early media: %s", fileName), "info")
 
 	if err := serverSession.ProgressMediaOptions(diago.ProgressMediaOptions{
@@ -620,7 +624,7 @@ func (ex *Executor) executeRinging(ctx context.Context, instanceID string, node 
 		return fmt.Errorf("Ringing failed to send 183 Session Progress: %w", err)
 	}
 
-	bytesPlayed, err := playAudioFile(ctx, serverSession, node.FilePath)
+	bytesPlayed, err := playAudioFile(ctx, serverSession, filePath)
 	if err != nil {
 		ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Early media playback failed: %v", err), "error")
 		return fmt.Errorf("Ringing early media failed: %w", err)
@@ -637,7 +641,7 @@ func (ex *Executor) executeRinging(ctx context.Context, instanceID string, node 
 }
 
 func (ex *Executor) executeReject(ctx context.Context, instanceID string, node *GraphNode) error {
-	responseCode := node.ResponseCode
+	responseCode := nodeResponseCode(node)
 	if !isSupportedRejectCode(responseCode) {
 		if responseCode >= 200 && responseCode < 300 {
 			return fmt.Errorf("Reject does not support 2xx responseCode %d; use Answer", responseCode)
@@ -793,8 +797,8 @@ func (ex *Executor) executeRelease(ctx context.Context, instanceID string, node 
 func (ex *Executor) executeEvent(ctx context.Context, instanceID string, node *GraphNode) error {
 	// 타임아웃 설정 (기본 10초)
 	timeout := 10 * time.Second
-	if node.Timeout > 0 {
-		timeout = node.Timeout
+	if nodeTimeout(node) > 0 {
+		timeout = nodeTimeout(node)
 	}
 	timeoutCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -842,8 +846,10 @@ func (ex *Executor) executeIncoming(ctx context.Context, instanceID string, node
 		select {
 		case inDialog := <-instance.incomingCh:
 			fromUser := inDialog.FromUser()
-			if !matchesIncomingNumber(incomingMatchModeForNode(node), node.IncomingNumber, fromUser) {
-				ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Ignoring incoming call from %s while %s", fromUser, describeIncomingExpectation(incomingMatchModeForNode(node), node.IncomingNumber)), "info")
+			expectedNumber := incomingNumber(node)
+			matchMode := incomingMatchModeForNode(node)
+			if !matchesIncomingNumber(matchMode, expectedNumber, fromUser) {
+				ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Ignoring incoming call from %s while %s", fromUser, describeIncomingExpectation(matchMode, expectedNumber)), "info")
 				go func(dialog *diago.DialogServerSession, caller string) {
 					dialogCtx := dialog.Context()
 					if dialogCtx == nil || dialogCtx.Err() != nil {
@@ -904,10 +910,7 @@ func incomingMatchModeForNode(node *GraphNode) string {
 	if node == nil {
 		return normalizeIncomingMatchMode("", "")
 	}
-	if node.Data == nil {
-		return normalizeIncomingMatchMode("", node.IncomingNumber)
-	}
-	return normalizeIncomingMatchMode(getStringField(node.Data, "matchMode", ""), node.IncomingNumber)
+	return normalizeIncomingMatchMode(incomingMatchMode(node), incomingNumber(node))
 }
 
 func normalizeIncomingMatchMode(rawMode, incomingNumber string) string {
@@ -1045,13 +1048,14 @@ func (ex *Executor) executeTimeout(ctx context.Context, instanceID string, node 
 // executePlayAudio는 PlayAudio 커맨드를 실행한다
 func (ex *Executor) executePlayAudio(ctx context.Context, instanceID string, node *GraphNode) error {
 	// FilePath 검증
-	if node.FilePath == "" {
+	filePath := nodeFilePath(node)
+	if filePath == "" {
 		ex.emitNodeActionLog(node, instanceID, "PlayAudio requires filePath", "error")
 		return fmt.Errorf("PlayAudio requires filePath")
 	}
 
 	// 파일 존재 확인
-	if err := ensureAudioFileExists(node.FilePath); err != nil {
+	if err := ensureAudioFileExists(filePath); err != nil {
 		ex.emitNodeActionLog(node, instanceID, err.Error(), "error")
 		return err
 	}
@@ -1065,12 +1069,12 @@ func (ex *Executor) executePlayAudio(ctx context.Context, instanceID string, nod
 	}
 
 	// 파일명 추출
-	fileName := filepath.Base(node.FilePath)
+	fileName := filepath.Base(filePath)
 	ex.emitNodeActionLog(node, instanceID,
 		fmt.Sprintf("Playing audio file: %s", fileName), "info")
 
 	// 오디오 파일 재생 (blocking until playback completes)
-	bytesPlayed, err := playAudioFile(ctx, dialog, node.FilePath)
+	bytesPlayed, err := playAudioFile(ctx, dialog, filePath)
 	if err != nil {
 		ex.emitNodeActionLog(node, instanceID,
 			fmt.Sprintf("Playback failed: %v", err), "error")
@@ -1087,13 +1091,14 @@ func (ex *Executor) executePlayAudio(ctx context.Context, instanceID string, nod
 // executeSendDTMF는 SendDTMF 커맨드를 실행한다
 func (ex *Executor) executeSendDTMF(ctx context.Context, instanceID string, node *GraphNode) error {
 	// Digits 검증
-	if node.Digits == "" {
+	digitsValue := sendDTMFDigits(node)
+	if digitsValue == "" {
 		ex.emitNodeActionLog(node, instanceID, "SendDTMF requires digits", "error")
 		return fmt.Errorf("SendDTMF requires digits")
 	}
 
 	// Interval 계산
-	interval := time.Duration(node.IntervalMs) * time.Millisecond
+	interval := sendDTMFInterval(node)
 
 	// Dialog 조회
 	dialog, exists := ex.sessions.GetDialog(instanceID, callIDOrDefault(node))
@@ -1108,10 +1113,10 @@ func (ex *Executor) executeSendDTMF(ctx context.Context, instanceID string, node
 
 	// 전송 시작 로그
 	ex.emitNodeActionLog(node, instanceID,
-		fmt.Sprintf("Sending DTMF digits: %s (interval: %dms)", node.Digits, int(node.IntervalMs)), "info")
+		fmt.Sprintf("Sending DTMF digits: %s (interval: %dms)", digitsValue, sendDTMFIntervalMillis(node)), "info")
 
 	// 각 digit 전송
-	digits := []rune(node.Digits)
+	digits := []rune(digitsValue)
 	for i, digit := range digits {
 		// Context 취소 확인
 		select {
@@ -1155,7 +1160,7 @@ func (ex *Executor) executeSendDTMF(ctx context.Context, instanceID string, node
 // executeDTMFReceived는 DtmfReceived 이벤트를 실행한다
 func (ex *Executor) executeDTMFReceived(ctx context.Context, instanceID string, node *GraphNode) error {
 	// ExpectedDigit 파싱 (optional)
-	expectedDigit := node.ExpectedDigit
+	expectedDigit := expectedDTMFDigit(node)
 
 	// Dialog 조회
 	dialog, exists := ex.sessions.GetDialog(instanceID, callIDOrDefault(node))
@@ -1169,12 +1174,13 @@ func (ex *Executor) executeDTMFReceived(ctx context.Context, instanceID string, 
 	dtmfReader := dialog.Media().AudioReaderDTMF()
 
 	// 대기 상태 로그
+	timeout := nodeTimeout(node)
 	if expectedDigit != "" {
 		ex.emitNodeActionLog(node, instanceID,
-			fmt.Sprintf("Waiting for DTMF digit: %s (timeout: %dms)", expectedDigit, node.Timeout.Milliseconds()), "info")
+			fmt.Sprintf("Waiting for DTMF digit: %s (timeout: %dms)", expectedDigit, timeout.Milliseconds()), "info")
 	} else {
 		ex.emitNodeActionLog(node, instanceID,
-			fmt.Sprintf("Waiting for any DTMF digit (timeout: %dms)", node.Timeout.Milliseconds()), "info")
+			fmt.Sprintf("Waiting for any DTMF digit (timeout: %dms)", timeout.Milliseconds()), "info")
 	}
 
 	// 채널 생성
@@ -1231,7 +1237,7 @@ func (ex *Executor) executeDTMFReceived(ctx context.Context, instanceID string, 
 		ex.emitNodeActionLog(node, instanceID,
 			fmt.Sprintf("DTMF receive error: %v", err), "error")
 		return fmt.Errorf("DTMF receive failed: %w", err)
-	case <-time.After(node.Timeout):
+	case <-time.After(timeout):
 		ex.emitNodeActionLog(node, instanceID, "DTMF receive timeout", "warning")
 		return fmt.Errorf("timeout waiting for DTMF")
 	}
@@ -1322,21 +1328,27 @@ func (ex *Executor) executeRetrieve(ctx context.Context, instanceID string, node
 // executeBlindTransfer는 BlindTransfer 커맨드를 실행한다 — REFER를 전송하고 즉시 BYE로 통화를 종료한다
 func (ex *Executor) executeBlindTransfer(ctx context.Context, instanceID string, node *GraphNode) error {
 	// 1. number-first 또는 legacy fallback 해석
+	number := blindTransferNumber(node)
 	rawURI := ""
-	if strings.TrimSpace(node.Number) != "" {
-		resolvedURI, err := ex.im.ResolveOutboundNumber(instanceID, node.Number)
+	if strings.TrimSpace(number) != "" {
+		resolvedURI, err := ex.im.ResolveOutboundNumber(instanceID, number)
 		if err != nil {
-			return fmt.Errorf("BlindTransfer: failed to resolve number %q: %w", node.Number, err)
+			return fmt.Errorf("BlindTransfer: failed to resolve number %q: %w", number, err)
 		}
 		rawURI = resolvedURI
 	} else {
-		if node.TargetUser == "" {
+		targetURI := blindTransferTargetURI(node)
+		targetUser := blindTransferTargetUser(node)
+		targetHost := blindTransferTargetHost(node)
+		if targetURI != "" {
+			rawURI = targetURI
+		} else if targetUser == "" {
 			return fmt.Errorf("BlindTransfer: number is required")
-		}
-		if node.TargetHost == "" {
+		} else if targetHost == "" {
 			return fmt.Errorf("BlindTransfer: legacy targetHost is required")
+		} else {
+			rawURI = fmt.Sprintf("sip:%s@%s", targetUser, targetHost)
 		}
-		rawURI = fmt.Sprintf("sip:%s@%s", node.TargetUser, node.TargetHost)
 	}
 
 	// 2. Dialog 조회
@@ -1361,9 +1373,9 @@ func (ex *Executor) executeBlindTransfer(ctx context.Context, instanceID string,
 	}
 
 	// 5. 액션 로그 (Refer 호출 전에 발행하여 실패 시에도 시도 기록이 남음)
-	if strings.TrimSpace(node.Number) != "" {
+	if strings.TrimSpace(number) != "" {
 		ex.emitNodeActionLog(node, instanceID,
-			fmt.Sprintf("BlindTransfer: sending REFER for number %s", node.Number), "info")
+			fmt.Sprintf("BlindTransfer: sending REFER for number %s", number), "info")
 	} else {
 		ex.emitNodeActionLog(node, instanceID,
 			fmt.Sprintf("BlindTransfer: sending REFER to %s", rawURI), "info")
@@ -1376,8 +1388,8 @@ func (ex *Executor) executeBlindTransfer(ctx context.Context, instanceID string,
 
 	// 7. 성공 로그
 	successMessage := fmt.Sprintf("BlindTransfer succeeded (Refer-To: %s)", rawURI)
-	if strings.TrimSpace(node.Number) != "" {
-		successMessage = fmt.Sprintf("BlindTransfer succeeded (number %s -> %s)", node.Number, rawURI)
+	if strings.TrimSpace(number) != "" {
+		successMessage = fmt.Sprintf("BlindTransfer succeeded (number %s -> %s)", number, rawURI)
 	}
 	ex.emitNodeActionLog(node, instanceID, successMessage, "info",
 		WithSIPMessage("sent", "REFER", 202, "", "", rawURI))
@@ -1399,8 +1411,8 @@ func (ex *Executor) executeBlindTransfer(ctx context.Context, instanceID string,
 }
 
 func muteTransferPrimaryCallID(node *GraphNode) string {
-	if node.PrimaryCallID != "" {
-		return node.PrimaryCallID
+	if primaryCallID := mutePrimaryCallID(node); primaryCallID != "" {
+		return primaryCallID
 	}
 	return callIDOrDefault(node)
 }
@@ -1476,7 +1488,8 @@ func (ex *Executor) buildMuteTransferContext(instanceID string, node *GraphNode)
 	if primaryCallID == "" {
 		return nil, fmt.Errorf("MuteTransfer: primaryCallId is required")
 	}
-	if node.ConsultCallID == "" {
+	consultCallID := muteConsultCallID(node)
+	if consultCallID == "" {
 		return nil, fmt.Errorf("MuteTransfer: consultCallId is required")
 	}
 
@@ -1485,9 +1498,9 @@ func (ex *Executor) buildMuteTransferContext(instanceID string, node *GraphNode)
 		return nil, fmt.Errorf("MuteTransfer: no primary dialog for instance %s (callID: %s)", instanceID, primaryCallID)
 	}
 
-	consultDialog, exists := ex.sessions.GetDialog(instanceID, node.ConsultCallID)
+	consultDialog, exists := ex.sessions.GetDialog(instanceID, consultCallID)
 	if !exists {
-		return nil, fmt.Errorf("MuteTransfer: no consult dialog for instance %s (callID: %s)", instanceID, node.ConsultCallID)
+		return nil, fmt.Errorf("MuteTransfer: no consult dialog for instance %s (callID: %s)", instanceID, consultCallID)
 	}
 
 	transferDialog, ok := consultDialog.(transferTargetDialog)
@@ -1507,7 +1520,7 @@ func (ex *Executor) buildMuteTransferContext(instanceID string, node *GraphNode)
 	return &muteTransferContext{
 		primaryCallID: primaryCallID,
 		primarySIPID:  primarySIPID,
-		consultCallID: node.ConsultCallID,
+		consultCallID: consultCallID,
 		primaryDialog: primaryDialog,
 		consultDialog: consultDialog,
 		referTo:       referTo,
@@ -1518,8 +1531,8 @@ func (ex *Executor) buildMuteTransferContext(instanceID string, node *GraphNode)
 func (ex *Executor) createMuteTransferNotifyContext(ctx context.Context, node *GraphNode) (context.Context, context.CancelFunc, time.Duration) {
 	notifyCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	notifyTimeout := 30 * time.Second
-	if node.Timeout > 0 {
-		notifyTimeout = node.Timeout
+	if nodeTimeout(node) > 0 {
+		notifyTimeout = nodeTimeout(node)
 		cancel()
 		notifyCtx, cancel = context.WithTimeout(ctx, notifyTimeout)
 	}

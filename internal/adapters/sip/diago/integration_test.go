@@ -19,6 +19,7 @@ import (
 
 	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
 	"teleflow/internal/core/execution/compiler"
+	"teleflow/internal/core/execution/ports"
 )
 
 // TestEventEmitter is a test implementation of EventEmitter
@@ -34,10 +35,113 @@ type TestEvent struct {
 }
 
 // Emit implements EventEmitter interface
-func (te *TestEventEmitter) Emit(eventName string, data map[string]interface{}) {
+func (te *TestEventEmitter) Emit(event ports.Event) {
 	te.mu.Lock()
 	defer te.mu.Unlock()
-	te.events = append(te.events, TestEvent{Name: eventName, Data: data})
+	name, data := testEventPayload(event)
+	te.events = append(te.events, TestEvent{Name: name, Data: data})
+}
+
+func testEventPayload(event ports.Event) (string, map[string]interface{}) {
+	if event == nil {
+		return "", nil
+	}
+
+	switch data := event.(type) {
+	case ports.NodeStateEvent:
+		return string(data.Name()), map[string]interface{}{
+			"nodeId":        data.NodeID,
+			"previousState": string(data.PreviousState),
+			"newState":      string(data.NewState),
+			"timestamp":     data.Timestamp,
+		}
+	case ports.InstanceStateEvent:
+		return string(data.Name()), map[string]interface{}{
+			"instanceId":    data.InstanceID,
+			"phase":         data.Phase,
+			"previousState": string(data.PreviousState),
+			"newState":      string(data.NewState),
+			"timestamp":     data.Timestamp,
+		}
+	case ports.ActionLogEvent:
+		payload := map[string]interface{}{
+			"nodeId":     data.NodeID,
+			"instanceId": data.InstanceID,
+			"message":    data.Message,
+			"level":      data.Level,
+			"source":     data.Source,
+			"timestamp":  data.Timestamp,
+			"sequence":   data.Sequence,
+		}
+		if data.ScenarioName != "" {
+			payload["scenarioName"] = data.ScenarioName
+		}
+		if data.InstanceLabel != "" {
+			payload["instanceLabel"] = data.InstanceLabel
+		}
+		if data.CallID != "" {
+			payload["callId"] = data.CallID
+		}
+		if data.SIPMessage != nil {
+			payload["sipMessage"] = testSIPMessagePayload(*data.SIPMessage)
+		}
+		return string(data.Name()), payload
+	case ports.ScenarioLifecycleEvent:
+		payload := map[string]interface{}{
+			"timestamp": data.Timestamp,
+		}
+		if data.ScenarioID != "" {
+			payload["scenarioId"] = data.ScenarioID
+		}
+		if data.Error != "" {
+			payload["error"] = data.Error
+		}
+		return string(data.Name()), payload
+	default:
+		return string(event.Name()), map[string]interface{}{}
+	}
+}
+
+func testSIPMessagePayload(msg ports.SIPMessageDetail) map[string]interface{} {
+	data := map[string]interface{}{
+		"direction": msg.Direction,
+	}
+	if msg.MessageType != "" {
+		data["messageType"] = msg.MessageType
+	}
+	if msg.Method != "" {
+		data["method"] = msg.Method
+	}
+	if msg.ResponseCode != 0 {
+		data["responseCode"] = msg.ResponseCode
+	}
+	if msg.ReasonPhrase != "" {
+		data["reasonPhrase"] = msg.ReasonPhrase
+	}
+	if msg.CallID != "" {
+		data["callId"] = msg.CallID
+	}
+	if msg.From != "" {
+		data["from"] = msg.From
+	}
+	if msg.To != "" {
+		data["to"] = msg.To
+	}
+	if msg.Note != "" {
+		data["note"] = msg.Note
+	}
+	if msg.Raw != "" {
+		data["raw"] = msg.Raw
+	}
+	return data
+}
+
+func testActionLogPayload(event *ActionLogEvent) map[string]interface{} {
+	if event == nil {
+		return nil
+	}
+	_, data := testEventPayload(*event)
+	return data
 }
 
 // GetEvents returns all emitted events
@@ -100,7 +204,7 @@ func newTestEngine(t *testing.T, basePort int) (*Engine, *scenariosqlite.Reposit
 	}
 	t.Cleanup(func() { repo.Close() })
 
-	eng := NewEngine(repo)
+	eng := NewEngine()
 	eng.im.basePort = basePort
 	eng.im.nextPort = basePort
 
@@ -108,6 +212,35 @@ func newTestEngine(t *testing.T, basePort int) (*Engine, *scenariosqlite.Reposit
 	eng.SetEventEmitter(te)
 
 	return eng, repo, te
+}
+
+func startScenario(t *testing.T, eng *Engine, repo *scenariosqlite.Repository, scenarioID string) error {
+	t.Helper()
+
+	scn, err := repo.LoadScenario(context.Background(), scenarioID)
+	if err != nil {
+		return err
+	}
+	flow, err := scn.FlowDefinition()
+	if err != nil {
+		return err
+	}
+	runnableFlow, err := compiler.FilterRunnableFlowDefinition(flow)
+	if err != nil {
+		return err
+	}
+	graph, err := compiler.ParseFlowDefinition(runnableFlow)
+	if err != nil {
+		return err
+	}
+
+	return eng.StartCompiledScenario(context.Background(), ports.CompiledScenario{
+		ID:        scn.ID,
+		ProjectID: scn.ProjectID,
+		Name:      scn.Name,
+		UpdatedAt: scn.UpdatedAt,
+		Graph:     graph,
+	})
 }
 
 func nextAvailableUDPPort(t *testing.T) int {
@@ -158,13 +291,13 @@ func waitForEvent(t *testing.T, te *TestEventEmitter, eventName string, timeout 
 }
 
 // waitForNodeState waits for a node to reach the specified state
-func waitForNodeState(t *testing.T, te *TestEventEmitter, nodeID, state string, timeout time.Duration) bool {
+func waitForNodeState(t *testing.T, te *TestEventEmitter, nodeID string, state ports.NodeState, timeout time.Duration) bool {
 	t.Helper()
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
 		events := te.GetEventsByName(EventNodeState)
 		for _, e := range events {
-			if e.Data["nodeId"] == nodeID && e.Data["newState"] == state {
+			if e.Data["nodeId"] == nodeID && e.Data["newState"] == string(state) {
 				return true
 			}
 		}
@@ -190,7 +323,7 @@ func eventTimestampMillis(t *testing.T, value interface{}) int64 {
 }
 
 func TestEmitActionLog_AssignsMonotonicSequence(t *testing.T) {
-	eng := NewEngine(nil)
+	eng := NewEngine()
 	te := &TestEventEmitter{}
 	eng.SetEventEmitter(te)
 
@@ -422,7 +555,7 @@ func TestIntegration_TwoPartyCall(t *testing.T) {
 	}
 
 	// Start scenario
-	if err := eng.StartScenario(scn.ID); err != nil {
+	if err := startScenario(t, eng, repo, scn.ID); err != nil {
 		t.Fatalf("StartScenario failed: %v", err)
 	}
 
@@ -557,7 +690,7 @@ func TestIntegration_SingleInstance(t *testing.T) {
 	}
 
 	// Start scenario
-	if err := eng.StartScenario(scn.ID); err != nil {
+	if err := startScenario(t, eng, repo, scn.ID); err != nil {
 		t.Fatalf("StartScenario failed: %v", err)
 	}
 
@@ -629,7 +762,7 @@ func TestIntegration_EventTimeout(t *testing.T) {
 	}
 
 	// Start scenario
-	if err := eng.StartScenario(scn.ID); err != nil {
+	if err := startScenario(t, eng, repo, scn.ID); err != nil {
 		t.Fatalf("StartScenario failed: %v", err)
 	}
 
@@ -704,7 +837,7 @@ func TestIntegration_FailureBranch(t *testing.T) {
 	}
 
 	// Start scenario
-	if err := eng.StartScenario(scn.ID); err != nil {
+	if err := startScenario(t, eng, repo, scn.ID); err != nil {
 		t.Fatalf("StartScenario failed: %v", err)
 	}
 
@@ -779,7 +912,7 @@ func TestIntegration_StopScenario(t *testing.T) {
 	}
 
 	// Start scenario
-	if err := eng.StartScenario(scn.ID); err != nil {
+	if err := startScenario(t, eng, repo, scn.ID); err != nil {
 		t.Fatalf("StartScenario failed: %v", err)
 	}
 
@@ -856,7 +989,7 @@ func TestIntegration_ConcurrentStartPrevention(t *testing.T) {
 	}
 
 	// Start first scenario
-	if err := eng.StartScenario(scn.ID); err != nil {
+	if err := startScenario(t, eng, repo, scn.ID); err != nil {
 		t.Fatalf("First StartScenario failed: %v", err)
 	}
 
@@ -867,7 +1000,7 @@ func TestIntegration_ConcurrentStartPrevention(t *testing.T) {
 	}
 
 	// Try to start again - should fail
-	err = eng.StartScenario(scn.ID)
+	err = startScenario(t, eng, repo, scn.ID)
 	if err == nil {
 		t.Fatal("Second StartScenario should have failed with 'already running' error")
 	}
@@ -971,7 +1104,7 @@ func TestIntegration_TwoPartyCallSimulation(t *testing.T) {
 	}
 
 	// Start scenario
-	if err := eng.StartScenario(scn.ID); err != nil {
+	if err := startScenario(t, eng, repo, scn.ID); err != nil {
 		t.Fatalf("StartScenario failed: %v", err)
 	}
 
@@ -1054,7 +1187,7 @@ func TestIntegration_EventStreamVerification(t *testing.T) {
 	}
 
 	// Start scenario
-	if err := eng.StartScenario(scn.ID); err != nil {
+	if err := startScenario(t, eng, repo, scn.ID); err != nil {
 		t.Fatalf("StartScenario failed: %v", err)
 	}
 
@@ -1089,10 +1222,10 @@ func TestIntegration_EventStreamVerification(t *testing.T) {
 				t.Errorf("node:state event missing previousState or newState, got: %+v", e.Data)
 				continue
 			}
-			if prevState == NodeStatePending && newState == NodeStateRunning {
+			if prevState == string(NodeStatePending) && newState == string(NodeStateRunning) {
 				pendingToRunning = true
 			}
-			if prevState == NodeStateRunning && newState == NodeStateCompleted {
+			if prevState == string(NodeStateRunning) && newState == string(NodeStateCompleted) {
 				runningToCompleted = true
 			}
 		}
@@ -1225,7 +1358,7 @@ func TestIntegration_CleanupVerification(t *testing.T) {
 	}
 
 	// Start scenario
-	if err := eng.StartScenario(scn.ID); err != nil {
+	if err := startScenario(t, eng, repo, scn.ID); err != nil {
 		t.Fatalf("StartScenario failed: %v", err)
 	}
 
@@ -1273,7 +1406,7 @@ func TestIntegration_CleanupVerification(t *testing.T) {
 	}
 
 	// Start second scenario
-	if err := eng.StartScenario(scn2.ID); err != nil {
+	if err := startScenario(t, eng, repo, scn2.ID); err != nil {
 		t.Fatalf("StartScenario failed on restart: %v (cleanup may not have completed properly)", err)
 	}
 
@@ -1397,7 +1530,7 @@ func TestIntegration_RegisterCleanupCompletesAfterUnregisterTrace(t *testing.T) 
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
-	if err := eng.StartScenario(scn.ID); err != nil {
+	if err := startScenario(t, eng, repo, scn.ID); err != nil {
 		t.Fatalf("StartScenario failed: %v", err)
 	}
 
@@ -1543,7 +1676,7 @@ func TestIntegration_RegisterCleanupSurfacesUnregisterFailure(t *testing.T) {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
-	if err := eng.StartScenario(scn.ID); err != nil {
+	if err := startScenario(t, eng, repo, scn.ID); err != nil {
 		t.Fatalf("StartScenario failed: %v", err)
 	}
 
@@ -1633,7 +1766,7 @@ func TestIntegration_V1_0_Compatibility(t *testing.T) {
 	}
 
 	// 시나리오 시작 (파싱 및 실행 검증)
-	if err := eng.StartScenario(scn.ID); err != nil {
+	if err := startScenario(t, eng, repo, scn.ID); err != nil {
 		t.Fatalf("StartScenario failed (v1.0 format should execute): %v", err)
 	}
 

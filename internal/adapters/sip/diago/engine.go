@@ -12,7 +12,6 @@ import (
 
 	"github.com/emiago/sipgo/sip"
 	"teleflow/internal/adapters/sip/diago/txpool"
-	"teleflow/internal/core/execution/compiler"
 	"teleflow/internal/core/execution/ports"
 	"teleflow/internal/pkg/eventhandler"
 )
@@ -20,7 +19,6 @@ import (
 // Engine는 시나리오 실행 엔진
 type Engine struct {
 	ctx            context.Context
-	repo           ports.ScenarioRepository
 	emitter        EventEmitter
 	im             *InstanceManager
 	executor       *Executor
@@ -128,9 +126,8 @@ func (t *poolCallTx) Close() error {
 }
 
 // NewEngine는 새로운 Engine을 생성한다
-func NewEngine(repo ports.ScenarioRepository) *Engine {
+func NewEngine() *Engine {
 	e := &Engine{
-		repo:    repo,
 		emitter: nil, // SetContext에서 자동 설정
 		im:      NewInstanceManager(),
 	}
@@ -173,20 +170,6 @@ func buildInstanceLogLabels(graph *ExecutionGraph) map[string]string {
 	}
 
 	return labels
-}
-
-func (e *Engine) DescribeScenarioLabel(scenarioID string) string {
-	fallback := strings.TrimSpace(scenarioID)
-	if fallback == "" || e.repo == nil {
-		return fallback
-	}
-
-	scn, err := e.repo.LoadScenario(context.Background(), scenarioID)
-	if err != nil {
-		return fallback
-	}
-
-	return preferLogLabel(scn.Name, fallback)
 }
 
 func (e *Engine) parentContext() context.Context {
@@ -271,35 +254,6 @@ func registerKeepAliveInterval(config SipInstanceConfig) time.Duration {
 		return 300 * time.Second
 	}
 	return interval
-}
-
-// StartScenario는 시나리오 실행을 시작한다
-func (e *Engine) StartScenario(scenarioID string) error {
-	parentCtx := e.parentContext()
-	if e.repo == nil {
-		return fmt.Errorf("scenario repository is required")
-	}
-
-	scn, err := e.repo.LoadScenario(parentCtx, scenarioID)
-	if err != nil {
-		return err
-	}
-
-	flowData, err := compiler.FilterRunnableFlowData(scn.FlowData)
-	if err != nil {
-		return err
-	}
-
-	graph, err := compiler.ParseScenario(flowData)
-	if err != nil {
-		return err
-	}
-
-	return e.StartCompiledScenario(parentCtx, ports.CompiledScenario{
-		ID:    scenarioID,
-		Name:  scn.Name,
-		Graph: graph,
-	})
 }
 
 func (e *Engine) StartCompiledScenario(ctx context.Context, scenario ports.CompiledScenario) error {
@@ -577,6 +531,21 @@ func clonePoolChain(node *GraphNode, poolKindOrSourceIdentity string, sourceIden
 
 		copied := *current
 		copied.CallID = callID
+		if current.CommandSpec != nil {
+			commandSpec := *current.CommandSpec
+			commandSpec.CallID = callID
+			if current.CommandSpec.MakeCall != nil {
+				makeCall := *current.CommandSpec.MakeCall
+				makeCall.SourceDN = sourceIdentity
+				commandSpec.MakeCall = &makeCall
+			}
+			copied.CommandSpec = &commandSpec
+		}
+		if current.EventSpec != nil {
+			eventSpec := *current.EventSpec
+			eventSpec.CallID = callID
+			copied.EventSpec = &eventSpec
+		}
 		if current.Data != nil {
 			copied.Data = make(map[string]interface{}, len(current.Data)+1)
 			for key, value := range current.Data {

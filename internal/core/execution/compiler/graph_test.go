@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"teleflow/internal/core/execution/domain"
+	scenariodomain "teleflow/internal/core/scenario/domain"
 )
 
 func TestParseScenarioBuildsTypedCommandAndEventSpecs(t *testing.T) {
@@ -20,9 +21,14 @@ func TestParseScenarioBuildsTypedCommandAndEventSpecs(t *testing.T) {
 		]
 	}`
 
-	graph, err := ParseScenario(flowJSON)
+	flowDefinition, err := scenariodomain.NewFlowDefinition(flowJSON)
 	if err != nil {
-		t.Fatalf("ParseScenario() error = %v", err)
+		t.Fatalf("NewFlowDefinition() error = %v", err)
+	}
+
+	graph, err := ParseFlowDefinition(flowDefinition)
+	if err != nil {
+		t.Fatalf("ParseFlowDefinition() error = %v", err)
 	}
 
 	makeNode := graph.Nodes["make-1"]
@@ -63,5 +69,34 @@ func TestParseScenarioBuildsTypedCommandAndEventSpecs(t *testing.T) {
 	}
 	if incomingNode.EventSpec.Incoming.MatchMode != "caller_number" {
 		t.Fatalf("incoming match mode = %q", incomingNode.EventSpec.Incoming.MatchMode)
+	}
+}
+
+func TestFilterRunnableFlowDefinitionReturnsFlowDefinition(t *testing.T) {
+	flowDefinition, err := scenariodomain.NewFlowDefinition(`{
+		"nodes": [
+			{"id":"phone-1","type":"phone","data":{"dn":"1001"}},
+			{"id":"make-1","type":"command","data":{"command":"MakeCall","number":"1002"}},
+			{"id":"orphan","type":"command","data":{"command":"Release"}}
+		],
+		"edges": [
+			{"id":"edge-1","source":"phone-1","target":"make-1","sourceHandle":"","data":{}}
+		]
+	}`)
+	if err != nil {
+		t.Fatalf("NewFlowDefinition() error = %v", err)
+	}
+
+	filtered, err := FilterRunnableFlowDefinition(flowDefinition)
+	if err != nil {
+		t.Fatalf("FilterRunnableFlowDefinition() error = %v", err)
+	}
+
+	graph, err := ParseFlowDefinition(filtered)
+	if err != nil {
+		t.Fatalf("ParseFlowDefinition() error = %v", err)
+	}
+	if _, exists := graph.Nodes["orphan"]; exists {
+		t.Fatal("unreachable orphan node should be filtered")
 	}
 }

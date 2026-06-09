@@ -2,8 +2,8 @@ package execution
 
 import (
 	"context"
-	"log/slog"
 	"testing"
+	"time"
 
 	executiondomain "teleflow/internal/core/execution/domain"
 	scenariodomain "teleflow/internal/core/scenario/domain"
@@ -24,12 +24,6 @@ func (r *fakeScenarioRepository) LoadScenario(context.Context, string) (*scenari
 type fakeCompiledRunner struct {
 	started *CompiledScenario
 }
-
-func (r *fakeCompiledRunner) SetContext(context.Context) {}
-
-func (r *fakeCompiledRunner) SetEventEmitter(EventEmitter) {}
-
-func (r *fakeCompiledRunner) SetLoggerFactory(func(context.Context, string) *slog.Logger) {}
 
 func (r *fakeCompiledRunner) StartCompiledScenario(_ context.Context, scenario CompiledScenario) error {
 	copied := scenario
@@ -54,15 +48,17 @@ func TestServiceStartScenarioLoadsAndStartsCompiledScenario(t *testing.T) {
 	}`
 	repo := &fakeScenarioRepository{
 		scenario: &scenariodomain.Scenario{
-			ID:       "scenario-1",
-			Name:     "Outbound smoke",
-			FlowData: flowData,
+			ID:        "scenario-1",
+			ProjectID: "project-a",
+			Name:      "Outbound smoke",
+			FlowData:  flowData,
+			UpdatedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
 		},
 	}
 	runner := &fakeCompiledRunner{}
 	service := NewService(repo, runner)
 
-	if err := service.StartScenario("scenario-1"); err != nil {
+	if err := service.StartScenario(context.Background(), "scenario-1"); err != nil {
 		t.Fatalf("StartScenario() error = %v", err)
 	}
 
@@ -71,6 +67,12 @@ func TestServiceStartScenarioLoadsAndStartsCompiledScenario(t *testing.T) {
 	}
 	if runner.started.ID != "scenario-1" || runner.started.Name != "Outbound smoke" {
 		t.Fatalf("compiled scenario metadata = %#v", runner.started)
+	}
+	if runner.started.ProjectID != "project-a" {
+		t.Fatalf("compiled scenario project ID = %q", runner.started.ProjectID)
+	}
+	if !runner.started.UpdatedAt.Equal(repo.scenario.UpdatedAt) {
+		t.Fatalf("compiled scenario updated at = %v, want %v", runner.started.UpdatedAt, repo.scenario.UpdatedAt)
 	}
 	if runner.started.Graph == nil {
 		t.Fatal("compiled graph is nil")
@@ -87,5 +89,20 @@ func TestServiceStartScenarioLoadsAndStartsCompiledScenario(t *testing.T) {
 	}
 	if makeNode.InstanceID != "phone-1" {
 		t.Fatalf("instance ID = %q, want phone-1", makeNode.InstanceID)
+	}
+}
+
+func TestServiceStartScenarioRejectsInvalidFlowDefinition(t *testing.T) {
+	repo := &fakeScenarioRepository{
+		scenario: &scenariodomain.Scenario{
+			ID:       "scenario-1",
+			Name:     "Broken",
+			FlowData: "{",
+		},
+	}
+	service := NewService(repo, &fakeCompiledRunner{})
+
+	if err := service.StartScenario(context.Background(), "scenario-1"); err == nil {
+		t.Fatal("expected invalid flow definition error")
 	}
 }

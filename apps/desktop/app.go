@@ -14,6 +14,7 @@ import (
 	wailsevents "teleflow/internal/adapters/wails/eventemitter"
 	"teleflow/internal/adapters/wails/logbridge"
 	appexecution "teleflow/internal/app/execution"
+	appscenario "teleflow/internal/app/scenario"
 	"teleflow/internal/app/update"
 	"teleflow/internal/config"
 	"teleflow/internal/version"
@@ -23,6 +24,7 @@ import (
 type App struct {
 	ctx             context.Context
 	execution       *appexecution.Service
+	executionEngine *diago.Engine
 	engineBinding   *binding.EngineBinding
 	scenarioBinding *binding.ScenarioBinding
 	mediaBinding    *binding.MediaBinding
@@ -49,13 +51,16 @@ func NewApp() *App {
 		panic(fmt.Sprintf("failed to initialize update repository: %v", err))
 	}
 	updateService := update.NewService(updateRepo, updatehttp.NewManifestFetcher(nil), version.Version)
+	scenarioService := appscenario.NewService(repo, appscenario.DefaultProjectID)
 
-	executionService := appexecution.NewService(repo, diago.NewEngine(nil))
+	executionEngine := diago.NewEngine()
+	executionService := appexecution.NewService(repo, executionEngine)
 
 	return &App{
 		execution:       executionService,
+		executionEngine: executionEngine,
 		engineBinding:   binding.NewEngineBinding(executionService),
-		scenarioBinding: binding.NewScenarioBinding(repo),
+		scenarioBinding: binding.NewScenarioBinding(scenarioService),
 		mediaBinding:    binding.NewMediaBinding(),
 		updateBinding:   binding.NewUpdateBinding(updateService),
 		scenarioRepo:    repo,
@@ -65,9 +70,9 @@ func NewApp() *App {
 
 func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	a.ctx = ctx
-	a.execution.SetContext(ctx)
-	a.execution.SetEventEmitter(wailsevents.New(ctx))
-	a.execution.SetLoggerFactory(logbridge.NewSlogLogger)
+	a.executionEngine.SetContext(ctx)
+	a.executionEngine.SetEventEmitter(wailsevents.New(ctx))
+	a.executionEngine.SetLoggerFactory(logbridge.NewSlogLogger)
 	return nil
 }
 

@@ -559,7 +559,7 @@ func TestParseScenario_StartPoolPreservesUnequalWidthStartDNForOverlap(t *testin
 
 func TestExecuteStartPoolCancelsOnFirstWorkerError(t *testing.T) {
 	emitter := &TestEventEmitter{}
-	eng := NewEngine(nil)
+	eng := NewEngine()
 	eng.SetEventEmitter(emitter)
 	eng.executor = NewExecutor(eng, eng.im)
 
@@ -602,7 +602,7 @@ func TestExecuteStartPoolCancelsOnFirstWorkerError(t *testing.T) {
 }
 
 func TestWaitForPoolCallSlotReleasedBlocksUntilDialogDeleted(t *testing.T) {
-	eng := NewEngine(nil)
+	eng := NewEngine()
 	eng.executor = NewExecutor(eng, eng.im)
 
 	const instanceID = "pool-a"

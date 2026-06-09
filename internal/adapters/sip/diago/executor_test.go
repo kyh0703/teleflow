@@ -412,7 +412,7 @@ func newTestExecutor(t *testing.T) (*Executor, *TestEventEmitter) {
 	}
 	t.Cleanup(func() { repo.Close() })
 
-	eng := NewEngine(repo)
+	eng := NewEngine()
 	te := &TestEventEmitter{}
 	eng.SetEventEmitter(te)
 
@@ -1570,7 +1570,7 @@ func TestWithSIPMessage_Note(t *testing.T) {
 	opt := WithSIPMessage("sent", "INVITE", 200, "", "", "", "sendonly")
 	payload := &ActionLogEvent{}
 	opt(payload)
-	data := payload.Map()
+	data := testActionLogPayload(payload)
 
 	sipMsg, ok := data["sipMessage"].(map[string]interface{})
 	if !ok {
@@ -1592,7 +1592,7 @@ func TestWithSIPMessage_NoNote(t *testing.T) {
 	opt := WithSIPMessage("sent", "INVITE", 200, "", "", "")
 	payload := &ActionLogEvent{}
 	opt(payload)
-	data := payload.Map()
+	data := testActionLogPayload(payload)
 
 	sipMsg, ok := data["sipMessage"].(map[string]interface{})
 	if !ok {
@@ -1610,7 +1610,7 @@ func TestWithSIPMessage_EmptyNote(t *testing.T) {
 	opt := WithSIPMessage("sent", "INVITE", 200, "", "", "", "")
 	payload := &ActionLogEvent{}
 	opt(payload)
-	data := payload.Map()
+	data := testActionLogPayload(payload)
 
 	sipMsg, ok := data["sipMessage"].(map[string]interface{})
 	if !ok {
@@ -1637,7 +1637,7 @@ func TestWithSIPTraceMessage_Request(t *testing.T) {
 	payload := &ActionLogEvent{}
 	raw := "INVITE sip:4603@pbx.example.com SIP/2.0\r\nCall-ID: sip-call-1\r\n\r\n"
 	WithSIPTraceMessage("sent", req, raw)(payload)
-	data := payload.Map()
+	data := testActionLogPayload(payload)
 
 	sipMsg, ok := data["sipMessage"].(map[string]interface{})
 	if !ok {
@@ -1682,7 +1682,7 @@ func TestWithSIPTraceMessage_Response(t *testing.T) {
 	payload := &ActionLogEvent{}
 	raw := "SIP/2.0 100 Trying\r\nCall-ID: sip-call-2\r\n\r\n"
 	WithSIPTraceMessage("received", res, raw)(payload)
-	data := payload.Map()
+	data := testActionLogPayload(payload)
 
 	sipMsg, ok := data["sipMessage"].(map[string]interface{})
 	if !ok {
@@ -1713,7 +1713,7 @@ func TestWithCallID(t *testing.T) {
 	opt := WithCallID("primary")
 	payload := &ActionLogEvent{}
 	opt(payload)
-	data := payload.Map()
+	data := testActionLogPayload(payload)
 
 	callID, ok := data["callId"].(string)
 	if !ok {

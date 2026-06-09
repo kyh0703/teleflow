@@ -2,6 +2,7 @@ package ports
 
 import (
 	"context"
+	"time"
 
 	executiondomain "teleflow/internal/core/execution/domain"
 	"teleflow/internal/core/scenario/domain"
@@ -14,7 +15,9 @@ type ScenarioRepository interface {
 
 // CompiledScenario is the executable scenario contract passed into a runtime adapter.
 type CompiledScenario struct {
-	ID    string
-	Name  string
-	Graph *executiondomain.ExecutionGraph
+	ID        string
+	ProjectID string
+	Name      string
+	UpdatedAt time.Time
+	Graph     *executiondomain.ExecutionGraph
 }

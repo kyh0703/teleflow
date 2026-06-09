@@ -574,7 +574,7 @@ func TestStartScenario_RegisterOnlyWaitsUntilStopped(t *testing.T) {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
-	if err := eng.StartScenario(scn.ID); err != nil {
+	if err := startScenario(t, eng, repo, scn.ID); err != nil {
 		t.Fatalf("StartScenario failed: %v", err)
 	}
 
@@ -682,7 +682,7 @@ func TestStartScenario_RegisterOnlyCanRestartAfterStop(t *testing.T) {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
-	if err := eng.StartScenario(scn.ID); err != nil {
+	if err := startScenario(t, eng, repo, scn.ID); err != nil {
 		t.Fatalf("first StartScenario failed: %v", err)
 	}
 	if !waitForEvent(t, te, EventStarted, 2*time.Second) {
@@ -707,7 +707,7 @@ func TestStartScenario_RegisterOnlyCanRestartAfterStop(t *testing.T) {
 		t.Fatal("engine should be idle before restart")
 	}
 
-	if err := eng.StartScenario(scn.ID); err != nil {
+	if err := startScenario(t, eng, repo, scn.ID); err != nil {
 		t.Fatalf("second StartScenario failed: %v", err)
 	}
 
@@ -788,7 +788,7 @@ func TestStartScenario_NaturalCompletionUnregistersBeforeExecutionContextCancel(
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
-	if err := eng.StartScenario(scn.ID); err != nil {
+	if err := startScenario(t, eng, repo, scn.ID); err != nil {
 		t.Fatalf("StartScenario failed: %v", err)
 	}
 
@@ -855,7 +855,7 @@ func TestStartScenario_RegisterOnlyEmitsInstanceRegisterStates(t *testing.T) {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
-	if err := eng.StartScenario(scn.ID); err != nil {
+	if err := startScenario(t, eng, repo, scn.ID); err != nil {
 		t.Fatalf("StartScenario failed: %v", err)
 	}
 	t.Cleanup(func() {
@@ -877,12 +877,12 @@ func TestStartScenario_RegisterOnlyEmitsInstanceRegisterStates(t *testing.T) {
 	}
 
 	first := events[0].Data
-	if first["instanceId"] != "inst-a" || first["phase"] != instancePhaseRegister || first["newState"] != NodeStateRunning {
+	if first["instanceId"] != "inst-a" || first["phase"] != instancePhaseRegister || first["newState"] != string(NodeStateRunning) {
 		t.Fatalf("unexpected first instance state event: %#v", first)
 	}
 
 	second := events[1].Data
-	if second["instanceId"] != "inst-a" || second["phase"] != instancePhaseRegister || second["newState"] != NodeStateCompleted {
+	if second["instanceId"] != "inst-a" || second["phase"] != instancePhaseRegister || second["newState"] != string(NodeStateCompleted) {
 		t.Fatalf("unexpected second instance state event: %#v", second)
 	}
 }
@@ -924,7 +924,7 @@ func TestStartScenario_RegisterFailureEmitsInstanceFailedState(t *testing.T) {
 		t.Fatalf("SaveScenario failed: %v", err)
 	}
 
-	err = eng.StartScenario(scn.ID)
+	err = startScenario(t, eng, repo, scn.ID)
 	if err == nil {
 		t.Fatal("expected StartScenario to fail")
 	}
@@ -935,7 +935,7 @@ func TestStartScenario_RegisterFailureEmitsInstanceFailedState(t *testing.T) {
 	}
 
 	last := events[len(events)-1].Data
-	if last["instanceId"] != "inst-a" || last["phase"] != instancePhaseRegister || last["newState"] != NodeStateFailed {
+	if last["instanceId"] != "inst-a" || last["phase"] != instancePhaseRegister || last["newState"] != string(NodeStateFailed) {
 		t.Fatalf("unexpected failed instance state event: %#v", last)
 	}
 }

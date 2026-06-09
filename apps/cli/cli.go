@@ -14,6 +14,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"teleflow/internal/adapters/execution/eventpayload"
 	"teleflow/internal/adapters/sip/diago"
 	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
 	appexecution "teleflow/internal/app/execution"
@@ -46,7 +47,7 @@ type scenarioRepository interface {
 }
 
 type scenarioRunner interface {
-	SetEventEmitter(appexecution.EventEmitter)
+	SetEventEmitter(executionports.EventEmitter)
 	StartScenario(scenarioID string) error
 	StopScenario() error
 }
@@ -68,9 +69,38 @@ func newCLI(out, errOut io.Writer) *cli {
 			return scenariosqlite.NewRepository(dbPath)
 		},
 		newRunner: func(repo executionports.ScenarioRepository) scenarioRunner {
-			return appexecution.NewService(repo, diago.NewEngine(nil))
+			return newExecutionRunner(repo)
 		},
 	}
+}
+
+type eventRuntime interface {
+	SetEventEmitter(executionports.EventEmitter)
+}
+
+type executionRunner struct {
+	service *appexecution.Service
+	runtime eventRuntime
+}
+
+func newExecutionRunner(repo executionports.ScenarioRepository) *executionRunner {
+	runtime := diago.NewEngine()
+	return &executionRunner{
+		service: appexecution.NewService(repo, runtime),
+		runtime: runtime,
+	}
+}
+
+func (r *executionRunner) SetEventEmitter(emitter executionports.EventEmitter) {
+	r.runtime.SetEventEmitter(emitter)
+}
+
+func (r *executionRunner) StartScenario(scenarioID string) error {
+	return r.service.StartScenario(context.Background(), scenarioID)
+}
+
+func (r *executionRunner) StopScenario() error {
+	return r.service.StopScenario()
 }
 
 func (c *cli) execute(args []string) int {
@@ -306,10 +336,11 @@ func newRunEmitter(out io.Writer, jsonOutput bool) *runEmitter {
 	}
 }
 
-func (e *runEmitter) Emit(eventName string, data map[string]interface{}) {
+func (e *runEmitter) Emit(event executionports.Event) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
+	eventName, data := eventpayload.Payload(event)
 	if e.jsonOutput {
 		_ = json.NewEncoder(e.out).Encode(map[string]interface{}{
 			"event": eventName,

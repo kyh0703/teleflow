@@ -12,6 +12,7 @@ import (
 
 	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
 	appexecution "teleflow/internal/app/execution"
+	executionports "teleflow/internal/core/execution/ports"
 	scenariodomain "teleflow/internal/core/scenario/domain"
 )
 
@@ -211,12 +212,12 @@ func TestRunTimeoutMapsToExit124AndStops(t *testing.T) {
 
 type fakeRunner struct {
 	mu      sync.Mutex
-	emitter appexecution.EventEmitter
+	emitter executionports.EventEmitter
 	stops   int
 	start   func(*fakeRunner, string) error
 }
 
-func (r *fakeRunner) SetEventEmitter(emitter appexecution.EventEmitter) {
+func (r *fakeRunner) SetEventEmitter(emitter executionports.EventEmitter) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.emitter = emitter
@@ -242,7 +243,29 @@ func (r *fakeRunner) emit(eventName string, data map[string]interface{}) {
 	emitter := r.emitter
 	r.mu.Unlock()
 	if emitter != nil {
-		emitter.Emit(eventName, data)
+		emitter.Emit(fakeEvent(eventName, data))
+	}
+}
+
+func fakeEvent(eventName string, data map[string]interface{}) executionports.Event {
+	switch eventName {
+	case appexecution.EventStarted:
+		scenarioID, _ := data["scenarioId"].(string)
+		return executionports.ScenarioLifecycleEvent{Event: executionports.EventStarted, ScenarioID: scenarioID}
+	case appexecution.EventCompleted:
+		scenarioID, _ := data["scenarioId"].(string)
+		return executionports.ScenarioLifecycleEvent{Event: executionports.EventCompleted, ScenarioID: scenarioID}
+	case appexecution.EventFailed:
+		errMsg, _ := data["error"].(string)
+		return executionports.ScenarioLifecycleEvent{Event: executionports.EventFailed, Error: errMsg}
+	case appexecution.EventStopped:
+		return executionports.ScenarioLifecycleEvent{Event: executionports.EventStopped}
+	case appexecution.EventActionLog:
+		level, _ := data["level"].(string)
+		message, _ := data["message"].(string)
+		return executionports.ActionLogEvent{Level: level, Message: message}
+	default:
+		return executionports.ScenarioLifecycleEvent{Event: executionports.EventName(eventName)}
 	}
 }
 
