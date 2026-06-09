@@ -395,7 +395,7 @@ export function ScenarioTree() {
                     <div className="flex items-center gap-1.5">
                       {isActive ? (
                         <span
-                          className="flex h-3 w-3 flex-shrink-0 items-center justify-center text-[var(--accent-text)]"
+                          className="flex h-3 w-3 shrink-0 items-center justify-center text-[var(--accent-text)]"
                           aria-label={copy.currentScenario}
                           title={copy.currentScenario}
                         >
@@ -483,14 +483,14 @@ function cnScenarioHeaderActionButton(isActive: boolean) {
 
 function cnScenarioSaveStatusDot(saveStatus: ScenarioSaveStatus) {
   if (saveStatus === 'modified') {
-    return 'h-1.5 w-1.5 flex-shrink-0 rounded-full bg-destructive';
+    return 'h-1.5 w-1.5 shrink-0 rounded-full bg-destructive';
   }
 
   if (saveStatus === 'saving') {
-    return 'h-1.5 w-1.5 flex-shrink-0 rounded-full bg-[#6e6e73] animate-pulse';
+    return 'h-1.5 w-1.5 shrink-0 rounded-full bg-[#6e6e73] animate-pulse';
   }
 
-  return 'h-1.5 w-1.5 flex-shrink-0 rounded-full bg-primary';
+  return 'h-1.5 w-1.5 shrink-0 rounded-full bg-primary';
 }
 
 function getScenarioSaveStatusLabel(

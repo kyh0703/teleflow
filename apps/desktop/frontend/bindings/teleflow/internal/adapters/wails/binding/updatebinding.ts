@@ -8,6 +8,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as update$0 from "../../../app/update/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as domain$0 from "../../../core/update/domain/models.js";
 
 export function CheckForUpdates(): $CancellablePromise<update$0.State | null> {
     return $Call.ByID(4107980022).then(($result: any) => {
@@ -32,5 +35,5 @@ export function SaveManifestURL(manifestURL: string): $CancellablePromise<update
 }
 
 // Private type creation functions
-const $$createType0 = update$0.State.createFrom;
+const $$createType0 = domain$0.State.createFrom;
 const $$createType1 = $Create.Nullable($$createType0);
