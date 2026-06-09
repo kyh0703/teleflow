@@ -1,4 +1,4 @@
-version: '3'
+version: "3"
 
 vars:
   DESKTOP_APP_NAME: TeleFlow
@@ -8,7 +8,7 @@ vars:
   DESKTOP_FRONTEND_DIR: apps/desktop/frontend
   DESKTOP_CONFIG: apps/desktop/build/config.yml
   CLI_DIR: apps/cli
-  VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
+  VITE_PORT: "{{.WAILS_VITE_PORT | default 9245}}"
   APP_VERSION:
     sh: tr -d '[:space:]' < VERSION
   GO_LDFLAGS: -X teleflow/internal/version.Version={{.APP_VERSION}}
@@ -66,14 +66,14 @@ tasks:
     summary: Runs the local SIP server Docker Compose stack.
     dir: tools/local-sip-server
     cmds:
-      - docker-compose -f compose.yml up -d --build
+      - docker compose -f compose.yml up -d --build
 
   dev:sip:down:
     desc: Stops the local SIP server Docker Compose stack.
     summary: Stops the local SIP server Docker Compose stack.
     dir: tools/local-sip-server
     cmds:
-      - docker-compose -f compose.yml down
+      - docker compose -f compose.yml down
 
   linux:build:
     desc: Builds the Linux desktop application.
