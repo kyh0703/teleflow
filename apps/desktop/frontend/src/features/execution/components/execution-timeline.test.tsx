@@ -852,6 +852,125 @@ describe('ExecutionTimeline', () => {
     expect(detailText).not.toContain('INVITE');
   });
 
+  it('switches from an auto-selected register group to a call group when the call starts later', () => {
+    const { actions } = useExecutionStore.getState();
+
+    act(() => {
+      actions.addActionLog({
+        timestamp: 100,
+        nodeId: '',
+        instanceId: 'inst-1001',
+        instanceLabel: '1001',
+        message: 'SIP sent REGISTER',
+        level: 'info',
+        source: 'sip',
+        sipMessage: {
+          direction: 'sent',
+          messageType: 'request',
+          method: 'REGISTER',
+          callId: 'register-1001',
+          from: '1001',
+        },
+      });
+      actions.addActionLog({
+        timestamp: 101,
+        nodeId: '',
+        instanceId: 'inst-1001',
+        instanceLabel: '1001',
+        message: 'SIP received 200 OK',
+        level: 'info',
+        source: 'sip',
+        sipMessage: {
+          direction: 'received',
+          messageType: 'response',
+          method: 'REGISTER',
+          responseCode: 200,
+          reasonPhrase: 'OK',
+          callId: 'register-1001',
+          from: '1001',
+        },
+      });
+    });
+
+    render(<ExecutionTimeline />);
+
+    expect(screen.getByTestId('timeline-detail').textContent || '').toContain('REGISTER');
+
+    act(() => {
+      actions.addActionLog({
+        timestamp: 200,
+        nodeId: 'cmd-make',
+        instanceId: 'trunk-a',
+        instanceLabel: 'Trunk',
+        message: 'SIP sent INVITE',
+        level: 'info',
+        source: 'sip',
+        sipMessage: {
+          direction: 'sent',
+          messageType: 'request',
+          method: 'INVITE',
+          callId: 'call-1',
+          from: 'Trunk',
+          to: '1001',
+        },
+      });
+    });
+
+    const detailText = screen.getByTestId('timeline-detail').textContent || '';
+    expect(detailText).toContain('INVITE');
+    expect(detailText).not.toContain('REGISTER');
+  });
+
+  it('keeps an explicitly selected register group when the call starts later', () => {
+    const { actions } = useExecutionStore.getState();
+
+    act(() => {
+      actions.addActionLog({
+        timestamp: 100,
+        nodeId: '',
+        instanceId: 'inst-1001',
+        instanceLabel: '1001',
+        message: 'SIP sent REGISTER',
+        level: 'info',
+        source: 'sip',
+        sipMessage: {
+          direction: 'sent',
+          messageType: 'request',
+          method: 'REGISTER',
+          callId: 'register-1001',
+          from: '1001',
+        },
+      });
+    });
+
+    render(<ExecutionTimeline />);
+    fireEvent.click(screen.getByRole('button', { name: /1001 Register/i }));
+
+    act(() => {
+      actions.addActionLog({
+        timestamp: 200,
+        nodeId: 'cmd-make',
+        instanceId: 'trunk-a',
+        instanceLabel: 'Trunk',
+        message: 'SIP sent INVITE',
+        level: 'info',
+        source: 'sip',
+        sipMessage: {
+          direction: 'sent',
+          messageType: 'request',
+          method: 'INVITE',
+          callId: 'call-1',
+          from: 'Trunk',
+          to: '1001',
+        },
+      });
+    });
+
+    const detailText = screen.getByTestId('timeline-detail').textContent || '';
+    expect(detailText).toContain('REGISTER');
+    expect(detailText).not.toContain('INVITE');
+  });
+
   it('defaults to the latest call when cleanup register traces arrive after the call', () => {
     const callMessages = [
       {
