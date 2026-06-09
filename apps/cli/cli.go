@@ -68,7 +68,7 @@ func newCLI(out, errOut io.Writer) *cli {
 			return scenariosqlite.NewRepository(dbPath)
 		},
 		newRunner: func(repo executionports.ScenarioRepository) scenarioRunner {
-			return appexecution.NewService(diago.NewEngine(repo))
+			return appexecution.NewService(repo, diago.NewEngine(nil))
 		},
 	}
 }

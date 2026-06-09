@@ -5,13 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
-	"sync"
 	"time"
-	"unsafe"
 
 	"github.com/emiago/diago"
 	"github.com/emiago/diago/media/sdp"
@@ -20,10 +16,6 @@ import (
 
 	"teleflow/internal/pkg/eventhandler"
 )
-
-func sessionKey(instanceID, callID string) string {
-	return instanceID + ":" + callID
-}
 
 const answerResponseDelay = 250 * time.Millisecond
 
@@ -181,162 +173,6 @@ func WithInboundInviteSIPMessage(session *diago.DialogServerSession) ActionLogOp
 	}
 }
 
-type inboundAnswerExecutor interface {
-	answerWithRemoteOffer(opts diago.AnswerOptions) error
-	answerWithoutRemoteOffer(opts diago.AnswerOptions) error
-}
-
-type dialogServerSessionAnswerExecutor struct {
-	session *diago.DialogServerSession
-}
-
-func (e dialogServerSessionAnswerExecutor) answerWithRemoteOffer(opts diago.AnswerOptions) error {
-	return e.session.AnswerOptions(opts)
-}
-
-func (e dialogServerSessionAnswerExecutor) answerWithoutRemoteOffer(opts diago.AnswerOptions) error {
-	applyDialogServerSessionAnswerCallbacks(e.session, opts)
-	return e.session.AnswerLate()
-}
-
-func executeInboundAnswer(executor inboundAnswerExecutor, hasRemoteOffer bool, opts diago.AnswerOptions) error {
-	if hasRemoteOffer {
-		return executor.answerWithRemoteOffer(opts)
-	}
-	return executor.answerWithoutRemoteOffer(opts)
-}
-
-// diago v0.27.0 exposes AnswerLate without callback options, so late-offer answers
-// need a minimal callback install step to preserve existing re-INVITE/REFER handling.
-func applyDialogServerSessionAnswerCallbacks(session *diago.DialogServerSession, opts diago.AnswerOptions) {
-	if session == nil {
-		return
-	}
-
-	sessionValue := reflect.ValueOf(session)
-	if sessionValue.Kind() != reflect.Pointer || sessionValue.IsNil() {
-		return
-	}
-
-	sessionElem := sessionValue.Elem()
-	if !sessionElem.IsValid() {
-		return
-	}
-
-	dialogMediaField := sessionElem.FieldByName("DialogMedia")
-	if dialogMediaField.IsValid() {
-		setUnsafeFuncField(dialogMediaField.FieldByName("onMediaUpdate"), opts.OnMediaUpdate)
-	}
-	setUnsafeFuncField(sessionElem.FieldByName("onReferDialog"), opts.OnRefer)
-}
-
-func setUnsafeFuncField(field reflect.Value, fn any) {
-	if !field.IsValid() || field.Kind() != reflect.Func || !field.CanAddr() {
-		return
-	}
-
-	value := reflect.Zero(field.Type())
-	if fn != nil {
-		fnValue := reflect.ValueOf(fn)
-		if !fnValue.Type().AssignableTo(field.Type()) {
-			return
-		}
-		value = fnValue
-	}
-
-	reflect.NewAt(field.Type(), unsafe.Pointer(field.UnsafeAddr())).Elem().Set(value)
-}
-
-// SessionStore는 활성 SIP 세션을 thread-safe하게 관리한다
-type SessionStore struct {
-	mu              sync.RWMutex
-	dialogs         map[string]diago.DialogSession  // "{instanceID}:{callID}" -> dialog session
-	sipCallMappings map[string]string               // "{instanceID}:{callID}" -> SIP Call-ID
-	dispatchers     map[string]eventhandler.Subject // "{sipCallID}" -> dispatcher
-}
-
-// NewSessionStore는 새로운 SessionStore를 생성한다
-func NewSessionStore() *SessionStore {
-	return &SessionStore{
-		dialogs:         make(map[string]diago.DialogSession),
-		sipCallMappings: make(map[string]string),
-		dispatchers:     make(map[string]eventhandler.Subject),
-	}
-}
-
-func dialogSIPCallID(dialog diago.DialogSession) string {
-	if dialog == nil || dialog.DialogSIP() == nil {
-		return ""
-	}
-
-	dialogSIP := dialog.DialogSIP()
-	if dialogSIP.InviteRequest != nil {
-		if callID := dialogSIP.InviteRequest.CallID(); callID != nil && callID.Value() != "" {
-			return callID.Value()
-		}
-	}
-	if dialogSIP.InviteResponse != nil {
-		if callID := dialogSIP.InviteResponse.CallID(); callID != nil && callID.Value() != "" {
-			return callID.Value()
-		}
-	}
-	return ""
-}
-
-func (ss *SessionStore) ensureDispatcherLocked(sipCallID string) eventhandler.Subject {
-	dispatcher, exists := ss.dispatchers[sipCallID]
-	if !exists {
-		dispatcher = eventhandler.NewDispatcher(sipCallID)
-		ss.dispatchers[sipCallID] = dispatcher
-	}
-	return dispatcher
-}
-
-// StoreDialog는 dialog session을 저장한다
-func (ss *SessionStore) StoreDialog(instanceID, callID string, dialog diago.DialogSession) {
-	ss.mu.Lock()
-	defer ss.mu.Unlock()
-
-	key := sessionKey(instanceID, callID)
-	ss.dialogs[key] = dialog
-	if sipCallID := dialogSIPCallID(dialog); sipCallID != "" {
-		ss.sipCallMappings[key] = sipCallID
-		ss.ensureDispatcherLocked(sipCallID)
-	}
-}
-
-// GetDialog는 dialog session을 조회한다
-func (ss *SessionStore) GetDialog(instanceID, callID string) (diago.DialogSession, bool) {
-	ss.mu.RLock()
-	defer ss.mu.RUnlock()
-	dialog, exists := ss.dialogs[sessionKey(instanceID, callID)]
-	return dialog, exists
-}
-
-// DeleteDialog는 dialog session을 제거한다
-func (ss *SessionStore) DeleteDialog(instanceID, callID string) {
-	ss.mu.Lock()
-	defer ss.mu.Unlock()
-	key := sessionKey(instanceID, callID)
-	delete(ss.dialogs, key)
-	if sipCallID, exists := ss.sipCallMappings[key]; exists {
-		delete(ss.sipCallMappings, key)
-		if dispatcher, ok := ss.dispatchers[sipCallID]; ok && dispatcher.ListenerCount() == 0 {
-			delete(ss.dispatchers, sipCallID)
-		}
-	}
-}
-
-// HangupAll은 모든 활성 dialog의 Hangup을 호출한다
-func (ss *SessionStore) HangupAll(ctx context.Context) {
-	hangupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-
-	for _, dialog := range ss.snapshotDialogs() {
-		_ = dialog.Hangup(hangupCtx)
-	}
-}
-
 func callIDOrDefault(node *GraphNode) string {
 	if node.CallID == "" {
 		return defaultCallID
@@ -357,119 +193,6 @@ func (ex *Executor) emitNodeActionLog(node *GraphNode, instanceID, message, leve
 		mergedOpts = append(mergedOpts, WithSIPMessageCallID(sipCallID))
 	}
 	ex.engine.emitActionLog(node.ID, instanceID, message, level, mergedOpts...)
-}
-
-// CloseAll은 모든 dialog의 Close를 호출한다
-func (ss *SessionStore) CloseAll() {
-	for _, dialog := range ss.snapshotDialogs() {
-		_ = dialog.Close()
-	}
-}
-
-func (ss *SessionStore) snapshotDialogs() []diago.DialogSession {
-	ss.mu.RLock()
-	defer ss.mu.RUnlock()
-
-	dialogs := make([]diago.DialogSession, 0, len(ss.dialogs))
-	for _, dialog := range ss.dialogs {
-		dialogs = append(dialogs, dialog)
-	}
-	return dialogs
-}
-
-func (ss *SessionStore) GetSIPCallID(instanceID, callID string) (string, bool) {
-	ss.mu.RLock()
-	defer ss.mu.RUnlock()
-
-	sipCallID, exists := ss.sipCallMappings[sessionKey(instanceID, callID)]
-	return sipCallID, exists
-}
-
-func (ss *SessionStore) GetLogicalCallIDBySIPCallID(instanceID, sipCallID string) (string, bool) {
-	ss.mu.RLock()
-	defer ss.mu.RUnlock()
-
-	prefix := instanceID + ":"
-	for key, mappedSIPCallID := range ss.sipCallMappings {
-		if mappedSIPCallID != sipCallID || !strings.HasPrefix(key, prefix) {
-			continue
-		}
-		return strings.TrimPrefix(key, prefix), true
-	}
-	return "", false
-}
-
-func (ss *SessionStore) emitSIPEventBySIPCallID(sipCallID, instanceID string, eventType eventhandler.SIPEventType, logicalCallID string, statusCode int) {
-	if sipCallID == "" {
-		return
-	}
-
-	ss.mu.Lock()
-	dispatcher := ss.ensureDispatcherLocked(sipCallID)
-	ss.mu.Unlock()
-
-	dispatcher.Notify(eventhandler.Event{
-		Type:          eventType,
-		SIPCallID:     sipCallID,
-		InstanceID:    instanceID,
-		LogicalCallID: logicalCallID,
-		StatusCode:    statusCode,
-	})
-}
-
-// emitSIPEvent는 logical call ID에 매핑된 SIP Call-ID dispatcher로 이벤트를 보낸다.
-func (ss *SessionStore) emitSIPEvent(instanceID, eventType, callID string) {
-	sipCallID, exists := ss.GetSIPCallID(instanceID, callID)
-	if !exists {
-		return
-	}
-	ss.emitSIPEventBySIPCallID(sipCallID, instanceID, eventhandler.SIPEventType(eventType), callID, 0)
-}
-
-func (ss *SessionStore) EmitSIPEvent(instanceID string, eventType eventhandler.SIPEventType, callID string) {
-	sipCallID, exists := ss.GetSIPCallID(instanceID, callID)
-	if !exists {
-		return
-	}
-	ss.emitSIPEventBySIPCallID(sipCallID, instanceID, eventType, callID, 0)
-}
-
-func (ss *SessionStore) SubscribeSIPEventHandlerBySIPCallID(sipCallID string, listener eventhandler.Listener) error {
-	if sipCallID == "" {
-		return fmt.Errorf("SIP Call-ID is required")
-	}
-
-	ss.mu.Lock()
-	dispatcher := ss.ensureDispatcherLocked(sipCallID)
-	dispatcher.Register(listener)
-	ss.mu.Unlock()
-	return nil
-}
-
-func (ss *SessionStore) SubscribeSIPEventHandler(instanceID, callID string, listener eventhandler.Listener) (string, error) {
-	sipCallID, exists := ss.GetSIPCallID(instanceID, callID)
-	if !exists || sipCallID == "" {
-		return "", fmt.Errorf("no SIP Call-ID for instance %s (callID: %s)", instanceID, callID)
-	}
-	if err := ss.SubscribeSIPEventHandlerBySIPCallID(sipCallID, listener); err != nil {
-		return "", err
-	}
-	return sipCallID, nil
-}
-
-func (ss *SessionStore) UnsubscribeSIPEventHandler(sipCallID string, listener eventhandler.Listener) {
-	ss.mu.Lock()
-	defer ss.mu.Unlock()
-
-	dispatcher, exists := ss.dispatchers[sipCallID]
-	if !exists {
-		return
-	}
-
-	dispatcher.Deregister(listener)
-	if dispatcher.ListenerCount() == 0 {
-		delete(ss.dispatchers, sipCallID)
-	}
 }
 
 // Executor는 시나리오 그래프의 노드를 실행한다
@@ -570,7 +293,8 @@ func (ex *Executor) executeNode(ctx context.Context, instanceID string, node *Gr
 
 // executeCommand는 Command 노드를 실행한다
 func (ex *Executor) executeCommand(ctx context.Context, instanceID string, node *GraphNode) error {
-	switch node.Command {
+	command := node.CommandName()
+	switch command {
 	case string(SIPCommandMakeCall):
 		return ex.executeMakeCall(ctx, instanceID, node)
 	case string(SIPCommandAnswer):
@@ -594,56 +318,8 @@ func (ex *Executor) executeCommand(ctx context.Context, instanceID string, node 
 	case string(SIPCommandMuteTransfer):
 		return ex.executeMuteTransfer(ctx, instanceID, node)
 	default:
-		return fmt.Errorf("unknown command: %s", node.Command)
+		return fmt.Errorf("unknown command: %s", command)
 	}
-}
-
-func ensureAudioFileExists(filePath string) error {
-	if strings.TrimSpace(filePath) == "" {
-		return fmt.Errorf("audio file path is empty")
-	}
-
-	if _, err := os.Stat(filePath); err != nil {
-		if os.IsNotExist(err) {
-			return fmt.Errorf("audio file not found: %s", filePath)
-		}
-		return fmt.Errorf("cannot access audio file: %w", err)
-	}
-
-	return nil
-}
-
-func playbackMimeType(filePath string) string {
-	if strings.EqualFold(filepath.Ext(filePath), ".pcm") {
-		return "audio/pcm"
-	}
-	return "audio/wav"
-}
-
-func playAudioFile(ctx context.Context, dialog diago.DialogSession, filePath string) (int64, error) {
-	file, err := os.Open(filePath)
-	if err != nil {
-		return 0, fmt.Errorf("failed to open audio file: %w", err)
-	}
-	defer file.Close()
-
-	pb, err := dialog.Media().PlaybackCreate()
-	if err != nil {
-		return 0, fmt.Errorf("PlaybackCreate failed: %w", err)
-	}
-
-	select {
-	case <-ctx.Done():
-		return 0, ctx.Err()
-	default:
-	}
-
-	bytesPlayed, err := pb.Play(file, playbackMimeType(filePath))
-	if err != nil {
-		return 0, fmt.Errorf("Play failed: %w", err)
-	}
-
-	return bytesPlayed, nil
 }
 
 // executeMakeCall은 MakeCall 커맨드를 실행한다
@@ -1124,9 +800,10 @@ func (ex *Executor) executeEvent(ctx context.Context, instanceID string, node *G
 	defer cancel()
 
 	// 액션 로그 발행
-	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Waiting for %s (timeout: %v)", node.Event, timeout), "info")
+	eventName := node.EventName()
+	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Waiting for %s (timeout: %v)", eventName, timeout), "info")
 
-	switch normalizeSIPEventAlias(node.Event) {
+	switch normalizeSIPEventAlias(eventName) {
 	case string(eventhandler.SIPEventIncoming):
 		return ex.executeIncoming(timeoutCtx, instanceID, node, timeout)
 	case string(eventhandler.SIPEventDisconnected):
@@ -1148,7 +825,7 @@ func (ex *Executor) executeEvent(ctx context.Context, instanceID string, node *G
 	case string(eventhandler.SIPEventTransferred):
 		return ex.executeWaitSIPEvent(timeoutCtx, instanceID, node, eventhandler.SIPEventTransferred, timeout)
 	default:
-		return fmt.Errorf("event type %s is not supported", node.Event)
+		return fmt.Errorf("event type %s is not supported", eventName)
 	}
 }
 

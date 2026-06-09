@@ -207,6 +207,7 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 				gnode.ConsultCallID = getStringField(node.Data, "consultCallId", "")
 				timeoutMs := getFloatField(node.Data, "timeout", 10000)
 				gnode.Timeout = time.Duration(timeoutMs) * time.Millisecond
+				gnode.CommandSpec = buildCommandSpec(gnode)
 			} else if node.Type == "event" {
 				gnode.Event = normalizeSIPEventAlias(getStringField(node.Data, "event", ""))
 				if gnode.Event != "" && !slices.Contains(supportedEvents, gnode.Event) {
@@ -216,6 +217,7 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 				gnode.IncomingNumber = incomingNumber
 				timeoutMs := getFloatField(node.Data, "timeout", 10000)
 				gnode.Timeout = time.Duration(timeoutMs) * time.Millisecond
+				gnode.EventSpec = buildEventSpec(gnode, getStringField(node.Data, "matchMode", ""))
 			}
 
 			graph.Nodes[node.ID] = gnode
@@ -508,7 +510,85 @@ func applyTrunkIncomingANIDefaults(graph *ExecutionGraph) {
 		}
 
 		node.IncomingNumber = ani
+		if node.EventSpec != nil && node.EventSpec.Incoming != nil {
+			node.EventSpec.Incoming.Number = ani
+		}
 	}
+}
+
+func buildCommandSpec(node *GraphNode) *domain.CommandSpec {
+	if node == nil || node.Command == "" {
+		return nil
+	}
+
+	spec := &domain.CommandSpec{
+		Name:    domain.SIPCommandType(node.Command),
+		CallID:  node.CallID,
+		Timeout: node.Timeout,
+	}
+
+	switch node.Command {
+	case string(domain.SIPCommandMakeCall):
+		spec.MakeCall = &domain.MakeCallCommand{
+			Number:     node.Number,
+			TargetURI:  node.TargetURI,
+			TargetUser: node.TargetUser,
+			TargetHost: node.TargetHost,
+		}
+	case string(domain.SIPCommandReject):
+		spec.Reject = &domain.RejectCommand{ResponseCode: node.ResponseCode}
+	case string(domain.SIPCommandRinging):
+		spec.Ringing = &domain.RingingCommand{ResponseCode: node.ResponseCode}
+	case string(domain.SIPCommandPlayAudio):
+		spec.PlayAudio = &domain.PlayAudioCommand{FilePath: node.FilePath}
+	case string(domain.SIPCommandSendDTMF):
+		spec.SendDTMF = &domain.SendDTMFCommand{
+			Digits:     node.Digits,
+			Interval:   time.Duration(node.IntervalMs) * time.Millisecond,
+			IntervalMs: node.IntervalMs,
+		}
+	case string(domain.SIPCommandBlindTransfer):
+		spec.BlindTransfer = &domain.BlindTransferCommand{
+			Number:         node.Number,
+			TransferTarget: node.TransferTarget,
+			TargetURI:      node.TargetURI,
+			TargetUser:     node.TargetUser,
+			TargetHost:     node.TargetHost,
+		}
+	case string(domain.SIPCommandMuteTransfer):
+		spec.MuteTransfer = &domain.MuteTransferCommand{
+			PrimaryCallID:  node.PrimaryCallID,
+			ConsultCallID:  node.ConsultCallID,
+			TransferTarget: node.TransferTarget,
+			Number:         node.Number,
+		}
+	}
+
+	return spec
+}
+
+func buildEventSpec(node *GraphNode, matchMode string) *domain.EventSpec {
+	if node == nil || node.Event == "" {
+		return nil
+	}
+
+	spec := &domain.EventSpec{
+		Name:    domain.SIPEventType(node.Event),
+		CallID:  node.CallID,
+		Timeout: node.Timeout,
+	}
+
+	switch node.Event {
+	case string(domain.SIPEventIncoming):
+		spec.Incoming = &domain.IncomingEvent{
+			Number:    node.IncomingNumber,
+			MatchMode: matchMode,
+		}
+	case string(domain.SIPEventDTMFReceived):
+		spec.DTMFReceived = &domain.DTMFReceivedEvent{ExpectedDigit: node.ExpectedDigit}
+	}
+
+	return spec
 }
 
 // getStringField는 map[string]interface{}에서 안전하게 string 값을 추출한다

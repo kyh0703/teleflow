@@ -189,6 +189,13 @@ func (e *Engine) DescribeScenarioLabel(scenarioID string) string {
 	return preferLogLabel(scn.Name, fallback)
 }
 
+func (e *Engine) parentContext() context.Context {
+	if e.ctx != nil {
+		return e.ctx
+	}
+	return context.Background()
+}
+
 func (e *Engine) startInstanceRegistrations(ctx context.Context, instanceID string, chain *InstanceChain) ([]registrationLoop, error) {
 	keepAlive := len(chain.StartNodes) > 0
 	if chain.Pool != nil {
@@ -268,6 +275,45 @@ func registerKeepAliveInterval(config SipInstanceConfig) time.Duration {
 
 // StartScenario는 시나리오 실행을 시작한다
 func (e *Engine) StartScenario(scenarioID string) error {
+	parentCtx := e.parentContext()
+	if e.repo == nil {
+		return fmt.Errorf("scenario repository is required")
+	}
+
+	scn, err := e.repo.LoadScenario(parentCtx, scenarioID)
+	if err != nil {
+		return err
+	}
+
+	flowData, err := compiler.FilterRunnableFlowData(scn.FlowData)
+	if err != nil {
+		return err
+	}
+
+	graph, err := compiler.ParseScenario(flowData)
+	if err != nil {
+		return err
+	}
+
+	return e.StartCompiledScenario(parentCtx, ports.CompiledScenario{
+		ID:    scenarioID,
+		Name:  scn.Name,
+		Graph: graph,
+	})
+}
+
+func (e *Engine) StartCompiledScenario(ctx context.Context, scenario ports.CompiledScenario) error {
+	if ctx == nil {
+		ctx = e.parentContext()
+	}
+	if scenario.Graph == nil {
+		return fmt.Errorf("compiled scenario graph is required")
+	}
+
+	return e.startCompiledScenario(ctx, scenario.ID, scenario.Name, scenario.Graph)
+}
+
+func (e *Engine) startCompiledScenario(parentCtx context.Context, scenarioID, scenarioName string, graph *ExecutionGraph) error {
 	e.mu.Lock()
 	if e.running {
 		e.mu.Unlock()
@@ -275,31 +321,6 @@ func (e *Engine) StartScenario(scenarioID string) error {
 	}
 	e.running = true
 	e.mu.Unlock()
-
-	parentCtx := context.Background()
-	if e.ctx != nil {
-		parentCtx = e.ctx
-	}
-
-	scn, err := e.repo.LoadScenario(parentCtx, scenarioID)
-	if err != nil {
-		e.mu.Lock()
-		e.running = false
-		e.mu.Unlock()
-		return err
-	}
-
-	flowData, err := compiler.FilterRunnableFlowData(scn.FlowData)
-	if err != nil {
-		e.cleanupOnError()
-		return err
-	}
-
-	graph, err := compiler.ParseScenario(flowData)
-	if err != nil {
-		e.cleanupOnError()
-		return err
-	}
 
 	if err := e.im.CreateInstances(graph); err != nil {
 		e.cleanupOnError()
@@ -310,7 +331,7 @@ func (e *Engine) StartScenario(scenarioID string) error {
 
 	e.mu.Lock()
 	e.scenarioID = scenarioID
-	e.scenarioName = preferLogLabel(scn.Name, scenarioID)
+	e.scenarioName = preferLogLabel(scenarioName, scenarioID)
 	e.instanceLabels = buildInstanceLogLabels(graph)
 	e.cancelFunc = cancel
 	e.runDone = make(chan struct{})

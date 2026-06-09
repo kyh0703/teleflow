@@ -50,7 +50,7 @@ func NewApp() *App {
 	}
 	updateService := update.NewService(updateRepo, updatehttp.NewManifestFetcher(nil), version.Version)
 
-	executionService := appexecution.NewService(diago.NewEngine(repo))
+	executionService := appexecution.NewService(repo, diago.NewEngine(nil))
 
 	return &App{
 		execution:       executionService,
