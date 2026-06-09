@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   useExecutionCallMessages,
   useExecutionRegisterMessages,
@@ -21,6 +21,7 @@ export function ExecutionTimeline() {
   const [isAtBottom, setIsAtBottom] = useState(true);
   const [selectedCallId, setSelectedCallId] = useState<string | null>(null);
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
+  const userSelectedGroupRef = useRef(false);
   const useSeparatedStreams = registerMessages.length > 0 || callMessages.length > 0 || sipMessages.length === 0;
   const legacyTimelineGroups = useMemo(
     () => (useSeparatedStreams ? [] : buildLegacyTimelineGroups(sipMessages)),
@@ -47,17 +48,41 @@ export function ExecutionTimeline() {
 
   useEffect(() => {
     if (!timelineGroups.length) {
+      userSelectedGroupRef.current = false;
       setSelectedCallId(null);
       return;
     }
 
     setSelectedCallId((current) => {
-      if (current && timelineGroups.some((group) => group.id === current)) {
-        return current;
+      const currentGroup = current ? timelineGroups.find((group) => group.id === current) : undefined;
+      if (currentGroup) {
+        if (userSelectedGroupRef.current || currentGroup.kind !== 'register') {
+          return current;
+        }
+        return callGroups[0]?.id || current;
+      }
+
+      if (current) {
+        userSelectedGroupRef.current = false;
       }
       return callGroups[0]?.id || timelineGroups[0].id;
     });
   }, [callGroups, timelineGroups]);
+
+  const selectGroup = useCallback((groupId: string) => {
+    userSelectedGroupRef.current = true;
+    setSelectedCallId(groupId);
+  }, []);
+
+  useEffect(() => {
+    if (!selectedCallId) {
+      userSelectedGroupRef.current = false;
+      return;
+    }
+    if (!timelineGroups.some((group) => group.id === selectedCallId)) {
+      userSelectedGroupRef.current = false;
+    }
+  }, [selectedCallId, timelineGroups]);
 
   const selectedGroup = timelineGroups.find((group) => group.id === selectedCallId) || timelineGroups[0] || null;
   const selectedRawRow = useMemo(
@@ -113,7 +138,7 @@ export function ExecutionTimeline() {
           registerGroups={registerGroups}
           callGroups={callGroups}
           selectedGroupId={selectedGroup.id}
-          onSelectGroup={setSelectedCallId}
+          onSelectGroup={selectGroup}
         />
 
         <div className="min-h-0 flex flex-1 flex-col">
