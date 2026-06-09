@@ -1,10 +1,10 @@
 # State
 
-current_version: none
+current_version: v4
 
 ## Current Version
-- active version은 없다.
-- 다음 작업은 `new-version`으로 새 버전을 열고 시작한다.
+- active version은 `v4`다.
+- 현재 작업은 execution timeline이 trunk -> extension 통화의 call SIP 흐름을 register-only처럼 표시하는 문제를 추적한다.
 
 ## Completed Versions
 - v1
@@ -21,3 +21,4 @@ current_version: none
 - `v2`는 docs closeout까지 마무리되어 닫혔다.
 - 2026-03-27에 `v1` active plan을 강제 완료 처리하고 version을 닫았다.
 - `v3`에서 반영된 plan들은 모두 `docs/v3/completed/`로 이동했고, `docs/v3/plans/`는 비웠다.
+- 2026-06-09에 bug fix 작업을 위해 `v4`를 열었다.
