@@ -60,6 +60,14 @@ TeleFlow는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는
 - **Adapters**: `internal/adapters`는 Wails binding/event/logbridge, SQLite repository, SIP diago runtime 등 core port를 구현하거나 외부 framework와 연결하는 코드를 담는다. `in/out` 디렉터리는 강제하지 않고 기술명으로 구분한다.
 - **App Capabilities**: `internal/app`은 TeleFlow 앱 자체의 use case와 운영 기능을 담는다. `internal/app/execution`은 실행 use case, `internal/app/update`는 릴리스 manifest 확인과 업데이트 상태 저장을 소유한다.
 
+### Port Ownership 규칙
+
+- `internal/core/*/ports`는 도메인 계약을 표현하는 port만 둔다. 예: 시나리오 저장소, 실행 이벤트, 업데이트 manifest fetcher처럼 도메인 모델과 직접 연결되고 여러 app/use case에서 공유될 수 있는 계약.
+- `internal/app/*`는 특정 use case orchestration에만 필요한 local outbound port를 소유할 수 있다. 예: `internal/app/execution.Runner`처럼 실행 use case가 compiled scenario를 runtime adapter에 넘기기 위한 계약.
+- 새 port는 먼저 `internal/app/<capability>`에 둘지 검토한다. 둘 이상의 capability가 공유하거나 core domain contract로 안정화된 뒤에만 `internal/core/<domain>/ports`로 승격한다.
+- `internal/adapters/*`는 app local port와 core port를 구현할 수 있다. adapter 구현은 `internal/app/*` 또는 `internal/core/*`를 import할 수 있지만, `internal/core/*`는 adapter, app, framework를 import하지 않는다.
+- `apps/*`는 composition root다. app service, adapter 구현, config를 조립하고 runtime lifecycle을 연결한다.
+
 ### React Frontend 구조
 
 - **Scenario Builder**: XYFlow 기반 드래그앤드롭 시나리오 에디터
@@ -160,7 +168,7 @@ TeleFlow는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는
 - 패키지명: 소문자, 단수형 (`engine`, `scenario`, `binding`)
 - 에러 처리: `fmt.Errorf` + `%w` 래핑
 - 로깅: `slog` 사용
-- 의존 방향: `apps/*`는 `internal/app/*`와 필요한 adapter를 조립하고, `internal/app/*`는 port와 adapter 구현을 연결한다. `internal/adapters/*`는 `internal/core/*`를 참조할 수 있다. `internal/core/*`는 adapter/framework 패키지를 참조하지 않는다.
+- 의존 방향: `apps/*`가 `internal/app/*`와 필요한 adapter를 조립한다. `internal/app/*`는 core domain/ports와 app-local ports를 사용한다. `internal/adapters/*`는 app-local ports 또는 core ports를 구현한다. `internal/core/*`는 adapter/app/framework 패키지를 참조하지 않는다.
 - 앱 자체 기능: 제품 도메인이 아닌 배포/버전/설정 같은 기능은 `internal/app/*` 아래에 둔다.
 - Wails 전용 binding, runtime event, log bridge는 `internal/adapters/wails/*` 아래에 둔다.
 - SIP/diago 전용 runtime 구현은 `internal/adapters/sip/diago/*` 아래에 둔다.
