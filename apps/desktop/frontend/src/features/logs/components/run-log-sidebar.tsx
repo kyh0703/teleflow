@@ -23,6 +23,10 @@ function duration(run: Run) {
   return `${(Math.max(0, (run.finishedAt || Date.now()) - run.startedAt) / 1000).toFixed(1)}s`;
 }
 
+function errorText(error: string, unavailable: string) {
+  return error.includes('run log storage unavailable') ? unavailable : error;
+}
+
 function RunMetadata({ run }: { run: Run }) {
   const { messages, locale } = useI18n();
   const copy = messages.runLogs;
@@ -79,7 +83,7 @@ export function RunLogSidebar({ scenarioId }: { scenarioId?: string | null }) {
   }
 
   return <section aria-label={copy.title} className="flex h-full min-h-0 min-w-0 flex-col bg-card text-foreground">
-    {(data.error || actionError) && <div role="alert" className="shrink-0 border-b border-border p-3 text-xs text-destructive">{data.error || actionError}<Button size="sm" variant="ghost" onClick={() => { setActionError(''); void data.load(); }}>{copy.retry}</Button></div>}
+    {(data.error || actionError) && <div role="alert" className="shrink-0 border-b border-border p-3 text-xs text-destructive">{errorText(data.error || actionError, copy.storageUnavailable)}<Button size="sm" variant="ghost" onClick={() => { setActionError(''); void data.load(); }}>{copy.retry}</Button></div>}
     {data.selected ? <>
       <div className="shrink-0 space-y-2 border-b border-border p-3">
         <div className="flex items-center gap-1">
@@ -162,7 +166,7 @@ function RunLogDetail({ run }: { run: Run }) {
         <input className={control} aria-label={copy.callId} placeholder={copy.callId} value={callId} onChange={(event) => setCallId(event.target.value)} />
         <input className={cn(control, 'col-span-2')} type="search" aria-label={copy.search} placeholder={copy.search} value={text} onChange={(event) => setText(event.target.value)} />
       </div> : <div className="shrink-0 border-b border-border p-3"><input className={cn(control, 'w-full')} aria-label={copy.sipCallId} placeholder={copy.sipCallId} value={sipCallId} onChange={(event) => setSipCallId(event.target.value)} /></div>}
-      {data.error && <div role="alert" className="p-3 text-xs text-destructive">{data.error}<Button size="sm" variant="ghost" onClick={data.retry}>{copy.retry}</Button></div>}
+      {data.error && <div role="alert" className="p-3 text-xs text-destructive">{errorText(data.error, copy.storageUnavailable)}<Button size="sm" variant="ghost" onClick={data.retry}>{copy.retry}</Button></div>}
       {data.loading && <p role="status" className="p-3 text-xs text-muted-foreground">{copy.loading}</p>}
       {tab === 'logs' ? <div className="min-h-0 flex-1 overflow-auto">
         {!data.loading && !data.error && !data.events.length && <p className="p-6 text-center text-xs text-muted-foreground">{copy.emptyEvents}</p>}

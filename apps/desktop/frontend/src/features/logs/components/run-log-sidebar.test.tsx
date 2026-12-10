@@ -56,6 +56,15 @@ describe('RunLogSidebar', () => {
     expect(await screen.findByText(`${total} events not saved`)).toBeInTheDocument();
   });
 
+  it('explains unavailable log storage instead of showing the raw runtime error', async () => {
+    const unavailable = new Error('run log storage unavailable');
+    unavailable.name = 'RuntimeError';
+    mocks.list.mockRejectedValue(unavailable);
+    render(<RunLogSidebar />);
+    expect(await screen.findByText(getTranslations('en').runLogs.storageUnavailable)).toBeInTheDocument();
+    expect(screen.queryByText(/RuntimeError/)).not.toBeInTheDocument();
+  });
+
   it('loads selected events and passes all log filters to the repository', async () => {
     render(<RunLogSidebar scenarioId="scenario-1" />);
     await selectRun();

@@ -413,6 +413,7 @@ export const translations = {
       deleteConfirm: 'Delete this run and all its saved logs? This cannot be undone.',
       pin: 'Pin run', unpin: 'Unpin run', pinSelected: 'Pin selected run', unpinSelected: 'Unpin selected run',
       copy: 'Copy raw SIP message', copied: 'Raw SIP message copied', rawUnavailable: 'Raw SIP unavailable',
+      storageUnavailable: 'Run logs are unavailable because the log database could not be opened. Tests still run, but their logs are not saved. Restart TeleFlow after fixing or removing logs.db.',
     },
     scenarioTest: {
       title: 'SIP tests',
@@ -1159,6 +1160,7 @@ export const translations = {
       deleteConfirm: '이 실행과 저장된 로그를 모두 삭제할까요? 되돌릴 수 없습니다.',
       pin: '실행 보관', unpin: '실행 보관 해제', pinSelected: '선택한 실행 보관', unpinSelected: '선택한 실행 보관 해제',
       copy: 'SIP 원문 복사', copied: 'SIP 원문을 복사했습니다', rawUnavailable: 'SIP 원문이 없습니다',
+      storageUnavailable: '로그 데이터베이스를 열 수 없어 실행 로그를 쓸 수 없습니다. 테스트는 실행되지만 로그는 저장되지 않습니다. logs.db를 고치거나 지운 뒤 TeleFlow를 다시 시작하세요.',
     },
     scenarioTest: {
       title: 'SIP 테스트',
@@ -1679,7 +1681,7 @@ export const translations = {
     'emptyRuns' | 'emptyEvents' | 'emptySip' | 'selectRun' | 'loading' | 'retry' |
     'logs' | 'sip' | 'level' | 'source' | 'instance' | 'callId' | 'sipCallId' | 'search' | 'time' | 'message' |
     'export' | 'exported' | 'delete' | 'deleteConfirm' | 'pin' | 'unpin' | 'pinSelected' | 'unpinSelected' |
-    'copy' | 'copied' | 'rawUnavailable', string
+    'copy' | 'copied' | 'rawUnavailable' | 'storageUnavailable', string
   >;
   scenarioTest: Record<
     'title' | 'description' | 'expectations' | 'syntax' | 'run' | 'stop' | 'running' | 'result' |
