@@ -15,10 +15,10 @@ import (
 
 func TestRemoteAnswerOnWire(t *testing.T) {
 	for _, tc := range []struct {
-		name, trigger, header, value, event string
+		name, trigger, header, value, event  string
 		inDialog, answered, immediate, early bool
-		minimum                             time.Duration
-		timeout, gap                        int
+		minimum                              time.Duration
+		timeout, gap                         int
 	}{
 		{name: "out of dialog talk", trigger: "notify-talk", event: "TaLk;id=remote", answered: true},
 		{name: "early dialog talk", trigger: "notify-talk", event: "talk", inDialog: true, answered: true},
