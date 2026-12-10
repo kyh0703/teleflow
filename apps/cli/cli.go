@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,10 +16,14 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/google/uuid"
 	"teleflow/internal/adapters/sip/diago"
+	logsqlite "teleflow/internal/adapters/sqlite/runlog"
 	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
 	appexecution "teleflow/internal/app/execution"
 	"teleflow/internal/app/execution/sipcheck"
+	"teleflow/internal/app/execution/testhistory"
+	"teleflow/internal/app/runlog"
 	"teleflow/internal/config"
 	executionports "teleflow/internal/core/execution/ports"
 	scenariodomain "teleflow/internal/core/scenario/domain"
@@ -42,6 +47,8 @@ type commandConfig struct {
 	timeoutSet bool
 	test       testOptions
 	help       bool
+	logDBPath  string
+	noLogDB    bool
 }
 
 type scenarioRepository interface {
@@ -72,7 +79,9 @@ func newCLI(out, errOut io.Writer) *cli {
 			return scenariosqlite.NewRepository(dbPath)
 		},
 		newRunner: func(repo executionports.ScenarioRepository) scenarioRunner {
-			return appexecution.NewService(diago.NewEngine(repo))
+			service := appexecution.NewService(diago.NewEngine(repo))
+			service.SetLoggerFactory(runlog.NewLogger)
+			return service
 		},
 	}
 }
@@ -165,15 +174,27 @@ func (c *cli) executeRun(dbPath string, cfg commandConfig) int {
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigCh)
 
+	logPath := cfg.logDBPath
+	if cfg.noLogDB {
+		logPath = ""
+	} else if logPath == "" {
+		logPath = filepath.Join(filepath.Dir(dbPath), "logs.db")
+	}
+	scenarioName := cfg.scenarioID
+	if scenario, loadErr := repo.LoadScenario(context.Background(), cfg.scenarioID); loadErr == nil {
+		scenarioName = scenario.Name
+	}
 	return runScenarioWithRunner(c.newRunner(repo), runOptions{
-		scenarioID: cfg.scenarioID,
-		jsonOutput: cfg.jsonOutput,
-		timeout:    cfg.timeout,
-		timeoutSet: cfg.timeoutSet,
-		test:       cfg.test,
-		out:        c.out,
-		errOut:     c.errOut,
-		signals:    sigCh,
+		scenarioID:   cfg.scenarioID,
+		scenarioName: scenarioName,
+		logDBPath:    logPath,
+		jsonOutput:   cfg.jsonOutput,
+		timeout:      cfg.timeout,
+		timeoutSet:   cfg.timeoutSet,
+		test:         cfg.test,
+		out:          c.out,
+		errOut:       c.errOut,
+		signals:      sigCh,
 	})
 }
 
@@ -231,6 +252,23 @@ func parseFlags(args []string, cfg *commandConfig, allowTimeout bool) ([]string,
 		switch {
 		case arg == "--json":
 			cfg.jsonOutput = true
+		case arg == "--no-log-db":
+			if !allowTimeout {
+				return nil, errors.New("--no-log-db is only valid for run")
+			}
+			cfg.noLogDB = true
+		case flag == "--log-db":
+			if !allowTimeout {
+				return nil, errors.New("--log-db is only valid for run")
+			}
+			if !hasValue && i+1 < len(args) {
+				i++
+				value = args[i]
+			}
+			if value == "" {
+				return nil, errors.New("--log-db requires a path")
+			}
+			cfg.logDBPath = value
 		case arg == "--db":
 			i++
 			if i >= len(args) || args[i] == "" {
@@ -313,7 +351,7 @@ func parsePositiveDuration(raw, flagName string) (time.Duration, error) {
 func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage:")
 	fmt.Fprintln(w, "  teleflow list [--json] [--db path]")
-	fmt.Fprintln(w, "  teleflow run <scenario-id> [--json] [--db path] [--timeout 30s]")
+	fmt.Fprintln(w, "  teleflow run <scenario-id> [--json] [--db path] [--timeout 30s] [--log-db path | --no-log-db]")
 	fmt.Fprintln(w, "               [--expect-response METHOD=CODE]... [--expect-call 'TX INVITE -> RX INVITE=200 <= 1500ms']...")
 	fmt.Fprintln(w, `               [--expect-link '"Caller A" -> "Receiver B" BY TOKEN TO 4002 <= 1500ms']...`)
 	fmt.Fprintln(w, `               [--expect-transfer '"Transferor" VIA "Peer" TO "Target" NUMBER 300']...`)
@@ -325,14 +363,16 @@ func printUsage(w io.Writer) {
 }
 
 type runOptions struct {
-	scenarioID string
-	jsonOutput bool
-	timeout    time.Duration
-	timeoutSet bool
-	test       testOptions
-	out        io.Writer
-	errOut     io.Writer
-	signals    <-chan os.Signal
+	scenarioID   string
+	scenarioName string
+	logDBPath    string
+	jsonOutput   bool
+	timeout      time.Duration
+	timeoutSet   bool
+	test         testOptions
+	out          io.Writer
+	errOut       io.Writer
+	signals      <-chan os.Signal
 }
 
 type terminalEvent struct {
@@ -347,6 +387,9 @@ type runEmitter struct {
 	terminal   chan terminalEvent
 	closed     bool
 	tracker    *sipcheck.Tracker
+	logSink    runlog.Sink
+	logRunID   string
+	sequence   int64
 }
 
 func (e *runEmitter) Emit(eventName string, data map[string]interface{}) {
@@ -355,6 +398,20 @@ func (e *runEmitter) Emit(eventName string, data map[string]interface{}) {
 
 	if e.closed {
 		return
+	}
+	if sequence, ok := data["sequence"].(int64); ok && sequence > e.sequence {
+		e.sequence = sequence
+	} else if !ok {
+		e.sequence++
+		if data == nil {
+			data = make(map[string]any)
+		}
+		data["sequence"] = e.sequence
+	}
+	if e.logSink != nil {
+		if entry, ok := runlog.FromPayload(e.logRunID, eventName, data); ok {
+			e.logSink.Append(entry)
+		}
 	}
 	if (eventName == appexecution.EventActionLog || eventName == appexecution.EventRTPQuality || eventName == executionports.EventEarlyMedia) && e.tracker != nil {
 		e.tracker.Observe(data)
@@ -415,6 +472,20 @@ func (e *runEmitter) writeTextEvent(eventName string, data map[string]interface{
 
 func runScenarioWithRunner(runner scenarioRunner, opts runOptions) int {
 	emitter := &runEmitter{out: opts.out, jsonOutput: opts.jsonOutput, terminal: make(chan terminalEvent, 1)}
+	var logStore *logsqlite.Store
+	var logRun runlog.Run
+	if opts.logDBPath != "" {
+		var err error
+		logStore, err = logsqlite.Open(opts.logDBPath)
+		if err != nil {
+			fmt.Fprintf(opts.errOut, "run log storage unavailable: %v\n", err)
+		} else {
+			defer logStore.Close()
+			logRun = runlog.Run{ID: uuid.NewString(), Kind: "cli", ScenarioID: opts.scenarioID, ScenarioName: opts.scenarioName, StartedAt: time.Now().UnixMilli(), Outcome: "running"}
+			logStore.Start(logRun)
+			emitter.logSink, emitter.logRunID = logStore, logRun.ID
+		}
+	}
 	if opts.test.enabled() {
 		emitter.tracker = sipcheck.NewTracker(opts.test.expectations, opts.test.htmlPath != "")
 	}
@@ -423,11 +494,27 @@ func runScenarioWithRunner(runner scenarioRunner, opts runOptions) int {
 	emitter.mu.Lock()
 	emitter.closed = true
 	emitter.mu.Unlock()
+	if logStore != nil {
+		logRun.Outcome = execution
+		if execution == "start_failed" || execution == "timed_out" || execution == "interrupted" {
+			logRun.Outcome = "failed"
+		}
+		logRun.Error, logRun.FinishedAt = reason, time.Now().UnixMilli()
+	}
 	if !opts.test.enabled() {
+		if logStore != nil {
+			logStore.Finish(logRun, nil)
+		}
 		return code
 	}
 
 	result := emitter.tracker.Finish(execution, reason, opts.test.gates)
+	if logStore != nil {
+		if execution == "completed" && !result.Passed {
+			logRun.Outcome = "failed"
+		}
+		logStore.Finish(logRun, testhistory.FromResult(result))
+	}
 	report := runReport{
 		ScenarioID: opts.scenarioID, Result: "PASS", Execution: execution, Error: reason,
 		Checks: result.Checks, CallChecks: result.CallChecks, Metrics: result.Metrics, Gates: result.Gates,

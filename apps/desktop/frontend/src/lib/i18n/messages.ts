@@ -398,6 +398,22 @@ export const translations = {
         timeline: 'Timeline',
       },
     },
+    runLogs: {
+      title: 'Run logs', close: 'Close run logs', runs: 'Saved runs', back: 'Back to runs',
+      outcome: 'Run outcome', all: 'All', currentScenario: 'Current scenario only',
+      running: 'Running', completed: 'Completed', failed: 'Failed', stopped: 'Stopped',
+      run: 'Run', test: 'Test', suite: 'Suite', cli: 'CLI',
+      events: '{count} events', dropped: '{count} events not saved', duration: 'Duration',
+      moreRuns: 'Load more runs', moreEvents: 'Load more events', previous: 'Previous page',
+      emptyRuns: 'No saved runs yet.', emptyEvents: 'No matching log events.', emptySip: 'No SIP messages on this page.',
+      selectRun: 'Select a run to inspect its logs.', loading: 'Loading…', retry: 'Retry',
+      logs: 'Logs', sip: 'SIP', level: 'Level', source: 'Source', instance: 'Instance',
+      callId: 'Call-ID', sipCallId: 'SIP Call-ID', search: 'Search logs', time: 'Time', message: 'Message',
+      export: 'Export run', exported: 'Run exported to {path}', delete: 'Delete run',
+      deleteConfirm: 'Delete this run and all its saved logs? This cannot be undone.',
+      pin: 'Pin run', unpin: 'Unpin run', pinSelected: 'Pin selected run', unpinSelected: 'Unpin selected run',
+      copy: 'Copy raw SIP message', copied: 'Raw SIP message copied', rawUnavailable: 'Raw SIP unavailable',
+    },
     scenarioTest: {
       title: 'SIP tests',
       description: 'Run this scenario and verify its SIP signaling.',
@@ -1128,6 +1144,22 @@ export const translations = {
         timeline: '타임라인',
       },
     },
+    runLogs: {
+      title: '실행 로그', close: '실행 로그 닫기', runs: '저장된 실행', back: '실행 목록으로',
+      outcome: '실행 결과', all: '전체', currentScenario: '현재 시나리오만',
+      running: '실행 중', completed: '완료', failed: '실패', stopped: '중지',
+      run: '실행', test: '테스트', suite: '스위트', cli: 'CLI',
+      events: '이벤트 {count}건', dropped: '{count}건 저장 안 됨', duration: '실행 시간',
+      moreRuns: '이전 실행 더 보기', moreEvents: '로그 더 보기', previous: '이전 페이지',
+      emptyRuns: '저장된 실행이 없습니다.', emptyEvents: '조건에 맞는 로그가 없습니다.', emptySip: '이 페이지에 SIP 메시지가 없습니다.',
+      selectRun: '로그를 확인할 실행을 선택하세요.', loading: '불러오는 중…', retry: '다시 시도',
+      logs: '로그', sip: 'SIP', level: '레벨', source: '출처', instance: '인스턴스',
+      callId: 'Call-ID', sipCallId: 'SIP Call-ID', search: '로그 검색', time: '시간', message: '메시지',
+      export: '실행 내보내기', exported: '{path}에 실행을 내보냈습니다', delete: '실행 삭제',
+      deleteConfirm: '이 실행과 저장된 로그를 모두 삭제할까요? 되돌릴 수 없습니다.',
+      pin: '실행 보관', unpin: '실행 보관 해제', pinSelected: '선택한 실행 보관', unpinSelected: '선택한 실행 보관 해제',
+      copy: 'SIP 원문 복사', copied: 'SIP 원문을 복사했습니다', rawUnavailable: 'SIP 원문이 없습니다',
+    },
     scenarioTest: {
       title: 'SIP 테스트',
       description: '시나리오를 실행하고 SIP 시그널링을 검증합니다.',
@@ -1640,6 +1672,15 @@ export const translations = {
   flowConsole: {
     tabs: Record<'log' | 'timeline', string>;
   };
+  runLogs: Record<
+    'title' | 'close' | 'runs' | 'back' | 'outcome' | 'all' | 'currentScenario' |
+    'running' | 'completed' | 'failed' | 'stopped' | 'run' | 'test' | 'suite' | 'cli' |
+    'events' | 'dropped' | 'duration' | 'moreRuns' | 'moreEvents' | 'previous' |
+    'emptyRuns' | 'emptyEvents' | 'emptySip' | 'selectRun' | 'loading' | 'retry' |
+    'logs' | 'sip' | 'level' | 'source' | 'instance' | 'callId' | 'sipCallId' | 'search' | 'time' | 'message' |
+    'export' | 'exported' | 'delete' | 'deleteConfirm' | 'pin' | 'unpin' | 'pinSelected' | 'unpinSelected' |
+    'copy' | 'copied' | 'rawUnavailable', string
+  >;
   scenarioTest: Record<
     'title' | 'description' | 'expectations' | 'syntax' | 'run' | 'stop' | 'running' | 'result' |
     'loadingDefaults' | 'defaultsUnavailable' |

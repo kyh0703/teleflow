@@ -23,3 +23,11 @@ func ScenarioDBPath() (string, error) {
 
 	return filepath.Join(dbDir, scenarioDBFileName), nil
 }
+
+func LogDBPath() (string, error) {
+	scenarioPath, err := ScenarioDBPath()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(scenarioPath), "logs.db"), nil
+}

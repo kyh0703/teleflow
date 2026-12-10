@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { FlowEditorProvider } from '@/features/scenario/builder/store/flow-editor-context';
 import { useScenarioIsDirty } from '@/features/scenario/store/scenario-store';
+import { RunLogWorkspace } from '@/features/logs/components/run-log-workspace';
 import { AppSidebar } from './app-sidebar';
 import { FlowConsolePanel } from './flow-console-panel';
 import { useWorkspaceConsoleOpen } from './store/workspace-panel-store';
@@ -35,7 +36,9 @@ export function FlowLayout({ children }: FlowLayoutProps) {
       <div className="flex h-full w-full bg-background text-foreground">
         <AppSidebar />
         <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
-          <FlowConsolePanel open={isConsoleOpen}>{children}</FlowConsolePanel>
+          <RunLogWorkspace>
+            <FlowConsolePanel open={isConsoleOpen}>{children}</FlowConsolePanel>
+          </RunLogWorkspace>
         </main>
       </div>
     </FlowEditorProvider>

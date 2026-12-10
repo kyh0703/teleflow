@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   useExecutionCallMessages,
   useExecutionRegisterMessages,
@@ -11,6 +11,7 @@ import {
   buildLegacyTimelineGroups,
   buildRegisterGroups,
 } from './execution-timeline-model';
+import type { TimelineRow } from './execution-timeline-model';
 import { RawSipMessagePanel } from './raw-sip-message-panel';
 import { TimelineDetail } from './timeline-detail';
 import { TimelineSidebar } from './timeline-sidebar';
@@ -32,10 +33,11 @@ interface SipTimelineProps {
   compact?: boolean;
   emptyMessage?: string;
   noMatchingCalls?: string;
+  renderRawMessage?: (row: TimelineRow | null) => ReactNode;
 }
 
 export function SipTimeline({ callMessages, registerMessages = emptyMessages, sipMessages = emptyMessages, query = '', compact = false,
-  emptyMessage = 'No SIP messages yet. Start the scenario to see the message sequence.', noMatchingCalls }: SipTimelineProps) {
+  emptyMessage = 'No SIP messages yet. Start the scenario to see the message sequence.', noMatchingCalls, renderRawMessage }: SipTimelineProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [isAtBottom, setIsAtBottom] = useState(true);
   const [selectedCallId, setSelectedCallId] = useState<string | null>(() => query.trim() || null);
@@ -147,7 +149,7 @@ export function SipTimeline({ callMessages, registerMessages = emptyMessages, si
             onScroll={checkIfAtBottom}
             onSelectRow={setSelectedRowId}
           />
-          <RawSipMessagePanel row={selectedRawRow} />
+          {renderRawMessage ? renderRawMessage(selectedRawRow) : <RawSipMessagePanel row={selectedRawRow} />}
         </div>
       </div>
     </div>

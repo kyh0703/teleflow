@@ -9,6 +9,7 @@ import (
 type Verdict struct {
 	Passed         bool                 `json:"passed"`
 	Execution      string               `json:"execution"`
+	Error          string               `json:"error,omitempty"`
 	Metrics        sipcheck.Metrics     `json:"metrics"`
 	Checks         []sipcheck.Check     `json:"checks"`
 	Gates          []sipcheck.GateCheck `json:"gates"`
@@ -28,7 +29,7 @@ type ProtocolProblem struct {
 
 func FromResult(result sipcheck.Result) Verdict {
 	verdict := Verdict{
-		Passed: result.Passed, Execution: result.Execution, Metrics: result.Metrics,
+		Passed: result.Passed, Execution: result.Execution, Error: result.Error, Metrics: result.Metrics,
 		Checks: result.Checks, Gates: result.Gates, CallChecks: result.CallChecks,
 	}
 	problems := result.ProtocolChecks[:min(len(result.ProtocolChecks), 100)]
@@ -73,6 +74,7 @@ type RecentRun struct {
 
 type Outcome struct {
 	Result       sipcheck.Result `json:"result"`
+	TestRunID    int64           `json:"testRunId,omitempty"`
 	HistoryError string          `json:"historyError"`
 }
 

@@ -11,6 +11,7 @@ import * as sipcheck$0 from "../sipcheck/models.js";
 
 export class Outcome {
     "result": sipcheck$0.Result;
+    "testRunId"?: number;
     "historyError": string;
 
     /** Creates a new Outcome instance. */
@@ -212,6 +213,7 @@ export class Run {
 export class Verdict {
     "passed": boolean;
     "execution": string;
+    "error"?: string;
     "metrics": sipcheck$0.Metrics;
     "checks": sipcheck$0.Check[];
     "gates": sipcheck$0.GateCheck[];
@@ -243,26 +245,26 @@ export class Verdict {
      * Creates a new Verdict instance from a string or object.
      */
     static createFrom($$source: any = {}): Verdict {
-        const $$createField2_0 = $$createType5;
-        const $$createField3_0 = $$createType7;
-        const $$createField4_0 = $$createType9;
-        const $$createField5_0 = $$createType11;
-        const $$createField6_0 = $$createType13;
+        const $$createField3_0 = $$createType5;
+        const $$createField4_0 = $$createType7;
+        const $$createField5_0 = $$createType9;
+        const $$createField6_0 = $$createType11;
+        const $$createField7_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("metrics" in $$parsedSource) {
-            $$parsedSource["metrics"] = $$createField2_0($$parsedSource["metrics"]);
+            $$parsedSource["metrics"] = $$createField3_0($$parsedSource["metrics"]);
         }
         if ("checks" in $$parsedSource) {
-            $$parsedSource["checks"] = $$createField3_0($$parsedSource["checks"]);
+            $$parsedSource["checks"] = $$createField4_0($$parsedSource["checks"]);
         }
         if ("gates" in $$parsedSource) {
-            $$parsedSource["gates"] = $$createField4_0($$parsedSource["gates"]);
+            $$parsedSource["gates"] = $$createField5_0($$parsedSource["gates"]);
         }
         if ("callChecks" in $$parsedSource) {
-            $$parsedSource["callChecks"] = $$createField5_0($$parsedSource["callChecks"]);
+            $$parsedSource["callChecks"] = $$createField6_0($$parsedSource["callChecks"]);
         }
         if ("protocolChecks" in $$parsedSource) {
-            $$parsedSource["protocolChecks"] = $$createField6_0($$parsedSource["protocolChecks"]);
+            $$parsedSource["protocolChecks"] = $$createField7_0($$parsedSource["protocolChecks"]);
         }
         return new Verdict($$parsedSource as Partial<Verdict>);
     }

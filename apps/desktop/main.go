@@ -20,6 +20,7 @@ func main() {
 			application.NewService(appService.scenarioBinding),
 			application.NewService(appService.mediaBinding),
 			application.NewService(appService.updateBinding),
+			application.NewService(appService.logBinding),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),

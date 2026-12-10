@@ -533,6 +533,9 @@ func (e *Engine) actionLogContext(instanceID string) (string, string) {
 }
 
 func (e *Engine) nextActionLogSequence() int64 {
+	if sequence, ok := ports.LogSequence(e.ctx); ok {
+		return sequence
+	}
 	return int64(e.logSequence.Add(1))
 }
 

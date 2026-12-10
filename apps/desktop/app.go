@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 
 	updatehttp "teleflow/internal/adapters/http/update"
 	"teleflow/internal/adapters/sip/diago"
+	logsqlite "teleflow/internal/adapters/sqlite/runlog"
 	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
 	updatesqlite "teleflow/internal/adapters/sqlite/update"
 	"teleflow/internal/adapters/wails/binding"
@@ -17,6 +19,7 @@ import (
 	"teleflow/internal/adapters/wails/logbridge"
 	appexecution "teleflow/internal/app/execution"
 	"teleflow/internal/app/execution/testhistory"
+	"teleflow/internal/app/runlog"
 	"teleflow/internal/app/scenario/templates"
 	"teleflow/internal/app/update"
 	"teleflow/internal/config"
@@ -31,6 +34,8 @@ type App struct {
 	scenarioBinding *binding.ScenarioBinding
 	mediaBinding    *binding.MediaBinding
 	updateBinding   *binding.UpdateBinding
+	logBinding      *binding.LogBinding
+	logStore        *logsqlite.Store
 	scenarioRepo    *scenariosqlite.Repository
 	updateRepo      *updatesqlite.Repository
 }
@@ -59,6 +64,16 @@ func NewApp() *App {
 	updateService := update.NewService(updateRepo, updatehttp.NewManifestFetcher(nil), version.Version)
 
 	executionService := appexecution.NewServiceWithHistory(diago.NewEngine(repo), repo)
+	var logStore *logsqlite.Store
+	var logPort runlog.Store
+	if logPath, pathErr := config.LogDBPath(); pathErr != nil {
+		slog.Error("run log storage unavailable", "error", pathErr)
+	} else if store, openErr := logsqlite.Open(logPath); openErr != nil {
+		slog.Error("run log storage unavailable", "error", openErr)
+	} else {
+		logStore, logPort = store, store
+		executionService.SetLogSink(store)
+	}
 
 	return &App{
 		execution:       executionService,
@@ -66,6 +81,8 @@ func NewApp() *App {
 		scenarioBinding: binding.NewScenarioBinding(repo),
 		mediaBinding:    binding.NewMediaBinding(),
 		updateBinding:   binding.NewUpdateBinding(updateService),
+		logBinding:      binding.NewLogBinding(runlog.NewService(logPort)),
+		logStore:        logStore,
 		scenarioRepo:    repo,
 		updateRepo:      updateRepo,
 	}
@@ -76,6 +93,7 @@ func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) 
 	a.execution.SetContext(ctx)
 	a.execution.SetEventEmitter(wailsevents.New(ctx))
 	a.execution.SetLoggerFactory(logbridge.NewSlogLogger)
+	logbridge.SetEmitter(a.execution)
 	return nil
 }
 
@@ -85,6 +103,12 @@ func (a *App) ServiceShutdown() error {
 		defer cancel()
 		if err := a.execution.Shutdown(ctx); err != nil {
 			return fmt.Errorf("drain scenario execution: %w", err)
+		}
+	}
+	logbridge.SetEmitter(nil)
+	if a.logStore != nil {
+		if err := a.logStore.Close(); err != nil {
+			slog.Error("close run logs", "error", err)
 		}
 	}
 

@@ -5,12 +5,26 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
+
+	"teleflow/internal/core/execution/ports"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 const eventActionLog = "scenario:action-log"
+
+var defaultEmitter struct {
+	sync.RWMutex
+	value ports.EventEmitter
+}
+
+func SetEmitter(emitter ports.EventEmitter) {
+	defaultEmitter.Lock()
+	defaultEmitter.value = emitter
+	defaultEmitter.Unlock()
+}
 
 type Option func(data map[string]interface{})
 
@@ -64,6 +78,17 @@ func Emit(ctx context.Context, level, message string, opts ...Option) {
 		opt(data)
 	}
 
+	if emitter := ports.LogEmitter(ctx); emitter != nil {
+		emitter.Emit(eventActionLog, data)
+		return
+	}
+	defaultEmitter.RLock()
+	emitter := defaultEmitter.value
+	defaultEmitter.RUnlock()
+	if emitter != nil {
+		emitter.Emit(eventActionLog, data)
+		return
+	}
 	if app := application.Get(); app != nil {
 		app.Event.Emit(eventActionLog, data)
 	}
@@ -209,6 +234,8 @@ func levelToString(level slog.Level) string {
 		return "error"
 	case level >= slog.LevelWarn:
 		return "warning"
+	case level < slog.LevelInfo:
+		return "debug"
 	default:
 		return "info"
 	}
@@ -220,6 +247,8 @@ func normalizeLevel(level string) string {
 		return "warning"
 	case "err", "error":
 		return "error"
+	case "debug":
+		return "debug"
 	default:
 		return "info"
 	}

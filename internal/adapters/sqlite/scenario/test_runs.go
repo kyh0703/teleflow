@@ -27,15 +27,20 @@ type testRunRecord struct {
 }
 
 func (r *Repository) SaveTestRun(ctx context.Context, run testhistory.Run) error {
+	_, err := r.SaveTestRunWithID(ctx, run)
+	return err
+}
+
+func (r *Repository) SaveTestRunWithID(ctx context.Context, run testhistory.Run) (int64, error) {
 	payload, err := json.Marshal(run.Verdict)
 	if err != nil {
-		return fmt.Errorf("encode test run: %w", err)
+		return 0, fmt.Errorf("encode test run: %w", err)
 	}
 	row := testRunRecord{ScenarioID: run.ScenarioID, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt, Revision: run.Revision, Payload: payload}
 	if _, err := r.db.NewInsert().Model(&row).Exec(ctx); err != nil {
-		return fmt.Errorf("save test run: %w", err)
+		return 0, fmt.Errorf("save test run: %w", err)
 	}
-	return nil
+	return row.ID, nil
 }
 
 func (r *Repository) ListTestRuns(ctx context.Context, scenarioID string, before int64) (testhistory.Page, error) {

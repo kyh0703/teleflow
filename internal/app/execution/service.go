@@ -5,10 +5,12 @@ import (
 	"errors"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"teleflow/internal/app/execution/sipcheck"
 	"teleflow/internal/app/execution/testhistory"
+	"teleflow/internal/app/runlog"
 	"teleflow/internal/core/execution/domain"
 	"teleflow/internal/core/execution/ports"
 )
@@ -38,18 +40,21 @@ type Runner interface {
 }
 
 type Service struct {
-	runner   Runner
-	history  testhistory.Repository
-	mu       sync.Mutex
-	emitter  EventEmitter
-	ctx      context.Context
-	starting chan struct{}
-	drained  chan struct{}
-	stopping *runnerStop
-	cancel   context.CancelFunc
-	closing  bool
-	test     *activeTest
-	suite    *activeSuite
+	runner      Runner
+	history     testhistory.Repository
+	mu          sync.Mutex
+	emitter     EventEmitter
+	ctx         context.Context
+	starting    chan struct{}
+	drained     chan struct{}
+	stopping    *runnerStop
+	cancel      context.CancelFunc
+	closing     bool
+	test        *activeTest
+	suite       *activeSuite
+	logSink     runlog.Sink
+	logRun      *runlog.Run
+	logSequence atomic.Int64
 }
 
 func NewService(runner Runner) *Service {
@@ -58,6 +63,7 @@ func NewService(runner Runner) *Service {
 
 func NewServiceWithHistory(runner Runner, history testhistory.Repository) *Service {
 	s := &Service{runner: runner, history: history, ctx: context.Background()}
+	s.ctx = s.loggingContext(s.ctx)
 	runner.SetEventEmitter(emitFunc(s.emit))
 	return s
 }
@@ -79,7 +85,7 @@ func (s *Service) SetContext(ctx context.Context) {
 	if s.cancel != nil {
 		s.cancel()
 	}
-	s.ctx, s.cancel = context.WithCancel(ctx)
+	s.ctx, s.cancel = context.WithCancel(s.loggingContext(ctx))
 }
 
 func (s *Service) SetEventEmitter(emitter EventEmitter) {
@@ -189,6 +195,7 @@ type emitFunc func(string, map[string]any)
 func (emit emitFunc) Emit(name string, data map[string]any) { emit(name, data) }
 
 func (s *Service) start(scenarioID string, test *activeTest, suite *activeSuite, onStart func()) error {
+	label := s.runner.DescribeScenarioLabel(scenarioID)
 	s.mu.Lock()
 	if suite != nil && suite.stopped {
 		s.mu.Unlock()
@@ -203,6 +210,7 @@ func (s *Service) start(scenarioID string, test *activeTest, suite *activeSuite,
 		return errors.New("scenario already running")
 	}
 	s.starting, s.drained, s.test = make(chan struct{}), make(chan struct{}), test
+	s.newLogRun(scenarioID, label, test, suite)
 	runCtx := s.ctx
 	if suite != nil {
 		runCtx = suite.ctx
@@ -255,6 +263,9 @@ func (s *Service) start(scenarioID string, test *activeTest, suite *activeSuite,
 	close(s.starting)
 	s.starting = nil
 	if err != nil {
+		run, sink := s.logRun, s.logSink
+		s.logRun = nil
+		s.finishLogRun(run, sink, "failed", err.Error(), 0, nil)
 		s.test = nil
 		s.finishRunLocked()
 		if test != nil && test.stopped {
@@ -278,6 +289,20 @@ func (s *Service) emit(name string, data map[string]any) {
 	}
 
 	s.mu.Lock()
+	if data == nil {
+		data = make(map[string]any)
+	}
+	if _, ok := data["sequence"]; !ok {
+		data["sequence"] = s.logSequence.Add(1)
+	}
+	logRun, logSink := s.logRun, s.logSink
+	if logRun != nil && logSink != nil {
+		data["logRunId"] = logRun.ID
+		if entry, ok := runlog.FromPayload(logRun.ID, name, data); ok {
+			logRun.EventCount++
+			logSink.Append(entry)
+		}
+	}
 	sink := s.emitter
 	test := s.test
 	if name == ports.EventPoolLoad {
@@ -297,6 +322,7 @@ func (s *Service) emit(name string, data map[string]any) {
 		test.tracker.Observe(data)
 	}
 	if state != "" {
+		s.logRun = nil
 		s.test = nil
 		if test != nil && test.stopped {
 			state, reason = "stopped", ""
@@ -311,6 +337,15 @@ func (s *Service) emit(name string, data map[string]any) {
 		if test != nil {
 			outcome = s.finishTest(test, state, reason)
 		}
+		var verdict any
+		logState := state
+		if test != nil {
+			verdict = testhistory.FromResult(outcome.Result)
+			if state == "completed" && !outcome.Result.Passed {
+				logState = "failed"
+			}
+		}
+		s.finishLogRun(logRun, logSink, logState, reason, outcome.TestRunID, verdict)
 		s.mu.Lock()
 		s.finishRunLocked()
 		s.mu.Unlock()
@@ -330,7 +365,15 @@ func (s *Service) finishTest(test *activeTest, state, reason string) testhistory
 			ScenarioID: test.scenarioID, StartedAt: test.startedAt, FinishedAt: time.Now().UnixMilli(), Revision: test.revision,
 			Verdict: testhistory.FromResult(result),
 		}
-		if err := s.history.SaveTestRun(ctx, run); err != nil {
+		var err error
+		if saver, ok := s.history.(interface {
+			SaveTestRunWithID(context.Context, testhistory.Run) (int64, error)
+		}); ok {
+			outcome.TestRunID, err = saver.SaveTestRunWithID(ctx, run)
+		} else {
+			err = s.history.SaveTestRun(ctx, run)
+		}
+		if err != nil {
 			outcome.HistoryError = err.Error()
 		}
 	}
