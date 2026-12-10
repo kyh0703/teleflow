@@ -147,6 +147,22 @@ func (r *Repository) initTables(ctx context.Context) error {
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		)`,
+		`CREATE TABLE IF NOT EXISTS scenario_test_runs (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			scenario_id TEXT NOT NULL REFERENCES scenarios(id) ON DELETE CASCADE,
+			started_at INTEGER NOT NULL,
+			finished_at INTEGER NOT NULL,
+			revision TEXT NOT NULL,
+			payload BLOB NOT NULL
+		)`,
+		`CREATE INDEX IF NOT EXISTS scenario_test_runs_latest ON scenario_test_runs(scenario_id, id DESC)`,
+		`CREATE TABLE IF NOT EXISTS scenario_test_baselines (
+			scenario_id TEXT PRIMARY KEY REFERENCES scenarios(id) ON DELETE CASCADE,
+			run_id INTEGER NOT NULL REFERENCES scenario_test_runs(id) ON DELETE CASCADE
+		)`,
+		`CREATE TABLE IF NOT EXISTS installed_scenario_packs (
+			id TEXT PRIMARY KEY
+		)`,
 		"INSERT OR IGNORE INTO projects (id, name) VALUES ('default', 'Default Project')",
 	}
 
@@ -178,6 +194,10 @@ func checkScenarioMutationResult(result sql.Result, err error, id, failureMessag
 
 // CreateScenario creates a new scenario with the given name
 func (r *Repository) CreateScenario(ctx context.Context, projectID, name string) (*domain.Scenario, error) {
+	return r.CreateScenarioWithFlowData(ctx, projectID, name, "{}")
+}
+
+func (r *Repository) CreateScenarioWithFlowData(ctx context.Context, projectID, name, flowData string) (*domain.Scenario, error) {
 	id := uuid.New().String()
 	now := time.Now()
 
@@ -185,7 +205,7 @@ func (r *Repository) CreateScenario(ctx context.Context, projectID, name string)
 		ID:        id,
 		ProjectID: projectID,
 		Name:      name,
-		FlowData:  "{}",
+		FlowData:  flowData,
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
