@@ -164,18 +164,23 @@ func TestRemoteAnswerOnWire(t *testing.T) {
 			}
 			if tc.trigger == "notify-talk" && tc.answered {
 				waitRemoteAnswerLog(t, events, "Remote answer: NOTIFY Event: talk received", time.Second)
-				for _, status := range []int{0, 200} {
-					found := false
-					for _, event := range events.GetEventsByName(EventActionLog) {
-						detail, _ := event.Data["sipMessage"].(map[string]any)
-						code, _ := detail["responseCode"].(int)
-						if event.Data["source"] == "sip" && detail["method"] == "NOTIFY" && code == status {
-							found = true
-						}
+				want := []string{"received NOTIFY 0", "sent NOTIFY 200", "sent INVITE 200", "received ACK 0"}
+				var trace []string
+				next := 0
+				for _, event := range events.GetEventsByName(EventActionLog) {
+					detail, _ := event.Data["sipMessage"].(map[string]any)
+					if event.Data["source"] != "sip" || detail == nil {
+						continue
 					}
-					if !found {
-						t.Fatalf("NOTIFY status %d missing from wire trace", status)
+					code, _ := detail["responseCode"].(int)
+					step := fmt.Sprintf("%v %v %d", detail["direction"], detail["method"], code)
+					trace = append(trace, step)
+					if next < len(want) && step == want[next] {
+						next++
 					}
+				}
+				if next != len(want) {
+					t.Fatalf("wire order missing %q after %v; trace %v", want[next], want[:next], trace)
 				}
 			}
 		})
