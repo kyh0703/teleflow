@@ -35,6 +35,7 @@ func TestRemoteAnswerOnWire(t *testing.T) {
 		{name: "alert info", trigger: "auto-answer-header", header: "Alert-Info", value: "<http://pbx/auto-answer>", answered: true},
 		{name: "answer mode", trigger: "auto-answer-header", header: "Answer-Mode", value: "Auto", answered: true},
 		{name: "auto without signals answers at once", answered: true, maximum: 900 * time.Millisecond},
+		{name: "auto accepts talk while answering without header", event: "talk", answered: true, immediate: true, maximum: 900 * time.Millisecond},
 		{name: "auto honors answer-after", header: "Call-Info", value: "<sip:pbx>;answer-after=1", answered: true, minimum: time.Second},
 		{name: "auto answers on talk before answer-after", header: "Call-Info", value: "<sip:pbx>;answer-after=3", timeout: 3500, event: "talk", answered: true, immediate: true, maximum: 1500 * time.Millisecond},
 		{name: "auto caps answer-after at timeout", header: "Call-Info", value: "<sip:pbx>;answer-after=9", timeout: 1000, answered: true, minimum: time.Second, maximum: 2500 * time.Millisecond},
@@ -169,7 +170,9 @@ func TestRemoteAnswerOnWire(t *testing.T) {
 				t.Fatal("scenario did not complete")
 			}
 			if strings.HasPrefix(strings.ToLower(tc.event), "talk") && tc.answered {
-				waitRemoteAnswerLog(t, events, "Remote answer: NOTIFY Event: talk received", time.Second)
+				if tc.trigger != "" || tc.header != "" {
+					waitRemoteAnswerLog(t, events, "Remote answer: NOTIFY Event: talk received", time.Second)
+				}
 				want := []string{"received NOTIFY 0", "sent NOTIFY 200", "sent INVITE 200", "received ACK 0"}
 				var trace []string
 				next := 0

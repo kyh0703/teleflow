@@ -943,7 +943,7 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 		}
 	}
 	if instance, err := ex.im.GetInstance(instanceID); err == nil {
-		instance.disarmRemoteAnswer(serverSession)
+		defer instance.disarmRemoteAnswer(serverSession)
 	}
 
 	serverSession.OnReInviteAck(ex.remoteReInviteAckHandler(instanceID, node, serverSession))
