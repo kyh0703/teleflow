@@ -7,17 +7,17 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"sync"
 	"time"
-	"unsafe"
 
 	"github.com/emiago/diago"
-	"github.com/emiago/diago/media/sdp"
-	"github.com/emiago/sipgo"
+	"github.com/emiago/diago/media"
 	"github.com/emiago/sipgo/sip"
+	"github.com/google/uuid"
 
+	"teleflow/internal/core/execution/domain"
+	"teleflow/internal/core/execution/ports"
 	"teleflow/internal/pkg/eventhandler"
 )
 
@@ -177,88 +177,67 @@ func WithInboundInviteSIPMessage(session *diago.DialogServerSession) ActionLogOp
 		if session == nil || session.InviteRequest == nil {
 			return
 		}
-		WithSIPTraceMessage("received", session.InviteRequest)(data)
+		withSIPMessageDetail("received", session.InviteRequest, false)(data)
 	}
 }
 
 type inboundAnswerExecutor interface {
-	answerWithRemoteOffer(opts diago.AnswerOptions) error
-	answerWithoutRemoteOffer(opts diago.AnswerOptions) error
+	answerWithRemoteOffer(opts diago.AnswerOptions) (*diago.DialogMedia, error)
+	answerWithoutRemoteOffer(opts diago.AnswerOptions) (*diago.DialogMedia, error)
 }
 
 type dialogServerSessionAnswerExecutor struct {
 	session *diago.DialogServerSession
 }
 
-func (e dialogServerSessionAnswerExecutor) answerWithRemoteOffer(opts diago.AnswerOptions) error {
-	return e.session.AnswerOptions(opts)
+func (e dialogServerSessionAnswerExecutor) answerWithRemoteOffer(opts diago.AnswerOptions) (*diago.DialogMedia, error) {
+	return e.session.Answer(opts)
 }
 
-func (e dialogServerSessionAnswerExecutor) answerWithoutRemoteOffer(opts diago.AnswerOptions) error {
-	applyDialogServerSessionAnswerCallbacks(e.session, opts)
-	return e.session.AnswerLate()
+func (e dialogServerSessionAnswerExecutor) answerWithoutRemoteOffer(opts diago.AnswerOptions) (*diago.DialogMedia, error) {
+	m, err := e.session.AnswerLateWithOptions(opts)
+	if m != nil && e.session.DialogSIP().LoadState() == sip.DialogStateConfirmed {
+		sess := m.MediaSession()
+		if sess == nil || len(sess.CommonCodecs()) == 0 || sess.Raddr.IP == nil {
+			return m, err
+		}
+		return m, nil
+	}
+	return m, err
 }
 
-func executeInboundAnswer(executor inboundAnswerExecutor, hasRemoteOffer bool, opts diago.AnswerOptions) error {
+func executeInboundAnswer(executor inboundAnswerExecutor, hasRemoteOffer bool, opts diago.AnswerOptions) (*diago.DialogMedia, error) {
 	if hasRemoteOffer {
 		return executor.answerWithRemoteOffer(opts)
 	}
 	return executor.answerWithoutRemoteOffer(opts)
 }
 
-// diago v0.27.0 exposes AnswerLate without callback options, so late-offer answers
-// need a minimal callback install step to preserve existing re-INVITE/REFER handling.
-func applyDialogServerSessionAnswerCallbacks(session *diago.DialogServerSession, opts diago.AnswerOptions) {
-	if session == nil {
-		return
-	}
-
-	sessionValue := reflect.ValueOf(session)
-	if sessionValue.Kind() != reflect.Pointer || sessionValue.IsNil() {
-		return
-	}
-
-	sessionElem := sessionValue.Elem()
-	if !sessionElem.IsValid() {
-		return
-	}
-
-	dialogMediaField := sessionElem.FieldByName("DialogMedia")
-	if dialogMediaField.IsValid() {
-		setUnsafeFuncField(dialogMediaField.FieldByName("onMediaUpdate"), opts.OnMediaUpdate)
-	}
-	setUnsafeFuncField(sessionElem.FieldByName("onReferDialog"), opts.OnRefer)
-}
-
-func setUnsafeFuncField(field reflect.Value, fn any) {
-	if !field.IsValid() || field.Kind() != reflect.Func || !field.CanAddr() {
-		return
-	}
-
-	value := reflect.Zero(field.Type())
-	if fn != nil {
-		fnValue := reflect.ValueOf(fn)
-		if !fnValue.Type().AssignableTo(field.Type()) {
-			return
-		}
-		value = fnValue
-	}
-
-	reflect.NewAt(field.Type(), unsafe.Pointer(field.UnsafeAddr())).Elem().Set(value)
-}
-
 // SessionStore는 활성 SIP 세션을 thread-safe하게 관리한다
 type SessionStore struct {
 	mu              sync.RWMutex
-	dialogs         map[string]diago.DialogSession  // "{instanceID}:{callID}" -> dialog session
+	dialogs         map[string]diago.DialogSession // "{instanceID}:{callID}" -> dialog session
+	media           map[string]*diago.DialogMedia
 	sipCallMappings map[string]string               // "{instanceID}:{callID}" -> SIP Call-ID
 	dispatchers     map[string]eventhandler.Subject // "{sipCallID}" -> dispatcher
+	transfers       map[string]chan struct{}
+	mediaEvents     map[mediaEventKey]chan struct{}
+}
+
+type mediaEventKey struct {
+	session string
+	event   eventhandler.SIPEventType
+}
+
+func isRemoteMediaEvent(event eventhandler.SIPEventType) bool {
+	return event == eventhandler.SIPEventHeld || event == eventhandler.SIPEventRetrieved
 }
 
 // NewSessionStore는 새로운 SessionStore를 생성한다
 func NewSessionStore() *SessionStore {
 	return &SessionStore{
 		dialogs:         make(map[string]diago.DialogSession),
+		media:           make(map[string]*diago.DialogMedia),
 		sipCallMappings: make(map[string]string),
 		dispatchers:     make(map[string]eventhandler.Subject),
 	}
@@ -298,11 +277,84 @@ func (ss *SessionStore) StoreDialog(instanceID, callID string, dialog diago.Dial
 	defer ss.mu.Unlock()
 
 	key := sessionKey(instanceID, callID)
+	if ss.dialogs[key] != dialog {
+		delete(ss.transfers, key)
+	}
+	ss.storeDialogLocked(key, dialog)
+}
+
+func (ss *SessionStore) storeDialogLocked(key string, dialog diago.DialogSession) {
+	if ss.dialogs[key] != dialog {
+		delete(ss.media, key)
+		ss.deleteMediaEventsLocked(key)
+	}
 	ss.dialogs[key] = dialog
 	if sipCallID := dialogSIPCallID(dialog); sipCallID != "" {
 		ss.sipCallMappings[key] = sipCallID
 		ss.ensureDispatcherLocked(sipCallID)
 	}
+}
+
+func (ss *SessionStore) storeTransferredDialog(instanceID, callID string, dialog diago.DialogSession, m *diago.DialogMedia) {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	key := sessionKey(instanceID, callID)
+	ss.storeDialogLocked(key, dialog)
+	ss.media[key] = m
+	select {
+	case ss.transferSignalLocked(key) <- struct{}{}:
+	default:
+	}
+}
+
+func (ss *SessionStore) transferSignalLocked(key string) chan struct{} {
+	if ss.transfers == nil {
+		ss.transfers = make(map[string]chan struct{})
+	}
+	ready := ss.transfers[key]
+	if ready == nil {
+		ready = make(chan struct{}, 1)
+		ss.transfers[key] = ready
+	}
+	return ready
+}
+
+func (ss *SessionStore) transferSignal(instanceID, callID string) (<-chan struct{}, error) {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	key := sessionKey(instanceID, callID)
+	if ss.dialogs[key] == nil {
+		return nil, fmt.Errorf("no active dialog for Transferred event (callID: %s)", callID)
+	}
+	return ss.transferSignalLocked(key), nil
+}
+
+func (ss *SessionStore) mediaEventSignalLocked(key mediaEventKey) chan struct{} {
+	if ss.mediaEvents == nil {
+		ss.mediaEvents = make(map[mediaEventKey]chan struct{})
+	}
+	ready := ss.mediaEvents[key]
+	if ready == nil {
+		ready = make(chan struct{}, 1)
+		ss.mediaEvents[key] = ready
+	}
+	return ready
+}
+
+func (ss *SessionStore) mediaEventSignal(instanceID, callID string, event eventhandler.SIPEventType) (string, <-chan struct{}, error) {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	key := sessionKey(instanceID, callID)
+	sipCallID := ss.sipCallMappings[key]
+	if sipCallID == "" {
+		return "", nil, fmt.Errorf("no SIP Call-ID for instance %s (callID: %s)", instanceID, callID)
+	}
+	return sipCallID, ss.mediaEventSignalLocked(mediaEventKey{key, event}), nil
+}
+
+func (ss *SessionStore) deleteMediaEventsLocked(key string) {
+	delete(ss.mediaEvents, mediaEventKey{key, eventhandler.SIPEventHeld})
+	delete(ss.mediaEvents, mediaEventKey{key, eventhandler.SIPEventRetrieved})
 }
 
 // GetDialog는 dialog session을 조회한다
@@ -313,12 +365,37 @@ func (ss *SessionStore) GetDialog(instanceID, callID string) (diago.DialogSessio
 	return dialog, exists
 }
 
+func (ss *SessionStore) setDialogMedia(instanceID, callID string, dialog diago.DialogSession, m *diago.DialogMedia) {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	key := sessionKey(instanceID, callID)
+	if ss.dialogs[key] == dialog {
+		ss.media[key] = m
+	}
+}
+
+func (ss *SessionStore) dialogMedia(instanceID, callID string) *diago.DialogMedia {
+	ss.mu.RLock()
+	defer ss.mu.RUnlock()
+	return ss.media[sessionKey(instanceID, callID)]
+}
+
+func (ss *SessionStore) dialogWithMedia(instanceID, callID string) (diago.DialogSession, *diago.DialogMedia) {
+	ss.mu.RLock()
+	defer ss.mu.RUnlock()
+	key := sessionKey(instanceID, callID)
+	return ss.dialogs[key], ss.media[key]
+}
+
 // DeleteDialog는 dialog session을 제거한다
 func (ss *SessionStore) DeleteDialog(instanceID, callID string) {
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	key := sessionKey(instanceID, callID)
 	delete(ss.dialogs, key)
+	delete(ss.media, key)
+	delete(ss.transfers, key)
+	ss.deleteMediaEventsLocked(key)
 	if sipCallID, exists := ss.sipCallMappings[key]; exists {
 		delete(ss.sipCallMappings, key)
 		if dispatcher, ok := ss.dispatchers[sipCallID]; ok && dispatcher.ListenerCount() == 0 {
@@ -406,6 +483,15 @@ func (ss *SessionStore) emitSIPEventBySIPCallID(sipCallID, instanceID string, ev
 
 	ss.mu.Lock()
 	dispatcher := ss.ensureDispatcherLocked(sipCallID)
+	if isRemoteMediaEvent(eventType) {
+		key := sessionKey(instanceID, logicalCallID)
+		if ss.sipCallMappings[key] == sipCallID {
+			select {
+			case ss.mediaEventSignalLocked(mediaEventKey{key, eventType}) <- struct{}{}:
+			default:
+			}
+		}
+	}
 	ss.mu.Unlock()
 
 	dispatcher.Notify(eventhandler.Event{
@@ -474,20 +560,15 @@ func (ss *SessionStore) UnsubscribeSIPEventHandler(sipCallID string, listener ev
 
 // Executor는 시나리오 그래프의 노드를 실행한다
 type Executor struct {
-	engine   *Engine          // 이벤트 발행용 부모 참조
-	im       *InstanceManager // UA 조회용
-	sessions *SessionStore    // 활성 세션 저장소
+	engine        *Engine          // 이벤트 발행용 부모 참조
+	im            *InstanceManager // UA 조회용
+	signalStarted sync.Map
+	sessions      *SessionStore // 활성 세션 저장소
 }
 
 type answerReferDialog interface {
 	diago.DialogSession
-	Invite(ctx context.Context, opts diago.InviteClientOptions) error
-	Ack(ctx context.Context) error
-}
-
-type outboundInviteDialog interface {
-	diago.DialogSession
-	WaitAnswer(ctx context.Context, opts sipgo.AnswerOptions) error
+	Invite(ctx context.Context, opts diago.InviteClientOptions) (*diago.DialogMedia, error)
 	Ack(ctx context.Context) error
 }
 
@@ -620,14 +701,17 @@ func playbackMimeType(filePath string) string {
 	return "audio/wav"
 }
 
-func playAudioFile(ctx context.Context, dialog diago.DialogSession, filePath string) (int64, error) {
+func playAudioFile(ctx context.Context, m *diago.DialogMedia, filePath string) (int64, error) {
+	if m == nil {
+		return 0, errors.New("audio playback requires established media")
+	}
 	file, err := os.Open(filePath)
 	if err != nil {
 		return 0, fmt.Errorf("failed to open audio file: %w", err)
 	}
 	defer file.Close()
 
-	pb, err := dialog.Media().PlaybackCreate()
+	pb, err := m.PlaybackCreate()
 	if err != nil {
 		return 0, fmt.Errorf("PlaybackCreate failed: %w", err)
 	}
@@ -644,6 +728,13 @@ func playAudioFile(ctx context.Context, dialog diago.DialogSession, filePath str
 	}
 
 	return bytesPlayed, nil
+}
+
+func rtpNATForProfile(config SipInstanceConfig) int {
+	if config.NATSymmetricRTP {
+		return media.RTPNATSymmetricGuarded
+	}
+	return 0
 }
 
 // executeMakeCall은 MakeCall 커맨드를 실행한다
@@ -674,9 +765,6 @@ func (ex *Executor) executeMakeCall(ctx context.Context, instanceID string, node
 			return fmt.Errorf("failed to resolve target %q: %w", node.TargetURI, err)
 		}
 	}
-	if !strings.HasPrefix(resolvedTargetURI, "sip:") {
-		return fmt.Errorf("resolved target must start with sip: scheme")
-	}
 
 	// URI 파싱
 	var recipient sip.Uri
@@ -689,8 +777,17 @@ func (ex *Executor) executeMakeCall(ctx context.Context, instanceID string, node
 	if err != nil {
 		return fmt.Errorf("failed to get instance: %w", err)
 	}
-	if strings.TrimSpace(node.Number) != "" {
-		sourceDN := getStringField(node.Data, "sourceDn", instance.Config.DN)
+	transport, err := prepareOutboundRecipient(&recipient, instance.Config)
+	if err != nil {
+		return err
+	}
+	resolvedTargetURI = recipient.String()
+	if strings.TrimSpace(node.Number) != "" || transport == "tls" {
+		sourceDN := instance.Config.DN
+		if instance.Config.Kind == "trunk" && instance.Config.ANI != "" {
+			sourceDN = instance.Config.ANI
+		}
+		sourceDN = getStringField(node.Data, "sourceDn", sourceDN)
 		inviteOpts, err = buildOutboundInviteOptionsForDN(instance, sourceDN)
 		if err != nil {
 			return fmt.Errorf("failed to build outbound invite options: %w", err)
@@ -702,99 +799,117 @@ func (ex *Executor) executeMakeCall(ctx context.Context, instanceID string, node
 	if node.Timeout > 0 {
 		timeout = node.Timeout
 	}
+	var timerOpts diago.SessionTimerOptions
+	timerEnabled := ports.SessionTimerChecks(ctx)
+	if timerEnabled {
+		timerOpts, err = instance.sessionTimerOptions(node.Data)
+		if err != nil {
+			return err
+		}
+	}
 	timeoutCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
 
 	// Invite 호출
-	dialog, err := instance.UA.NewDialog(recipient, diago.NewDialogOptions{Transport: inviteOpts.Transport})
+	dialog, err := instance.UA.NewDialog(recipient, diago.NewDialogOptions{Transport: transport})
 	if err != nil {
+		cancel()
 		return fmt.Errorf("failed to create outbound dialog: %w", err)
 	}
-
-	if err := sendInitialOutboundInvite(timeoutCtx, dialog, inviteOpts); err != nil {
-		_ = dialog.Close()
-		return fmt.Errorf("Invite failed: %w", err)
+	if timerEnabled {
+		dialog.EnableSessionTimer(instance.serveCtx, timerOpts)
 	}
-
-	// Dialog 저장
-	ex.sessions.StoreDialog(instanceID, callIDOrDefault(node), dialog)
-
-	// 성공 로그 (SIP 메시지 상세 정보 포함)
-	// Note: diago DialogSession 인터페이스에서 Call-ID 접근이 제한되어 빈 문자열 사용
-	ex.sessions.StoreDialog(instanceID, callIDOrDefault(node), dialog)
-	go ex.awaitOutboundInviteConnected(ctx, instanceID, node, dialog, inviteOpts)
+	written := make(chan struct{})
+	sipID := dialog.InviteRequest.CallID()
+	if sipID == nil {
+		generated := sip.CallIDHeader(uuid.NewString())
+		sipID = &generated
+		dialog.InviteRequest.AppendHeader(sipID)
+	}
+	if ports.LinkMarkers(ctx) {
+		dialog.InviteRequest.AppendHeader(sip.NewHeader(correlationHeader, sipID.Value()))
+	}
+	ex.im.inviteWrites.Store(sipID.Value(), written)
+	defer ex.im.completeInviteTrace(sipID.Value())
+	instance.trackSIPInfoDialog(dialog)
+	callID := callIDOrDefault(node)
+	dialog.OnReInviteAck(ex.remoteReInviteAckHandler(instanceID, node, dialog))
+	ex.sessions.StoreDialog(instanceID, callID, dialog)
+	failed := make(chan error, 1)
+	go func() {
+		defer cancel()
+		if err := ex.awaitOutboundInviteConnected(timeoutCtx, instanceID, node, dialog, inviteOpts); err != nil {
+			failed <- err
+		}
+	}()
+	select {
+	case <-written:
+	case err := <-failed:
+		select {
+		case <-written:
+		default:
+			return fmt.Errorf("Invite failed: %w", err)
+		}
+	case <-timeoutCtx.Done():
+		select {
+		case <-written:
+		default:
+			return timeoutCtx.Err()
+		}
+	}
 
 	successMessage := "MakeCall succeeded (INVITE sent)"
 	if strings.TrimSpace(node.Number) != "" {
 		successMessage = fmt.Sprintf("MakeCall succeeded (INVITE sent: number %s -> %s)", node.Number, resolvedTargetURI)
 	} else if node.TargetURI != resolvedTargetURI {
-		successMessage = fmt.Sprintf("MakeCall succeeded (INVITE sent: %s -> %s)", node.TargetURI, resolvedTargetURI)
+		successMessage = fmt.Sprintf("MakeCall succeeded (INVITE sent: %s)", resolvedTargetURI)
 	}
 	ex.emitNodeActionLog(node, instanceID, successMessage, "info")
 	return nil
 }
 
-// executeAnswer는 Answer 커맨드를 실행한다 (AnswerOptions 기반)
-func sendInitialOutboundInvite(ctx context.Context, dialog *diago.DialogClientSession, inviteOpts diago.InviteOptions) error {
-	if dialog == nil {
-		return fmt.Errorf("outbound dialog is nil")
-	}
-
-	inviteReq := dialog.InviteRequest
-	for _, h := range inviteOpts.Headers {
-		inviteReq.AppendHeader(h)
-	}
-
-	dialogUA := dialog.UA
-	inviteReq.AppendHeader(&dialogUA.ContactHDR)
-	inviteReq.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
-	inviteReq.SetBody(dialog.Media().MediaSession().LocalSDP())
-
-	if fromHDR := inviteReq.From(); fromHDR != nil && !fromHDR.Params.Has("tag") {
-		fromHDR.Params.Add("tag", sip.GenerateTagN(16))
-	}
-
-	if err := sipgo.ClientRequestBuild(dialogUA.Client, inviteReq); err != nil {
-		return err
-	}
-
-	return dialog.DialogClientSession.Invite(ctx, func(c *sipgo.Client, req *sip.Request) error {
-		return nil
-	})
-}
-
-func buildOutboundInviteAnswerOptions(inviteOpts diago.InviteOptions) sipgo.AnswerOptions {
-	return sipgo.AnswerOptions{
-		Username:   inviteOpts.Username,
-		Password:   inviteOpts.Password,
-		OnResponse: inviteOpts.OnResponse,
-	}
-}
-
-func (ex *Executor) failOutboundInviteSetup(instanceID string, node *GraphNode, dialog outboundInviteDialog, err error) {
+func (ex *Executor) failOutboundInviteSetup(instanceID string, node *GraphNode, dialog answerReferDialog, err error) {
 	ex.sessions.DeleteDialog(instanceID, callIDOrDefault(node))
 	_ = dialog.Close()
 	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("MakeCall setup failed after INVITE send: %v", err), "error")
 }
 
-func (ex *Executor) awaitOutboundInviteConnected(ctx context.Context, instanceID string, node *GraphNode, dialog outboundInviteDialog, inviteOpts diago.InviteOptions) {
-	if err := dialog.WaitAnswer(ctx, buildOutboundInviteAnswerOptions(inviteOpts)); err != nil {
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return
-		}
-		ex.failOutboundInviteSetup(instanceID, node, dialog, err)
-		return
+func (ex *Executor) awaitOutboundInviteConnected(ctx context.Context, instanceID string, node *GraphNode, dialog answerReferDialog, inviteOpts diago.InviteOptions) error {
+	opts := diago.InviteClientOptions{
+		Headers: inviteOpts.Headers, Username: inviteOpts.Username, Password: inviteOpts.Password, OnResponse: inviteOpts.OnResponse,
+		OnRefer: ex.answerReferHandler(instanceID, callIDOrDefault(node), node),
 	}
-
-	if err := dialog.Ack(ctx); err != nil {
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return
+	if ports.PRACKChecks(ctx) {
+		opts.PRACK = true
+		opts.BeforePRACK = func(req *sip.Request) func() {
+			return ex.im.prackSends.begin(instanceID, req)
 		}
-		ex.failOutboundInviteSetup(instanceID, node, dialog, err)
-		return
 	}
-
+	if instance, err := ex.im.GetInstance(instanceID); err == nil {
+		opts.RTPNAT = rtpNATForProfile(instance.Config)
+		if instance.Config.SRTP {
+			opts.OnResponse = requireSecureInviteAnswer(opts.OnResponse)
+		}
+	}
+	var m *diago.DialogMedia
+	var err error
+	if ports.EarlyMediaChecks(ctx) {
+		m, err = ex.inviteObservingEarlyMedia(ctx, instanceID, dialog, opts)
+	} else {
+		m, err = dialog.Invite(ctx, opts)
+	}
+	if err == nil {
+		ex.sessions.setDialogMedia(instanceID, callIDOrDefault(node), dialog, m)
+		if instance, lookupErr := ex.im.GetInstance(instanceID); lookupErr == nil && m != nil {
+			instance.bindSIPInfoMedia(dialog, m)
+		}
+		err = dialog.Ack(ctx)
+	}
+	if err != nil {
+		ex.failOutboundInviteSetup(instanceID, node, dialog, err)
+		return err
+	}
 	ex.sessions.EmitSIPEvent(instanceID, eventhandler.SIPEventConnected, callIDOrDefault(node))
+	return nil
 }
 
 func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *GraphNode) error {
@@ -813,43 +928,13 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 		return fmt.Errorf("dialog for callID %s is %T, not DialogServerSession", callID, dialog)
 	}
 
-	// AnswerOptions 구성 (OnMediaUpdate, OnRefer 콜백 등록)
+	serverSession.OnReInviteAck(ex.remoteReInviteAckHandler(instanceID, node, serverSession))
+	instance, lookupErr := ex.im.GetInstance(instanceID)
 	opts := diago.AnswerOptions{
-		// OnMediaUpdate: Hold/Retrieve 감지를 위한 콜백
-		// 반드시 goroutine으로 분리해야 함 — 콜백은 d.mu.Lock() 안에서 호출되므로
-		// 동일 goroutine에서 d.MediaSession()(내부적으로 d.mu.Lock()) 호출 시 데드락 발생
-		OnMediaUpdate: func(d *diago.DialogMedia) {
-			go func() {
-				defer func() {
-					if r := recover(); r != nil {
-						ex.emitNodeActionLog(node, instanceID,
-							fmt.Sprintf("OnMediaUpdate panic recovered: %v", r), "error")
-					}
-				}()
-
-				msess := d.MediaSession()
-				if msess == nil {
-					return
-				}
-				localSDP := string(msess.LocalSDP())
-
-				if strings.Contains(localSDP, "a=recvonly") {
-					// 상대방이 Hold 요청 (sendonly) → 우리는 recvonly → Held 이벤트
-					ex.engine.emitSIPEvent(instanceID, eventhandler.SIPEventHeld, callID)
-					ex.emitNodeActionLog(node, instanceID, "Call Held by remote party", "info",
-						WithSIPMessage("received", "INVITE", 200, "", "", "", "recvonly"))
-				} else if strings.Contains(localSDP, "a=sendrecv") {
-					// 상대방이 Retrieve 요청 (sendrecv) → Retrieved 이벤트
-					ex.engine.emitSIPEvent(instanceID, eventhandler.SIPEventRetrieved, callID)
-					ex.emitNodeActionLog(node, instanceID, "Call Retrieved by remote party", "info",
-						WithSIPMessage("received", "INVITE", 200, "", "", "", "sendrecv"))
-				}
-			}()
-		},
-		// OnRefer: 상대방 REFER 수신 시 콜백 (Refer-To URI 추출 + 새 dialog 활성화 + SessionStore 교체)
-		OnRefer: func(referDialog *diago.DialogClientSession) error {
-			return ex.handleAnswerRefer(instanceID, callID, node, referDialog)
-		},
+		OnRefer: ex.answerReferHandler(instanceID, callID, node),
+	}
+	if lookupErr == nil {
+		opts.RTPNAT = rtpNATForProfile(instance.Config)
 	}
 
 	if err := waitForAnswerResponseDelay(ctx); err != nil {
@@ -857,15 +942,21 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 	}
 
 	hasRemoteOffer := serverSession.InviteRequest != nil && len(serverSession.InviteRequest.Body()) > 0
-	if err := executeInboundAnswer(dialogServerSessionAnswerExecutor{session: serverSession}, hasRemoteOffer, opts); err != nil {
+	var m *diago.DialogMedia
+	var err error
+	if early := ex.sessions.dialogMedia(instanceID, callID); early != nil && hasRemoteOffer {
+		m, err = early, serverSession.AnswerEarlyMedia(early, opts)
+	} else {
+		m, err = executeInboundAnswer(dialogServerSessionAnswerExecutor{session: serverSession}, hasRemoteOffer, opts)
+	}
+	if err != nil {
 		// 코덱 협상 실패 감지 (에러 메시지에 "codec" 또는 "media" 관련 문자열 포함 여부)
 		errMsg := err.Error()
 		if strings.Contains(strings.ToLower(errMsg), "codec") ||
 			strings.Contains(strings.ToLower(errMsg), "media") ||
 			strings.Contains(strings.ToLower(errMsg), "negotiat") {
 			// 인스턴스 코덱 정보 조회 (디버깅용)
-			instance, instErr := ex.im.GetInstance(instanceID)
-			if instErr == nil {
+			if lookupErr == nil {
 				ex.emitNodeActionLog(node, instanceID,
 					fmt.Sprintf("Instance codecs: %v", instance.Config.Codecs), "debug")
 			}
@@ -876,8 +967,10 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 		return fmt.Errorf("Answer failed: %w", err)
 	}
 
-	// Server session을 dialog로도 저장
-	ex.sessions.StoreDialog(instanceID, callID, serverSession)
+	if lookupErr == nil {
+		instance.bindSIPInfoMedia(serverSession, m)
+	}
+	ex.sessions.setDialogMedia(instanceID, callID, serverSession, m)
 
 	// 성공 로그 (SIP 메시지 상세 정보 포함)
 	ex.engine.emitSIPEvent(instanceID, eventhandler.SIPEventConnected, callID)
@@ -889,6 +982,29 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 		WithInboundResponseSIPMessage(serverSession, sip.StatusOK, sipResponseReasonPhrase(sip.StatusOK)),
 	)
 	return nil
+}
+
+func (ex *Executor) remoteReInviteAckHandler(instanceID string, node *GraphNode, dialog diago.DialogSession) func(*sip.Response) {
+	callID := callIDOrDefault(node)
+	return func(answer *sip.Response) {
+		_, mode := sipTraceAudioSDP(&answer.MessageData, true)
+		var event eventhandler.SIPEventType
+		var message string
+		switch mode {
+		case "recvonly", "inactive":
+			event, message = eventhandler.SIPEventHeld, "Call Held by remote party"
+		case "sendrecv":
+			event, message = eventhandler.SIPEventRetrieved, "Call Retrieved by remote party"
+		default:
+			return
+		}
+		if active, ok := ex.sessions.GetDialog(instanceID, callID); !ok || active != dialog {
+			return
+		}
+		ex.emitNodeActionLog(node, instanceID, message, "info",
+			WithSIPMessage("received", "INVITE", 200, "", "", "", mode))
+		ex.sessions.emitSIPEventBySIPCallID(dialogSIPCallID(dialog), instanceID, event, callID, 0)
+	}
 }
 
 func (ex *Executor) executeRinging(ctx context.Context, instanceID string, node *GraphNode) error {
@@ -908,10 +1024,19 @@ func (ex *Executor) executeRinging(ctx context.Context, instanceID string, node 
 	if dialogSIP := serverSession.DialogSIP(); dialogSIP != nil && dialogSIP.LoadState() >= sip.DialogStateConfirmed {
 		return fmt.Errorf("Ringing requires a pending incoming dialog for callID %s; use Answer or PlayAudio for established dialogs", callID)
 	}
+	reliable := ports.PRACKChecks(ctx) &&
+		(diago.Has100rel(serverSession.InviteRequest, "Supported") || diago.Has100rel(serverSession.InviteRequest, "Require"))
 
 	if strings.TrimSpace(node.FilePath) == "" {
 		ex.emitNodeActionLog(node, instanceID, "Ringing with 180 Ringing", "info")
-		if err := serverSession.Ringing(); err != nil {
+		ex.markSignalStart(node)
+		var err error
+		if reliable {
+			err = serverSession.RingingReliable(ctx)
+		} else {
+			err = serverSession.Ringing()
+		}
+		if err != nil {
 			return fmt.Errorf("Ringing failed: %w", err)
 		}
 
@@ -938,13 +1063,22 @@ func (ex *Executor) executeRinging(ctx context.Context, instanceID string, node 
 	fileName := filepath.Base(node.FilePath)
 	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Ringing with early media: %s", fileName), "info")
 
-	if err := serverSession.ProgressMediaOptions(diago.ProgressMediaOptions{
-		Codecs: stringToCodecs(instance.Config.Codecs),
-	}); err != nil {
+	progress := diago.ProgressMediaOptions{Codecs: stringToCodecs(instance.Config.Codecs), RTPNAT: rtpNATForProfile(instance.Config)}
+	var m *diago.DialogMedia
+	if reliable {
+		m, err = serverSession.ProgressMediaReliable(ctx, progress)
+	} else {
+		m, err = serverSession.ProgressMedia(progress)
+	}
+	if err != nil {
+		if m != nil {
+			_ = m.Close()
+		}
 		return fmt.Errorf("Ringing failed to send 183 Session Progress: %w", err)
 	}
+	ex.sessions.setDialogMedia(instanceID, callID, serverSession, m)
 
-	bytesPlayed, err := playAudioFile(ctx, serverSession, node.FilePath)
+	bytesPlayed, err := playAudioFile(ctx, m, node.FilePath)
 	if err != nil {
 		ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Early media playback failed: %v", err), "error")
 		return fmt.Errorf("Ringing early media failed: %w", err)
@@ -989,6 +1123,7 @@ func (ex *Executor) executeReject(ctx context.Context, instanceID string, node *
 	reasonPhrase := sipResponseReasonPhrase(responseCode)
 	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Reject with %d %s", responseCode, reasonPhrase), "info")
 
+	ex.markSignalStart(node)
 	if err := serverSession.Respond(responseCode, reasonPhrase, nil); err != nil {
 		return fmt.Errorf("Reject failed: %w", err)
 	}
@@ -1029,17 +1164,22 @@ func referHasReplaces(referDialog answerReferDialog) bool {
 	if dialogSIP == nil || dialogSIP.InviteRequest == nil {
 		return false
 	}
-
-	referTo := dialogSIP.InviteRequest.Recipient
-	if referTo.Headers == nil {
-		return false
-	}
-
-	replaces, ok := referTo.Headers.Get("Replaces")
-	return ok && replaces != ""
+	_, present, err := diago.InviteReplaces(dialogSIP.InviteRequest)
+	return present && err == nil
 }
 
-func (ex *Executor) handleAnswerRefer(instanceID, callID string, node *GraphNode, referDialog answerReferDialog) error {
+func (ex *Executor) answerReferHandler(instanceID, callID string, node *GraphNode) diago.OnReferDialogFunc {
+	return func(referDialog *diago.DialogClientSession) error {
+		instance, err := ex.im.GetInstance(instanceID)
+		if err != nil {
+			return err
+		}
+		instance.trackSIPInfoDialog(referDialog)
+		return ex.handleAnswerRefer(instance, instanceID, callID, node, referDialog)
+	}
+}
+
+func (ex *Executor) handleAnswerRefer(instance *ManagedInstance, instanceID, callID string, node *GraphNode, referDialog answerReferDialog) error {
 	referToURIStr := referToURIString(referDialog)
 	hasReplaces := referHasReplaces(referDialog)
 	receivedMessage := fmt.Sprintf("REFER received: Refer-To=%s", referToURIStr)
@@ -1051,8 +1191,43 @@ func (ex *Executor) handleAnswerRefer(instanceID, callID string, node *GraphNode
 		receivedMessage, "info",
 		WithSIPMessage("received", "REFER", 202, "", "", referToURIStr))
 
-	inviteCtx := referDialog.Context()
-	if err := referDialog.Invite(inviteCtx, diago.InviteClientOptions{}); err != nil {
+	inviteCtx, cancel := context.WithTimeout(referDialog.Context(), 30*time.Second)
+	defer cancel()
+	opts := diago.InviteClientOptions{OnRefer: ex.answerReferHandler(instanceID, callID, node)}
+	if instance != nil {
+		opts.RTPNAT = rtpNATForProfile(instance.Config)
+		if instance.serveCtx != nil {
+			stop := context.AfterFunc(instance.serveCtx, cancel)
+			defer stop()
+		}
+		request := referDialog.DialogSIP().InviteRequest
+		if request != nil {
+			transport, err := prepareOutboundRecipient(&request.Recipient, instance.Config)
+			if err != nil {
+				return err
+			}
+			if transport == "tls" && !strings.EqualFold(request.Transport(), "TLS") {
+				return errors.New("TLS required for referred dialog")
+			}
+		}
+		if request != nil && inviteCorrelationToken(request) != "" && (strings.TrimSpace(instance.Config.DN) != "" || instance.Config.Kind == "trunk") {
+			sourceDN := instance.Config.DN
+			if instance.Config.Kind == "trunk" && instance.Config.ANI != "" && len(domain.PlaceholderNames(instance.Config.ANI)) == 0 {
+				sourceDN = instance.Config.ANI
+			}
+			sourceDN = getStringField(node.Data, "sourceDn", sourceDN)
+			outbound, err := buildOutboundInviteOptionsForDN(instance, sourceDN)
+			if err != nil {
+				return err
+			}
+			opts.Headers, opts.Username, opts.Password = outbound.Headers, outbound.Username, outbound.Password
+		}
+		if instance.Config.SRTP {
+			opts.OnResponse = requireSecureInviteAnswer(nil)
+		}
+	}
+	m, err := referDialog.Invite(inviteCtx, opts)
+	if err != nil {
 		ex.emitNodeActionLog(node, instanceID,
 			fmt.Sprintf("TransferEvent: Invite to Refer-To failed: %v", err), "error")
 		return fmt.Errorf("TransferEvent: referDialog Invite failed: %w", err)
@@ -1063,8 +1238,10 @@ func (ex *Executor) handleAnswerRefer(instanceID, callID string, node *GraphNode
 		return fmt.Errorf("TransferEvent: referDialog Ack failed: %w", err)
 	}
 
-	ex.sessions.StoreDialog(instanceID, callID, referDialog)
-	ex.engine.emitSIPEvent(instanceID, eventhandler.SIPEventTransferred, callID)
+	if instance != nil && m != nil {
+		instance.bindSIPInfoMedia(referDialog, m)
+	}
+	ex.sessions.storeTransferredDialog(instanceID, callID, referDialog, m)
 
 	successMessage := fmt.Sprintf("TransferEvent: session replaced with new dialog (Refer-To: %s)", referToURIStr)
 	if hasReplaces {
@@ -1146,9 +1323,27 @@ func (ex *Executor) executeEvent(ctx context.Context, instanceID string, node *G
 	case string(eventhandler.SIPEventRetrieved):
 		return ex.executeWaitSIPEvent(timeoutCtx, instanceID, node, eventhandler.SIPEventRetrieved, timeout)
 	case string(eventhandler.SIPEventTransferred):
-		return ex.executeWaitSIPEvent(timeoutCtx, instanceID, node, eventhandler.SIPEventTransferred, timeout)
+		return ex.executeTransferred(timeoutCtx, instanceID, node, timeout)
 	default:
 		return fmt.Errorf("event type %s is not supported", node.Event)
+	}
+}
+
+func (ex *Executor) executeTransferred(ctx context.Context, instanceID string, node *GraphNode, timeout time.Duration) error {
+	callID := callIDOrDefault(node)
+	ready, err := ex.sessions.transferSignal(instanceID, callID)
+	if err != nil {
+		return err
+	}
+	select {
+	case <-ready:
+		ex.emitNodeActionLog(node, instanceID, "Transferred event received", "info")
+		return nil
+	case <-ctx.Done():
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return fmt.Errorf("Transferred event timeout after %v: %w", timeout, ctx.Err())
+		}
+		return ctx.Err()
 	}
 }
 
@@ -1159,14 +1354,23 @@ func (ex *Executor) executeIncoming(ctx context.Context, instanceID string, node
 	if err != nil {
 		return fmt.Errorf("failed to get instance: %w", err)
 	}
+	timerEnabled := ports.SessionTimerChecks(ctx)
+	var timerOpts diago.SessionTimerOptions
+	if timerEnabled {
+		timerOpts, err = instance.sessionTimerOptions(node.Data)
+		if err != nil {
+			return err
+		}
+	}
 
 	// incoming 채널 대기
 	for {
 		select {
-		case inDialog := <-instance.incomingCh:
+		case incoming := <-instance.incomingCh:
+			inDialog := incoming.dialog
 			fromUser := inDialog.FromUser()
-			if !matchesIncomingNumber(incomingMatchModeForNode(node), node.IncomingNumber, fromUser) {
-				ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Ignoring incoming call from %s while %s", fromUser, describeIncomingExpectation(incomingMatchModeForNode(node), node.IncomingNumber)), "info")
+			if reason := ex.unexpectedIncomingReason(node, incoming, fromUser); reason != "" {
+				ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Ignoring incoming call from %s: %s", fromUser, reason), "info")
 				go func(dialog *diago.DialogServerSession, caller string) {
 					dialogCtx := dialog.Context()
 					if dialogCtx == nil || dialogCtx.Err() != nil {
@@ -1177,6 +1381,16 @@ func (ex *Executor) executeIncoming(ctx context.Context, instanceID string, node
 					}
 				}(inDialog, fromUser)
 				continue
+			}
+
+			if timerEnabled {
+				accepted, err := inDialog.EnableSessionTimer(instance.serveCtx, timerOpts)
+				if err != nil {
+					return fmt.Errorf("respond to incoming session timer proposal: %w", err)
+				}
+				if !accepted {
+					continue
+				}
 			}
 
 			callID := callIDOrDefault(node)
@@ -1195,6 +1409,32 @@ func (ex *Executor) executeIncoming(ctx context.Context, instanceID string, node
 			// 타임아웃
 			return fmt.Errorf("Incoming event timeout after %v", timeout)
 		}
+	}
+}
+
+func (ex *Executor) unexpectedIncomingReason(node *GraphNode, incoming incomingCall, fromUser string) string {
+	if !matchesIncomingNumber(incomingMatchModeForNode(node), node.IncomingNumber, fromUser) {
+		return describeIncomingExpectation(incomingMatchModeForNode(node), node.IncomingNumber)
+	}
+	if node.CalledNumber != "" {
+		req := incoming.dialog.InviteRequest
+		to := req.To()
+		if req.Recipient.User != node.CalledNumber && (to == nil || to.Address.User != node.CalledNumber) {
+			return fmt.Sprintf("waiting for a call to %s", node.CalledNumber)
+		}
+	}
+	if node.AfterSignalNodeID != "" {
+		started, ok := ex.signalStarted.Load(node.AfterSignalNodeID)
+		if !ok || incoming.receivedAt.Before(started.(time.Time).Add(node.MinSignalDelay)) {
+			return "call arrived before the linked signal or its minimum delay"
+		}
+	}
+	return ""
+}
+
+func (ex *Executor) markSignalStart(node *GraphNode) {
+	if node.TrackSignalStart {
+		ex.signalStarted.Store(node.ID, time.Now())
 	}
 }
 
@@ -1278,18 +1518,39 @@ func (ex *Executor) executeDisconnected(ctx context.Context, instanceID string, 
 	if dialogCtx == nil {
 		return fmt.Errorf("active dialog for Disconnected event has no context")
 	}
+	if node.Data["requireCancel"] == true {
+		if dialogCtx.Err() == nil {
+			select {
+			case <-dialogCtx.Done():
+			case <-ctx.Done():
+				return fmt.Errorf("wait for SIP CANCEL: %w", ctx.Err())
+			}
+		}
+		if cause := context.Cause(dialogCtx); !errors.Is(cause, sip.ErrTransactionCanceled) {
+			return fmt.Errorf("primary dialog ended without SIP CANCEL: %w", cause)
+		}
+		ex.sessions.DeleteDialog(instanceID, callID)
+		ex.emitNodeActionLog(node, instanceID, "PBX SIP CANCEL received", "info")
+		return nil
+	}
 
-	if dialogCtx.Err() != nil {
+	complete := func() error {
+		if inst, err := ex.im.GetInstance(instanceID); err == nil {
+			if err := inst.awaitPeerBYE(ctx, dialog.DialogSIP()); err != nil {
+				return fmt.Errorf("complete peer SIP BYE: %w", err)
+			}
+		}
 		ex.emitNodeActionLog(node, instanceID, "Disconnected event received", "info")
 		ex.sessions.DeleteDialog(instanceID, callID)
 		return nil
 	}
+	if dialogCtx.Err() != nil {
+		return complete()
+	}
 
 	handler := eventhandler.NewHandler(4)
 	handler.SetTimer(timeout)
-	handler.SetHandler(eventhandler.SIPEventDisconnected, func(handlerCtx context.Context, event eventhandler.Event, done eventhandler.DoneFn) error {
-		ex.emitNodeActionLog(node, instanceID,
-			fmt.Sprintf("Disconnected event received (callID: %s, sipCallID: %s)", callID, event.SIPCallID), "info")
+	handler.SetHandler(eventhandler.SIPEventDisconnected, func(_ context.Context, _ eventhandler.Event, done eventhandler.DoneFn) error {
 		done()
 		return nil
 	})
@@ -1311,14 +1572,10 @@ func (ex *Executor) executeDisconnected(ctx context.Context, instanceID string, 
 
 	select {
 	case <-dialogCtx.Done():
-		// 성공 로그
-		ex.emitNodeActionLog(node, instanceID, "Disconnected event received", "info")
-		ex.sessions.DeleteDialog(instanceID, callID)
-		return nil
+		return complete()
 	case err := <-resultCh:
 		if err == nil {
-			ex.sessions.DeleteDialog(instanceID, callID)
-			return nil
+			return complete()
 		}
 		if errors.Is(err, eventhandler.ErrTimeout) || errors.Is(err, context.DeadlineExceeded) {
 			return fmt.Errorf("Disconnected event timeout after %v", timeout)
@@ -1353,6 +1610,16 @@ func (ex *Executor) executeConnected(ctx context.Context, instanceID string, nod
 
 // executeTimeout은 Timeout 이벤트를 처리한다 (단순 딜레이)
 func (ex *Executor) executeTimeout(ctx context.Context, instanceID string, node *GraphNode, timeout time.Duration) error {
+	if node.Data["measureRtp"] == true {
+		dialog, m := ex.sessions.dialogWithMedia(instanceID, callIDOrDefault(node))
+		wait, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		if err := ex.observeRTP(wait, instanceID, node, dialog, m, nil); err != nil {
+			return err
+		}
+		<-wait.Done()
+		return ctx.Err()
+	}
 	// time.After로 딜레이
 	select {
 	case <-time.After(timeout):
@@ -1380,8 +1647,8 @@ func (ex *Executor) executePlayAudio(ctx context.Context, instanceID string, nod
 	}
 
 	// Dialog 조회
-	dialog, exists := ex.sessions.GetDialog(instanceID, callIDOrDefault(node))
-	if !exists {
+	dialog, m := ex.sessions.dialogWithMedia(instanceID, callIDOrDefault(node))
+	if m == nil {
 		ex.emitNodeActionLog(node, instanceID,
 			"No active dialog for PlayAudio (call must be answered first)", "error")
 		return fmt.Errorf("no active dialog for PlayAudio")
@@ -1393,7 +1660,18 @@ func (ex *Executor) executePlayAudio(ctx context.Context, instanceID string, nod
 		fmt.Sprintf("Playing audio file: %s", fileName), "info")
 
 	// 오디오 파일 재생 (blocking until playback completes)
-	bytesPlayed, err := playAudioFile(ctx, dialog, node.FilePath)
+	var bytesPlayed int64
+	play := func() error {
+		var err error
+		bytesPlayed, err = playAudioFile(ctx, m, node.FilePath)
+		return err
+	}
+	var err error
+	if node.Data["measureRtp"] == true {
+		err = ex.observeRTP(ctx, instanceID, node, dialog, m, play)
+	} else {
+		err = play()
+	}
 	if err != nil {
 		ex.emitNodeActionLog(node, instanceID,
 			fmt.Sprintf("Playback failed: %v", err), "error")
@@ -1407,61 +1685,69 @@ func (ex *Executor) executePlayAudio(ctx context.Context, instanceID string, nod
 	return nil
 }
 
-// executeSendDTMF는 SendDTMF 커맨드를 실행한다
 func (ex *Executor) executeSendDTMF(ctx context.Context, instanceID string, node *GraphNode) error {
-	// Digits 검증
-	if node.Digits == "" {
-		ex.emitNodeActionLog(node, instanceID, "SendDTMF requires digits", "error")
-		return fmt.Errorf("SendDTMF requires digits")
+	digits := strings.ToUpper(node.Digits)
+	if digits == "" {
+		return errors.New("SendDTMF requires digits")
 	}
-
-	// Interval 계산
-	interval := time.Duration(node.IntervalMs) * time.Millisecond
-
-	// Dialog 조회
-	dialog, exists := ex.sessions.GetDialog(instanceID, callIDOrDefault(node))
-	if !exists {
-		ex.emitNodeActionLog(node, instanceID,
-			"No active dialog for SendDTMF (call must be answered first)", "error")
-		return fmt.Errorf("no active dialog for SendDTMF")
-	}
-
-	// DTMF writer 생성
-	dtmfWriter := dialog.Media().AudioWriterDTMF()
-
-	// 전송 시작 로그
-	ex.emitNodeActionLog(node, instanceID,
-		fmt.Sprintf("Sending DTMF digits: %s (interval: %dms)", node.Digits, int(node.IntervalMs)), "info")
-
-	// 각 digit 전송
-	digits := []rune(node.Digits)
-	for i, digit := range digits {
-		// Context 취소 확인
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
-		}
-
-		// Digit 검증
+	for _, digit := range digits {
 		if !isValidDTMF(digit) {
-			ex.emitNodeActionLog(node, instanceID,
-				fmt.Sprintf("Invalid DTMF digit: %c", digit), "error")
 			return fmt.Errorf("invalid DTMF digit: %c (allowed: 0-9, *, #, A-D)", digit)
 		}
+	}
+	dialog, exists := ex.sessions.GetDialog(instanceID, callIDOrDefault(node))
+	if !exists {
+		return errors.New("no active dialog for SendDTMF")
+	}
+	ex.markSignalStart(node)
 
-		// DTMF 전송
-		if err := dtmfWriter.WriteDTMF(digit); err != nil {
-			ex.emitNodeActionLog(node, instanceID,
-				fmt.Sprintf("Failed to send DTMF %c: %v", digit, err), "error")
-			return fmt.Errorf("WriteDTMF failed for %c: %w", digit, err)
+	mode := node.DTMFMode
+	if mode == "" {
+		mode = domain.DTMFRTP
+	}
+	interval := time.Duration(node.IntervalMs * float64(time.Millisecond))
+	m := ex.sessions.dialogMedia(instanceID, callIDOrDefault(node))
+	if mode == domain.DTMFInband {
+		if err := sendInbandDTMF(ctx, m, digits, interval); err != nil {
+			return fmt.Errorf("send in-band DTMF: %w", err)
 		}
+		ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Sent %d DTMF digits (%s)", len(digits), mode), "info")
+		return nil
+	}
 
-		ex.emitNodeActionLog(node, instanceID,
-			fmt.Sprintf("Sent DTMF: %c", digit), "info")
+	var send func(rune) error
+	switch mode {
+	case domain.DTMFRTP:
+		if m == nil {
+			return errors.New("RTP DTMF requires negotiated media")
+		}
+		writer, err := m.AudioWriterDTMF()
+		if err != nil {
+			return fmt.Errorf("RTP DTMF: %w", err)
+		}
+		send = writer.WriteDTMF
+	case domain.DTMFSIPInfo:
+		timeout := node.Timeout
+		if timeout <= 0 {
+			timeout = 10 * time.Second
+		}
+		send = func(digit rune) error {
+			requestCtx, cancel := context.WithTimeout(ctx, timeout)
+			defer cancel()
+			return sendSIPInfoDTMF(requestCtx, dialog, digit)
+		}
+	default:
+		return fmt.Errorf("unsupported DTMF mode %q", mode)
+	}
 
-		// 마지막 digit이 아니면 interval 대기
-		if i < len(digits)-1 {
+	for i, digit := range digits {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := send(digit); err != nil {
+			return fmt.Errorf("send DTMF digit %c (%s): %w", digit, mode, err)
+		}
+		if interval > 0 && i+1 < len(digits) {
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
@@ -1469,94 +1755,93 @@ func (ex *Executor) executeSendDTMF(ctx context.Context, instanceID string, node
 			}
 		}
 	}
-
-	ex.emitNodeActionLog(node, instanceID,
-		fmt.Sprintf("DTMF transmission completed (%d digits)", len(digits)), "info")
+	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Sent %d DTMF digits (%s)", len(digits), mode), "info")
 	return nil
 }
 
-// executeDTMFReceived는 DtmfReceived 이벤트를 실행한다
 func (ex *Executor) executeDTMFReceived(ctx context.Context, instanceID string, node *GraphNode) error {
-	// ExpectedDigit 파싱 (optional)
-	expectedDigit := node.ExpectedDigit
-
-	// Dialog 조회
+	expected := strings.ToUpper(node.ExpectedDigit)
+	if expected != "" && (len(expected) != 1 || !isValidDTMF(rune(expected[0]))) {
+		return fmt.Errorf("invalid expected DTMF digit %q", expected)
+	}
 	dialog, exists := ex.sessions.GetDialog(instanceID, callIDOrDefault(node))
 	if !exists {
-		ex.emitNodeActionLog(node, instanceID,
-			"No active dialog for DtmfReceived (call must be answered first)", "error")
-		return fmt.Errorf("no active dialog for DtmfReceived")
+		return errors.New("no active dialog for DtmfReceived")
 	}
-
-	// DTMF reader 생성
-	dtmfReader := dialog.Media().AudioReaderDTMF()
-
-	// 대기 상태 로그
-	if expectedDigit != "" {
-		ex.emitNodeActionLog(node, instanceID,
-			fmt.Sprintf("Waiting for DTMF digit: %s (timeout: %dms)", expectedDigit, node.Timeout.Milliseconds()), "info")
-	} else {
-		ex.emitNodeActionLog(node, instanceID,
-			fmt.Sprintf("Waiting for any DTMF digit (timeout: %dms)", node.Timeout.Milliseconds()), "info")
+	mode := node.DTMFMode
+	if mode == "" {
+		mode = domain.DTMFRTP
 	}
-
-	// 채널 생성
-	receivedCh := make(chan rune, 1)
-	errCh := make(chan error, 1)
-
-	// Goroutine으로 DTMF 수신 대기
-	go func() {
-		// OnDTMF callback 설정
-		dtmfReader.OnDTMF(func(digit rune) error {
-			// ExpectedDigit 필터링
-			if expectedDigit != "" {
-				if string(digit) != expectedDigit {
-					ex.emitNodeActionLog(node, instanceID,
-						fmt.Sprintf("Received DTMF: %c (waiting for %s, continuing)", digit, expectedDigit), "info")
-					return nil // 계속 대기
-				}
-			}
-
-			// Digit 매칭됨
-			receivedCh <- digit
-			return fmt.Errorf("digit received") // Listen 루프 중단 신호
-		})
-
-		// Read 루프
-		buf := make([]byte, 1024)
-		for {
-			select {
-			case <-ctx.Done():
-				errCh <- ctx.Err()
-				return
-			default:
-			}
-
-			if _, err := dtmfReader.Read(buf); err != nil {
-				if err.Error() == "digit received" {
-					return // 정상 종료
-				}
-				errCh <- err
-				return
-			}
+	var digit rune
+	var err error
+	m := ex.sessions.dialogMedia(instanceID, callIDOrDefault(node))
+	switch mode {
+	case domain.DTMFRTP:
+		digit, err = receiveRTPEventDTMF(ctx, m, expected)
+	case domain.DTMFInband:
+		digit, err = receiveInbandDTMF(ctx, dialog, m, expected)
+	case domain.DTMFSIPInfo:
+		instance, instErr := ex.im.GetInstance(instanceID)
+		if instErr != nil {
+			return instErr
 		}
-	}()
+		digit, err = instance.receiveSIPInfoDTMF(ctx, dialog, expected)
+	default:
+		return fmt.Errorf("unsupported DTMF mode %q", mode)
+	}
+	if err != nil {
+		return fmt.Errorf("receive DTMF (%s): %w", mode, err)
+	}
+	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Received DTMF: %c (%s)", digit, mode), "info")
+	return nil
+}
 
-	// 결과 대기
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case digit := <-receivedCh:
-		ex.emitNodeActionLog(node, instanceID,
-			fmt.Sprintf("Received DTMF: %c", digit), "info")
+func receiveRTPEventDTMF(ctx context.Context, dialogMedia *diago.DialogMedia, expected string) (rune, error) {
+	if dialogMedia == nil {
+		return 0, errors.New("RTP DTMF requires negotiated media")
+	}
+	session := dialogMedia.MediaSession()
+	if session == nil {
+		return 0, errors.New("RTP DTMF requires negotiated media")
+	}
+	reader, err := dialogMedia.AudioReaderDTMF()
+	if err != nil {
+		return 0, err
+	}
+	defer interruptDTMFRTPRead(ctx, session)()
+	var digit rune
+	reader.OnDTMF(func(received rune) error {
+		if expected == "" || string(received) == expected {
+			digit = received
+		}
 		return nil
-	case err := <-errCh:
-		ex.emitNodeActionLog(node, instanceID,
-			fmt.Sprintf("DTMF receive error: %v", err), "error")
-		return fmt.Errorf("DTMF receive failed: %w", err)
-	case <-time.After(node.Timeout):
-		ex.emitNodeActionLog(node, instanceID, "DTMF receive timeout", "warning")
-		return fmt.Errorf("timeout waiting for DTMF")
+	})
+	buf := make([]byte, media.RTPBufSize)
+	for ctx.Err() == nil {
+		if _, err := reader.Read(buf); err != nil {
+			if ctx.Err() != nil {
+				break
+			}
+			return 0, err
+		}
+		if digit != 0 {
+			return digit, nil
+		}
+	}
+	return 0, ctx.Err()
+}
+
+func interruptDTMFRTPRead(ctx context.Context, session *media.MediaSession) func() {
+	interrupted := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		_ = session.StopRTP(1, 0)
+		close(interrupted)
+	})
+	return func() {
+		if !stop() {
+			<-interrupted
+			_ = session.StartRTP(1)
+		}
 	}
 }
 
@@ -1571,29 +1856,12 @@ func (ex *Executor) executeHold(ctx context.Context, instanceID string, node *Gr
 		return fmt.Errorf("Hold: no active dialog for instance %s", instanceID)
 	}
 
-	// MediaSession 조회
-	mediaSess := dialog.Media().MediaSession()
-	if mediaSess == nil {
-		return fmt.Errorf("Hold: no media session available")
-	}
-
-	// SDP 방향을 sendonly로 변경 (Hold 상태)
-	mediaSess.Mode = sdp.ModeSendonly
-
-	// ReInvite 인터페이스 어서션
-	type reInviter interface {
-		ReInvite(ctx context.Context) error
-	}
-	ri, ok := dialog.(reInviter)
+	holder, ok := dialog.(interface{ Hold(context.Context) error })
 	if !ok {
-		mediaSess.Mode = sdp.ModeSendrecv // 복원
-		return fmt.Errorf("Hold: dialog type %T does not support ReInvite", dialog)
+		return fmt.Errorf("Hold: dialog type %T does not support Hold", dialog)
 	}
-
-	// Re-INVITE 전송
-	if err := ri.ReInvite(ctx); err != nil {
-		mediaSess.Mode = sdp.ModeSendrecv // 실패 시 복원
-		return fmt.Errorf("Hold: ReInvite failed: %w", err)
+	if err := holder.Hold(ctx); err != nil {
+		return fmt.Errorf("Hold failed: %w", err)
 	}
 
 	// 성공 로그
@@ -1613,27 +1881,12 @@ func (ex *Executor) executeRetrieve(ctx context.Context, instanceID string, node
 		return fmt.Errorf("Retrieve: no active dialog for instance %s", instanceID)
 	}
 
-	// MediaSession 조회
-	mediaSess := dialog.Media().MediaSession()
-	if mediaSess == nil {
-		return fmt.Errorf("Retrieve: no media session available")
-	}
-
-	// SDP 방향을 sendrecv로 복원 (Retrieve 상태)
-	mediaSess.Mode = sdp.ModeSendrecv
-
-	// ReInvite 인터페이스 어서션
-	type reInviter interface {
-		ReInvite(ctx context.Context) error
-	}
-	ri, ok := dialog.(reInviter)
+	holder, ok := dialog.(interface{ Unhold(context.Context) error })
 	if !ok {
-		return fmt.Errorf("Retrieve: dialog type %T does not support ReInvite", dialog)
+		return fmt.Errorf("Retrieve: dialog type %T does not support Unhold", dialog)
 	}
-
-	// Re-INVITE 전송
-	if err := ri.ReInvite(ctx); err != nil {
-		return fmt.Errorf("Retrieve: ReInvite failed: %w", err)
+	if err := holder.Unhold(ctx); err != nil {
+		return fmt.Errorf("Retrieve failed: %w", err)
 	}
 
 	// 성공 로그
@@ -1642,7 +1895,42 @@ func (ex *Executor) executeRetrieve(ctx context.Context, instanceID string, node
 	return nil
 }
 
-// executeBlindTransfer는 BlindTransfer 커맨드를 실행한다 — REFER를 전송하고 즉시 BYE로 통화를 종료한다
+type checkedTransferDialog interface {
+	ReferAndWait(ctx context.Context, target sip.Uri) error
+}
+
+func executeCheckedRefer(ctx context.Context, node *GraphNode, dialog diago.DialogSession, target sip.Uri, replacesExpected bool) error {
+	referrer, ok := dialog.(checkedTransferDialog)
+	if !ok {
+		return fmt.Errorf("dialog type %T does not support checked REFER", dialog)
+	}
+	_, hasReplaces, err := diago.ReferReplaces(target)
+	if err != nil {
+		return fmt.Errorf("invalid Refer-To Replaces: %w", err)
+	}
+	if hasReplaces != replacesExpected {
+		return errors.New("Refer-To Replaces does not match transfer type")
+	}
+	timeout := node.Timeout
+	if timeout <= 0 {
+		timeout = 30 * time.Second
+	}
+	notifyCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	target.Headers.Add(correlationHeader, uuid.NewString())
+	return referrer.ReferAndWait(notifyCtx, target)
+}
+
+func (ex *Executor) endCheckedTransferLeg(ctx context.Context, instanceID, callID string, dialog diago.DialogSession) error {
+	byeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := dialog.Hangup(byeCtx); err != nil {
+		return fmt.Errorf("BYE for call %q: %w", callID, err)
+	}
+	ex.sessions.DeleteDialog(instanceID, callID)
+	return nil
+}
+
 func (ex *Executor) executeBlindTransfer(ctx context.Context, instanceID string, node *GraphNode) error {
 	// 1. number-first 또는 legacy fallback 해석
 	rawURI := ""
@@ -1672,6 +1960,24 @@ func (ex *Executor) executeBlindTransfer(ctx context.Context, instanceID string,
 	var referTo sip.Uri
 	if err := sip.ParseUri(rawURI, &referTo); err != nil {
 		return fmt.Errorf("BlindTransfer: invalid target URI %q: %w", rawURI, err)
+	}
+	if instance, err := ex.im.GetInstance(instanceID); err == nil {
+		if _, err := prepareOutboundRecipient(&referTo, instance.Config); err != nil {
+			return fmt.Errorf("BlindTransfer: %w", err)
+		}
+		rawURI = referTo.String()
+	}
+
+	if ports.TransferChecks(ctx) {
+		ex.emitNodeActionLog(node, instanceID, "BlindTransfer: sending checked REFER", "info")
+		if err := executeCheckedRefer(ctx, node, dialog, referTo, false); err != nil {
+			return fmt.Errorf("BlindTransfer: %w", err)
+		}
+		if err := ex.endCheckedTransferLeg(ctx, instanceID, callIDOrDefault(node), dialog); err != nil {
+			return fmt.Errorf("BlindTransfer: %w", err)
+		}
+		ex.emitNodeActionLog(node, instanceID, "BlindTransfer succeeded", "info")
+		return nil
 	}
 
 	// 4. referrer 인터페이스 어서션 (Phase 10 reInviter 패턴과 동일)
@@ -1788,6 +2094,9 @@ func buildMuteTransferReferTo(dialog transferTargetDialog) (sip.Uri, string, err
 		referTo.Headers = sip.NewParams()
 	}
 
+	if _, isServer := dialog.(*diago.DialogServerSession); isServer {
+		toTag, fromTag = fromTag, toTag
+	}
 	replaces := fmt.Sprintf("%s;to-tag=%s;from-tag=%s", callIDHeader.Value(), toTag, fromTag)
 	referTo.Headers.Add("Replaces", url.QueryEscape(replaces))
 
@@ -1941,6 +2250,26 @@ func (ex *Executor) executeMuteTransfer(ctx context.Context, instanceID string, 
 		return err
 	}
 
+	if ports.TransferChecks(ctx) {
+		if transfer.primaryDialog == transfer.consultDialog || transfer.primaryCallID == transfer.consultCallID {
+			return errors.New("MuteTransfer: primary and consult must be distinct dialogs")
+		}
+		if transfer.consultDialog.DialogSIP().LoadState() != sip.DialogStateConfirmed {
+			return errors.New("MuteTransfer: consult dialog must be confirmed")
+		}
+		ex.emitNodeActionLog(node, instanceID, "MuteTransfer: sending checked REFER", "info")
+		if err := executeCheckedRefer(ctx, node, transfer.primaryDialog, transfer.referTo, true); err != nil {
+			return fmt.Errorf("MuteTransfer: %w", err)
+		}
+		primaryErr := ex.endCheckedTransferLeg(ctx, instanceID, transfer.primaryCallID, transfer.primaryDialog)
+		consultErr := ex.endCheckedTransferLeg(ctx, instanceID, transfer.consultCallID, transfer.consultDialog)
+		if err := errors.Join(primaryErr, consultErr); err != nil {
+			return fmt.Errorf("MuteTransfer: %w", err)
+		}
+		ex.emitNodeActionLog(node, instanceID, "MuteTransfer succeeded", "info")
+		return nil
+	}
+
 	notifyCtx, cancel, notifyTimeout := ex.createMuteTransferNotifyContext(ctx, node)
 	defer cancel()
 
@@ -1971,6 +2300,25 @@ func (ex *Executor) executeMuteTransfer(ctx context.Context, instanceID string, 
 // executeWaitSIPEvent는 SessionStore SIP 이벤트 버스에서 특정 이벤트를 블로킹 대기한다
 func (ex *Executor) executeWaitSIPEvent(ctx context.Context, instanceID string, node *GraphNode, eventType eventhandler.SIPEventType, timeout time.Duration) error {
 	callID := callIDOrDefault(node)
+	if isRemoteMediaEvent(eventType) {
+		sipCallID, ready, err := ex.sessions.mediaEventSignal(instanceID, callID, eventType)
+		if err != nil {
+			return err
+		}
+		waitCtx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		select {
+		case <-ready:
+			ex.emitNodeActionLog(node, instanceID,
+				fmt.Sprintf("%s event received (callID: %s, sipCallID: %s)", eventType, callID, sipCallID), "info")
+			return nil
+		case <-waitCtx.Done():
+			if errors.Is(waitCtx.Err(), context.DeadlineExceeded) {
+				return fmt.Errorf("%s event timeout after %v: %w", eventType, timeout, waitCtx.Err())
+			}
+			return waitCtx.Err()
+		}
+	}
 	handler := eventhandler.NewHandler(4)
 	handler.SetTimer(timeout)
 	handler.SetHandler(eventType, func(handlerCtx context.Context, event eventhandler.Event, done eventhandler.DoneFn) error {

@@ -13,6 +13,7 @@ import (
 	"github.com/emiago/sipgo/sip"
 	"teleflow/internal/adapters/sip/diago/txpool"
 	"teleflow/internal/core/execution/compiler"
+	"teleflow/internal/core/execution/domain"
 	"teleflow/internal/core/execution/ports"
 	"teleflow/internal/pkg/eventhandler"
 )
@@ -34,6 +35,10 @@ type Engine struct {
 	terminal       scenarioTerminalState
 	wg             sync.WaitGroup
 	logSequence    atomic.Uint64
+
+	scenarioCleanup     atomic.Bool
+	routingHeaderChecks atomic.Bool
+	natChecks           atomic.Bool
 }
 
 type scenarioTerminalState string
@@ -109,9 +114,12 @@ type poolCallTx struct {
 	sourceIdentity string
 	callNumber     int
 	maxCalls       int
+	load           *poolLoadMeter
 }
 
-func (t *poolCallTx) Run(ctx context.Context) error {
+func (t *poolCallTx) Run(ctx context.Context) (err error) {
+	t.load.begin()
+	defer func() { t.load.end(err) }()
 	if t.sourceIdentity == "" {
 		t.engine.emitActionLog(t.node.ID, t.instanceID, fmt.Sprintf("%s call %d/%d", t.poolLabel, t.callNumber, t.maxCalls), "info")
 	} else {
@@ -134,6 +142,9 @@ func NewEngine(repo ports.ScenarioRepository) *Engine {
 		emitter: nil, // SetContext에서 자동 설정
 		im:      NewInstanceManager(),
 	}
+	e.im.ringGroupSends = &ringGroupSends{nextSequence: e.nextActionLogSequence}
+	e.im.prackSends = &sipSendTrace{nextSequence: e.nextActionLogSequence, sendKey: prackSendKey}
+	e.im.sessionSends = &sipSendTrace{nextSequence: e.nextActionLogSequence, sendKey: sessionTimerSendKey}
 	e.im.SetSIPTraceHandler(e.emitTracedSIPMessage)
 	e.im.SetCleanupErrorHandler(func(instanceID, message string) {
 		e.emitActionLog("", instanceID, message, "error")
@@ -144,6 +155,8 @@ func NewEngine(repo ports.ScenarioRepository) *Engine {
 // SetContext stores the runtime context used by long-running engine resources.
 func (e *Engine) SetContext(ctx context.Context) {
 	e.ctx = ctx
+	e.routingHeaderChecks.Store(ctx != nil && ports.RoutingHeaderChecks(ctx))
+	e.natChecks.Store(ctx != nil && ports.NATChecks(ctx))
 	e.im.SetContext(ctx)
 }
 
@@ -274,6 +287,7 @@ func (e *Engine) StartScenario(scenarioID string) error {
 		return errors.New("scenario already running")
 	}
 	e.running = true
+	e.scenarioCleanup.Store(false)
 	e.mu.Unlock()
 
 	parentCtx := context.Background()
@@ -299,6 +313,13 @@ func (e *Engine) StartScenario(scenarioID string) error {
 	if err != nil {
 		e.cleanupOnError()
 		return err
+	}
+
+	if ports.LocalOnly(parentCtx) {
+		if err := graph.ValidateLocalOnly(); err != nil {
+			e.cleanupOnError()
+			return fmt.Errorf("starter checks require local-only scenarios; use a regular suite for external endpoints: %w", err)
+		}
 	}
 
 	if err := e.im.CreateInstances(graph); err != nil {
@@ -345,7 +366,7 @@ func (e *Engine) StartScenario(scenarioID string) error {
 		registerLoops = append(registerLoops, instanceRegisterLoops...)
 	}
 
-	e.emitScenarioStarted(scenarioID)
+	e.emitScenarioStarted(scenarioID, flowData)
 	e.executor = NewExecutor(e, e.im)
 
 	errCh := make(chan error, len(graph.Instances)+len(registerLoops))
@@ -477,6 +498,16 @@ func (e *Engine) executeStartPool(ctx context.Context, instanceID string, chain 
 		poolLabel = "Start Pool"
 	}
 	e.emitActionLog("", instanceID, fmt.Sprintf("%s running: cps=%d maxCall=%d concurrencyCall=%d", poolLabel, cps, maxCalls, concurrency), "info")
+	load := newPoolLoadMeter(instanceID, cps, time.Now())
+	done, flushed := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(flushed)
+		load.publish(e.emitter, done)
+	}()
+	defer func() {
+		close(done)
+		<-flushed
+	}()
 
 	callPool := txpool.CallTxPool{
 		CPS:     cps,
@@ -485,7 +516,17 @@ func (e *Engine) executeStartPool(ctx context.Context, instanceID string, chain 
 	}
 	if err := callPool.Run(ctx, func(callIndex int) (txpool.Tx, error) {
 		sourceIdentity := identities[callIndex%len(identities)]
+		var values map[string]string
+		if chain.Pool.Values != nil {
+			values = chain.Pool.Values.Row(callIndex)
+			if chain.Pool.Kind == "trunkPool" && len(domain.PlaceholderNames(chain.Config.ANI)) != 0 {
+				sourceIdentity = domain.ExpandPlaceholders(chain.Config.ANI, values)
+			}
+		}
 		startNode := clonePoolChain(chain.StartNodes[callIndex%len(chain.StartNodes)], chain.Pool.Kind, sourceIdentity, fmt.Sprintf("%s-call-%d", instanceID, callIndex+1))
+		if values != nil {
+			applyPoolValues(startNode, values)
+		}
 		return &poolCallTx{
 			engine:         e,
 			instanceID:     instanceID,
@@ -495,6 +536,7 @@ func (e *Engine) executeStartPool(ctx context.Context, instanceID string, chain 
 			sourceIdentity: sourceIdentity,
 			callNumber:     callIndex + 1,
 			maxCalls:       maxCalls,
+			load:           load,
 		}, nil
 	}); err != nil {
 		return err
@@ -576,6 +618,22 @@ func clonePoolChain(node *GraphNode, poolKindOrSourceIdentity string, sourceIden
 	return clone(node)
 }
 
+func applyPoolValues(node *GraphNode, values map[string]string) {
+	visited := make(map[*GraphNode]bool)
+	for pending := []*GraphNode{node}; len(pending) != 0; {
+		current := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		if current == nil || visited[current] {
+			continue
+		}
+		visited[current] = true
+		for _, field := range []*string{&current.Number, &current.Digits, &current.ExpectedDigit, &current.IncomingNumber, &current.CalledNumber} {
+			*field = domain.ExpandPlaceholders(*field, values)
+		}
+		pending = append(pending, current.SuccessNext, current.FailureNext)
+	}
+}
+
 func maxInt(value, fallback int) int {
 	if value > 0 {
 		return value
@@ -624,6 +682,7 @@ func (e *Engine) cleanupOnError() {
 
 // cleanup은 시나리오 실행 종료 후 모든 리소스를 정리한다
 func (e *Engine) cleanup() {
+	e.scenarioCleanup.Store(true)
 	e.emitActionLog("", "", "Starting cleanup", "info")
 
 	if e.executor != nil {
@@ -664,6 +723,10 @@ func (e *Engine) emitSIPEvent(instanceID string, eventType eventhandler.SIPEvent
 }
 
 func (e *Engine) emitTracedSIPMessage(instanceID, direction string, msg sip.Message, rawMessage ...string) {
+	localSocket := ""
+	if register, ok := msg.(registerSocketTrace); ok {
+		msg, localSocket = register.Request, register.localSocket
+	}
 	message := "SIP trace"
 	switch m := msg.(type) {
 	case *sip.Request:
@@ -676,6 +739,22 @@ func (e *Engine) emitTracedSIPMessage(instanceID, direction string, msg sip.Mess
 		WithSIPTraceMessage(direction, msg, rawMessage...),
 		func(data *ActionLogEvent) {
 			data.Source = "sip"
+			data.scenarioCleanup = e.scenarioCleanup.Load()
+			if e.routingHeaderChecks.Load() && len(rawMessage) != 0 && (direction == "sent" || direction == "received") {
+				if req, ok := msg.(*sip.Request); ok && req.Method == sip.INVITE && !data.SIPMessage.InDialog {
+					if cseq := req.CSeq(); cseq != nil && cseq.MethodName == sip.INVITE {
+						data.SIPMessage.routingHeaders = captureRoutingHeaders(rawMessage[0])
+					}
+				}
+			}
+			if e.natChecks.Load() && len(rawMessage) == 0 {
+				data.SIPMessage.natRegister = captureNATRegister(direction, msg, localSocket)
+			}
+			if direction == "sent" && e.im != nil && msg != nil {
+				data.ringGroupSend = e.im.ringGroupSends.stamp(instanceID, msg)
+				data.prackSend = e.im.prackSends.stamp(instanceID, msg)
+				data.sessionSend = e.im.sessionSends.stamp(instanceID, msg)
+			}
 		},
 	)
 
@@ -683,16 +762,16 @@ func (e *Engine) emitTracedSIPMessage(instanceID, direction string, msg sip.Mess
 }
 
 func (e *Engine) emitDisconnectedFromSIPTrace(instanceID, direction string, msg sip.Message) {
-	if direction != "received" {
+	res, ok := msg.(*sip.Response)
+	if direction != "sent" || !ok || res.StatusCode < 200 || res.StatusCode >= 300 {
+		return
+	}
+	cseq := res.CSeq()
+	if cseq == nil || cseq.MethodName != sip.BYE {
 		return
 	}
 
-	req, ok := msg.(*sip.Request)
-	if !ok || req.Method != sip.BYE {
-		return
-	}
-
-	callID := req.CallID()
+	callID := res.CallID()
 	if callID == nil || callID.Value() == "" {
 		return
 	}

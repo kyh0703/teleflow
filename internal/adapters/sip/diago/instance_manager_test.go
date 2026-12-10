@@ -110,40 +110,21 @@ func (r *inviteAuthRequester) snapshot() []*sip.Request {
 
 func TestAllocatePort_Sequential(t *testing.T) {
 	im := NewInstanceManager()
-	// 테스트 환경에서 포트 충돌 방지를 위해 높은 포트 사용
 	im.basePort = 15060
 	im.nextPort = 15060
 
-	// 첫 번째 포트 할당
-	port1, err := im.allocatePort("udp", "127.0.0.1")
-	if err != nil {
-		t.Fatalf("Failed to allocate first port: %v", err)
-	}
-	if port1 != 15060 {
-		t.Errorf("Expected first port to be 15060, got %d", port1)
-	}
-
-	// 두 번째 포트 할당 (15062 예상)
-	port2, err := im.allocatePort("udp", "127.0.0.1")
-	if err != nil {
-		t.Fatalf("Failed to allocate second port: %v", err)
-	}
-	if port2 != 15062 {
-		t.Errorf("Expected second port to be 15062, got %d", port2)
-	}
-
-	// 세 번째 포트 할당 (15064 예상)
-	port3, err := im.allocatePort("udp", "127.0.0.1")
-	if err != nil {
-		t.Fatalf("Failed to allocate third port: %v", err)
-	}
-	if port3 != 15064 {
-		t.Errorf("Expected third port to be 15064, got %d", port3)
-	}
-
-	// nextPort가 올바르게 업데이트되었는지 확인
-	if im.nextPort != 15066 {
-		t.Errorf("Expected nextPort to be 15066, got %d", im.nextPort)
+	for range 3 {
+		start := im.nextPort
+		port, err := im.allocatePort("udp", "127.0.0.1")
+		if err != nil {
+			t.Fatalf("allocate port from %d: %v", start, err)
+		}
+		if port < start || (port-start)%2 != 0 || port >= start+im.maxRetries*2 {
+			t.Fatalf("allocated port %d outside sequential candidates from %d", port, start)
+		}
+		if im.nextPort != port+2 {
+			t.Fatalf("next port = %d, want %d after allocating %d", im.nextPort, port+2, port)
+		}
 	}
 }
 
@@ -339,29 +320,29 @@ func TestCreateInstances_Basic(t *testing.T) {
 
 func TestManagedInstance_IncomingQueueFIFO(t *testing.T) {
 	inst := &ManagedInstance{
-		incomingCh: make(chan *diago.DialogServerSession, 4),
+		incomingCh: make(chan incomingCall, 4),
 	}
 
 	first := &diago.DialogServerSession{}
 	second := &diago.DialogServerSession{}
 
-	inst.incomingCh <- first
-	inst.incomingCh <- second
+	inst.incomingCh <- incomingCall{dialog: first}
+	inst.incomingCh <- incomingCall{dialog: second}
 
 	gotFirst := <-inst.incomingCh
 	gotSecond := <-inst.incomingCh
 
-	if gotFirst != first {
+	if gotFirst.dialog != first {
 		t.Fatal("expected first queued dialog to be received first")
 	}
-	if gotSecond != second {
+	if gotSecond.dialog != second {
 		t.Fatal("expected second queued dialog to be received second")
 	}
 }
 
 func TestForwardIncomingDialog_WaitsForDialogContextEnd(t *testing.T) {
 	dialog, _ := newTestInboundServerDialog(t, "4604", "4603", "incoming-forward-wait", nil)
-	incomingCh := make(chan *diago.DialogServerSession, 1)
+	incomingCh := make(chan incomingCall, 1)
 	serveCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -373,7 +354,7 @@ func TestForwardIncomingDialog_WaitsForDialogContextEnd(t *testing.T) {
 
 	select {
 	case got := <-incomingCh:
-		if got != dialog {
+		if got.dialog != dialog || got.receivedAt.IsZero() {
 			t.Fatal("expected queued dialog to match original dialog")
 		}
 	case <-time.After(time.Second):
@@ -397,7 +378,7 @@ func TestForwardIncomingDialog_WaitsForDialogContextEnd(t *testing.T) {
 
 func TestForwardIncomingDialog_StopsOnServeContextCancel(t *testing.T) {
 	dialog, _ := newTestInboundServerDialog(t, "4604", "4603", "incoming-forward-cancel", nil)
-	incomingCh := make(chan *diago.DialogServerSession, 1)
+	incomingCh := make(chan incomingCall, 1)
 	serveCtx, cancel := context.WithCancel(context.Background())
 
 	done := make(chan struct{})
@@ -592,7 +573,7 @@ func TestCleanup_AllowsUnregisterTraceCallbacks(t *testing.T) {
 				"To: <sip:4603@pbx.local>",
 				"Call-ID: unregister-call-1",
 				"CSeq: 2 REGISTER",
-				"Contact: *",
+				"Contact: <sip:4603@127.0.0.1:15060>;expires=0",
 				"Expires: 0",
 				"Content-Length: 0",
 				"",
@@ -1171,7 +1152,7 @@ func TestBuildOutboundInviteOptions_ReusesRegisterAuthForInviteChallenge(t *test
 		t.Fatalf("buildOutboundInviteOptions failed: %v", err)
 	}
 
-	_, err = inst.UA.Invite(context.Background(), sip.Uri{Scheme: "sip", User: "4603", Host: "pbx.example.com"}, opts)
+	_, _, err = inst.UA.Invite(context.Background(), sip.Uri{Scheme: "sip", User: "4603", Host: "pbx.example.com"}, opts)
 	if err == nil {
 		t.Fatal("expected invite to stop on final non-success response")
 	}

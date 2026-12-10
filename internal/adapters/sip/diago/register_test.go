@@ -469,7 +469,7 @@ func headerValue(header sip.Header) string {
 	return strings.TrimSpace(header.Value())
 }
 
-func TestBuildUnregisterRequest_ReplacesContactAndExpires(t *testing.T) {
+func TestBuildUnregisterRequest_ExpiresOnlyTheOriginalContact(t *testing.T) {
 	inst := &ManagedInstance{
 		Config: SipInstanceConfig{
 			DN:           "3200",
@@ -497,20 +497,25 @@ func TestBuildUnregisterRequest_ReplacesContactAndExpires(t *testing.T) {
 		_ = client.Close()
 	})
 
+	req.Contact().Params.Add("expires", "180")
 	unregisterReq := buildUnregisterRequest(req)
 
-	if contact := unregisterReq.Contact(); contact == nil || contact.Value() != "*" {
-		t.Fatalf("expected wildcard Contact for unregister, got %#v", contact)
+	contact := unregisterReq.Contact()
+	if contact == nil || contact.Address.String() != req.Contact().Address.String() || contact.Params.GetOr("expires", "") != "0" {
+		t.Fatalf("expected the exact registered Contact with zero expiry, got %v", contact)
 	}
 	if got := unregisterReq.GetHeader("Expires"); got == nil || strings.TrimSpace(got.Value()) != "0" {
 		t.Fatalf("expected Expires 0 for unregister, got %#v", got)
+	}
+	if req.Contact().Params.GetOr("expires", "") != "180" {
+		t.Fatal("unregister mutated the original Contact expiry")
 	}
 }
 
 func TestCloneRegisterRequestForRetry_PreservesUnregisterSemantics(t *testing.T) {
 	req := sip.NewRequest(sip.REGISTER, sip.Uri{Scheme: "sip", Host: "pbx.local", Port: 5060})
 	req.AppendHeader(sip.NewHeader("Via", "SIP/2.0/UDP 127.0.0.1:15060"))
-	req.AppendHeader(sip.NewHeader("Contact", "*"))
+	req.AppendHeader(sip.NewHeader("Contact", "<sip:4200@127.0.0.1:15060;transport=tcp>;expires=0"))
 	expires := sip.ExpiresHeader(0)
 	req.AppendHeader(&expires)
 
@@ -519,8 +524,8 @@ func TestCloneRegisterRequestForRetry_PreservesUnregisterSemantics(t *testing.T)
 	if retryReq.GetHeader("Via") != nil {
 		t.Fatal("expected retry request to remove Via header")
 	}
-	if contact := retryReq.Contact(); contact == nil || contact.Value() != "*" {
-		t.Fatalf("expected wildcard Contact to survive retry clone, got %#v", contact)
+	if contact := retryReq.Contact(); contact == nil || contact.Value() != "<sip:4200@127.0.0.1:15060;transport=tcp>;expires=0" {
+		t.Fatalf("expected the specific Contact and its zero expiry to survive retry, got %v", contact)
 	}
 	if got := retryReq.GetHeader("Expires"); got == nil || strings.TrimSpace(got.Value()) != "0" {
 		t.Fatalf("expected Expires 0 to survive retry clone, got %#v", got)

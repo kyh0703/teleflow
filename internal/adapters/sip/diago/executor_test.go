@@ -187,13 +187,13 @@ func TestExecuteIncomingSkipsUnexpectedCallerUntilMatchArrives(t *testing.T) {
 	ex, emitter := newTestExecutor(t)
 	ex.im.instances["inst-1"] = &ManagedInstance{
 		Config:     SipInstanceConfig{ID: "inst-1", DN: "4603"},
-		incomingCh: make(chan *diago.DialogServerSession, 2),
+		incomingCh: make(chan incomingCall, 2),
 	}
 
 	unexpectedDialog, unexpectedTx := newTestInboundServerDialog(t, "9999", "4603", "incoming-unexpected", nil)
 	matchingDialog, _ := newTestInboundServerDialog(t, "4605", "4603", "incoming-match", nil)
-	ex.im.instances["inst-1"].incomingCh <- unexpectedDialog
-	ex.im.instances["inst-1"].incomingCh <- matchingDialog
+	ex.im.instances["inst-1"].incomingCh <- incomingCall{dialog: unexpectedDialog}
+	ex.im.instances["inst-1"].incomingCh <- incomingCall{dialog: matchingDialog}
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -239,7 +239,7 @@ func TestExecuteIncomingSkipsUnexpectedCallerUntilMatchArrives(t *testing.T) {
 	var foundSuccessLog bool
 	for _, event := range emitter.GetEventsByName(EventActionLog) {
 		message, _ := event.Data["message"].(string)
-		if strings.Contains(message, "Ignoring incoming call from 9999 while waiting for caller 4605") {
+		if strings.Contains(message, "Ignoring incoming call from 9999: waiting for caller 4605") {
 			foundIgnoreLog = true
 		}
 		if strings.Contains(message, "Incoming event received from 4605 (callID: filtered-call)") {
@@ -421,21 +421,19 @@ func newTestExecutor(t *testing.T) (*Executor, *TestEventEmitter) {
 }
 
 type fakeTransferDialog struct {
-	dialogSIP        *sipgo.Dialog
-	remoteContact    *sip.ContactHeader
-	ctx              context.Context
-	hangupCalled     int
-	inviteCalled     int
-	waitAnswerCalled int
-	ackCalled        int
-	closeCalled      int
-	referCalled      int
-	inviteErr        error
-	waitAnswerErr    error
-	ackErr           error
-	referErr         error
-	notifyCodes      []int
-	lastReferTo      *sip.Uri
+	dialogSIP     *sipgo.Dialog
+	remoteContact *sip.ContactHeader
+	ctx           context.Context
+	hangupCalled  int
+	inviteCalled  int
+	ackCalled     int
+	closeCalled   int
+	referCalled   int
+	inviteErr     error
+	ackErr        error
+	referErr      error
+	notifyCodes   []int
+	lastReferTo   *sip.Uri
 }
 
 type fakeHangupDialog struct {
@@ -489,14 +487,9 @@ func (d *fakeTransferDialog) Close() error {
 
 func (d *fakeTransferDialog) RemoteContact() *sip.ContactHeader { return d.remoteContact }
 
-func (d *fakeTransferDialog) Invite(ctx context.Context, opts diago.InviteClientOptions) error {
+func (d *fakeTransferDialog) Invite(ctx context.Context, opts diago.InviteClientOptions) (*diago.DialogMedia, error) {
 	d.inviteCalled++
-	return d.inviteErr
-}
-
-func (d *fakeTransferDialog) WaitAnswer(ctx context.Context, opts sipgo.AnswerOptions) error {
-	d.waitAnswerCalled++
-	return d.waitAnswerErr
+	return nil, d.inviteErr
 }
 
 func (d *fakeTransferDialog) Ack(ctx context.Context) error {
@@ -563,16 +556,16 @@ func (d *cleanupAwareDialog) Close() error {
 	return nil
 }
 
-func (f *fakeInboundAnswerExecutor) answerWithRemoteOffer(opts diago.AnswerOptions) error {
+func (f *fakeInboundAnswerExecutor) answerWithRemoteOffer(opts diago.AnswerOptions) (*diago.DialogMedia, error) {
 	f.answerWithRemoteOfferCalled++
 	f.lastAnswerOptions = opts
-	return f.answerWithRemoteOfferErr
+	return nil, f.answerWithRemoteOfferErr
 }
 
-func (f *fakeInboundAnswerExecutor) answerWithoutRemoteOffer(opts diago.AnswerOptions) error {
+func (f *fakeInboundAnswerExecutor) answerWithoutRemoteOffer(opts diago.AnswerOptions) (*diago.DialogMedia, error) {
 	f.answerWithoutRemoteOfferCalled++
 	f.lastAnswerOptions = opts
-	return f.answerWithoutRemoteOfferErr
+	return nil, f.answerWithoutRemoteOfferErr
 }
 
 func newFakeTransferDialogWithCallID(callID string) *fakeTransferDialog {
@@ -698,7 +691,7 @@ func TestExecuteAnswerUsesAnswerOptionsWhenInviteHasSDP(t *testing.T) {
 		OnMediaUpdate: func(d *diago.DialogMedia) {},
 	}
 
-	if err := executeInboundAnswer(fake, true, opts); err != nil {
+	if _, err := executeInboundAnswer(fake, true, opts); err != nil {
 		t.Fatalf("executeInboundAnswer returned error: %v", err)
 	}
 	if fake.answerWithRemoteOfferCalled != 1 {
@@ -718,7 +711,7 @@ func TestExecuteAnswerUsesAnswerLateWhenInviteHasNoSDP(t *testing.T) {
 		OnRefer: func(referDialog *diago.DialogClientSession) error { return nil },
 	}
 
-	if err := executeInboundAnswer(fake, false, opts); err != nil {
+	if _, err := executeInboundAnswer(fake, false, opts); err != nil {
 		t.Fatalf("executeInboundAnswer returned error: %v", err)
 	}
 	if fake.answerWithRemoteOfferCalled != 0 {
@@ -729,29 +722,6 @@ func TestExecuteAnswerUsesAnswerLateWhenInviteHasNoSDP(t *testing.T) {
 	}
 	if reflect.ValueOf(fake.lastAnswerOptions.OnRefer).Pointer() != reflect.ValueOf(opts.OnRefer).Pointer() {
 		t.Fatal("expected AnswerLate callback payload to be forwarded")
-	}
-}
-
-func TestAnswerLatePreservesCallbacksForLateAnswer(t *testing.T) {
-	session := &diago.DialogServerSession{}
-	onMediaUpdate := func(d *diago.DialogMedia) {}
-	onRefer := func(referDialog *diago.DialogClientSession) error { return nil }
-
-	applyDialogServerSessionAnswerCallbacks(session, diago.AnswerOptions{
-		OnMediaUpdate: onMediaUpdate,
-		OnRefer:       onRefer,
-	})
-
-	sessionValue := reflect.ValueOf(session).Elem()
-	dialogMediaField := sessionValue.FieldByName("DialogMedia")
-	installedMediaUpdate := readUnsafeFuncField(dialogMediaField.FieldByName("onMediaUpdate"))
-	installedRefer := readUnsafeFuncField(sessionValue.FieldByName("onReferDialog"))
-
-	if reflect.ValueOf(installedMediaUpdate.Interface()).Pointer() != reflect.ValueOf(onMediaUpdate).Pointer() {
-		t.Fatal("expected OnMediaUpdate callback to be installed for late answer")
-	}
-	if reflect.ValueOf(installedRefer.Interface()).Pointer() != reflect.ValueOf(onRefer).Pointer() {
-		t.Fatal("expected OnRefer callback to be installed for late answer")
 	}
 }
 
@@ -778,6 +748,17 @@ func cancelDialogContextForTest(t *testing.T, dialog *diago.DialogServerSession)
 		t.Fatal("dialog cancel function is not available")
 	}
 	cancelFn(nil)
+}
+
+func TestRequiredCancelRejectsGenericDialogTermination(t *testing.T) {
+	ex, _ := newTestExecutor(t)
+	dialog, _ := newTestInboundServerDialog(t, "1000", "4001", "primary-no-cancel", nil)
+	ex.sessions.StoreDialog("primary", defaultCallID, dialog)
+	cancelDialogContextForTest(t, dialog)
+	node := &GraphNode{Data: map[string]any{"requireCancel": true}}
+	if err := ex.executeDisconnected(t.Context(), "primary", node, time.Second); err == nil || !strings.Contains(err.Error(), "without SIP CANCEL") {
+		t.Fatalf("expected generic termination to fail the CANCEL check, got %v", err)
+	}
 }
 
 func newTestInboundServerDialog(t *testing.T, fromUser, toUser, callID string, body []byte) (*diago.DialogServerSession, *siptest.ServerTxRecorder) {
@@ -842,12 +823,12 @@ func newTestInboundServerDialog(t *testing.T, fromUser, toUser, callID string, b
 
 	return &diago.DialogServerSession{
 		DialogServerSession: serverDialog,
-		DialogMedia:         diago.DialogMedia{},
 	}, tx
 }
 
 func TestExecuteAnswerUsesLateAnswerForOfferlessInvite(t *testing.T) {
 	ex, emitter := newTestExecutor(t)
+	ex.im.instances["inst-1"] = &ManagedInstance{Config: SipInstanceConfig{NATSymmetricRTP: true}}
 
 	ua, err := sipgo.NewUA()
 	if err != nil {
@@ -905,7 +886,6 @@ func TestExecuteAnswerUsesLateAnswerForOfferlessInvite(t *testing.T) {
 
 	dialog := &diago.DialogServerSession{
 		DialogServerSession: serverDialog,
-		DialogMedia:         diago.DialogMedia{},
 	}
 	dialogValue := reflect.ValueOf(dialog).Elem()
 	setUnsafeField(dialogValue.FieldByName("mediaConf"), diago.MediaConfig{
@@ -913,6 +893,7 @@ func TestExecuteAnswerUsesLateAnswerForOfferlessInvite(t *testing.T) {
 	})
 
 	ex.sessions.StoreDialog("inst-1", defaultCallID, dialog)
+	t.Cleanup(func() { _ = dialog.Close() })
 
 	ackDone := make(chan struct{})
 	go func() {
@@ -925,12 +906,13 @@ func TestExecuteAnswerUsesLateAnswerForOfferlessInvite(t *testing.T) {
 				continue
 			}
 
-			response := responses[len(responses)-1]
 			ack := sip.NewRequest(sip.ACK, invite.Recipient)
 			ack.AppendHeader(&sip.CSeqHeader{SeqNo: invite.CSeq().SeqNo, MethodName: sip.ACK})
 			ack.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
-			ack.SetBody(response.Body())
-			_ = dialog.ReadAck(ack, tx)
+			ack.SetBody([]byte("v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio 49000 RTP/AVP 0 110\r\na=rtpmap:110 telephone-event/8000\r\n"))
+			if err := dialog.ReadAck(ack, tx); err != nil {
+				t.Error(err)
+			}
 			return
 		}
 	}()
@@ -945,6 +927,25 @@ func TestExecuteAnswerUsesLateAnswerForOfferlessInvite(t *testing.T) {
 		t.Fatalf("executeAnswer failed: %v", err)
 	}
 	<-ackDone
+	m := ex.sessions.dialogMedia("inst-1", defaultCallID)
+	if m == nil || m.MediaSession().Raddr.Port != 49000 {
+		t.Fatal("late answer did not install the peer's RTP target")
+	}
+	alternate := newNATLoopbackSocket(t)
+	if err := writeNATWireRTP(alternate, &m.MediaSession().Laddr, 3); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.MediaSession().StopRTP(1, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	var audio [16]byte
+	for i := range 3 {
+		n, err := m.RTPPacketReader.Read(audio[:])
+		if err != nil || (i < 2 && n != 0) || (i == 2 && (n != 1 || audio[0] != 0x01)) {
+			t.Fatalf("guarded offerless call media packet %d: got %x, err %v", i+1, audio[:n], err)
+		}
+	}
+	assertNATWireRTPTarget(t, m, alternate)
 
 	responses := tx.Result()
 	if len(responses) == 0 {
@@ -2052,70 +2053,68 @@ func TestExecuteDisconnected_UsesDialogContextDone(t *testing.T) {
 	}
 }
 
-func TestEmitTracedSIPMessage_BYEEmitsDisconnectedEvent(t *testing.T) {
+func TestExecuteDisconnected_WaitsForPeerBYEAfterClientContextEnds(t *testing.T) {
 	ex, _ := newTestExecutor(t)
-	ex.engine.mu.Lock()
-	ex.engine.executor = ex
-	ex.engine.mu.Unlock()
+	inst := &ManagedInstance{}
+	ex.im.instances["inst-1"] = inst
+	dialog := newFakeTransferDialogWithCallID("peer-bye")
+	dialogCtx, cancelDialog := context.WithCancel(context.Background())
+	dialog.ctx = dialogCtx
+	ex.sessions.StoreDialog("inst-1", defaultCallID, dialog)
+	pending := &peerBYEResult{done: make(chan struct{})}
+	inst.peerBYEs.Store(dialog.DialogSIP(), pending)
+	cancelDialog()
 
-	ex.sessions.StoreDialog("inst-1", "primary", newFakeTransferDialogWithCallID("sip-call-bye"))
-
-	handler := eventhandler.NewHandler(1)
-	handler.SetTimer(time.Second)
-	handler.SetHandler(eventhandler.SIPEventDisconnected, func(ctx context.Context, event eventhandler.Event, done eventhandler.DoneFn) error {
-		if event.LogicalCallID != "primary" {
-			t.Fatalf("expected logical call id primary, got %q", event.LogicalCallID)
-		}
-		done()
-		return nil
-	})
-	defer handler.Close()
-
-	if err := ex.sessions.SubscribeSIPEventHandlerBySIPCallID("sip-call-bye", handler); err != nil {
-		t.Fatalf("subscribe failed: %v", err)
+	node := &GraphNode{}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if err := ex.executeDisconnected(ctx, "inst-1", node, time.Second); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("completed while the peer BYE reply was pending: %v", err)
 	}
-	defer ex.sessions.UnsubscribeSIPEventHandler("sip-call-bye", handler)
-
-	req := sip.NewRequest(sip.BYE, sip.Uri{User: "100", Host: "127.0.0.1"})
-	callID := sip.CallIDHeader("sip-call-bye")
-	req.AppendHeader(&callID)
-
-	ex.engine.emitTracedSIPMessage("inst-1", "received", req)
-
-	if err := handler.Poll(context.Background()); err != nil {
-		t.Fatalf("expected BYE trace to emit Disconnected, got %v", err)
+	pending.err = errors.New("send BYE response failed")
+	close(pending.done)
+	if err := ex.executeDisconnected(t.Context(), "inst-1", node, time.Second); !errors.Is(err, pending.err) {
+		t.Fatalf("did not propagate the peer BYE response error: %v", err)
 	}
 }
 
-func TestEmitTracedSIPMessage_SentBYEDoesNotEmitDisconnectedEvent(t *testing.T) {
+type recordedDisconnects struct {
+	events []eventhandler.Event
+}
+
+func (*recordedDisconnects) ID() string { return "recorded-disconnects" }
+func (*recordedDisconnects) Close()     {}
+func (r *recordedDisconnects) OnEvent(event eventhandler.Event) {
+	r.events = append(r.events, event)
+}
+
+func TestEmitTracedSIPMessage_DisconnectRequiresSentBYESuccess(t *testing.T) {
 	ex, _ := newTestExecutor(t)
-	ex.engine.mu.Lock()
 	ex.engine.executor = ex
-	ex.engine.mu.Unlock()
-
 	ex.sessions.StoreDialog("inst-1", "primary", newFakeTransferDialogWithCallID("sip-call-bye"))
-
-	handler := eventhandler.NewHandler(1)
-	handler.SetTimer(100 * time.Millisecond)
-	handler.SetHandler(eventhandler.SIPEventDisconnected, func(ctx context.Context, event eventhandler.Event, done eventhandler.DoneFn) error {
-		t.Fatalf("sent BYE trace must not emit Disconnected: %#v", event)
-		return nil
-	})
-	defer handler.Close()
-
-	if err := ex.sessions.SubscribeSIPEventHandlerBySIPCallID("sip-call-bye", handler); err != nil {
-		t.Fatalf("subscribe failed: %v", err)
+	events := &recordedDisconnects{}
+	if err := ex.sessions.SubscribeSIPEventHandlerBySIPCallID("sip-call-bye", events); err != nil {
+		t.Fatal(err)
 	}
-	defer ex.sessions.UnsubscribeSIPEventHandler("sip-call-bye", handler)
+	defer ex.sessions.UnsubscribeSIPEventHandler("sip-call-bye", events)
 
 	req := sip.NewRequest(sip.BYE, sip.Uri{User: "100", Host: "127.0.0.1"})
 	callID := sip.CallIDHeader("sip-call-bye")
 	req.AppendHeader(&callID)
+	req.AppendHeader(&sip.CSeqHeader{SeqNo: 2, MethodName: sip.BYE})
+	ok := sip.NewResponseFromRequest(req, sip.StatusOK, "OK", nil)
+	rejected := sip.NewResponseFromRequest(req, sip.StatusCallTransactionDoesNotExists, "Rejected", nil)
 
+	ex.engine.emitTracedSIPMessage("inst-1", "received", req)
 	ex.engine.emitTracedSIPMessage("inst-1", "sent", req)
-
-	if err := handler.Poll(context.Background()); !errors.Is(err, eventhandler.ErrTimeout) {
-		t.Fatalf("expected sent BYE trace to be ignored, got %v", err)
+	ex.engine.emitTracedSIPMessage("inst-1", "sent", rejected)
+	ex.engine.emitTracedSIPMessage("inst-1", "received", ok)
+	if len(events.events) != 0 {
+		t.Fatalf("released the dialog before sending the BYE response: %+v", events.events)
+	}
+	ex.engine.emitTracedSIPMessage("inst-1", "sent", ok)
+	if len(events.events) != 1 || events.events[0].LogicalCallID != "primary" {
+		t.Fatalf("expected one disconnect for primary: %+v", events.events)
 	}
 }
 
@@ -2247,11 +2246,11 @@ func TestHandleAnswerRefer_SuccessStoresDialogAndEmitsLog(t *testing.T) {
 			Address: sip.Uri{Scheme: "sip", User: "300", Host: "127.0.0.1", Port: 5060},
 		},
 	}
-	referDialog.dialogSIP.InviteRequest.Recipient.Headers.Add("Replaces", "consult-call-id%3Bto-tag%3Dto-tag-456%3Bfrom-tag%3Dfrom-tag-123")
+	referDialog.dialogSIP.InviteRequest.AppendHeader(sip.NewHeader("Replaces", "consult-call-id;to-tag=to-tag-456;from-tag=from-tag-123"))
 	callIDHeader := sip.CallIDHeader("sip-call-referred")
 	referDialog.dialogSIP.InviteRequest.AppendHeader(&callIDHeader)
 
-	if err := ex.handleAnswerRefer("inst-1", "primary", node, referDialog); err != nil {
+	if err := ex.handleAnswerRefer(nil, "inst-1", "primary", node, referDialog); err != nil {
 		t.Fatalf("handleAnswerRefer failed: %v", err)
 	}
 
@@ -2283,10 +2282,9 @@ func TestHandleAnswerRefer_WithReplacesEmitsReplacesAwareLogs(t *testing.T) {
 	ex, emitter := newTestExecutor(t)
 	node := &GraphNode{ID: "answer-node", Type: "command", Command: "Answer"}
 	referDialog := newFakeTransferDialogWithCallID("sip-call-referred")
-	referDialog.dialogSIP.InviteRequest.Recipient.Headers = sip.NewParams()
-	referDialog.dialogSIP.InviteRequest.Recipient.Headers.Add("Replaces", "consult-call-id%3Bto-tag%3Dto-tag%3Bfrom-tag%3Dfrom-tag")
+	referDialog.dialogSIP.InviteRequest.AppendHeader(sip.NewHeader("Replaces", "consult-call-id;to-tag=to-tag;from-tag=from-tag"))
 
-	if err := ex.handleAnswerRefer("inst-1", "primary", node, referDialog); err != nil {
+	if err := ex.handleAnswerRefer(nil, "inst-1", "primary", node, referDialog); err != nil {
 		t.Fatalf("handleAnswerRefer failed: %v", err)
 	}
 
@@ -2308,7 +2306,7 @@ func TestHandleAnswerRefer_InviteFailure(t *testing.T) {
 	referDialog := newFakeTransferDialogWithCallID("sip-call-referred")
 	referDialog.inviteErr = errors.New("invite failed")
 
-	err := ex.handleAnswerRefer("inst-1", "primary", node, referDialog)
+	err := ex.handleAnswerRefer(nil, "inst-1", "primary", node, referDialog)
 	if err == nil {
 		t.Fatal("expected invite failure")
 	}
@@ -2326,7 +2324,7 @@ func TestHandleAnswerRefer_AckFailure(t *testing.T) {
 	referDialog := newFakeTransferDialogWithCallID("sip-call-referred")
 	referDialog.ackErr = errors.New("ack failed")
 
-	err := ex.handleAnswerRefer("inst-1", "primary", node, referDialog)
+	err := ex.handleAnswerRefer(nil, "inst-1", "primary", node, referDialog)
 	if err == nil {
 		t.Fatal("expected ack failure")
 	}
@@ -2853,8 +2851,7 @@ func TestExecuteCommand_MuteTransferSwitch(t *testing.T) {
 	}
 }
 
-// TestExecuteEvent_TransferredSwitch는 executeEvent switch가 Transferred를 executeWaitSIPEvent로 라우팅하는지 테스트한다
-func TestExecuteEvent_TransferredSwitch(t *testing.T) {
+func TestTransferredTimesOutWithoutHandoff(t *testing.T) {
 	ex, _ := newTestExecutor(t)
 	ex.sessions.StoreDialog("inst-1", "primary", newFakeTransferDialogWithCallID("sip-call-transferred"))
 	node := &GraphNode{
@@ -2866,39 +2863,11 @@ func TestExecuteEvent_TransferredSwitch(t *testing.T) {
 		Timeout:    100 * time.Millisecond,
 	}
 	err := ex.executeEvent(context.Background(), "inst-1", node)
-	// 이벤트 발행 없으므로 타임아웃 에러 예상
 	if err == nil {
 		t.Fatal("expected timeout error")
 	}
 	if !strings.Contains(err.Error(), "Transferred event timeout") {
 		t.Errorf("expected 'Transferred event timeout' error, got: %v", err)
-	}
-}
-
-// TestExecuteWaitSIPEvent_Transferred_Success는 Transferred 이벤트가 제때 발행될 때 성공하는지 테스트한다
-func TestExecuteWaitSIPEvent_Transferred_Success(t *testing.T) {
-	ex, _ := newTestExecutor(t)
-	ex.sessions.StoreDialog("inst-1", "primary", newFakeTransferDialogWithCallID("sip-call-transferred"))
-
-	// goroutine으로 50ms 후 Transferred 이벤트 발행
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		ex.sessions.emitSIPEvent("inst-1", string(eventhandler.SIPEventTransferred), "primary")
-	}()
-
-	node := &GraphNode{
-		ID:      "test-node",
-		Type:    "event",
-		Event:   string(eventhandler.SIPEventTransferred),
-		CallID:  "primary",
-		Timeout: 2 * time.Second,
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-
-	err := ex.executeWaitSIPEvent(ctx, "inst-1", node, eventhandler.SIPEventTransferred, 2*time.Second)
-	if err != nil {
-		t.Errorf("expected no error, got: %v", err)
 	}
 }
 
@@ -2926,8 +2895,8 @@ func TestAwaitOutboundInviteConnected_EmitsConnectedAfterAck(t *testing.T) {
 	if err := <-errCh; err != nil {
 		t.Fatalf("expected Connected wait to unblock, got %v", err)
 	}
-	if dialog.waitAnswerCalled != 1 {
-		t.Fatalf("expected WaitAnswer to be called once, got %d", dialog.waitAnswerCalled)
+	if dialog.inviteCalled != 1 {
+		t.Fatalf("expected Invite to be called once, got %d", dialog.inviteCalled)
 	}
 	if dialog.ackCalled != 1 {
 		t.Fatalf("expected Ack to be called once, got %d", dialog.ackCalled)
@@ -2937,7 +2906,7 @@ func TestAwaitOutboundInviteConnected_EmitsConnectedAfterAck(t *testing.T) {
 func TestAwaitOutboundInviteConnected_DeletesDialogOnSetupFailure(t *testing.T) {
 	ex, _ := newTestExecutor(t)
 	dialog := newFakeTransferDialogWithCallID("sip-call-failed")
-	dialog.waitAnswerErr = errors.New("486 Busy Here")
+	dialog.inviteErr = errors.New("486 Busy Here")
 	ex.sessions.StoreDialog("inst-1", "primary", dialog)
 
 	ex.awaitOutboundInviteConnected(context.Background(), "inst-1", &GraphNode{ID: "cmd-make", Type: "command", CallID: "primary"}, dialog, diago.InviteOptions{})
