@@ -13,8 +13,9 @@ import (
 )
 
 const (
-	maxComparedPairs = 2000
-	maxComparedSteps = 200
+	maxComparedPairs     = 2000
+	maxComparedSteps     = 200
+	stepsAfterDifference = 20
 )
 
 type callKey struct {
@@ -75,6 +76,12 @@ func (s *Store) CompareCalls(ctx context.Context, baseRunID, otherRunID string, 
 		p.Key = pairs[i].key.group + "#" + strconv.Itoa(pairs[i].key.ordinal)
 		p.FirstDifference = firstDifference(p.BaseSteps, p.OtherSteps)
 		p.Changed = p.Base == nil || p.Other == nil || p.FirstDifference >= 0 || p.Base.Result != p.Other.Result
+		end := maxComparedSteps
+		if p.FirstDifference >= end {
+			end = p.FirstDifference + 1 + stepsAfterDifference
+		}
+		p.StepsTruncated = len(p.BaseSteps) > end || len(p.OtherSteps) > end
+		p.BaseSteps, p.OtherSteps = p.BaseSteps[:min(len(p.BaseSteps), end)], p.OtherSteps[:min(len(p.OtherSteps), end)]
 		if p.Changed {
 			changed++
 		}
@@ -200,9 +207,6 @@ func (s *Store) callSteps(ctx context.Context, runID string, calls []comparedCal
 			name.instance = instanceID
 		}
 		block := current.block(name.instance, instanceID)
-		if len(block.steps) >= maxComparedSteps {
-			continue
-		}
 		step, ok := names[name]
 		if !ok {
 			step = name.instance + ": " + name.direction + " " + name.method
@@ -244,9 +248,9 @@ func (c *comparedCall) joinBlocks() {
 	for _, b := range c.blocks {
 		total += len(b.steps)
 	}
-	c.steps = make([]string, 0, min(total, maxComparedSteps))
+	c.steps = make([]string, 0, total)
 	for _, b := range c.blocks {
-		c.steps = append(c.steps, b.steps[:min(len(b.steps), maxComparedSteps-len(c.steps))]...)
+		c.steps = append(c.steps, b.steps...)
 	}
 	c.blocks = nil
 }

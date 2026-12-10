@@ -406,7 +406,7 @@ export const translations = {
       allCallSearch: 'Search calls in all runs', callSearchHint: 'Enter at least 2 characters (Call-ID or number).', loadMore: 'Load more',
       compare: 'Compare', compareLadders: 'Compare SIP ladders', baseRun: 'Base run', otherRun: 'Other run',
       changedOnly: 'Changed only', changed: 'Changed', comparisonCount: '{changed} / {total} changed',
-      comparisonTruncated: 'Only the first matching call pairs are shown.', missingCall: 'No matching call in this run',
+      comparisonTruncated: 'Only the first matching call pairs are shown.', stepsTruncated: 'This call has more SIP steps than shown. The full ladder was compared; the list shows the first steps and the first difference.', missingCall: 'No matching call in this run',
       noComparisonRuns: 'No other runs for this scenario.', emptyComparison: 'No matching call pairs.',
       outcome: 'Run outcome', all: 'All', currentScenario: 'Current scenario only',
       running: 'Running', completed: 'Completed', failed: 'Failed', stopped: 'Stopped',
@@ -1171,7 +1171,7 @@ export const translations = {
       allCallSearch: '모든 실행의 통화 검색', callSearchHint: 'Call-ID 또는 번호를 2자 이상 입력하세요.', loadMore: '더 보기',
       compare: '비교', compareLadders: 'SIP 래더 비교', baseRun: '기준 실행', otherRun: '비교 실행',
       changedOnly: '변경된 통화만', changed: '변경', comparisonCount: '{total}건 중 {changed}건 변경',
-      comparisonTruncated: '조건에 맞는 통화 쌍 중 일부만 표시합니다.', missingCall: '이 실행에 일치하는 통화가 없습니다',
+      comparisonTruncated: '조건에 맞는 통화 쌍 중 일부만 표시합니다.', stepsTruncated: '이 통화는 SIP 단계가 표시된 것보다 많습니다. 비교는 전체 래더로 했고, 목록에는 앞부분과 처음 달라진 단계까지만 보입니다.', missingCall: '이 실행에 일치하는 통화가 없습니다',
       noComparisonRuns: '같은 시나리오의 다른 실행이 없습니다.', emptyComparison: '조건에 맞는 통화 쌍이 없습니다.',
       outcome: '실행 결과', all: '전체', currentScenario: '현재 시나리오만',
       running: '실행 중', completed: '완료', failed: '실패', stopped: '중지',
@@ -1713,7 +1713,7 @@ export const translations = {
   runLogs: Record<
     'metrics' | 'emptyMetrics' | 'poolLoad' | 'rtpLoss' | 'rtpJitter' | 'rtpMos' | 'latest' | 'overall' | 'minimumMos' | 'receivedPackets' | 'lostPackets' |
     'allCallSearch' | 'callSearchHint' | 'loadMore' | 'compare' | 'compareLadders' | 'baseRun' | 'otherRun' | 'changedOnly' | 'changed' | 'comparisonCount' |
-    'comparisonTruncated' | 'missingCall' | 'noComparisonRuns' | 'emptyComparison' |
+    'comparisonTruncated' | 'stepsTruncated' | 'missingCall' | 'noComparisonRuns' | 'emptyComparison' |
     'title' | 'close' | 'runs' | 'back' | 'outcome' | 'all' | 'currentScenario' |
     'running' | 'completed' | 'failed' | 'stopped' | 'run' | 'test' | 'suite' | 'cli' |
     'events' | 'dropped' | 'duration' | 'moreRuns' | 'moreEvents' | 'previous' |

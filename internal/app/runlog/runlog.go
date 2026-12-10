@@ -158,6 +158,7 @@ type CallPair struct {
 	OtherSteps      []string `json:"otherSteps"`
 	Changed         bool     `json:"changed"`
 	FirstDifference int      `json:"firstDifference"`
+	StepsTruncated  bool     `json:"stepsTruncated,omitempty"`
 }
 type CallComparison struct {
 	BaseRunID  string     `json:"baseRunId"`

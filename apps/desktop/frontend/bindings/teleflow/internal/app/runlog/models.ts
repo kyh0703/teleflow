@@ -209,6 +209,7 @@ export class CallPair {
     "otherSteps": string[];
     "changed": boolean;
     "firstDifference": number;
+    "stepsTruncated"?: boolean;
 
     /** Creates a new CallPair instance. */
     constructor($$source: Partial<CallPair> = {}) {

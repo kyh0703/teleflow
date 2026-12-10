@@ -283,3 +283,42 @@ func TestCompareCallsRejectsRunningAndUnknownRuns(t *testing.T) {
 		t.Fatalf("unknown run compared: %v", err)
 	}
 }
+
+func TestCompareCallsDetectsDifferencesPastTheStepPayloadLimit(t *testing.T) {
+	s := openTemp(t)
+	base := time.Now().UnixMilli()
+	ladder := func(changedAt int) []wire {
+		steps := []wire{{callID: "long", direction: "sent", method: "INVITE", from: "100", to: "200", cseq: 1, instanceID: "phone", label: "Phone 100"}}
+		for i := 1; i < 260; i++ {
+			method := "INFO"
+			if i == changedAt {
+				method = "UPDATE"
+			}
+			steps = append(steps, wire{callID: "long", direction: "sent", method: method, from: "100", to: "200", cseq: uint32(i + 1), instanceID: "phone", label: "Phone 100"})
+		}
+		return steps
+	}
+	scenarioRun(t, s, app.Run{ID: "base", StartedAt: base}, ladder(-1))
+	scenarioRun(t, s, app.Run{ID: "same", StartedAt: base + 10000}, ladder(-1))
+	scenarioRun(t, s, app.Run{ID: "late", StartedAt: base + 20000}, ladder(200))
+
+	cmp, err := s.CompareCalls(t.Context(), "base", "late", app.CompareFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := cmp.Pairs[0]
+	if !p.Changed || p.FirstDifference != 200 || cmp.Changed != 1 {
+		t.Fatalf("difference at step 201 not reported: changed=%v first=%d", p.Changed, p.FirstDifference)
+	}
+	if len(p.OtherSteps) != 221 || p.OtherSteps[200] != "Phone 100: sent UPDATE" || !p.StepsTruncated {
+		t.Fatalf("payload must include the differing step and mark truncation: len=%d truncated=%v", len(p.OtherSteps), p.StepsTruncated)
+	}
+	cmp, err = s.CompareCalls(t.Context(), "base", "same", app.CompareFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p = cmp.Pairs[0]
+	if p.Changed || p.FirstDifference != -1 || len(p.BaseSteps) != 200 || !p.StepsTruncated {
+		t.Fatalf("identical long calls: changed=%v first=%d len=%d truncated=%v", p.Changed, p.FirstDifference, len(p.BaseSteps), p.StepsTruncated)
+	}
+}

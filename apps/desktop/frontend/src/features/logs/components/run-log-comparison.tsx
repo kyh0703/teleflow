@@ -100,6 +100,7 @@ function ComparisonDialog() {
       {(loading || comparison.loading) && <p role="status" className="text-xs text-muted-foreground">{copy.loading}</p>}
       {problem && <div role="alert" className="text-xs text-destructive">{problem}<Button size="sm" variant="ghost" onClick={() => setRetry((value) => value + 1)}>{copy.retry}</Button></div>}
       {result && !result.pairs.length && <p className="text-xs text-muted-foreground">{copy.emptyComparison}</p>}
+      {pair?.stepsTruncated && <p role="status" className="text-xs text-amber-700 dark:text-amber-300">{copy.stepsTruncated}</p>}
       {result && !!result.pairs.length && <div className="flex min-h-0 flex-1 gap-3 overflow-auto">
         <ul className="w-52 shrink-0 overflow-auto border-r border-border pr-3">{result.pairs.map((item) => <li key={item.key}><button aria-pressed={selected === item.key} className={cn('grid w-full gap-1 rounded-md p-2 text-left text-xs hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring', selected === item.key && 'bg-primary/10')} onClick={() => setSelected(item.key)}>
           <span className="break-all font-mono">{item.key}</span><span>{copy[item.base?.result as 'passed'] ?? item.base?.result ?? '—'} → {copy[item.other?.result as 'passed'] ?? item.other?.result ?? '—'}</span>

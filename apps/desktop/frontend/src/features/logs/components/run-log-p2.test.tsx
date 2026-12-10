@@ -124,3 +124,9 @@ it('shows backend comparison errors', async () => {
   const dialog = await compare();
   expect(await within(dialog).findByRole('alert')).toHaveTextContent('Cannot compare a running run');
 });
+
+it('tells the user when a long call ladder is clipped in the comparison', async () => {
+  mocks.compare.mockResolvedValue({ total: 1, changed: 1, pairs: [{ ...pair, stepsTruncated: true }] });
+  const dialog = await compare();
+  expect(await within(dialog).findByText(getTranslations('en').runLogs.stepsTruncated)).toBeInTheDocument();
+});
