@@ -1,0 +1,477 @@
+package templates
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/netip"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"teleflow/internal/core/execution/compiler"
+	"teleflow/internal/core/execution/domain"
+)
+
+const (
+	LocalDTMF         = "local-dtmf"
+	LocalTransfer     = "local-transfer"
+	LocalHoldResume   = "local-hold-resume"
+	LocalPRACK        = "local-prack"
+	LocalSessionTimer = "local-session-timer"
+	IVRHandoff        = "ivr-handoff"
+	TrunkLoad         = "trunk-load"
+	BusyFailover      = "busy-failover"
+	NoAnswerFailover  = "no-answer-failover"
+
+	loopbackHost = "127.0.0.1"
+	localAudio   = "local-audio"
+	sendDTMFID   = "send-dtmf"
+)
+
+var (
+	digitsOnly = regexp.MustCompile(`^[0-9]+$`)
+	dialNumber = regexp.MustCompile(`^[0-9A-Za-z*#+._-]+$`)
+	hostLabel  = regexp.MustCompile(`^[0-9A-Za-z](?:[0-9A-Za-z-]{0,61}[0-9A-Za-z])?$`)
+)
+
+type Request struct {
+	Kind                string `json:"kind"`
+	Name                string `json:"name"`
+	PBXHost             string `json:"pbxHost,omitempty"`
+	PBXPort             int    `json:"pbxPort,omitempty"`
+	Transport           string `json:"transport,omitempty"`
+	TargetNumber        string `json:"targetNumber,omitempty"`
+	Extension           string `json:"extension,omitempty"`
+	CallerNumber        string `json:"callerNumber,omitempty"`
+	Digit               string `json:"digit,omitempty"`
+	DTMFMode            string `json:"dtmfMode,omitempty"`
+	AuthID              string `json:"authId,omitempty"`
+	AuthPassword        string `json:"authPassword,omitempty"`
+	PrimaryExtension    string `json:"primaryExtension,omitempty"`
+	PrimaryAuthID       string `json:"primaryAuthId,omitempty"`
+	PrimaryAuthPassword string `json:"primaryAuthPassword,omitempty"`
+	RingSeconds         *int   `json:"ringSeconds,omitempty"`
+	CPS                 int    `json:"cps,omitempty"`
+	Concurrency         int    `json:"concurrency,omitempty"`
+	TotalCalls          int    `json:"totalCalls,omitempty"`
+	AudioPath           string `json:"audioPath,omitempty"`
+	TransferTargetPort  int    `json:"-"`
+	SessionExpires      int    `json:"sessionExpires,omitempty"`
+	SessionMinSE        int    `json:"sessionMinSE,omitempty"`
+	SkipSessionRefresh  bool   `json:"skipSessionRefresh,omitempty"`
+	localPeers          bool
+}
+
+type Scenario struct {
+	Name     string
+	FlowData string
+}
+
+type flowGraph struct {
+	Nodes []flowNode `json:"nodes"`
+	Edges []flowEdge `json:"edges"`
+}
+
+type flowPosition struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+}
+
+type flowNode struct {
+	ID       string         `json:"id"`
+	Type     string         `json:"type"`
+	Position flowPosition   `json:"position"`
+	Data     map[string]any `json:"data"`
+}
+
+type flowEdge struct {
+	ID           string       `json:"id"`
+	Source       string       `json:"source"`
+	Target       string       `json:"target"`
+	Type         string       `json:"type"`
+	SourceHandle string       `json:"sourceHandle"`
+	TargetHandle string       `json:"targetHandle"`
+	Data         flowEdgeData `json:"data"`
+}
+
+type flowEdgeData struct {
+	BranchType string `json:"branchType"`
+}
+
+func Build(request Request, loopbackPort int) (Scenario, error) {
+	request.Name = strings.TrimSpace(request.Name)
+	if request.Name == "" {
+		return Scenario{}, fmt.Errorf("name is required")
+	}
+
+	var graph flowGraph
+	var err error
+	switch request.Kind {
+	case localAudio:
+		graph, err = buildLocalAudio(request)
+	case LocalDTMF:
+		graph, err = buildLocalDTMF(request, loopbackPort)
+	case LocalTransfer:
+		graph, err = buildLocalTransfer(request, loopbackPort)
+	case LocalHoldResume:
+		graph, err = buildLocalHoldResume(request, loopbackPort)
+	case LocalPRACK:
+		graph, err = buildLocalPRACK(request, loopbackPort)
+	case LocalSessionTimer:
+		graph, err = buildLocalSessionTimer(request, loopbackPort)
+	case IVRHandoff:
+		graph, err = buildIVRHandoff(request)
+	case TrunkLoad:
+		graph, err = buildTrunkLoad(request)
+	case BusyFailover, NoAnswerFailover:
+		graph, err = buildFailover(request)
+	default:
+		return Scenario{}, fmt.Errorf("unknown scenario template kind %q", request.Kind)
+	}
+	if err != nil {
+		return Scenario{}, err
+	}
+
+	payload, err := json.Marshal(graph)
+	if err != nil {
+		return Scenario{}, fmt.Errorf("encode starter scenario: %w", err)
+	}
+	flowData := string(payload)
+	if _, err := compiler.ParseScenario(flowData); err != nil {
+		return Scenario{}, fmt.Errorf("compile starter scenario: %w", err)
+	}
+	return Scenario{Name: request.Name, FlowData: flowData}, nil
+}
+
+func buildLocalDTMF(request Request, loopbackPort int) (flowGraph, error) {
+	if !request.localPeers && (loopbackPort < 1 || loopbackPort > 65535) {
+		return flowGraph{}, fmt.Errorf("loopback port must be between 1 and 65535")
+	}
+	mode, err := dtmfMode(request.DTMFMode)
+	if err != nil {
+		return flowGraph{}, err
+	}
+
+	request.PBXHost, request.PBXPort, request.Transport = loopbackHost, loopbackPort, "udp"
+	caller := endpoint("caller-trunk", "trunk", "Loopback caller · 100", "#3b82f6", request)
+	caller.Data["ani"] = "100"
+	receiver := endpoint("receiver-trunk", "trunk", "Loopback receiver · 200", "#14b8a6", request)
+	configureLocalEndpoint(caller, request.localPeers, receiver.ID, 0)
+	configureLocalEndpoint(receiver, request.localPeers, "", loopbackPort)
+
+	var graph flowGraph
+	graph.addChain(0, caller,
+		command("dial-receiver", domain.SIPCommandMakeCall, "Dial loopback receiver", map[string]any{"number": "200"}),
+		event("caller-connected", domain.SIPEventConnected, "Caller connected", 5000, nil),
+		command(sendDTMFID, domain.SIPCommandSendDTMF, "Caller sends 1", map[string]any{"digits": "1", "dtmfMode": mode}),
+		event("caller-receives-reply", domain.SIPEventDTMFReceived, "Caller receives #", 5000, map[string]any{"expectedDigit": "#", "dtmfMode": mode}),
+		event("finish-dtmf", domain.SIPEventTimeout, "Allow final DTMF frames", 180, nil),
+		command("caller-release", domain.SIPCommandRelease, "Caller hangs up", nil),
+	)
+	graph.addChain(260, receiver,
+		event("receiver-incoming", domain.SIPEventIncoming, "Incoming loopback call", 5000, map[string]any{"matchMode": "caller_number", "number": "100"}),
+		command("receiver-answer", domain.SIPCommandAnswer, "Receiver answers", nil),
+		event("receiver-receives-digit", domain.SIPEventDTMFReceived, "Receiver receives 1", 5000, map[string]any{"expectedDigit": "1", "dtmfMode": mode}),
+		command("receiver-sends-reply", domain.SIPCommandSendDTMF, "Receiver replies #", map[string]any{"digits": "#", "dtmfMode": mode}),
+		event("receiver-disconnected", domain.SIPEventDisconnected, "Receiver sees caller hang up", 5000, nil),
+	)
+	return graph, nil
+}
+
+func buildIVRHandoff(request Request) (flowGraph, error) {
+	if err := validatePBXCall(&request); err != nil {
+		return flowGraph{}, err
+	}
+	request.Extension = strings.TrimSpace(request.Extension)
+	if !digitsOnly.MatchString(request.Extension) {
+		return flowGraph{}, fmt.Errorf("extension must contain only digits")
+	}
+	request.Digit = strings.ToUpper(strings.TrimSpace(request.Digit))
+	if len(request.Digit) != 1 || !strings.Contains("0123456789ABCD*#", request.Digit) {
+		return flowGraph{}, fmt.Errorf("digit must be one DTMF digit (0-9, A-D, *, or #)")
+	}
+	mode, err := dtmfMode(request.DTMFMode)
+	if err != nil {
+		return flowGraph{}, err
+	}
+	request.AuthID = strings.TrimSpace(request.AuthID)
+	if (request.AuthID == "") != (request.AuthPassword == "") {
+		return flowGraph{}, fmt.Errorf("authId and authPassword must be provided together")
+	}
+
+	caller := endpoint("caller-trunk", "trunk", "IVR caller trunk", "#3b82f6", request)
+	caller.Data["ani"] = request.CallerNumber
+	receiver := registeredPhone("receiver-phone", "Handoff destination", "#14b8a6", request, request.Extension, request.AuthID, request.AuthPassword)
+
+	var graph flowGraph
+	graph.addChain(0, caller,
+		command("dial-ivr", domain.SIPCommandMakeCall, "Dial IVR access number", map[string]any{"number": request.TargetNumber}),
+		event("caller-connected", domain.SIPEventConnected, "IVR answers", 10000, nil),
+		event("wait-for-prompt", domain.SIPEventTimeout, "Allow IVR prompt to start", 1000, nil),
+		command(sendDTMFID, domain.SIPCommandSendDTMF, "Select IVR menu option", map[string]any{"digits": request.Digit, "dtmfMode": mode}),
+		event("caller-disconnected", domain.SIPEventDisconnected, "Wait for PBX to release the caller", 30000, nil),
+	)
+	graph.addChain(260, receiver,
+		event("handoff-incoming", domain.SIPEventIncoming, "Wait for handoff to extension", 30000, map[string]any{
+			"matchMode": "any_caller", "calledNumber": request.Extension, "afterDtmfNodeId": sendDTMFID,
+		}),
+		command("handoff-answer", domain.SIPCommandAnswer, "Destination answers", nil),
+		command("handoff-release", domain.SIPCommandRelease, "Destination hangs up", nil),
+	)
+	return graph, nil
+}
+
+func buildTrunkLoad(request Request) (flowGraph, error) {
+	if err := validatePBXCall(&request); err != nil {
+		return flowGraph{}, err
+	}
+	if request.CPS < 0 {
+		return flowGraph{}, fmt.Errorf("cps must be positive")
+	}
+	if request.Concurrency < 0 || request.Concurrency > domain.MaxStartPoolConcurrency {
+		return flowGraph{}, fmt.Errorf("concurrency must be between 1 and %d", domain.MaxStartPoolConcurrency)
+	}
+	if request.TotalCalls < 0 || request.TotalCalls > domain.MaxStartPoolCalls {
+		return flowGraph{}, fmt.Errorf("totalCalls must be between 1 and %d", domain.MaxStartPoolCalls)
+	}
+	if request.CPS == 0 {
+		request.CPS = 2
+	}
+	if request.Concurrency == 0 {
+		request.Concurrency = 2
+	}
+	if request.TotalCalls == 0 {
+		request.TotalCalls = 10
+	}
+
+	pool := endpoint("trunk-pool", "trunkPool", "Lab trunk load", "#3b82f6", request)
+	pool.Data["ani"] = request.CallerNumber
+	pool.Data["cps"] = request.CPS
+	pool.Data["concurrencyCall"] = request.Concurrency
+	pool.Data["maxCall"] = request.TotalCalls
+
+	var graph flowGraph
+	graph.addChain(0, pool,
+		command("dial-target", domain.SIPCommandMakeCall, "Dial test destination", map[string]any{"number": request.TargetNumber}),
+		event("call-connected", domain.SIPEventConnected, "Wait for answer", 10000, nil),
+		event("hold-connected-call", domain.SIPEventTimeout, "Keep call open briefly", 1000, nil),
+		command("release-target", domain.SIPCommandRelease, "Hang up", nil),
+	)
+	return graph, nil
+}
+
+func buildFailover(request Request) (flowGraph, error) {
+	if err := validatePBXCall(&request); err != nil {
+		return flowGraph{}, err
+	}
+	request.PrimaryExtension = strings.TrimSpace(request.PrimaryExtension)
+	if !digitsOnly.MatchString(request.PrimaryExtension) {
+		return flowGraph{}, fmt.Errorf("primaryExtension must contain only digits")
+	}
+	request.Extension = strings.TrimSpace(request.Extension)
+	if !digitsOnly.MatchString(request.Extension) {
+		return flowGraph{}, fmt.Errorf("extension must contain only digits")
+	}
+	if request.PrimaryExtension == request.Extension {
+		return flowGraph{}, fmt.Errorf("primaryExtension and extension must be distinct")
+	}
+	request.PrimaryAuthID = strings.TrimSpace(request.PrimaryAuthID)
+	if (request.PrimaryAuthID == "") != (request.PrimaryAuthPassword == "") {
+		return flowGraph{}, fmt.Errorf("primaryAuthId and primaryAuthPassword must be provided together")
+	}
+	request.AuthID = strings.TrimSpace(request.AuthID)
+	if (request.AuthID == "") != (request.AuthPassword == "") {
+		return flowGraph{}, fmt.Errorf("authId and authPassword must be provided together")
+	}
+	ringSeconds := 5
+	if request.RingSeconds != nil {
+		ringSeconds = *request.RingSeconds
+		if ringSeconds < 1 || ringSeconds > 60 {
+			return flowGraph{}, fmt.Errorf("ringSeconds must be between 1 and 60")
+		}
+	}
+	noAnswer := request.Kind == NoAnswerFailover
+	ringMillis := 0
+	if noAnswer {
+		ringMillis = ringSeconds * 1000
+	}
+	pendingTimeout := 30000 + ringMillis
+	const primarySignalID = "primary-signal"
+
+	caller := endpoint("caller-trunk", "trunk", "Failover caller trunk", "#3b82f6", request)
+	caller.Data["ani"] = request.CallerNumber
+	primary := registeredPhone("primary-phone", "Primary destination", "#f59e0b", request, request.PrimaryExtension, request.PrimaryAuthID, request.PrimaryAuthPassword)
+	backup := registeredPhone("backup-phone", "Backup destination", "#14b8a6", request, request.Extension, request.AuthID, request.AuthPassword)
+
+	var graph flowGraph
+	graph.addChain(0, caller,
+		command("dial-target", domain.SIPCommandMakeCall, "Dial PBX route", map[string]any{"number": request.TargetNumber}),
+		event("caller-connected", domain.SIPEventConnected, "Wait for backup to answer", 10000+ringMillis, nil),
+		event("caller-disconnected", domain.SIPEventDisconnected, "Wait for PBX to release the caller", 30000, nil),
+	)
+	primaryIncoming := event("primary-incoming", domain.SIPEventIncoming, "Wait for PBX to call the primary", pendingTimeout, map[string]any{
+		"matchMode": "any_caller", "calledNumber": request.PrimaryExtension,
+	})
+	backupMatch := map[string]any{
+		"matchMode": "any_caller", "calledNumber": request.Extension, "afterSignalNodeId": primarySignalID,
+	}
+	if noAnswer {
+		graph.addChain(260, primary, primaryIncoming,
+			command(primarySignalID, domain.SIPCommandRinging, "Primary rings without answering", nil),
+			event("primary-cancelled", domain.SIPEventDisconnected, "Wait for PBX SIP CANCEL", pendingTimeout, map[string]any{"requireCancel": true}),
+		)
+		backupMatch["minSignalDelayMs"] = ringMillis
+	} else {
+		graph.addChain(260, primary, primaryIncoming,
+			command(primarySignalID, domain.SIPCommandReject, "Primary rejects with 486 Busy Here", map[string]any{"responseCode": 486}),
+		)
+	}
+	graph.addChain(520, backup,
+		event("backup-incoming", domain.SIPEventIncoming, "Wait for PBX to call the backup", pendingTimeout, backupMatch),
+		command("backup-answer", domain.SIPCommandAnswer, "Backup answers", nil),
+		command("backup-release", domain.SIPCommandRelease, "Backup hangs up", nil),
+	)
+	return graph, nil
+}
+
+func validatePBXCall(request *Request) error {
+	request.PBXHost = strings.TrimSpace(request.PBXHost)
+	if !validPBXHost(request.PBXHost) {
+		return fmt.Errorf("pbxHost must be an IPv4 address or hostname without a port or scheme")
+	}
+	if request.PBXPort == 0 {
+		request.PBXPort = 5060
+	} else if request.PBXPort < 1 || request.PBXPort > 65535 {
+		return fmt.Errorf("pbxPort must be between 1 and 65535")
+	}
+	request.Transport = strings.ToLower(strings.TrimSpace(request.Transport))
+	switch request.Transport {
+	case "":
+		request.Transport = "udp"
+	case "udp", "tcp":
+	default:
+		return fmt.Errorf("transport must be udp or tcp")
+	}
+	request.CallerNumber = strings.TrimSpace(request.CallerNumber)
+	if !digitsOnly.MatchString(request.CallerNumber) {
+		return fmt.Errorf("callerNumber must contain only digits")
+	}
+	request.TargetNumber = strings.TrimSpace(request.TargetNumber)
+	if !dialNumber.MatchString(request.TargetNumber) {
+		return fmt.Errorf("targetNumber must be a dial number or SIP user without a host or scheme")
+	}
+	return nil
+}
+
+func validPBXHost(host string) bool {
+	if addr, err := netip.ParseAddr(host); err == nil {
+		return addr.Is4()
+	}
+	host = strings.TrimSuffix(host, ".")
+	if len(host) == 0 || len(host) > 253 {
+		return false
+	}
+	for label := range strings.SplitSeq(host, ".") {
+		if !hostLabel.MatchString(label) {
+			return false
+		}
+	}
+	return true
+}
+
+func dtmfMode(input string) (domain.DTMFMode, error) {
+	mode := domain.DTMFMode(strings.TrimSpace(input))
+	switch mode {
+	case "":
+		return domain.DTMFRTP, nil
+	case domain.DTMFRTP, domain.DTMFInband, domain.DTMFSIPInfo:
+		return mode, nil
+	default:
+		return "", fmt.Errorf("dtmfMode must be rtp, inband, or sip-info")
+	}
+}
+
+func endpoint(id, kind, label, color string, request Request) flowNode {
+	data := map[string]any{
+		"label": label, "color": color, "register": kind == "phone",
+		"pbxHost": request.PBXHost, "pbxPort": strconv.Itoa(request.PBXPort),
+		"pbxTransport": strings.ToUpper(request.Transport),
+	}
+	return flowNode{ID: id, Type: kind, Data: data}
+}
+
+func localTestSIPPair(request Request, port int) (flowNode, flowNode, error) {
+	if !request.localPeers && (port < 1 || port > 65535) {
+		return flowNode{}, flowNode{}, fmt.Errorf("loopback port must be between 1 and 65535")
+	}
+	request.PBXHost, request.PBXPort, request.Transport = loopbackHost, port, "udp"
+	caller := endpoint("caller", "trunk", "Caller · 100", "#3b82f6", request)
+	caller.Data["ani"] = "100"
+	caller.Data["codecs"] = []string{"PCMU"}
+	receiver := endpoint("receiver", "trunk", "Receiver · 200", "#14b8a6", request)
+	configureLocalEndpoint(caller, request.localPeers, receiver.ID, 0)
+	configureLocalEndpoint(receiver, request.localPeers, "", port)
+	receiver.Data["codecs"] = []string{"PCMU"}
+	return caller, receiver, nil
+}
+
+func configureLocalEndpoint(node flowNode, dynamic bool, peerID string, port int) {
+	if dynamic {
+		delete(node.Data, "pbxPort")
+		if peerID != "" {
+			node.Data["loopbackPeerId"] = peerID
+		}
+		return
+	}
+	if port > 0 {
+		node.Data["useCustomLocalEndpoint"] = true
+		node.Data["localIp"] = loopbackHost
+		node.Data["localPort"] = strconv.Itoa(port)
+	}
+}
+
+func registeredPhone(id, label, color string, request Request, dn, authID, authPassword string) flowNode {
+	phone := endpoint(id, "phone", label+" · "+dn, color, request)
+	phone.Data["dn"] = dn
+	if authID != "" {
+		phone.Data["registerAuth"] = true
+		phone.Data["authId"] = authID
+		phone.Data["authPassword"] = authPassword
+	}
+	return phone
+}
+
+func command(id string, command domain.SIPCommandType, label string, data map[string]any) flowNode {
+	if data == nil {
+		data = make(map[string]any, 2)
+	}
+	data["label"] = label
+	data["command"] = string(command)
+	return flowNode{ID: id, Type: "command", Data: data}
+}
+
+func event(id string, event domain.SIPEventType, label string, timeout int, data map[string]any) flowNode {
+	if data == nil {
+		data = make(map[string]any, 3)
+	}
+	data["label"] = label
+	data["event"] = string(event)
+	data["timeout"] = timeout
+	return flowNode{ID: id, Type: "event", Data: data}
+}
+
+func (g *flowGraph) addChain(y int, nodes ...flowNode) {
+	for i, node := range nodes {
+		node.Position = flowPosition{X: i * 320, Y: y}
+		g.Nodes = append(g.Nodes, node)
+		if i == 0 {
+			continue
+		}
+		source := nodes[i-1].ID
+		g.Edges = append(g.Edges, flowEdge{
+			ID: source + "-" + node.ID, Source: source, Target: node.ID,
+			Type: "branch", SourceHandle: "source", TargetHandle: "target",
+			Data: flowEdgeData{BranchType: "success"},
+		})
+	}
+}
