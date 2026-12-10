@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -17,6 +18,7 @@ import (
 	"teleflow/internal/adapters/sip/diago"
 	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
 	appexecution "teleflow/internal/app/execution"
+	"teleflow/internal/app/execution/sipcheck"
 	"teleflow/internal/config"
 	executionports "teleflow/internal/core/execution/ports"
 	scenariodomain "teleflow/internal/core/scenario/domain"
@@ -35,8 +37,10 @@ type commandConfig struct {
 	jsonOutput bool
 	dbPath     string
 	scenarioID string
+	port       int
 	timeout    time.Duration
 	timeoutSet bool
+	test       testOptions
 	help       bool
 }
 
@@ -100,6 +104,8 @@ func (c *cli) execute(args []string) int {
 		return c.executeList(dbPath, cfg.jsonOutput)
 	case "run":
 		return c.executeRun(dbPath, cfg)
+	case "serve":
+		return c.executeServe(dbPath, cfg.port)
 	default:
 		fmt.Fprintf(c.errOut, "unknown command %q\n", cfg.name)
 		printUsage(c.errOut)
@@ -164,6 +170,7 @@ func (c *cli) executeRun(dbPath string, cfg commandConfig) int {
 		jsonOutput: cfg.jsonOutput,
 		timeout:    cfg.timeout,
 		timeoutSet: cfg.timeoutSet,
+		test:       cfg.test,
 		out:        c.out,
 		errOut:     c.errOut,
 		signals:    sigCh,
@@ -200,6 +207,15 @@ func parseCommand(args []string) (commandConfig, error) {
 			return commandConfig{}, errors.New("run requires exactly one scenario id")
 		}
 		cfg.scenarioID = positionals[0]
+	case "serve":
+		cfg.port = 9031
+		positionals, err := parseFlags(rest, &cfg, false)
+		if err != nil {
+			return commandConfig{}, err
+		}
+		if len(positionals) != 0 || cfg.jsonOutput {
+			return commandConfig{}, errors.New("serve accepts only --db and --port")
+		}
 	default:
 		return commandConfig{}, fmt.Errorf("unknown command %q", cfg.name)
 	}
@@ -211,6 +227,7 @@ func parseFlags(args []string, cfg *commandConfig, allowTimeout bool) ([]string,
 	positionals := make([]string, 0, 1)
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
+		flag, value, hasValue := strings.Cut(arg, "=")
 		switch {
 		case arg == "--json":
 			cfg.jsonOutput = true
@@ -249,6 +266,30 @@ func parseFlags(args []string, cfg *commandConfig, allowTimeout bool) ([]string,
 			}
 			cfg.timeout = timeout
 			cfg.timeoutSet = true
+		case flag == "--port":
+			if cfg.name != "serve" {
+				return nil, errors.New("--port is only valid for serve")
+			}
+			if !hasValue && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+				i++
+				value = args[i]
+			}
+			port, err := strconv.Atoi(value)
+			if err != nil || port < 1 || port > 65535 {
+				return nil, errors.New("--port requires a port from 1 to 65535")
+			}
+			cfg.port = port
+		case flag == "--expect-response" || flag == "--expect-call" || flag == "--expect-link" || flag == "--expect-transfer" || flag == "--expect-ringgroup" || flag == "--expect-prack" || flag == "--expect-session" || flag == "--gate" || flag == "--report-json" || flag == "--junit" || flag == "--report-html":
+			if cfg.name != "run" {
+				return nil, fmt.Errorf("%s is only valid for run", flag)
+			}
+			if !hasValue && i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") {
+				i++
+				value = args[i]
+			}
+			if err := cfg.test.setFlag(flag, value); err != nil {
+				return nil, err
+			}
 		case strings.HasPrefix(arg, "-"):
 			return nil, fmt.Errorf("unknown flag %s", arg)
 		default:
@@ -273,6 +314,14 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage:")
 	fmt.Fprintln(w, "  teleflow list [--json] [--db path]")
 	fmt.Fprintln(w, "  teleflow run <scenario-id> [--json] [--db path] [--timeout 30s]")
+	fmt.Fprintln(w, "               [--expect-response METHOD=CODE]... [--expect-call 'TX INVITE -> RX INVITE=200 <= 1500ms']...")
+	fmt.Fprintln(w, `               [--expect-link '"Caller A" -> "Receiver B" BY TOKEN TO 4002 <= 1500ms']...`)
+	fmt.Fprintln(w, `               [--expect-transfer '"Transferor" VIA "Peer" TO "Target" NUMBER 300']...`)
+	fmt.Fprintln(w, `               [--expect-ringgroup 'caller BY TOKEN WINNER desk-a TO 200 WITH desk-b TO 201 <= 500ms']...`)
+	fmt.Fprintln(w, `               [--expect-prack 'RX INVITE=183 ON "Caller" <= 1000ms']...`)
+	fmt.Fprintln(w, `               [--expect-session 'TX INVITE ON caller REFRESH UPDATE CYCLES 2']...`)
+	fmt.Fprintln(w, "               [--gate asr>=99,p95<=300] [--report-json path] [--junit path] [--report-html path]")
+	fmt.Fprintln(w, "  TELEFLOW_API_TOKEN=<token> teleflow serve [--db path] [--port 9031]")
 }
 
 type runOptions struct {
@@ -280,14 +329,15 @@ type runOptions struct {
 	jsonOutput bool
 	timeout    time.Duration
 	timeoutSet bool
+	test       testOptions
 	out        io.Writer
 	errOut     io.Writer
 	signals    <-chan os.Signal
 }
 
 type terminalEvent struct {
-	name string
-	data map[string]interface{}
+	name   string
+	reason string
 }
 
 type runEmitter struct {
@@ -295,20 +345,20 @@ type runEmitter struct {
 	out        io.Writer
 	jsonOutput bool
 	terminal   chan terminalEvent
-	terminalMu sync.Once
-}
-
-func newRunEmitter(out io.Writer, jsonOutput bool) *runEmitter {
-	return &runEmitter{
-		out:        out,
-		jsonOutput: jsonOutput,
-		terminal:   make(chan terminalEvent, 1),
-	}
+	closed     bool
+	tracker    *sipcheck.Tracker
 }
 
 func (e *runEmitter) Emit(eventName string, data map[string]interface{}) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+
+	if e.closed {
+		return
+	}
+	if (eventName == appexecution.EventActionLog || eventName == appexecution.EventRTPQuality || eventName == executionports.EventEarlyMedia) && e.tracker != nil {
+		e.tracker.Observe(data)
+	}
 
 	if e.jsonOutput {
 		_ = json.NewEncoder(e.out).Encode(map[string]interface{}{
@@ -321,9 +371,9 @@ func (e *runEmitter) Emit(eventName string, data map[string]interface{}) {
 
 	switch eventName {
 	case appexecution.EventCompleted, appexecution.EventFailed, appexecution.EventStopped:
-		e.terminalMu.Do(func() {
-			e.terminal <- terminalEvent{name: eventName, data: data}
-		})
+		e.closed = true
+		reason, _ := data["error"].(string)
+		e.terminal <- terminalEvent{name: eventName, reason: reason}
 	}
 }
 
@@ -364,12 +414,103 @@ func (e *runEmitter) writeTextEvent(eventName string, data map[string]interface{
 }
 
 func runScenarioWithRunner(runner scenarioRunner, opts runOptions) int {
-	emitter := newRunEmitter(opts.out, opts.jsonOutput)
+	emitter := &runEmitter{out: opts.out, jsonOutput: opts.jsonOutput, terminal: make(chan terminalEvent, 1)}
+	if opts.test.enabled() {
+		emitter.tracker = sipcheck.NewTracker(opts.test.expectations, opts.test.htmlPath != "")
+	}
+	code, execution, reason := executeScenario(runner, opts, emitter)
+
+	emitter.mu.Lock()
+	emitter.closed = true
+	emitter.mu.Unlock()
+	if !opts.test.enabled() {
+		return code
+	}
+
+	result := emitter.tracker.Finish(execution, reason, opts.test.gates)
+	report := runReport{
+		ScenarioID: opts.scenarioID, Result: "PASS", Execution: execution, Error: reason,
+		Checks: result.Checks, CallChecks: result.CallChecks, Metrics: result.Metrics, Gates: result.Gates,
+		ProtocolChecks: exportedProtocolChecks(result.ProtocolChecks),
+	}
+	if !result.Passed && code == exitSuccess {
+		code = exitFailure
+	}
+	if code != exitSuccess {
+		report.Result = "FAIL"
+	}
+	if err := errors.Join(
+		writeReportFile(opts.test.jsonPath, report.writeJSON),
+		writeReportFile(opts.test.junitPath, report.writeJUnit),
+		writeReportFile(opts.test.htmlPath, func(w io.Writer) error {
+			return report.writeHTML(w, result.Evidence)
+		}),
+		report.writeOutput(opts.out, opts.jsonOutput),
+	); err != nil {
+		fmt.Fprintf(opts.errOut, "failed to write test results: %v\n", err)
+		if code == exitSuccess {
+			return exitFailure
+		}
+	}
+	return code
+}
+
+func executeScenario(runner scenarioRunner, opts runOptions, emitter *runEmitter) (code int, execution, reason string) {
 	runner.SetEventEmitter(emitter)
+	early := sipcheck.RequiresEarlyMedia(opts.test.expectations)
+	markers := sipcheck.RequiresLinkMarkers(opts.test.expectations)
+	audio := sipcheck.RequiresConnectedAudio(opts.test.expectations)
+	transfers := sipcheck.RequiresTransferChecks(opts.test.expectations)
+	resume := sipcheck.RequiresResumeAudio(opts.test.expectations)
+	ringGroups := sipcheck.RequiresRingGroupChecks(opts.test.expectations)
+	prack := sipcheck.RequiresPRACKChecks(opts.test.expectations)
+	sessionTimer := sipcheck.RequiresSessionTimerChecks(opts.test.expectations)
+	routing := sipcheck.RequiresRoutingHeaderChecks(opts.test.expectations)
+	nat := sipcheck.RequiresNATChecks(opts.test.expectations)
+	if early || markers || audio || transfers || resume || ringGroups || prack || sessionTimer || routing || nat {
+		contextual, ok := runner.(interface{ SetContext(context.Context) })
+		if !ok {
+			reason := "runner does not support the requested SIP observation options"
+			fmt.Fprintln(opts.errOut, reason)
+			return exitFailure, "start_failed", reason
+		}
+		ctx := context.Background()
+		if early {
+			ctx = executionports.WithEarlyMediaChecks(ctx)
+		}
+		if markers {
+			ctx = executionports.WithLinkMarkers(ctx)
+		}
+		if audio {
+			ctx = executionports.WithConnectedAudioChecks(ctx)
+		}
+		if resume {
+			ctx = executionports.WithResumeAudioChecks(ctx)
+		}
+		if transfers {
+			ctx = executionports.WithTransferChecks(ctx)
+		}
+		if ringGroups {
+			ctx = executionports.WithRingGroupChecks(ctx)
+		}
+		if prack {
+			ctx = executionports.WithPRACKChecks(ctx)
+		}
+		if sessionTimer {
+			ctx = executionports.WithSessionTimerChecks(ctx)
+		}
+		if routing {
+			ctx = executionports.WithRoutingHeaderChecks(ctx)
+		}
+		if nat {
+			ctx = executionports.WithNATChecks(ctx)
+		}
+		contextual.SetContext(ctx)
+	}
 
 	if err := runner.StartScenario(opts.scenarioID); err != nil {
 		fmt.Fprintf(opts.errOut, "failed to start scenario: %v\n", err)
-		return exitFailure
+		return exitFailure, "start_failed", err.Error()
 	}
 
 	var timeoutCh <-chan time.Time
@@ -384,17 +525,21 @@ func runScenarioWithRunner(runner scenarioRunner, opts runOptions) int {
 	case terminal := <-emitter.terminal:
 		switch terminal.name {
 		case appexecution.EventCompleted:
-			return exitSuccess
+			return exitSuccess, "completed", ""
 		case appexecution.EventFailed:
-			return exitFailure
+			reason := terminal.reason
+			if reason == "" {
+				reason = "scenario failed"
+			}
+			return exitFailure, "failed", reason
 		default:
-			return exitFailure
+			return exitFailure, "stopped", "scenario stopped before completion"
 		}
 	case <-timeoutCh:
 		_ = runner.StopScenario()
-		return exitTimeout
+		return exitTimeout, "timed_out", fmt.Sprintf("scenario timed out after %s", opts.timeout)
 	case <-opts.signals:
 		_ = runner.StopScenario()
-		return exitInterrupted
+		return exitInterrupted, "interrupted", "scenario interrupted"
 	}
 }
