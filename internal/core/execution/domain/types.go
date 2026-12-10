@@ -24,31 +24,44 @@ type FlowEdge struct {
 	Data         map[string]interface{}
 }
 
+type DTMFMode string
+
+const (
+	DTMFRTP     DTMFMode = "rtp"
+	DTMFInband  DTMFMode = "inband"
+	DTMFSIPInfo DTMFMode = "sip-info"
+)
+
 // GraphNode is an executable scenario graph node.
 type GraphNode struct {
-	ID             string
-	Type           string
-	InstanceID     string
-	CallID         string
-	Command        string
-	Number         string
-	ResponseCode   int
-	TargetURI      string
-	FilePath       string
-	Digits         string
-	IntervalMs     float64
-	Event          string
-	ExpectedDigit  string
-	IncomingNumber string
-	Timeout        time.Duration
-	TransferTarget string
-	TargetUser     string
-	TargetHost     string
-	PrimaryCallID  string
-	ConsultCallID  string
-	SuccessNext    *GraphNode
-	FailureNext    *GraphNode
-	Data           map[string]interface{}
+	ID                string
+	Type              string
+	InstanceID        string
+	CallID            string
+	Command           string
+	Number            string
+	ResponseCode      int
+	TargetURI         string
+	FilePath          string
+	Digits            string
+	IntervalMs        float64
+	DTMFMode          DTMFMode
+	Event             string
+	ExpectedDigit     string
+	IncomingNumber    string
+	CalledNumber      string
+	AfterSignalNodeID string
+	MinSignalDelay    time.Duration
+	TrackSignalStart  bool
+	Timeout           time.Duration
+	TransferTarget    string
+	TargetUser        string
+	TargetHost        string
+	PrimaryCallID     string
+	ConsultCallID     string
+	SuccessNext       *GraphNode
+	FailureNext       *GraphNode
+	Data              map[string]interface{}
 }
 
 // SipInstanceConfig describes a SIP instance needed by execution.
@@ -67,10 +80,21 @@ type SipInstanceConfig struct {
 	PBXHost                 string
 	PBXPort                 string
 	PBXTransport            string
+	LoopbackPeerID          string
+	TLSServerName           string
+	TLSCAFile               string
+	TLSCertFile             string
+	TLSKeyFile              string
+	SRTP                    bool
 	RegisterIntervalSeconds int
 	LocalIP                 string
 	LocalPort               int
 	UseCustomLocalEndpoint  bool
+	NATBindIP               string
+	NATSIPIP                string
+	NATSIPPort              int
+	NATMediaIP              string
+	NATSymmetricRTP         bool
 }
 
 // StartPoolConfig describes a range-backed Start Pool node.
@@ -81,6 +105,7 @@ type StartPoolConfig struct {
 	CPS              int
 	MaxCalls         int
 	ConcurrencyCalls int
+	Values           *ValuesTable
 }
 
 // InstanceChain is the executable chain for one SIP instance.

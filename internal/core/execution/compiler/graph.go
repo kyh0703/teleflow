@@ -3,6 +3,8 @@ package compiler
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -74,8 +76,23 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 				PBXHost:                 getStringField(node.Data, "pbxHost", ""),
 				PBXPort:                 getStringField(node.Data, "pbxPort", ""),
 				PBXTransport:            getStringField(node.Data, "pbxTransport", "UDP"),
+				TLSServerName:           getStringField(node.Data, "tlsServerName", ""),
+				TLSCAFile:               getStringField(node.Data, "tlsCaFile", ""),
+				TLSCertFile:             getStringField(node.Data, "tlsCertFile", ""),
+				TLSKeyFile:              getStringField(node.Data, "tlsKeyFile", ""),
+				SRTP:                    getBoolField(node.Data, "srtp", false),
 				RegisterIntervalSeconds: int(getFloatField(node.Data, "registerIntervalSeconds", 300)),
 				UseCustomLocalEndpoint:  getBoolField(node.Data, "useCustomLocalEndpoint", false),
+			}
+			if value, exists := node.Data["loopbackPeerId"]; exists {
+				peerID, ok := value.(string)
+				if !ok || strings.TrimSpace(peerID) == "" {
+					return nil, fmt.Errorf("instance %q loopbackPeerId must be a nonempty string", node.ID)
+				}
+				config.LoopbackPeerID = peerID
+			}
+			if err := applyNATProfile(&config, node.Data); err != nil {
+				return nil, fmt.Errorf("%s %s NAT settings: %w", node.Type, node.ID, err)
 			}
 			if config.UseCustomLocalEndpoint {
 				if !hasNonEmptyField(node.Data, "localPort") {
@@ -135,6 +152,14 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 					poolConfig.StartDN = startDN
 					poolConfig.EndDN = endDN
 				}
+				if csvText := getStringField(node.Data, "valuesCsv", ""); strings.TrimSpace(csvText) != "" {
+					values, err := domain.ParseValuesCSV(csvText)
+					if err != nil {
+						return nil, fmt.Errorf("%s %s values file: %w", canonicalType, node.ID, err)
+					}
+					values.EachRowOnce = getBoolField(node.Data, "valuesEachRowOnce", false)
+					poolConfig.Values = values
+				}
 				if poolConfig.CPS <= 0 || poolConfig.MaxCalls <= 0 || poolConfig.ConcurrencyCalls <= 0 {
 					return nil, fmt.Errorf("%s %s requires positive cps, maxCall, and concurrencyCall", canonicalType, node.ID)
 				}
@@ -143,6 +168,9 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 				}
 				if poolConfig.ConcurrencyCalls > maxStartPoolConcurrency {
 					return nil, fmt.Errorf("%s %s concurrencyCall is too large: maximum %d", canonicalType, node.ID, maxStartPoolConcurrency)
+				}
+				if values := poolConfig.Values; values != nil && values.EachRowOnce {
+					poolConfig.MaxCalls = min(poolConfig.MaxCalls, len(values.Rows))
 				}
 			} else {
 				if config.Kind != "trunk" {
@@ -214,8 +242,34 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 				}
 				gnode.ExpectedDigit = getStringField(node.Data, "expectedDigit", "")
 				gnode.IncomingNumber = incomingNumber
+				if gnode.Event == string(domain.SIPEventIncoming) {
+					gnode.CalledNumber = strings.TrimSpace(getStringField(node.Data, "calledNumber", ""))
+					gnode.AfterSignalNodeID = strings.TrimSpace(getStringField(node.Data, "afterSignalNodeId", ""))
+					if gnode.AfterSignalNodeID == "" {
+						gnode.AfterSignalNodeID = strings.TrimSpace(getStringField(node.Data, "afterDtmfNodeId", ""))
+					}
+					if delay, exists := node.Data["minSignalDelayMs"]; exists {
+						ms, ok := delay.(float64)
+						if !ok || ms < 0 || ms > 60000 || gnode.AfterSignalNodeID == "" {
+							return nil, fmt.Errorf("node %s minSignalDelayMs must be 0–60000 with a linked signal", node.ID)
+						}
+						gnode.MinSignalDelay = time.Duration(ms * float64(time.Millisecond))
+					}
+				}
 				timeoutMs := getFloatField(node.Data, "timeout", 10000)
 				gnode.Timeout = time.Duration(timeoutMs) * time.Millisecond
+			}
+			if gnode.Command == string(domain.SIPCommandSendDTMF) || gnode.Event == string(domain.SIPEventDTMFReceived) {
+				switch value := node.Data["dtmfMode"]; value {
+				case nil, "", string(domain.DTMFRTP):
+					gnode.DTMFMode = domain.DTMFRTP
+				case string(domain.DTMFInband):
+					gnode.DTMFMode = domain.DTMFInband
+				case string(domain.DTMFSIPInfo):
+					gnode.DTMFMode = domain.DTMFSIPInfo
+				default:
+					return nil, fmt.Errorf("node %s has invalid dtmfMode: expected rtp, inband, or sip-info", node.ID)
+				}
 			}
 
 			graph.Nodes[node.ID] = gnode
@@ -271,6 +325,29 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 			return nil, fmt.Errorf("node %s references unknown instance %s", node.ID, node.InstanceID)
 		}
 	}
+	if err := validateValuePlaceholders(graph); err != nil {
+		return nil, err
+	}
+	if _, err := graph.LoopbackEndpoints(); err != nil {
+		return nil, err
+	}
+	for _, node := range graph.Nodes {
+		if node.AfterSignalNodeID == "" {
+			continue
+		}
+		send := graph.Nodes[node.AfterSignalNodeID]
+		key := "afterSignalNodeId"
+		valid := send != nil && (send.Command == string(domain.SIPCommandRinging) || send.Command == string(domain.SIPCommandReject))
+		if strings.TrimSpace(getStringField(node.Data, key, "")) == "" {
+			key = "afterDtmfNodeId"
+			valid = send != nil && send.Command == string(domain.SIPCommandSendDTMF)
+		}
+		if !valid || send.InstanceID == node.InstanceID ||
+			graph.Instances[send.InstanceID].Pool != nil || graph.Instances[node.InstanceID].Pool != nil {
+			return nil, fmt.Errorf("node %s %s must reference a valid signal on a separate non-pool instance", node.ID, key)
+		}
+		send.TrackSignalStart = true
+	}
 
 	// 5. 검증: 인스턴스가 0개이면 에러
 	if len(graph.Instances) == 0 {
@@ -278,6 +355,73 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 	}
 
 	return graph, nil
+}
+
+var (
+	dialString = regexp.MustCompile(`^[0-9A-Za-z+*#._-]+$`)
+	dtmfString = regexp.MustCompile(`^[0-9*#A-Da-d]+$`)
+	singleDTMF = regexp.MustCompile(`^[0-9*#A-Da-d]$`)
+)
+
+func validateValuePlaceholders(graph *ExecutionGraph) error {
+	check := func(owner, instanceID, field string, valid *regexp.Regexp, kind string) error {
+		names := domain.PlaceholderNames(field)
+		if len(names) == 0 {
+			return nil
+		}
+		chain := graph.Instances[instanceID]
+		if chain.Pool == nil || chain.Pool.Values == nil {
+			return fmt.Errorf("%s uses {{%s}}, but %s has no values file", owner, names[0], instanceID)
+		}
+		table := chain.Pool.Values
+		for _, name := range names {
+			if !slices.Contains(table.Columns, name) {
+				return fmt.Errorf("%s uses {{%s}}, but the values file has no column %q (columns: %s)",
+					owner, name, name, strings.Join(table.Columns, ", "))
+			}
+		}
+		for row := range table.Rows {
+			switch expanded := domain.ExpandPlaceholders(field, table.Row(row)); {
+			case expanded == "":
+				return fmt.Errorf("values file row %d: %s %s is empty", row+1, owner, field)
+			case !valid.MatchString(expanded):
+				return fmt.Errorf("values file row %d: %s %s gives %q, which is not %s", row+1, owner, field, expanded, kind)
+			}
+		}
+		return nil
+	}
+	const dial, dtmf = "a dial string", "DTMF (0-9, *, #, A-D)"
+	for _, id := range slices.Sorted(maps.Keys(graph.Instances)) {
+		if err := check(id+" caller number", id, graph.Instances[id].Config.ANI, dialString, dial); err != nil {
+			return err
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(graph.Nodes)) {
+		node := graph.Nodes[id]
+		if pool := graph.Instances[node.InstanceID].Pool; pool != nil && pool.ConcurrencyCalls > 1 {
+			for _, field := range []struct{ name, value string }{
+				{"incomingNumber", node.IncomingNumber},
+				{"calledNumber", node.CalledNumber},
+			} {
+				if len(domain.PlaceholderNames(field.value)) != 0 {
+					return fmt.Errorf("node %s %s uses per-row values; incoming matching requires pool %s concurrencyCall to be 1", id, field.name, node.InstanceID)
+				}
+			}
+		}
+		for _, field := range []struct {
+			value string
+			valid *regexp.Regexp
+			kind  string
+		}{
+			{node.Number, dialString, dial}, {node.IncomingNumber, dialString, dial}, {node.CalledNumber, dialString, dial},
+			{node.Digits, dtmfString, dtmf}, {node.ExpectedDigit, singleDTMF, "one DTMF digit (0-9, *, #, A-D)"},
+		} {
+			if err := check("node "+id, node.InstanceID, field.value, field.valid, field.kind); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func normalizeStartSourceNodeType(nodeType string) string {
@@ -503,7 +647,7 @@ func applyTrunkIncomingANIDefaults(graph *ExecutionGraph) {
 		}
 
 		ani := strings.TrimSpace(instance.Config.ANI)
-		if ani == "" {
+		if ani == "" || len(domain.PlaceholderNames(ani)) != 0 {
 			continue
 		}
 
