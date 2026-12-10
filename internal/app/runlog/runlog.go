@@ -3,6 +3,8 @@ package runlog
 import (
 	"context"
 	"io"
+
+	"teleflow/internal/core/execution/rtpquality"
 )
 
 type Run struct {
@@ -64,6 +66,8 @@ type Entry struct {
 	SIPCallID string
 	Data      map[string]any
 	Raw       string
+	Pool      *PoolPoint
+	RTP       *rtpquality.Sample
 }
 type Call struct {
 	SIPCallID     string `json:"sipCallId"`
@@ -102,6 +106,67 @@ type Storage struct {
 	Pinned    int64     `json:"pinned"`
 	Retention Retention `json:"retention"`
 }
+type PoolPoint struct {
+	PoolID     string  `json:"poolId"`
+	ElapsedMS  int64   `json:"elapsedMs"`
+	TargetCPS  int     `json:"targetCps"`
+	CPS        float64 `json:"cps"`
+	Started    int     `json:"started"`
+	Active     int     `json:"active"`
+	PeakActive int     `json:"peakActive"`
+	Failed     int     `json:"failed"`
+	Final      bool    `json:"final"`
+}
+type RTPPoint struct {
+	At          int64    `json:"at"`
+	Windows     int      `json:"windows"`
+	Received    int      `json:"received"`
+	Lost        int      `json:"lost"`
+	LossPercent *float64 `json:"lossPercent"`
+	JitterMS    *float64 `json:"jitterMs"`
+	MOS         *float64 `json:"mos"`
+	MinMOS      *float64 `json:"minMos"`
+}
+type Series struct {
+	Pool []PoolPoint `json:"pool"`
+	RTP  []RTPPoint  `json:"rtp"`
+}
+type CallSearch struct {
+	Query      string `json:"query"`
+	ScenarioID string `json:"scenarioId,omitempty"`
+	Result     string `json:"result,omitempty"`
+	Before     string `json:"before,omitempty"`
+	Limit      int    `json:"limit,omitempty"`
+}
+type CallHit struct {
+	Run  Run  `json:"run"`
+	Call Call `json:"call"`
+}
+type CallHitPage struct {
+	Hits []CallHit `json:"hits"`
+	Next string    `json:"next,omitempty"`
+}
+type CompareFilter struct {
+	ChangedOnly bool `json:"changedOnly,omitempty"`
+	Limit       int  `json:"limit,omitempty"`
+}
+type CallPair struct {
+	Key             string   `json:"key"`
+	Base            *Call    `json:"base,omitempty"`
+	Other           *Call    `json:"other,omitempty"`
+	BaseSteps       []string `json:"baseSteps"`
+	OtherSteps      []string `json:"otherSteps"`
+	Changed         bool     `json:"changed"`
+	FirstDifference int      `json:"firstDifference"`
+}
+type CallComparison struct {
+	BaseRunID  string     `json:"baseRunId"`
+	OtherRunID string     `json:"otherRunId"`
+	Total      int        `json:"total"`
+	Changed    int        `json:"changed"`
+	Pairs      []CallPair `json:"pairs"`
+	Truncated  bool       `json:"truncated,omitempty"`
+}
 type Sink interface {
 	Start(Run)
 	Append(Entry)
@@ -119,6 +184,9 @@ type Store interface {
 	Storage(ctx context.Context) (Storage, error)
 	SetRetention(ctx context.Context, r Retention) (Storage, error)
 	Clear(ctx context.Context) error
+	Series(ctx context.Context, runID string) (Series, error)
+	SearchCalls(ctx context.Context, s CallSearch) (CallHitPage, error)
+	CompareCalls(ctx context.Context, baseRunID, otherRunID string, f CompareFilter) (CallComparison, error)
 }
 type Service struct{ Store }
 

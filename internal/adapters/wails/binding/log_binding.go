@@ -86,6 +86,24 @@ func (b *LogBinding) ClearLogs() error {
 	}
 	return b.service.Clear(b.ctx)
 }
+func (b *LogBinding) GetLogSeries(runID string) (runlog.Series, error) {
+	if err := b.available(); err != nil {
+		return runlog.Series{}, err
+	}
+	return b.service.Series(b.ctx, runID)
+}
+func (b *LogBinding) SearchLogCalls(search runlog.CallSearch) (runlog.CallHitPage, error) {
+	if err := b.available(); err != nil {
+		return runlog.CallHitPage{}, err
+	}
+	return b.service.SearchCalls(b.ctx, search)
+}
+func (b *LogBinding) CompareLogCalls(baseRunID, otherRunID string, filter runlog.CompareFilter) (runlog.CallComparison, error) {
+	if err := b.available(); err != nil {
+		return runlog.CallComparison{}, err
+	}
+	return b.service.CompareCalls(b.ctx, baseRunID, otherRunID, filter)
+}
 func (b *LogBinding) ExportLogRun(runID string) (string, error) {
 	if err := b.available(); err != nil {
 		return "", err

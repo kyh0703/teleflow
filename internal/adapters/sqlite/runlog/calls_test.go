@@ -18,6 +18,8 @@ type wire struct {
 	callID, direction, method string
 	code                      int
 	reason, from, to          string
+	cseq                      uint32
+	instanceID, label         string
 }
 
 func appendWire(s *Store, runID string, seq, ts int64, w wire) {
@@ -26,7 +28,14 @@ func appendWire(s *Store, runID string, seq, ts int64, w wire) {
 		sip["responseCode"] = w.code
 		sip["reasonPhrase"] = w.reason
 	}
-	s.Append(app.Entry{RunID: runID, SIPCallID: w.callID, Raw: w.method + " raw", Event: app.Event{Sequence: seq, Timestamp: ts, Kind: "sip", Level: "info", Source: "action", InstanceID: "inst-" + w.from, InstanceLabel: "Phone " + w.from, Message: w.method, SIPMessage: sip}})
+	if w.cseq > 0 {
+		sip["cseq"] = w.cseq
+	}
+	instanceID, label := "inst-"+w.from, "Phone "+w.from
+	if w.instanceID != "" {
+		instanceID, label = w.instanceID, w.label
+	}
+	s.Append(app.Entry{RunID: runID, SIPCallID: w.callID, Raw: w.method + " raw", Event: app.Event{Sequence: seq, Timestamp: ts, Kind: "sip", Level: "info", Source: "action", InstanceID: instanceID, InstanceLabel: label, Message: w.method, SIPMessage: sip}})
 }
 
 func finishedCallRun(t *testing.T, s *Store, runID string, base int64, wires []wire, verdict *testhistory.Verdict) {

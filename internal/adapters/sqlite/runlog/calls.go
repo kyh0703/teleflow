@@ -146,13 +146,25 @@ func buildCalls(ctx context.Context, tx *sql.Tx, runID string, v verdictSummary)
 	return err
 }
 
-func (s *Store) ListCalls(ctx context.Context, runID string, f app.CallFilter) (app.CallPage, error) {
-	switch f.Result {
+const callColumns = `sip_call_id,coalesce(instance_id,''),coalesce(instance_label,''),coalesce(from_user,''),coalesce(to_user,''),first_ts,last_ts,final_code,result,coalesce(reason,''),messages,problems`
+
+func callFields(c *app.Call) []any {
+	return []any{&c.SIPCallID, &c.InstanceID, &c.InstanceLabel, &c.FromUser, &c.ToUser, &c.FirstAt, &c.LastAt, &c.FinalCode, &c.Result, &c.Reason, &c.Messages, &c.Problems}
+}
+
+func validateCallResult(result string) error {
+	switch result {
 	case "", "passed", "failed", "incomplete":
-	default:
-		return app.CallPage{}, fmt.Errorf("unknown call result %q", f.Result)
+		return nil
 	}
-	query := `SELECT sip_call_id,coalesce(instance_id,''),coalesce(instance_label,''),coalesce(from_user,''),coalesce(to_user,''),first_ts,last_ts,final_code,result,coalesce(reason,''),messages,problems FROM calls WHERE run_id=?`
+	return fmt.Errorf("unknown call result %q", result)
+}
+
+func (s *Store) ListCalls(ctx context.Context, runID string, f app.CallFilter) (app.CallPage, error) {
+	if err := validateCallResult(f.Result); err != nil {
+		return app.CallPage{}, err
+	}
+	query := `SELECT ` + callColumns + ` FROM calls WHERE run_id=?`
 	args := []any{runID}
 	if f.After != "" {
 		firstAt, callID, err := decodeCallCursor(f.After)
@@ -197,7 +209,7 @@ func (s *Store) ListCalls(ctx context.Context, runID string, f app.CallFilter) (
 	defer rows.Close()
 	for rows.Next() {
 		var c app.Call
-		if err = rows.Scan(&c.SIPCallID, &c.InstanceID, &c.InstanceLabel, &c.FromUser, &c.ToUser, &c.FirstAt, &c.LastAt, &c.FinalCode, &c.Result, &c.Reason, &c.Messages, &c.Problems); err != nil {
+		if err = rows.Scan(callFields(&c)...); err != nil {
 			return app.CallPage{}, err
 		}
 		page.Calls = append(page.Calls, c)

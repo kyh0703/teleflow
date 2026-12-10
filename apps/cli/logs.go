@@ -21,27 +21,32 @@ import (
 )
 
 type logsOptions struct {
-	action   string
-	runID    string
-	scenario string
-	outcome  string
-	limit    int
-	callID   string
-	levels   []string
-	result   string
-	output   string
+	action      string
+	runID       string
+	otherRunID  string
+	query       string
+	scenario    string
+	outcome     string
+	limit       int
+	callID      string
+	levels      []string
+	result      string
+	output      string
+	changedOnly bool
 }
 
 var logsFlags = map[string][]string{
-	"list":   {"--scenario", "--outcome", "--limit"},
-	"show":   {"--call", "--level"},
-	"calls":  {"--result"},
-	"export": {"-o", "--output"},
+	"list":    {"--scenario", "--outcome", "--limit"},
+	"show":    {"--call", "--level"},
+	"calls":   {"--result"},
+	"search":  {"--scenario", "--result", "--limit"},
+	"compare": {},
+	"export":  {"-o", "--output"},
 }
 
 func parseLogsCommand(args []string, cfg *commandConfig) error {
 	if len(args) == 0 {
-		return errors.New("logs requires a subcommand: list, show, calls, or export")
+		return errors.New("logs requires a subcommand: list, show, calls, search, compare, or export")
 	}
 	o := &cfg.logs
 	o.action = args[0]
@@ -57,6 +62,8 @@ func parseLogsCommand(args []string, cfg *commandConfig) error {
 		switch {
 		case arg == "--json" && o.action != "export":
 			cfg.jsonOutput = true
+		case arg == "--changed" && o.action == "compare":
+			o.changedOnly = true
 		case name == "--db" || name == "--log-db" || slices.Contains(flags, name):
 			if !hasValue && i+1 < len(rest) {
 				i++
@@ -74,10 +81,23 @@ func parseLogsCommand(args []string, cfg *commandConfig) error {
 			positionals = append(positionals, arg)
 		}
 	}
-	if o.action == "list" {
+	switch o.action {
+	case "list":
 		if len(positionals) != 0 {
 			return fmt.Errorf("logs list does not accept positional arguments: %s", strings.Join(positionals, " "))
 		}
+		return nil
+	case "search":
+		if len(positionals) != 1 {
+			return errors.New("logs search requires exactly one query")
+		}
+		o.query = positionals[0]
+		return nil
+	case "compare":
+		if len(positionals) != 2 {
+			return errors.New("logs compare requires a base run id and another run id")
+		}
+		o.runID, o.otherRunID = positionals[0], positionals[1]
 		return nil
 	}
 	if len(positionals) != 1 {
@@ -167,8 +187,10 @@ func (c *cli) executeLogs(cfg commandConfig) int {
 }
 
 func runLogsAction(ctx context.Context, store *logsqlite.Store, o logsOptions, asJSON bool, out io.Writer) error {
-	if o.action != "list" {
-		if _, err := store.GetRun(ctx, o.runID); err != nil {
+	for _, id := range o.runIDs() {
+		if _, err := store.GetRun(ctx, id); errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("log run %s not found", id)
+		} else if err != nil {
 			return err
 		}
 	}
@@ -225,11 +247,52 @@ func runLogsAction(ctx context.Context, store *logsqlite.Store, o logsOptions, a
 		}
 		_, err := fmt.Fprintln(out, o.output)
 		return err
+	case "search":
+		remaining := o.limit
+		for before := ""; ; {
+			page, err := store.SearchCalls(ctx, runlog.CallSearch{Query: o.query, ScenarioID: o.scenario, Result: o.result, Before: before, Limit: remaining})
+			if err != nil {
+				return err
+			}
+			for _, hit := range page.Hits {
+				if err = writeLogRow(&list, asJSON, hit, func() error { return writeHitLine(out, hit) }); err != nil {
+					return err
+				}
+			}
+			if o.limit > 0 {
+				if remaining -= len(page.Hits); remaining <= 0 {
+					break
+				}
+			}
+			if page.Next == "" {
+				break
+			}
+			before = page.Next
+		}
+	case "compare":
+		comparison, err := store.CompareCalls(ctx, o.runID, o.otherRunID, runlog.CompareFilter{ChangedOnly: o.changedOnly})
+		if err != nil {
+			return err
+		}
+		if asJSON {
+			return json.NewEncoder(out).Encode(comparison)
+		}
+		return writeComparison(out, comparison)
 	}
 	if asJSON {
 		return list.close()
 	}
 	return nil
+}
+
+func (o logsOptions) runIDs() []string {
+	switch o.action {
+	case "list", "search":
+		return nil
+	case "compare":
+		return []string{o.runID, o.otherRunID}
+	}
+	return []string{o.runID}
 }
 
 func writeLogRow(list *jsonArray, asJSON bool, value any, text func() error) error {
@@ -283,11 +346,15 @@ func instanceName(label, id string) string {
 	return "-"
 }
 
-func writeRunLine(w io.Writer, r runlog.Run) error {
-	name := r.ScenarioName
-	if name == "" {
-		name = r.ScenarioID
+func runName(r runlog.Run) string {
+	if r.ScenarioName != "" {
+		return r.ScenarioName
 	}
+	return r.ScenarioID
+}
+
+func writeRunLine(w io.Writer, r runlog.Run) error {
+	name := runName(r)
 	pinned := ""
 	if r.Pinned {
 		pinned = "\tpinned"
@@ -304,6 +371,43 @@ func writeEventLine(w io.Writer, e runlog.Event) error {
 func writeCallLine(w io.Writer, c runlog.Call) error {
 	_, err := fmt.Fprintf(w, "%s\t%s\t%d\t%s -> %s\t%s\t%s\t%d messages\t%d problems\t%s\n", lineEscaper.Replace(c.SIPCallID), c.Result, c.FinalCode, lineEscaper.Replace(c.FromUser), lineEscaper.Replace(c.ToUser), lineEscaper.Replace(instanceName(c.InstanceLabel, c.InstanceID)), logTime(c.FirstAt), c.Messages, c.Problems, lineEscaper.Replace(c.Reason))
 	return err
+}
+
+func writeHitLine(w io.Writer, h runlog.CallHit) error {
+	if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t", h.Run.ID, logTime(h.Run.StartedAt), lineEscaper.Replace(runName(h.Run))); err != nil {
+		return err
+	}
+	return writeCallLine(w, h.Call)
+}
+
+func writeComparison(w io.Writer, c runlog.CallComparison) error {
+	shown := ""
+	if c.Truncated {
+		shown = fmt.Sprintf("\tshowing %d", len(c.Pairs))
+	}
+	if _, err := fmt.Fprintf(w, "%s -> %s\t%d calls\t%d changed%s\n", c.BaseRunID, c.OtherRunID, c.Total, c.Changed, shown); err != nil {
+		return err
+	}
+	for _, p := range c.Pairs {
+		state, difference := "same", "-"
+		if p.Changed {
+			state = "changed"
+		}
+		if p.FirstDifference >= 0 {
+			difference = strconv.Itoa(p.FirstDifference)
+		}
+		if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", state, lineEscaper.Replace(p.Key), callResult(p.Base), callResult(p.Other), difference); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func callResult(c *runlog.Call) string {
+	if c == nil {
+		return "-"
+	}
+	return c.Result
 }
 
 func (c *cli) baselineDBPath(cfg commandConfig) string {

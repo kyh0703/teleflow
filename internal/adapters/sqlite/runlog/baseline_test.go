@@ -82,3 +82,16 @@ func TestOpenProtectsBaselinesBeforeInitialRetention(t *testing.T) {
 		t.Fatal("expired non-baseline run survived the open-time retention")
 	}
 }
+
+func TestOpenAcceptsRelativePaths(t *testing.T) {
+	t.Chdir(t.TempDir())
+	s, err := Open(filepath.Join("logs", "..", "logs.db"))
+	if err != nil {
+		t.Fatalf("relative logs.db path rejected: %v", err)
+	}
+	defer s.Close()
+	finishTestRun(t, s, "relative", 1)
+	if _, err := s.GetRun(t.Context(), "relative"); err != nil {
+		t.Fatal(err)
+	}
+}

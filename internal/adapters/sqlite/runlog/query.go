@@ -17,8 +17,11 @@ const runColumns = `id,kind,coalesce(scenario_id,''),coalesce(scenario_name,''),
 
 type scanner interface{ Scan(...any) error }
 
+func runFields(r *app.Run) []any {
+	return []any{&r.ID, &r.Kind, &r.ScenarioID, &r.ScenarioName, &r.TestRunID, &r.SuiteID, &r.StartedAt, &r.FinishedAt, &r.Outcome, &r.Error, &r.EventCount, &r.Dropped, &r.DroppedProtected, &r.Pinned}
+}
 func scanRun(row scanner) (r app.Run, err error) {
-	err = row.Scan(&r.ID, &r.Kind, &r.ScenarioID, &r.ScenarioName, &r.TestRunID, &r.SuiteID, &r.StartedAt, &r.FinishedAt, &r.Outcome, &r.Error, &r.EventCount, &r.Dropped, &r.DroppedProtected, &r.Pinned)
+	err = row.Scan(runFields(&r)...)
 	return
 }
 func (s *Store) GetRun(ctx context.Context, id string) (app.Run, error) {

@@ -371,6 +371,8 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  teleflow logs list [--log-db path | --db path] [--scenario id] [--outcome o] [--limit n] [--json]")
 	fmt.Fprintln(w, "  teleflow logs show <run-id> [--log-db path | --db path] [--call sip-call-id] [--level level[,level]] [--json]")
 	fmt.Fprintln(w, "  teleflow logs calls <run-id> [--log-db path | --db path] [--result passed|failed|incomplete] [--json]")
+	fmt.Fprintln(w, "  teleflow logs search <query> [--log-db path | --db path] [--scenario id] [--result passed|failed|incomplete] [--limit n] [--json]")
+	fmt.Fprintln(w, "  teleflow logs compare <base-run-id> <other-run-id> [--log-db path | --db path] [--changed] [--json]")
 	fmt.Fprintln(w, "  teleflow logs export <run-id> -o file.zip [--log-db path | --db path]")
 	fmt.Fprintln(w, "  TELEFLOW_API_TOKEN=<token> teleflow serve [--db path] [--port 9031]")
 }

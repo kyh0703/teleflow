@@ -3,14 +3,23 @@
 
 export {
     Call,
+    CallComparison,
     CallFilter,
+    CallHit,
+    CallHitPage,
     CallPage,
+    CallPair,
+    CallSearch,
+    CompareFilter,
     Event,
     EventFilter,
     EventPage,
+    PoolPoint,
+    RTPPoint,
     Retention,
     Run,
     RunFilter,
     RunPage,
+    Series,
     Storage
 } from "./models.js";

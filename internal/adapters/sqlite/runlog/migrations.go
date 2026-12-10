@@ -28,6 +28,11 @@ CREATE INDEX runs_failed ON runs(failed,started_at DESC);
 `, `
 ALTER TABLE runs ADD COLUMN baseline INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX runs_test_run ON runs(test_run_id);
+`, `
+CREATE TABLE series(run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,kind TEXT NOT NULL,ts INTEGER NOT NULL,instance_id TEXT,sip_call_id TEXT,pool_id TEXT,elapsed_ms INTEGER,target_cps INTEGER,cps REAL,started INTEGER,active INTEGER,peak_active INTEGER,failed INTEGER,final INTEGER,received INTEGER,lost INTEGER,expected INTEGER,jitter_ms REAL,mos REAL);
+CREATE INDEX series_run ON series(run_id,kind,ts);
+DROP INDEX runs_started;
+CREATE INDEX runs_order ON runs(started_at DESC,id DESC);
 `}
 
 func migrate(db *sql.DB) error {

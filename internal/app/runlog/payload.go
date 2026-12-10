@@ -3,11 +3,17 @@ package runlog
 import (
 	"strings"
 	"time"
+
+	"teleflow/internal/core/execution/ports"
+	"teleflow/internal/core/execution/rtpquality"
 )
 
 func FromPayload(runID, name string, data map[string]any) (Entry, bool) {
-	if name == "scenario:rtp-quality" || name == "scenario:pool-load" || name == "scenario:suite-step" {
+	switch name {
+	case "scenario:suite-step":
 		return Entry{}, false
+	case ports.EventRTPQuality, ports.EventPoolLoad:
+		return seriesEntry(runID, name, data)
 	}
 	kind := strings.TrimPrefix(name, "scenario:")
 	switch kind {
@@ -55,6 +61,26 @@ func FromPayload(runID, name string, data map[string]any) (Entry, bool) {
 			e.Data[k] = v
 		}
 	}
+	return e, true
+}
+func seriesEntry(runID, name string, data map[string]any) (Entry, bool) {
+	e := Entry{RunID: runID, SIPCallID: text(data, "sipCallId"), Event: Event{Kind: strings.TrimPrefix(name, "scenario:"), Sequence: number(data["sequence"]), Timestamp: number(data["timestamp"]), Level: "info", Source: "engine", NodeID: text(data, "nodeId"), InstanceID: text(data, "instanceId"), CallID: text(data, "callId")}}
+	if e.Timestamp == 0 {
+		e.Timestamp = time.Now().UnixMilli()
+	}
+	if name == ports.EventPoolLoad {
+		sample, ok := data["sample"].(ports.PoolLoadSample)
+		if !ok {
+			return Entry{}, false
+		}
+		e.Pool = new(PoolPoint(sample))
+		return e, true
+	}
+	sample, ok := data["rtpQuality"].(rtpquality.Sample)
+	if !ok {
+		return Entry{}, false
+	}
+	e.RTP = &sample
 	return e, true
 }
 func describe(name string, data map[string]any, e Entry) string {

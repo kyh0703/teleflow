@@ -37,7 +37,7 @@ type Store struct {
 	retention      app.Retention
 	mu             sync.Mutex
 	queue          list.List
-	priorities     [4]list.List
+	priorities     [protectedPriority]list.List
 	protectedLimit int
 	ticks          <-chan time.Time
 	capacity       int
@@ -71,6 +71,10 @@ func open(path string, ticks <-chan time.Time, options ...Option) (*Store, error
 	var opts openOptions
 	for _, option := range options {
 		option(&opts)
+	}
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
 	}
 	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path)}
 	q := u.Query()
@@ -151,20 +155,36 @@ func (s *Store) Start(run app.Run) { s.enqueue(item{run: &run}) }
 func (s *Store) Finish(run app.Run, verdict any) {
 	s.enqueue(item{run: &run, finish: true, verdict: verdict})
 }
+
+const (
+	libraryPriority = iota
+	seriesPriority
+	backendPriority
+	actionPriority
+	otherPriority
+	protectedPriority
+)
+
 func priority(e *app.Entry) int {
+	if e.Pool != nil && e.Pool.Final {
+		return protectedPriority
+	}
+	if e.Pool != nil || e.RTP != nil {
+		return seriesPriority
+	}
 	if e.Kind == "sip" || e.Kind == "lifecycle" || e.Level == "warning" || e.Level == "warn" || e.Level == "error" {
-		return 4
+		return protectedPriority
 	}
 	if e.Source == "library" && (e.Level == "debug" || e.Level == "info") {
-		return 0
+		return libraryPriority
 	}
 	if e.Source == "backend" && e.Level == "info" {
-		return 1
+		return backendPriority
 	}
 	if e.Source == "action" && e.Level == "info" {
-		return 2
+		return actionPriority
 	}
-	return 3
+	return otherPriority
 }
 func (s *Store) Append(e app.Entry) { s.enqueue(item{entry: &e}) }
 func (s *Store) enqueue(q item) {
@@ -173,12 +193,12 @@ func (s *Store) enqueue(q item) {
 		s.mu.Unlock()
 		return
 	}
-	incoming := 4
+	incoming := protectedPriority
 	if q.entry != nil {
 		incoming = priority(q.entry)
 		if s.queue.Len() >= s.capacity {
 			var victim *queuedItem
-			for p := range min(incoming, 4) {
+			for p := range incoming {
 				if element := s.priorities[p].Front(); element != nil {
 					victim = element.Value.(*queuedItem)
 					break
@@ -187,7 +207,7 @@ func (s *Store) enqueue(q item) {
 			if victim != nil {
 				s.dropped[victim.entry.RunID]++
 				s.removeQueued(victim)
-			} else if incoming < 4 {
+			} else if incoming < protectedPriority {
 				s.dropped[q.entry.RunID]++
 				s.mu.Unlock()
 				return
@@ -200,7 +220,7 @@ func (s *Store) enqueue(q item) {
 	}
 	queued := &queuedItem{item: q, priority: incoming}
 	queued.element = s.queue.PushBack(queued)
-	if incoming < 4 {
+	if incoming < protectedPriority {
 		queued.eviction = s.priorities[incoming].PushBack(queued)
 	}
 	wake := s.queue.Len() >= 1000
@@ -315,11 +335,26 @@ func (s *Store) writeBatch(batch []item) error {
 		return err
 	}
 	defer stmt.Close()
+	var series *sql.Stmt
+	defer func() {
+		if series != nil {
+			series.Close()
+		}
+	}()
 	finished := false
 	storeRaw := s.currentRetention().StoreRaw
 	for _, q := range batch {
-		if q.entry != nil {
-			if err = s.insertEntry(tx, stmt, *q.entry, storeRaw); err != nil {
+		if e := q.entry; e != nil && (e.Pool != nil || e.RTP != nil) {
+			if series == nil {
+				if series, err = tx.Prepare(`INSERT INTO series(run_id,kind,ts,instance_id,sip_call_id,pool_id,elapsed_ms,target_cps,cps,started,active,peak_active,failed,final,received,lost,expected,jitter_ms,mos) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`); err != nil {
+					return err
+				}
+			}
+			if err = insertSeries(series, e); err != nil {
+				return err
+			}
+		} else if e != nil {
+			if err = s.insertEntry(tx, stmt, *e, storeRaw); err != nil {
 				return err
 			}
 		}
