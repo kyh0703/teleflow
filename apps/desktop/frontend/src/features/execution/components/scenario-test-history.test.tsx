@@ -5,6 +5,20 @@ import { ScenarioTestHistory } from './scenario-test-history';
 import { Page } from '../../../../bindings/teleflow/internal/app/execution/testhistory/models';
 import { useRunLogStore } from '@/features/logs/store/run-log-store';
 
+vi.mock('@/features/logs/api', () => ({ logApi: { findRunByTestRun: async (id: number) => ({ id: `saved-${id}` }) } }));
+
+it('compares SIP ladders using baseline and current history IDs', async () => {
+  const page = Page.createFrom({ runs: [8, 7].map((id) => ({
+    id, scenarioId: 'lab', startedAt: id * 1000, finishedAt: id * 1000 + 900,
+    verdict: { execution: 'completed', passed: true, metrics: {}, checks: [], gates: [] },
+  })) });
+  render(<I18nProvider><ScenarioTestHistory scenarioId="lab" listRuns={async () => page} /></I18nProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Compare SIP ladders' }));
+  await vi.waitFor(() => expect(useRunLogStore.getState()).toMatchObject({
+    comparison: { baseRunId: 'saved-7', otherRunId: 'saved-8' },
+  }));
+});
+
 vi.mock('../../../../bindings/teleflow/apps/desktop/app', () => ({
   SetScenarioTestBaseline: vi.fn().mockResolvedValue(undefined),
 }));

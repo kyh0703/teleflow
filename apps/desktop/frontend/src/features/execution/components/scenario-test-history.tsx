@@ -6,7 +6,7 @@ import { formatMessage } from '@/lib/i18n/messages';
 import type { Page, Run } from '../../../../bindings/teleflow/internal/app/execution/testhistory/models';
 import { SetScenarioTestBaseline } from '../../../../bindings/teleflow/apps/desktop/app';
 import { CallCheckResults } from './scenario-test-rules';
-import { openRunLog } from '@/features/logs/store/run-log-store';
+import { compareRunLogs, openRunLog } from '@/features/logs/store/run-log-store';
 
 interface Props {
   scenarioId: string;
@@ -204,6 +204,7 @@ function RunComparison({ baseline, current }: { baseline?: Run; current: Run }) 
     JSON.stringify(callRuleNames(baseline)) !== JSON.stringify(callRuleNames(current)));
   return (
     <>
+      {baseline && <div><Button size="sm" variant="outline" onClick={() => void compareRunLogs({ baseTestRunId: baseline.id, otherTestRunId: current.id })}>{messages.runLogs.compareLadders}</Button></div>}
       {changed && <p role="status" className="rounded-md border border-border px-3 py-2 text-xs text-muted-foreground">{copy.historyChanged}</p>}
       <div className="overflow-x-auto rounded-md border border-border bg-card">
         <table aria-label={copy.historyCompare} className="w-full text-left text-sm tabular-nums [&_td]:whitespace-nowrap [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2">

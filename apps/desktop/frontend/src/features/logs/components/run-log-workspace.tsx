@@ -28,10 +28,11 @@ export function RunLogWorkspace({ children }: { children: ReactNode }) {
   const panelRef = usePanelRef();
   const { open, width } = preferences;
   const request = useRunLogStore((state) => state.request);
+  const comparison = useRunLogStore((state) => state.comparison);
 
   useEffect(() => {
-    if (request) setPreferences((current) => ({ ...current, open: true }));
-  }, [request]);
+    if (request || comparison) setPreferences((current) => ({ ...current, open: true }));
+  }, [request, comparison]);
 
   useEffect(() => {
     if (typeof localStorage.setItem === 'function') localStorage.setItem(storageKey, JSON.stringify(preferences));

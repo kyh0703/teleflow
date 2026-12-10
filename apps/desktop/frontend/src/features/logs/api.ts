@@ -1,10 +1,13 @@
 import * as binding from '../../../bindings/teleflow/internal/adapters/wails/binding/logbinding';
 
-import type { CallFilter, CallPage, EventFilter, EventPage, Retention, Run, RunFilter, RunPage, Storage } from '../../../bindings/teleflow/internal/app/runlog/models';
+import type { CallComparison, CallSearch, CallHitPage, CompareFilter, Series, CallFilter, CallPage, EventFilter, EventPage, Retention, Run, RunFilter, RunPage, Storage } from '../../../bindings/teleflow/internal/app/runlog/models';
 
-export type { Call, CallFilter, CallPage, Event as LogEvent, EventFilter, EventPage, Retention, Run, RunFilter, RunPage, Storage } from '../../../bindings/teleflow/internal/app/runlog/models';
+export type { CallComparison, CallPair, CallSearch, CallHit, CallHitPage, CompareFilter, Series, PoolPoint, RTPPoint, Call, CallFilter, CallPage, Event as LogEvent, EventFilter, EventPage, Retention, Run, RunFilter, RunPage, Storage } from '../../../bindings/teleflow/internal/app/runlog/models';
 
 export const logApi = {
+  getSeries: (runId: string): Promise<Series> => binding.GetLogSeries(runId),
+  searchCalls: (search: CallSearch): Promise<CallHitPage> => binding.SearchLogCalls(search),
+  compareCalls: (baseRunId: string, otherRunId: string, filter: CompareFilter): Promise<CallComparison> => binding.CompareLogCalls(baseRunId, otherRunId, filter),
   listRuns: (filter: RunFilter): Promise<RunPage> => binding.ListLogRuns(filter),
   listCalls: (id: string, filter: CallFilter): Promise<CallPage> => binding.ListLogCalls(id, filter),
   getStorage: (): Promise<Storage> => binding.GetLogStorage(),

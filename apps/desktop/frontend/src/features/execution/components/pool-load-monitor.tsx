@@ -25,9 +25,10 @@ interface PoolLoadMonitorProps {
   pools: { id: string; label: string }[];
   history: ReadonlyMap<string, PoolLoadSample[]>;
   running: boolean;
+  title?: string;
 }
 
-export function PoolLoadMonitor({ history, pools, running }: PoolLoadMonitorProps) {
+export function PoolLoadMonitor({ history, pools, running, title }: PoolLoadMonitorProps) {
   const { locale, messages } = useI18n();
   const copy = messages.scenarioTest;
   const [selectedPool, setSelectedPool] = useState('');
@@ -36,9 +37,9 @@ export function PoolLoadMonitor({ history, pools, running }: PoolLoadMonitorProp
   const samples = activePool ? history.get(activePool.id) : undefined;
   const latest = samples?.at(-1);
   return (
-    <section aria-label={copy.liveLoad} className="@container grid gap-2">
+    <section aria-label={title ?? copy.liveLoad} className="@container grid gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">{copy.liveLoad}</h3>
+        <h3 className="text-sm font-semibold">{title ?? copy.liveLoad}</h3>
         {pools.length > 1 && (
           <div className="flex items-center gap-2 text-xs">
             <label htmlFor={poolSelectId}>{copy.pool}</label>
