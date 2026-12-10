@@ -3,10 +3,21 @@ import { expect, it, vi } from 'vitest';
 import { I18nProvider } from '@/lib/i18n/provider';
 import { ScenarioTestHistory } from './scenario-test-history';
 import { Page } from '../../../../bindings/teleflow/internal/app/execution/testhistory/models';
+import { useRunLogStore } from '@/features/logs/store/run-log-store';
 
 vi.mock('../../../../bindings/teleflow/apps/desktop/app', () => ({
   SetScenarioTestBaseline: vi.fn().mockResolvedValue(undefined),
 }));
+
+it('opens logs for the selected history run rather than the comparison baseline', async () => {
+  const page = Page.createFrom({ runs: [
+    { id: 8, scenarioId: 'lab', finishedAt: 8000, verdict: { execution: 'completed', passed: true, metrics: {}, checks: [], gates: [] } },
+    { id: 7, scenarioId: 'lab', finishedAt: 7000, verdict: { execution: 'completed', passed: true, metrics: {}, checks: [], gates: [] } },
+  ] });
+  render(<I18nProvider><ScenarioTestHistory scenarioId="lab" listRuns={async () => page} /></I18nProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Open run logs' }));
+  expect(useRunLogStore.getState().request).toEqual({ testRunId: 8 });
+});
 
 it('defaults to the latest two runs and compares with an older paged result', async () => {
   const fixture = (id: number, p95: number, revision: string) => ({

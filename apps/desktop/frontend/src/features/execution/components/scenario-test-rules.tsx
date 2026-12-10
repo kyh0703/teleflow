@@ -1,8 +1,11 @@
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { formatMessage } from '@/lib/i18n/messages';
 import { useI18n } from '@/lib/i18n/provider';
 import { cn } from '@/lib/utils';
 import type { CallCheck, ConnectedAudioEvidence, NATEvidence, ResumeAudioEvidence, RoutingHeaderEvidence, SessionTimerEvidence } from '../../../../bindings/teleflow/internal/app/execution/sipcheck/models';
+import { RunLogCallLink } from '@/features/logs/components/run-log-call-link';
+
+const RunLogIdContext = createContext<string | undefined>(undefined);
 
 export function ScenarioTestRuleHint({ id, className }: { id: string; className?: string }) {
   const { messages: { scenarioTest: copy } } = useI18n();
@@ -54,9 +57,10 @@ interface CallCheckResultsProps {
   stopped: boolean;
   className?: string;
   ladder?: { callIds: ReadonlySet<string>; onShowCall: (callId: string) => void };
+  logRunId?: string;
 }
 
-export function CallCheckResults({ checks, stopped, className, ladder }: CallCheckResultsProps) {
+export function CallCheckResults({ checks, stopped, className, ladder, logRunId }: CallCheckResultsProps) {
   const { locale, messages: { scenarioTest: copy } } = useI18n();
   if (!checks?.length) return null;
 
@@ -90,6 +94,7 @@ export function CallCheckResults({ checks, stopped, className, ladder }: CallChe
     return summary;
   };
   return (
+    <RunLogIdContext.Provider value={logRunId}>
     <div className={cn('min-w-0 space-y-1 text-xs', className)}>
       <p className="font-semibold text-muted-foreground">{copy.callChecks}</p>
       <ul role="list" aria-label={copy.callChecks} className="space-y-2">
@@ -348,6 +353,7 @@ export function CallCheckResults({ checks, stopped, className, ladder }: CallChe
         ))}
       </ul>
     </div>
+    </RunLogIdContext.Provider>
   );
 }
 
@@ -554,12 +560,12 @@ function EvidenceCallId({ callId, ladder, traceLabel }: {
   ladder: CallCheckResultsProps['ladder'];
   traceLabel: string;
 }) {
-  if (!ladder?.callIds.has(callId)) return <code className="break-all">{callId}</code>;
-
-  return (
-    <button type="button" title={traceLabel} className="max-w-full text-left font-mono break-all text-primary underline underline-offset-2"
-      onClick={() => ladder.onShowCall(callId)}>{callId}</button>
-  );
+  const logRunId = useContext(RunLogIdContext);
+  return <>
+    {ladder?.callIds.has(callId) ? <button type="button" title={traceLabel} className="max-w-full text-left font-mono break-all text-primary underline underline-offset-2"
+      onClick={() => ladder.onShowCall(callId)}>{callId}</button> : <code className="break-all">{callId}</code>}
+    <RunLogCallLink runId={logRunId} sipCallId={callId} />
+  </>;
 }
 
 function EvidenceField({ label, children }: { label: string; children: ReactNode }) {

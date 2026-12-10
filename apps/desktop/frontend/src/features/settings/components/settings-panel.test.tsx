@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getTranslations } from '@/lib/i18n/messages'
 import type { PbxInstanceSettings } from '../store/app-settings-store'
 import { SettingsPanel } from './settings-panel'
+import { useRunLogStore } from '@/features/logs/store/run-log-store'
 
 const mocks = vi.hoisted(() => ({
   pbxInstances: [] as PbxInstanceSettings[],
@@ -13,7 +14,12 @@ const mocks = vi.hoisted(() => ({
   showConfirmModal: vi.fn<(...args: any[]) => Promise<boolean>>(),
   showPbxSettingsModal: vi.fn<(...args: any[]) => Promise<any>>(),
   toastSuccess: vi.fn(),
+  getStorage: vi.fn(),
+  setRetention: vi.fn(),
+  clearAll: vi.fn(),
 }))
+
+vi.mock('@/features/logs/api', () => ({ logApi: { getStorage: mocks.getStorage, setRetention: mocks.setRetention, clearAll: mocks.clearAll } }))
 
 vi.mock('../store/app-settings-store', () => ({
   usePbxInstances: () => mocks.pbxInstances,
@@ -48,6 +54,10 @@ describe('SettingsPanel delete confirmation', () => {
   })
 
   beforeEach(() => {
+    mocks.getStorage.mockReset().mockResolvedValue({ bytes: 1048576, runs: 3, pinned: 1, retention: { days: 30, maxBytes: 2147483648, storeRaw: true } })
+    mocks.setRetention.mockReset()
+    mocks.clearAll.mockReset().mockResolvedValue(undefined)
+    useRunLogStore.setState({ request: null, revision: 0 })
     mocks.pbxInstances = [
       {
         id: 'pbx-1',
@@ -63,6 +73,41 @@ describe('SettingsPanel delete confirmation', () => {
     mocks.showConfirmModal.mockReset()
     mocks.showPbxSettingsModal.mockReset()
     mocks.toastSuccess.mockReset()
+  })
+
+  it('converts GB to bytes when saving retention and shows backend validation errors', async () => {
+    render(<SettingsPanel />)
+    fireEvent.change(await screen.findByLabelText('최대 크기(GB)'), { target: { value: '0.0625' } })
+    fireEvent.change(screen.getByLabelText('보존 기간(일)'), { target: { value: '7' } })
+    fireEvent.click(screen.getByLabelText('SIP 원문 저장'))
+    mocks.setRetention.mockRejectedValueOnce(new Error('retention rejected'))
+    fireEvent.click(screen.getByRole('button', { name: '보존 설정 저장' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('retention rejected')
+    expect(mocks.setRetention).toHaveBeenCalledWith({ days: 7, maxBytes: 67108864, storeRaw: false })
+  })
+
+  it('confirms clearing logs and refreshes storage and the sidebar only after confirmation', async () => {
+    render(<SettingsPanel />)
+    await screen.findByLabelText('최대 크기(GB)')
+    const revision = useRunLogStore.getState().revision
+    mocks.showConfirmModal.mockResolvedValueOnce(false)
+    fireEvent.click(screen.getByRole('button', { name: '모든 실행 로그 삭제' }))
+    await waitFor(() => expect(mocks.showConfirmModal).toHaveBeenCalled())
+    expect(mocks.clearAll).not.toHaveBeenCalled()
+    mocks.showConfirmModal.mockResolvedValueOnce(true)
+    mocks.getStorage.mockResolvedValue({ bytes: 0, runs: 0, pinned: 0, retention: { days: 30, maxBytes: 2147483648, storeRaw: true } })
+    fireEvent.click(screen.getByRole('button', { name: '모든 실행 로그 삭제' }))
+    expect(await screen.findByText('실행 0건')).toBeInTheDocument()
+    expect(mocks.clearAll).toHaveBeenCalledTimes(1)
+    expect(mocks.getStorage).toHaveBeenCalledTimes(2)
+    expect(useRunLogStore.getState().revision).toBe(revision + 1)
+  })
+
+  it('replaces storage controls with the translated unavailable message', async () => {
+    mocks.getStorage.mockRejectedValue(new Error('run log storage unavailable'))
+    render(<SettingsPanel />)
+    expect(await screen.findByText(getTranslations('ko').runLogs.storageUnavailable)).toBeInTheDocument()
+    expect(screen.queryByLabelText('최대 크기(GB)')).not.toBeInTheDocument()
   })
 
   it('opens a PBX modal without immediately adding an instance', async () => {

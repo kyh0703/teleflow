@@ -15,6 +15,7 @@ import type { Item, Step } from '../../../../bindings/teleflow/internal/app/exec
 import type { ScenarioListItem } from '../hooks/use-scenario-api';
 import { SuiteRunComparison } from './suite-run-comparison';
 import { loadSavedSuites, loadSuiteRuns, recordSuiteRun, storeSavedSuites, type SavedSuite, type Selection, type SuiteRunSnapshot } from './suite-storage';
+import { openRunLog } from '@/features/logs/store/run-log-store';
 
 type SavedScenario = Pick<ScenarioListItem, 'id' | 'name'>;
 
@@ -264,7 +265,7 @@ export function ScenarioTestSuiteDialog({ scenarios, loading, engineRunning, per
           </header>
           <div key={comparison ? 'comparison' : run ? 'results' : 'setup'} className="min-h-0 overflow-y-auto">
             {comparison ? <SuiteRunComparison runs={comparison} name={savedSuites?.find(({ id }) => id === suiteId)?.name ?? suiteName} /> :
-              run ? <SuiteResults selection={selection.map((item) => ({ id: item.id, name: scenarioNames.get(item.id) ?? item.name }))} steps={run.steps} /> : (
+              run ? <SuiteResults selection={selection.map((item) => ({ id: item.id, name: scenarioNames.get(item.id) ?? item.name }))} steps={run.steps} onOpenLogs={pending ? undefined : (runId) => { changeOpen(false); openRunLog({ runId }); }} /> : (
               <>
                 {starterSelection.length > 0 && (
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/35 px-4 py-2">
@@ -423,7 +424,7 @@ function OrderedScenarioName({ index, name }: { index: number; name: string }) {
   );
 }
 
-function SuiteResults({ selection, steps }: { selection: readonly SavedScenario[]; steps: readonly (Step | undefined)[] }) {
+function SuiteResults({ selection, steps, onOpenLogs }: { selection: readonly SavedScenario[]; steps: readonly (Step | undefined)[]; onOpenLogs?: (runId: string) => void }) {
   const { locale, messages } = useI18n();
   const copy = messages.scenarioTree.suite;
   return (
@@ -449,6 +450,7 @@ function SuiteResults({ selection, steps }: { selection: readonly SavedScenario[
                   {metrics.p95 != null && <span>p95 {metrics.p95.toLocaleString(locale, { maximumFractionDigits: 2 })} ms</span>}
                 </p>
               )}
+              {onOpenLogs && step?.outcome?.logRunId && <Button type="button" size="sm" variant="ghost" className="ml-7" onClick={() => onOpenLogs(step.outcome!.logRunId!)}>{messages.runLogs.openRun}</Button>}
               {error && <p className="pl-7 text-xs break-words text-destructive">{error}</p>}
               {state === 'failed' && result && <SuiteFailureDetails result={result} />}
               {result && <CallCheckResults checks={result.callChecks} stopped={state === 'stopped'} className="ml-7" />}

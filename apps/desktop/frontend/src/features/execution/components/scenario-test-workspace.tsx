@@ -15,6 +15,8 @@ import { getEffectiveCallId } from './execution-timeline-model';
 import { ScenarioTestHistory } from './scenario-test-history';
 import { CallCheckResults, ScenarioTestRuleHint } from './scenario-test-rules';
 import { MAX_LOAD_SAMPLES, POOL_LOAD_EVENT, PoolLoadMonitor, type PoolLoadEvent, type PoolLoadSample } from './pool-load-monitor';
+import { openRunLog } from '@/features/logs/store/run-log-store';
+import { RunLogCallLink } from '@/features/logs/components/run-log-call-link';
 
 interface ScenarioTestWorkspaceProps {
   open: boolean;
@@ -27,7 +29,7 @@ interface ScenarioTestWorkspaceProps {
   canStop: boolean;
   onRun: (expectations: string[], gate: string, runId: string) => Promise<Outcome | undefined>;
   onStop: () => Promise<void>;
-  onExport: (scenarioName: string, result: Result) => Promise<string>;
+  onExport: (scenarioName: string, logRunId: string, result: Result) => Promise<string>;
   onBack: () => void;
 }
 
@@ -44,6 +46,7 @@ export function ScenarioTestWorkspace({ open, scenarioId, initialRunId, listRuns
   const [pending, setPending] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [result, setResult] = useState<Result>();
+  const [logRunId, setLogRunId] = useState<string>();
   const [error, setError] = useState('');
   const [view, setView] = useState<(typeof views)[number]>(initialRunId ? 'history' : 'setup');
   const [exporting, setExporting] = useState(false);
@@ -77,6 +80,7 @@ export function ScenarioTestWorkspace({ open, scenarioId, initialRunId, listRuns
     setTrace([]);
     setCallQuery('');
     setResult(undefined);
+    setLogRunId(undefined);
     setReportStatus('');
     unsubscribe.current?.();
     setLoadHistory(new Map());
@@ -111,6 +115,7 @@ export function ScenarioTestWorkspace({ open, scenarioId, initialRunId, listRuns
       const next = await onRun(expectations, gate.trim(), runId);
       if (next) {
         setResult(next.result);
+        setLogRunId(next.logRunId);
         setHistoryError(next.historyError);
         if (!next.historyError) setHistoryVersion((value) => value + 1);
       } else {
@@ -144,7 +149,7 @@ export function ScenarioTestWorkspace({ open, scenarioId, initialRunId, listRuns
     setExporting(true);
     setReportStatus('');
     try {
-      const path = await onExport(scenarioName, result);
+      const path = await onExport(scenarioName, logRunId ?? '', result);
       if (path) setReportStatus(copy.reportSaved);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -181,6 +186,7 @@ export function ScenarioTestWorkspace({ open, scenarioId, initialRunId, listRuns
                 <Square aria-hidden="true" /> {copy.stop}
               </Button>
             )}
+            {logRunId && !pending && <Button type="button" variant="outline" size="sm" onClick={() => openRunLog({ runId: logRunId })}>{messages.runLogs.openRun}</Button>}
             {result && !pending && (
               <Button type="button" variant="outline" size="sm" onClick={() => void exportReport()} disabled={exporting}>
                 <Download aria-hidden="true" /> {copy.exportReport}
@@ -225,7 +231,7 @@ export function ScenarioTestWorkspace({ open, scenarioId, initialRunId, listRuns
         {view === 'result' && result && (
           <div className="mx-auto max-w-4xl">
             <ScenarioTestResult result={result} onShowCall={(callId) => { setCallQuery(callId); setView('monitor'); }}
-              trace={trace} />
+              trace={trace} logRunId={logRunId} />
           </div>
         )}
         {view === 'setup' && <div className="mx-auto grid max-w-3xl gap-4">
@@ -290,7 +296,7 @@ export function ScenarioTestWorkspace({ open, scenarioId, initialRunId, listRuns
   );
 }
 
-function ScenarioTestResult({ result, trace, onShowCall }: { result: Result; trace: ActionLog[]; onShowCall: (callId: string) => void }) {
+function ScenarioTestResult({ result, trace, onShowCall, logRunId }: { result: Result; trace: ActionLog[]; onShowCall: (callId: string) => void; logRunId?: string }) {
   const { messages } = useI18n();
   const copy = messages.scenarioTest;
   const stopped = result.execution === 'stopped';
@@ -344,8 +350,8 @@ function ScenarioTestResult({ result, trace, onShowCall }: { result: Result; tra
           ))}
         </ul>
       )}
-      <ProtocolCheckResults result={result} callIds={callIds} onShowCall={onShowCall} />
-      <CallCheckResults checks={result.callChecks} stopped={stopped} ladder={{ callIds, onShowCall }} />
+      <ProtocolCheckResults result={result} callIds={callIds} onShowCall={onShowCall} logRunId={logRunId} />
+      <CallCheckResults checks={result.callChecks} stopped={stopped} ladder={{ callIds, onShowCall }} logRunId={logRunId} />
       {result.checks.map((check, index) => (
         <details key={`${check.method}=${check.code}:${index}`} open={!check.passed} className="rounded-md border border-border bg-card">
           <summary className="cursor-pointer px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring">
@@ -366,6 +372,7 @@ function ScenarioTestResult({ result, trace, onShowCall }: { result: Result; tra
                       {message.callId && (callIds.has(message.callId)
                         ? <button type="button" className="text-left font-mono text-primary underline underline-offset-2" onClick={() => { if (message.callId) onShowCall(message.callId); }}>{message.callId}</button>
                         : <code>{message.callId}</code>)}
+                      <RunLogCallLink runId={logRunId} sipCallId={message.callId} />
                       {(message.instance || message.time) && <div>{[message.instance, message.time].filter(Boolean).join(' · ')}</div>}
                     </div>
                   </li>
@@ -379,7 +386,7 @@ function ScenarioTestResult({ result, trace, onShowCall }: { result: Result; tra
   );
 }
 
-function ProtocolCheckResults({ result, callIds, onShowCall }: { result: Result; callIds: ReadonlySet<string>; onShowCall: (callId: string) => void }) {
+function ProtocolCheckResults({ result, callIds, onShowCall, logRunId }: { result: Result; callIds: ReadonlySet<string>; onShowCall: (callId: string) => void; logRunId?: string }) {
   const { messages } = useI18n();
   const copy = messages.scenarioTest;
   const total = result.metrics.sipMessages ?? 0;
@@ -418,6 +425,7 @@ function ProtocolCheckResults({ result, callIds, onShowCall }: { result: Result;
                     <button type="button" className="max-w-full text-left font-mono break-all text-primary underline underline-offset-2"
                       onClick={() => onShowCall(problem.callId!)}>{problem.callId}</button>
                   ) : <code className="break-all text-muted-foreground">{problem.callId}</code>)}
+                  <RunLogCallLink runId={logRunId} sipCallId={problem.callId} />
                 </div>
                 <p className="break-words">{problem.problem}</p>
                 {problem.example && <p className="break-words font-mono text-muted-foreground">{problem.example}</p>}

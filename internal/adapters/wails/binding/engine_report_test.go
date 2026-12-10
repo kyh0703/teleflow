@@ -21,7 +21,7 @@ func TestScenarioReportPreservesStoppedVerdictAndSIPDiagnostics(t *testing.T) {
 			{Direction: "received", Code: 486, Reason: "Busy <desk>", CallID: "pbx-call-1"},
 		}},
 	}
-	if err := writeScenarioTestReport(path, "<PBX regression>", result); err != nil {
+	if err := writeScenarioTestReport(path, "<PBX regression>", "log-run-7", result); err != nil {
 		t.Fatal(err)
 	}
 	contents, err := os.ReadFile(path)
@@ -29,7 +29,7 @@ func TestScenarioReportPreservesStoppedVerdictAndSIPDiagnostics(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := string(contents)
-	for _, want := range []string{">STOPPED</span>", "&lt;PBX regression&gt;", "p95&lt;=150", "195.00", `href="#sip-INVITE"`, "486 Busy &lt;desk&gt;", "pbx-call-1"} {
+	for _, want := range []string{">STOPPED</span>", "&lt;PBX regression&gt;", "p95&lt;=150", "195.00", `href="#sip-INVITE"`, "486 Busy &lt;desk&gt;", "pbx-call-1", "<code>log-run-7</code>"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("saved report missing %q", want)
 		}

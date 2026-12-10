@@ -77,8 +77,8 @@ export function RunScenarioTestSuite(suiteID: string, items: testsuite$0.Item[])
     });
 }
 
-export function SaveScenarioTestReport(scenarioName: string, result: sipcheck$0.Result): $CancellablePromise<string> {
-    return $Call.ByID(671972545, scenarioName, result);
+export function SaveScenarioTestReport(scenarioName: string, logRunID: string, result: sipcheck$0.Result): $CancellablePromise<string> {
+    return $Call.ByID(671972545, scenarioName, logRunID, result);
 }
 
 export function SaveSuiteComparisonReport(content: string): $CancellablePromise<string> {

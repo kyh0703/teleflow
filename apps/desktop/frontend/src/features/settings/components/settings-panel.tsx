@@ -1,6 +1,6 @@
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
 import { Plus, Trash2 } from 'lucide-react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { showConfirmModal } from '@/components/modal/confirm-modal';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useI18n } from '@/lib/i18n/provider';
+import { logApi, type Storage } from '@/features/logs/api';
+import { refreshRunLogs } from '@/features/logs/store/run-log-store';
 import { getPbxPort } from '../pbx-profile';
 import {
   useAppSettingsActions,
@@ -220,6 +222,89 @@ export function SettingsPanel() {
           </TableBody>
         </Table>
       </div>
+      <RunLogSettings />
     </div>
   );
+}
+
+function formatBytes(bytes: number) {
+  const unit = bytes >= 1024 ** 3 ? 'GB' : bytes >= 1024 ** 2 ? 'MB' : bytes >= 1024 ? 'KB' : 'B';
+  const divisor = unit === 'GB' ? 1024 ** 3 : unit === 'MB' ? 1024 ** 2 : unit === 'KB' ? 1024 : 1;
+  return `${(bytes / divisor).toLocaleString(undefined, { maximumFractionDigits: 2 })} ${unit}`;
+}
+
+function RunLogSettings() {
+  const { messages } = useI18n();
+  const copy = messages.runLogs;
+  const [storage, setStorage] = useState<Storage | null>(null);
+  const [days, setDays] = useState('');
+  const [sizeGB, setSizeGB] = useState('');
+  const [storeRaw, setStoreRaw] = useState(true);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const applyStorage = useCallback((next: Storage) => {
+    setStorage(next);
+    setDays(String(next.retention.days));
+    setSizeGB(String(next.retention.maxBytes / 1024 ** 3));
+    setStoreRaw(next.retention.storeRaw);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void logApi.getStorage().then((next) => {
+      if (active) applyStorage(next);
+    }).catch((cause) => { if (active) setError(String(cause)); });
+    return () => { active = false; };
+  }, [applyStorage]);
+
+  async function save() {
+    setBusy(true);
+    setError('');
+    setSaved(false);
+    try {
+      applyStorage(await logApi.setRetention({ days: Number(days), maxBytes: Math.round(Number(sizeGB) * 1024 ** 3), storeRaw }));
+      refreshRunLogs();
+      setSaved(true);
+    } catch (cause) { setError(String(cause)); }
+    finally { setBusy(false); }
+  }
+
+  async function clear() {
+    if (!await showConfirmModal(copy.clearConfirm)) return;
+    setBusy(true);
+    setError('');
+    setSaved(false);
+    try {
+      await logApi.clearAll();
+      refreshRunLogs();
+      applyStorage(await logApi.getStorage());
+    } catch (cause) { setError(String(cause)); }
+    finally { setBusy(false); }
+  }
+
+  const unavailable = error.includes('run log storage unavailable');
+  const control = 'h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  return <section aria-label={copy.title} className="space-y-3 border-t border-border pt-5">
+    <h2 className="text-base font-semibold text-foreground">{copy.title}</h2>
+    {error && <p role="alert" className="break-words text-sm text-destructive">{unavailable ? copy.storageUnavailable : error}</p>}
+    {!unavailable && (storage ? <>
+      <div aria-label={copy.usage} className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+        <span>{formatBytes(storage.bytes)}</span>
+        <span>{copy.runCount.replace('{count}', storage.runs.toLocaleString())}</span>
+        <span>{copy.pinnedCount.replace('{count}', storage.pinned.toLocaleString())}</span>
+      </div>
+      <form className="grid max-w-xl gap-3 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+        <label className="grid gap-1 text-sm font-medium">{copy.retentionDays}<input type="number" required min={1} max={3650} step={1} className={control} value={days} disabled={busy} onChange={(event) => { setDays(event.target.value); setSaved(false); }} /></label>
+        <label className="grid gap-1 text-sm font-medium">{copy.maxSizeGB}<input type="number" required min={0.0625} max={1024} step="any" className={control} value={sizeGB} disabled={busy} onChange={(event) => { setSizeGB(event.target.value); setSaved(false); }} /></label>
+        <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={storeRaw} disabled={busy} onChange={(event) => { setStoreRaw(event.target.checked); setSaved(false); }} />{copy.storeRaw}</label>
+        <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+          <Button type="submit" size="sm" variant="outline" disabled={busy}>{copy.saveRetention}</Button>
+          <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => void clear()}><Trash2 className="size-4" />{copy.clearAll}</Button>
+        </div>
+        {saved && <p role="status" className="text-xs text-muted-foreground sm:col-span-2">{copy.retentionSaved}</p>}
+      </form>
+    </> : !error && <p role="status" className="text-sm text-muted-foreground">{copy.loading}</p>)}
+  </section>;
 }

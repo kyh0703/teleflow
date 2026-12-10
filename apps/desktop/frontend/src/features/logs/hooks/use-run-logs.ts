@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Events } from '@wailsio/runtime';
 import { logApi, type EventFilter, type LogEvent, type Run, type RunFilter } from '../api';
+import { useRunLogStore } from '../store/run-log-store';
 
 export function useRunLogs(filter: RunFilter) {
   const [runs, setRuns] = useState<Run[]>([]);
@@ -12,6 +13,7 @@ export function useRunLogs(filter: RunFilter) {
   const selectedId = useRef<string | null>(null);
   const selectionGeneration = useRef(0);
   const filterKey = JSON.stringify(filter);
+  const revision = useRunLogStore((state) => state.revision);
 
   const load = useCallback(async (before = 0) => {
     const request = ++generation.current;
@@ -29,13 +31,16 @@ export function useRunLogs(filter: RunFilter) {
     }
   }, [filterKey]);
 
-  const select = useCallback(async (run: Run) => {
-    selectedId.current = run.id;
+  const select = useCallback(async (run: Run, refresh = true) => {
+    const id = run.id;
+    selectedId.current = id;
     const request = ++selectionGeneration.current;
     setSelected(run);
+    setError('');
+    if (!refresh) return;
     try {
-      const saved = await logApi.getRun(run.id);
-      if (request === selectionGeneration.current && selectedId.current === run.id) setSelected(saved);
+      const saved = await logApi.getRun(id);
+      if (request === selectionGeneration.current && selectedId.current === id) setSelected(saved);
     } catch (cause) {
       if (request === selectionGeneration.current) setError(String(cause));
     }
@@ -44,7 +49,7 @@ export function useRunLogs(filter: RunFilter) {
   useEffect(() => {
     void load();
     return () => { generation.current++; };
-  }, [load]);
+  }, [load, revision]);
 
   useEffect(() => Events.On('log:run-updated', (event) => {
     void load();
@@ -56,16 +61,21 @@ export function useRunLogs(filter: RunFilter) {
     setRuns((current) => current.map((item) => item.id === run.id ? run : item));
     if (selectedId.current === run.id) setSelected(run);
   };
-  const clearSelection = () => {
+  const clearSelection = useCallback(() => {
     selectedId.current = null;
     selectionGeneration.current++;
     setSelected(null);
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!revision) return;
+    clearSelection();
+  }, [revision, clearSelection]);
 
   return { runs, selected, next, error, loading, load, select, update, clearSelection };
 }
 
-export function useRunEvents(run: Run, filter: EventFilter) {
+export function useRunEvents(run: Run, filter: EventFilter, enabled = true) {
   const [events, setEvents] = useState<LogEvent[]>([]);
   const [next, setNext] = useState(0);
   const [after, setAfter] = useState(0);
@@ -84,6 +94,7 @@ export function useRunEvents(run: Run, filter: EventFilter) {
   }, [run.id, filterKey]);
 
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     setLoading(true);
     setError('');
@@ -98,9 +109,10 @@ export function useRunEvents(run: Run, filter: EventFilter) {
       cursor.current = page.events.at(-1)?.sequence ?? after;
     }).catch((cause) => { if (active) setError(String(cause)); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [run.id, filterKey, after, retry]);
+  }, [run.id, filterKey, after, retry, enabled]);
 
   useEffect(() => {
+    if (!enabled) { previousOutcome.current = run.outcome; return; }
     if (loading || next || error) return;
     const finished = previousOutcome.current === 'running' && run.outcome !== 'running';
     previousOutcome.current = run.outcome;
@@ -128,7 +140,7 @@ export function useRunEvents(run: Run, filter: EventFilter) {
     if (finished) void poll();
     const timer = run.outcome === 'running' ? window.setInterval(() => void poll(), 1000) : undefined;
     return () => { active = false; window.clearInterval(timer); };
-  }, [run.id, run.outcome, filterKey, loading, next, error]);
+  }, [run.id, run.outcome, filterKey, loading, next, error, enabled]);
 
   return {
     events, next, error, loading, hasPrevious: previous.length > 0,

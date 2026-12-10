@@ -83,12 +83,12 @@ func (e *EngineBinding) ListScenarioTestRuns(scenarioID string, before int64) (t
 	return e.execution.ListTestRuns(e.ctx, scenarioID, before)
 }
 
-func (e *EngineBinding) SaveScenarioTestReport(scenarioName string, result sipcheck.Result) (string, error) {
+func (e *EngineBinding) SaveScenarioTestReport(scenarioName, logRunID string, result sipcheck.Result) (string, error) {
 	path, err := chooseHTMLReportPath("teleflow-sip-report.html")
 	if err != nil || path == "" {
 		return "", err
 	}
-	if err := writeScenarioTestReport(path, scenarioName, result); err != nil {
+	if err := writeScenarioTestReport(path, scenarioName, logRunID, result); err != nil {
 		return "", err
 	}
 	return path, nil
@@ -112,7 +112,7 @@ func chooseHTMLReportPath(filename string) (string, error) {
 		PromptForSingleSelection()
 }
 
-func writeScenarioTestReport(path, scenarioName string, result sipcheck.Result) error {
+func writeScenarioTestReport(path, scenarioName, logRunID string, result sipcheck.Result) error {
 	verdict := "FAIL"
 	switch {
 	case result.Execution == "stopped":
@@ -122,7 +122,7 @@ func writeScenarioTestReport(path, scenarioName string, result sipcheck.Result) 
 	}
 	var content bytes.Buffer
 	data := report.HTML{
-		Scenario: scenarioName, Result: verdict, Execution: result.Execution, Error: result.Error,
+		LogRunID: logRunID, Scenario: scenarioName, Result: verdict, Execution: result.Execution, Error: result.Error,
 		Checks: result.Checks, CallChecks: result.CallChecks, Metrics: result.Metrics, Gates: result.Gates, Evidence: result.Evidence,
 		ProtocolChecks: result.ProtocolChecks,
 	}

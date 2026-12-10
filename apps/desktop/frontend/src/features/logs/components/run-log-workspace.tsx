@@ -6,6 +6,7 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/componen
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
 import { useI18n } from '@/lib/i18n/provider';
 import { RunLogSidebar } from './run-log-sidebar';
+import { useRunLogStore } from '../store/run-log-store';
 
 const storageKey = 'teleflow-run-log-sidebar';
 function readPreferences(): { open: boolean; width: number } {
@@ -26,6 +27,11 @@ export function RunLogWorkspace({ children }: { children: ReactNode }) {
   const [preferences, setPreferences] = useState(readPreferences);
   const panelRef = usePanelRef();
   const { open, width } = preferences;
+  const request = useRunLogStore((state) => state.request);
+
+  useEffect(() => {
+    if (request) setPreferences((current) => ({ ...current, open: true }));
+  }, [request]);
 
   useEffect(() => {
     if (typeof localStorage.setItem === 'function') localStorage.setItem(storageKey, JSON.stringify(preferences));

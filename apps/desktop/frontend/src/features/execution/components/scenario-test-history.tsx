@@ -6,6 +6,7 @@ import { formatMessage } from '@/lib/i18n/messages';
 import type { Page, Run } from '../../../../bindings/teleflow/internal/app/execution/testhistory/models';
 import { SetScenarioTestBaseline } from '../../../../bindings/teleflow/apps/desktop/app';
 import { CallCheckResults } from './scenario-test-rules';
+import { openRunLog } from '@/features/logs/store/run-log-store';
 
 interface Props {
   scenarioId: string;
@@ -115,6 +116,7 @@ export function ScenarioTestHistory({ scenarioId, initialRunId, listRuns }: Prop
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => openRunLog({ testRunId: current.id })}>{messages.runLogs.openRun}</Button>
               <Button type="button" variant="outline" size="sm" disabled={!canPin || savingPin || loading} onClick={() => void savePin(current)}>
                 <Pin aria-hidden="true" /> {copy.historyPinAction}
               </Button>

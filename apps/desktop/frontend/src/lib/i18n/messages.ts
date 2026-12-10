@@ -414,6 +414,16 @@ export const translations = {
       pin: 'Pin run', unpin: 'Unpin run', pinSelected: 'Pin selected run', unpinSelected: 'Unpin selected run',
       copy: 'Copy raw SIP message', copied: 'Raw SIP message copied', rawUnavailable: 'Raw SIP unavailable',
       storageUnavailable: 'Run logs are unavailable because the log database could not be opened. Tests still run, but their logs are not saved. Restart TeleFlow after fixing or removing logs.db.',
+      calls: 'Calls', callResult: 'Call result', passed: 'Passed', incomplete: 'Incomplete',
+      callSearch: 'Search Call-ID or number', moreCalls: 'Load more calls', emptyCalls: 'No matching calls.',
+      callsPending: 'Calls will be available when this run finishes.', endpoints: 'From → to',
+      finalCode: 'Final code', reason: 'Reason', messageCount: 'Messages', problemCount: 'Problems',
+      notFound: 'The saved run could not be found. It may have been deleted or not saved.',
+      openRun: 'Open run logs', openCall: 'Open in run logs',
+      usage: 'Storage usage', runCount: '{count} runs', pinnedCount: '{count} pinned',
+      retentionDays: 'Retention days', maxSizeGB: 'Maximum size (GB)', storeRaw: 'Store raw SIP',
+      saveRetention: 'Save retention', retentionSaved: 'Retention saved',
+      clearAll: 'Delete all run logs', clearConfirm: 'Delete all saved run logs, including pinned runs? Running runs are kept. This cannot be undone.',
     },
     scenarioTest: {
       title: 'SIP tests',
@@ -1161,6 +1171,16 @@ export const translations = {
       pin: '실행 보관', unpin: '실행 보관 해제', pinSelected: '선택한 실행 보관', unpinSelected: '선택한 실행 보관 해제',
       copy: 'SIP 원문 복사', copied: 'SIP 원문을 복사했습니다', rawUnavailable: 'SIP 원문이 없습니다',
       storageUnavailable: '로그 데이터베이스를 열 수 없어 실행 로그를 쓸 수 없습니다. 테스트는 실행되지만 로그는 저장되지 않습니다. logs.db를 고치거나 지운 뒤 TeleFlow를 다시 시작하세요.',
+      calls: '통화', callResult: '통화 결과', passed: '통과', incomplete: '미완료',
+      callSearch: 'Call-ID 또는 번호 검색', moreCalls: '통화 더 보기', emptyCalls: '조건에 맞는 통화가 없습니다.',
+      callsPending: '실행이 끝나면 통화 목록을 볼 수 있습니다.', endpoints: '발신 → 수신',
+      finalCode: '최종 코드', reason: '사유', messageCount: '메시지 수', problemCount: '문제 수',
+      notFound: '저장된 실행을 찾을 수 없습니다. 삭제되었거나 저장되지 않은 실행입니다.',
+      openRun: '실행 로그 열기', openCall: '실행 로그에서 열기',
+      usage: '저장 공간 사용량', runCount: '실행 {count}건', pinnedCount: '보관 {count}건',
+      retentionDays: '보존 기간(일)', maxSizeGB: '최대 크기(GB)', storeRaw: 'SIP 원문 저장',
+      saveRetention: '보존 설정 저장', retentionSaved: '보존 설정을 저장했습니다',
+      clearAll: '모든 실행 로그 삭제', clearConfirm: '보관된 실행을 포함해 저장된 실행 로그를 모두 삭제할까요? 실행 중인 항목은 유지됩니다. 되돌릴 수 없습니다.',
     },
     scenarioTest: {
       title: 'SIP 테스트',
@@ -1681,7 +1701,11 @@ export const translations = {
     'emptyRuns' | 'emptyEvents' | 'emptySip' | 'selectRun' | 'loading' | 'retry' |
     'logs' | 'sip' | 'level' | 'source' | 'instance' | 'callId' | 'sipCallId' | 'search' | 'time' | 'message' |
     'export' | 'exported' | 'delete' | 'deleteConfirm' | 'pin' | 'unpin' | 'pinSelected' | 'unpinSelected' |
-    'copy' | 'copied' | 'rawUnavailable' | 'storageUnavailable', string
+    'copy' | 'copied' | 'rawUnavailable' | 'storageUnavailable' |
+    'calls' | 'callResult' | 'passed' | 'incomplete' | 'callSearch' | 'moreCalls' | 'emptyCalls' | 'callsPending' |
+    'endpoints' | 'finalCode' | 'reason' | 'messageCount' | 'problemCount' | 'notFound' | 'openRun' | 'openCall' |
+    'usage' | 'runCount' | 'pinnedCount' | 'retentionDays' | 'maxSizeGB' | 'storeRaw' |
+    'saveRetention' | 'retentionSaved' | 'clearAll' | 'clearConfirm', string
   >;
   scenarioTest: Record<
     'title' | 'description' | 'expectations' | 'syntax' | 'run' | 'stop' | 'running' | 'result' |

@@ -2,12 +2,13 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getTranslations } from '@/lib/i18n/messages';
 import { RunLogSidebar } from './run-log-sidebar';
+import { openRunLog, refreshRunLogs, useRunLogStore } from '../store/run-log-store';
 
 const mocks = vi.hoisted(() => ({
-  list: vi.fn(), get: vi.fn(), query: vi.fn(), raw: vi.fn(), export: vi.fn(), pin: vi.fn(), delete: vi.fn(),
+  list: vi.fn(), get: vi.fn(), query: vi.fn(), calls: vi.fn(), find: vi.fn(), raw: vi.fn(), export: vi.fn(), pin: vi.fn(), delete: vi.fn(),
   confirm: vi.fn(), toast: vi.fn(), on: vi.fn(), off: vi.fn(), copy: vi.fn(),
 }));
-vi.mock('../api', () => ({ logApi: { listRuns: mocks.list, getRun: mocks.get, queryEvents: mocks.query, getRawMessage: mocks.raw, exportRun: mocks.export, setPinned: mocks.pin, deleteRun: mocks.delete } }));
+vi.mock('../api', () => ({ logApi: { listRuns: mocks.list, getRun: mocks.get, listCalls: mocks.calls, findRunByTestRun: mocks.find, queryEvents: mocks.query, getRawMessage: mocks.raw, exportRun: mocks.export, setPinned: mocks.pin, deleteRun: mocks.delete } }));
 vi.mock('@wailsio/runtime', () => ({ Events: { On: mocks.on } }));
 vi.mock('@/components/modal/confirm-modal', () => ({ showConfirmModal: mocks.confirm }));
 vi.mock('sonner', () => ({ toast: { success: mocks.toast, error: mocks.toast } }));
@@ -18,9 +19,12 @@ const event = { sequence: 7, timestamp: 1500, kind: 'sip', level: 'info', source
 
 beforeEach(() => {
   vi.clearAllMocks();
+  useRunLogStore.setState({ request: null, revision: 0 });
   mocks.list.mockResolvedValue({ runs: [run], next: 900 });
   mocks.get.mockResolvedValue(run);
   mocks.query.mockResolvedValue({ events: [event], next: 0 });
+  mocks.calls.mockResolvedValue({ calls: [], next: '', pending: false });
+  mocks.find.mockResolvedValue(run);
   mocks.raw.mockResolvedValue('INVITE sip:Bob@example.com SIP/2.0\r\nCall-ID: call-1');
   mocks.export.mockResolvedValue('/tmp/run-1.zip');
   mocks.pin.mockResolvedValue(undefined);
@@ -33,10 +37,92 @@ afterEach(() => { vi.useRealTimers(); });
 
 async function selectRun() {
   fireEvent.click(await screen.findByRole('button', { name: /Registration/ }));
+  fireEvent.click(await screen.findByRole('tab', { name: 'Logs' }));
   await screen.findByText('SIP sent INVITE');
 }
 
 describe('RunLogSidebar', () => {
+  it('clears the selected deleted run and reloads the list after storage is cleared', async () => {
+    render(<RunLogSidebar />);
+    await selectRun();
+    mocks.list.mockResolvedValue({ runs: [], next: 0 });
+    act(() => refreshRunLogs());
+    expect(await screen.findByText('No saved runs yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+  });
+
+  it('does not duplicate final SIP events when opening Logs after a pending Calls run finishes', async () => {
+    const running = { ...run, outcome: 'running', finishedAt: 0 };
+    mocks.list.mockResolvedValue({ runs: [running], next: 0 });
+    mocks.get.mockResolvedValue(running);
+    mocks.calls.mockResolvedValue({ calls: [], pending: true });
+    render(<RunLogSidebar />);
+    fireEvent.click(await screen.findByRole('button', { name: /Registration/ }));
+    await screen.findByText('Calls will be available when this run finishes.');
+    mocks.get.mockResolvedValue(run);
+    mocks.calls.mockResolvedValue({ calls: [], pending: false });
+    const listener = mocks.on.mock.calls.find(([name]) => name === 'log:run-updated')?.[1];
+    await act(async () => { listener({ data: run }); });
+    fireEvent.click(screen.getByRole('tab', { name: 'Logs' }));
+    await screen.findByText('SIP sent INVITE');
+    expect(screen.getAllByText('SIP sent INVITE')).toHaveLength(1);
+  });
+
+  it('opens an externally requested run and SIP Call-ID', async () => {
+    render(<RunLogSidebar />);
+    act(() => openRunLog({ runId: 'run-1', sipCallId: 'external-call' }));
+    expect(await screen.findByLabelText('SIP Call-ID')).toHaveValue('external-call');
+    expect(mocks.get).toHaveBeenCalledWith('run-1');
+  });
+
+  it('resolves a history test run to the saved run', async () => {
+    render(<RunLogSidebar />);
+    act(() => openRunLog({ testRunId: 42 }));
+    expect(await screen.findByRole('tab', { name: 'Calls' })).toHaveAttribute('aria-selected', 'true');
+    expect(mocks.find).toHaveBeenCalledWith(42);
+  });
+
+  it('explains when a requested history run has no saved logs', async () => {
+    mocks.find.mockResolvedValue(null);
+    render(<RunLogSidebar />);
+    act(() => openRunLog({ testRunId: 99 }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The saved run could not be found');
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+  });
+
+  it('opens Calls by default, filters and searches calls, pages by cursor, and opens their SIP ladder', async () => {
+    mocks.calls.mockResolvedValue({ calls: [{ sipCallId: 'failed-call', result: 'failed', fromUser: '100', toUser: '200', finalCode: 486, reason: 'Busy Here', messages: 5, problems: 1 }], next: 'cursor-1' });
+    render(<RunLogSidebar />);
+    fireEvent.click(await screen.findByRole('button', { name: /Registration/ }));
+    expect(await screen.findByRole('tab', { name: 'Calls' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByText('failed-call')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Call result'), { target: { value: 'failed' } });
+    fireEvent.change(screen.getByLabelText('Search Call-ID or number'), { target: { value: '100' } });
+    await waitFor(() => expect(mocks.calls).toHaveBeenLastCalledWith('run-1', expect.objectContaining({ result: 'failed', query: '100' })));
+    mocks.calls.mockResolvedValueOnce({ calls: [{ sipCallId: 'next-call', result: 'passed', messages: 3, problems: 0 }], next: '' });
+    fireEvent.click(screen.getByRole('button', { name: 'Load more calls' }));
+    expect(await screen.findByText('next-call')).toBeInTheDocument();
+    expect(mocks.calls).toHaveBeenLastCalledWith('run-1', expect.objectContaining({ after: 'cursor-1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'failed-call' }).closest('tr')!);
+    expect(screen.getByRole('tab', { name: 'SIP' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText('SIP Call-ID')).toHaveValue('failed-call');
+  });
+
+  it('shows pending calls and refreshes when the selected run finishes', async () => {
+    const running = { ...run, outcome: 'running', finishedAt: 0 };
+    mocks.list.mockResolvedValue({ runs: [running] });
+    mocks.get.mockResolvedValue(running);
+    mocks.calls.mockResolvedValue({ calls: [], pending: true });
+    render(<RunLogSidebar />);
+    fireEvent.click(await screen.findByRole('button', { name: /Registration/ }));
+    expect(await screen.findByText('Calls will be available when this run finishes.')).toBeInTheDocument();
+    mocks.calls.mockResolvedValue({ calls: [{ sipCallId: 'finished-call', result: 'passed', messages: 2, problems: 0 }] });
+    mocks.get.mockResolvedValue(run);
+    const listener = mocks.on.mock.calls.find(([name]) => name === 'log:run-updated')?.[1];
+    await act(async () => { listener({ data: run }); });
+    expect(await screen.findByText('finished-call')).toBeInTheDocument();
+  });
+
   it('renders stored runs and paginates with the start-time cursor', async () => {
     render(<RunLogSidebar scenarioId="scenario-1" />);
     expect(await screen.findByRole('button', { name: /Registration/ })).toBeInTheDocument();
@@ -128,6 +214,7 @@ describe('RunLogSidebar', () => {
     const button = await screen.findByRole('button', { name: /Registration/ });
     vi.useFakeTimers();
     await act(async () => { fireEvent.click(button); });
+    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: 'Logs' })); });
     mocks.query.mockResolvedValue({ events: [{ ...event, sequence: 8, message: 'New backend line', sipMessage: undefined }], next: 0 });
     await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
     expect(mocks.query).toHaveBeenLastCalledWith('run-1', expect.objectContaining({ after: 7 }));
