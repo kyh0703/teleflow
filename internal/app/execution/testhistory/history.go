@@ -75,6 +75,7 @@ type RecentRun struct {
 type Outcome struct {
 	Result       sipcheck.Result `json:"result"`
 	TestRunID    int64           `json:"testRunId,omitempty"`
+	LogRunID     string          `json:"logRunId,omitempty"`
 	HistoryError string          `json:"historyError"`
 }
 

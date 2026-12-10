@@ -9,6 +9,10 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 // @ts-ignore: Unused imports
 import * as runlog$0 from "../../../app/runlog/models.js";
 
+export function ClearLogs(): $CancellablePromise<void> {
+    return $Call.ByID(1616567900);
+}
+
 export function DeleteLogRun(runID: string): $CancellablePromise<void> {
     return $Call.ByID(1821637266, runID);
 }
@@ -27,15 +31,33 @@ export function GetLogRun(id: string): $CancellablePromise<runlog$0.Run> {
     });
 }
 
+export function GetLogStorage(): $CancellablePromise<runlog$0.Storage> {
+    return $Call.ByID(3998077625).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+export function ListLogCalls(runID: string, filter: runlog$0.CallFilter): $CancellablePromise<runlog$0.CallPage> {
+    return $Call.ByID(1099284705, runID, filter).then(($result: any) => {
+        return $$createType2($result);
+    });
+}
+
 export function ListLogRuns(filter: runlog$0.RunFilter): $CancellablePromise<runlog$0.RunPage> {
     return $Call.ByID(4091613322, filter).then(($result: any) => {
-        return $$createType1($result);
+        return $$createType3($result);
     });
 }
 
 export function QueryLogEvents(runID: string, filter: runlog$0.EventFilter): $CancellablePromise<runlog$0.EventPage> {
     return $Call.ByID(3606836913, runID, filter).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType4($result);
+    });
+}
+
+export function SetLogRetention(retention: runlog$0.Retention): $CancellablePromise<runlog$0.Storage> {
+    return $Call.ByID(3685687078, retention).then(($result: any) => {
+        return $$createType1($result);
     });
 }
 
@@ -45,5 +67,7 @@ export function SetLogRunPinned(runID: string, pinned: boolean): $CancellablePro
 
 // Private type creation functions
 const $$createType0 = runlog$0.Run.createFrom;
-const $$createType1 = runlog$0.RunPage.createFrom;
-const $$createType2 = runlog$0.EventPage.createFrom;
+const $$createType1 = runlog$0.Storage.createFrom;
+const $$createType2 = runlog$0.CallPage.createFrom;
+const $$createType3 = runlog$0.RunPage.createFrom;
+const $$createType4 = runlog$0.EventPage.createFrom;

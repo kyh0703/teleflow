@@ -33,6 +33,8 @@ type queuedItem struct {
 }
 type Store struct {
 	db             *sql.DB
+	path           string
+	retention      app.Retention
 	mu             sync.Mutex
 	queue          list.List
 	priorities     [4]list.List
@@ -76,8 +78,13 @@ func open(path string, ticks <-chan time.Time) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	s := &Store{db: db, capacity: 65536, protectedLimit: 1000000, ticks: ticks, dropped: map[string]int64{}, protected: map[string]int64{}, wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{})}
-	if err = s.Retain(context.Background(), time.Now(), 30*24*time.Hour, 2<<30); err != nil {
+	retention, err := loadRetention(db)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	s := &Store{db: db, path: path, retention: retention, capacity: 65536, protectedLimit: 1000000, ticks: ticks, dropped: map[string]int64{}, protected: map[string]int64{}, wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{})}
+	if err = s.applyRetention(context.Background()); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -258,9 +265,10 @@ func (s *Store) writeBatch(batch []item) error {
 	}
 	defer stmt.Close()
 	finished := false
+	storeRaw := s.currentRetention().StoreRaw
 	for _, q := range batch {
 		if q.entry != nil {
-			if err = s.insertEntry(tx, stmt, *q.entry); err != nil {
+			if err = s.insertEntry(tx, stmt, *q.entry, storeRaw); err != nil {
 				return err
 			}
 		}
@@ -285,7 +293,7 @@ func (s *Store) writeBatch(batch []item) error {
 						level = "error"
 						message += fmt.Sprintf("; %d SIP/lifecycle entries not stored", p)
 					}
-					if err = s.insertEntry(tx, stmt, app.Entry{RunID: r.ID, Event: app.Event{Sequence: seq, Timestamp: time.Now().UnixMilli(), Kind: "dropped", Source: "backend", Level: level, Message: message}}); err != nil {
+					if err = s.insertEntry(tx, stmt, app.Entry{RunID: r.ID, Event: app.Event{Sequence: seq, Timestamp: time.Now().UnixMilli(), Kind: "dropped", Source: "backend", Level: level, Message: message}}, storeRaw); err != nil {
 						return err
 					}
 				}
@@ -296,7 +304,14 @@ func (s *Store) writeBatch(batch []item) error {
 						return err
 					}
 				}
-				_, err = tx.Exec(`UPDATE runs SET finished_at=?,outcome=?,error=?,test_run_id=?,dropped=?,dropped_protected=?,verdict=?,event_count=(SELECT count(*) FROM events WHERE run_id=?) WHERE id=?`, r.FinishedAt, r.Outcome, r.Error, r.TestRunID, d, p, verdict, r.ID, r.ID)
+				var summary verdictSummary
+				if summary, err = decodeVerdict(verdict); err != nil {
+					return err
+				}
+				if _, err = tx.Exec(`UPDATE runs SET finished_at=?,outcome=?,error=?,test_run_id=?,dropped=?,dropped_protected=?,verdict=?,failed=?,event_count=(SELECT count(*) FROM events WHERE run_id=?) WHERE id=?`, r.FinishedAt, r.Outcome, r.Error, r.TestRunID, d, p, verdict, r.Outcome == "failed" || summary.failed(), r.ID, r.ID); err != nil {
+					return err
+				}
+				err = buildCalls(context.Background(), tx, r.ID, summary)
 				finished = true
 			}
 			if err != nil {
@@ -326,11 +341,11 @@ func (s *Store) writeBatch(batch []item) error {
 		}
 	}
 	if finished {
-		return s.Retain(context.Background(), time.Now(), 30*24*time.Hour, 2<<30)
+		return s.applyRetention(context.Background())
 	}
 	return nil
 }
-func (s *Store) insertEntry(tx *sql.Tx, stmt *sql.Stmt, e app.Entry) error {
+func (s *Store) insertEntry(tx *sql.Tx, stmt *sql.Stmt, e app.Entry, storeRaw bool) error {
 	e.Message = redact(e.Message)
 	data := make(map[string]any, len(e.Data)+1)
 	for k, v := range e.Data {
@@ -346,7 +361,7 @@ func (s *Store) insertEntry(tx *sql.Tx, stmt *sql.Stmt, e app.Entry) error {
 				sip[k] = v
 			}
 		}
-		if e.Raw != "" {
+		if e.Raw != "" && storeRaw {
 			sip["hasRaw"] = true
 		}
 		data["sipMessage"] = sip
@@ -360,7 +375,7 @@ func (s *Store) insertEntry(tx *sql.Tx, stmt *sql.Stmt, e app.Entry) error {
 	}
 	if sip != nil {
 		var hash []byte
-		if e.Raw != "" {
+		if e.Raw != "" && storeRaw {
 			body := redact(e.Raw)
 			sum := sha256.Sum256([]byte(body))
 			hash = sum[:]

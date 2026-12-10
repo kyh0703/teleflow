@@ -40,6 +40,10 @@ func (s *Store) ListRuns(ctx context.Context, f app.RunFilter) (app.RunPage, err
 		query += ` AND outcome=?`
 		args = append(args, f.Outcome)
 	}
+	if f.TestRunID != 0 {
+		query += ` AND test_run_id=?`
+		args = append(args, f.TestRunID)
+	}
 	if f.Before > 0 {
 		query += ` AND started_at<?`
 		args = append(args, f.Before)
@@ -105,8 +109,7 @@ func (s *Store) QueryEvents(ctx context.Context, id string, f app.EventFilter) (
 	}
 	if f.Text != "" {
 		query += ` AND lower(message) LIKE lower(?) ESCAPE '\'`
-		text := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(f.Text)
-		args = append(args, "%"+text+"%")
+		args = append(args, containsPattern(f.Text))
 	}
 	query += ` ORDER BY seq LIMIT ?`
 	args = append(args, limit+1)
@@ -136,10 +139,13 @@ func (s *Store) QueryEvents(ctx context.Context, id string, f app.EventFilter) (
 	return p, rows.Err()
 }
 func (s *Store) RawMessage(ctx context.Context, id string, seq int64) (string, error) {
-	var body []byte
-	err := s.db.QueryRowContext(ctx, `SELECT r.body FROM raw_messages r JOIN sip_messages m ON m.run_id=r.run_id AND m.raw_hash=r.hash WHERE m.run_id=? AND m.seq=?`, id, seq).Scan(&body)
+	var hash, body []byte
+	err := s.db.QueryRowContext(ctx, `SELECT m.raw_hash,r.body FROM sip_messages m LEFT JOIN raw_messages r ON r.run_id=m.run_id AND r.hash=m.raw_hash WHERE m.run_id=? AND m.seq=?`, id, seq).Scan(&hash, &body)
 	if err != nil {
 		return "", err
+	}
+	if hash == nil {
+		return "", ErrRawNotStored
 	}
 	return decodeRaw(body)
 }
@@ -162,21 +168,15 @@ func changed(res sql.Result, err error) error {
 	return err
 }
 func (s *Store) Retain(ctx context.Context, now time.Time, age time.Duration, maxBytes int64) error {
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM runs WHERE pinned=0 AND outcome!='running' AND started_at<?`, now.Add(-age).UnixMilli()); err != nil {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM runs WHERE pinned=0 AND outcome!='running' AND started_at<? AND id NOT IN (SELECT id FROM runs WHERE failed=1 ORDER BY started_at DESC,id DESC LIMIT ?)`, now.Add(-age).UnixMilli(), keptFailedRuns); err != nil {
 		return err
 	}
 	for {
-		var pages, free, size int64
-		if err := s.db.QueryRowContext(ctx, `PRAGMA page_count`).Scan(&pages); err != nil {
+		used, err := s.usedBytes(ctx)
+		if err != nil {
 			return err
 		}
-		if err := s.db.QueryRowContext(ctx, `PRAGMA freelist_count`).Scan(&free); err != nil {
-			return err
-		}
-		if err := s.db.QueryRowContext(ctx, `PRAGMA page_size`).Scan(&size); err != nil {
-			return err
-		}
-		if (pages-free)*size <= maxBytes {
+		if used <= maxBytes {
 			break
 		}
 		res, err := s.db.ExecContext(ctx, `DELETE FROM runs WHERE id=(SELECT id FROM runs WHERE pinned=0 AND outcome!='running' ORDER BY started_at LIMIT 1)`)
@@ -191,11 +191,7 @@ func (s *Store) Retain(ctx context.Context, now time.Time, age time.Duration, ma
 			break
 		}
 	}
-	if _, err := s.db.ExecContext(ctx, `PRAGMA incremental_vacuum`); err != nil {
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`)
-	return err
+	return s.reclaim(ctx)
 }
 func (s *Store) Export(ctx context.Context, id string, out io.Writer) error {
 	r, err := s.GetRun(ctx, id)
@@ -237,6 +233,13 @@ func (s *Store) Export(ctx context.Context, id string, out io.Writer) error {
 			break
 		}
 		after = p.Next
+	}
+	calls, err := z.Create("calls.csv")
+	if err != nil {
+		return err
+	}
+	if err = s.writeCallsCSV(ctx, id, calls); err != nil {
+		return err
 	}
 	sip, err := z.Create("sip.txt")
 	if err != nil {

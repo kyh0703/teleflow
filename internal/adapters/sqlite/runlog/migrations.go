@@ -16,6 +16,15 @@ CREATE TABLE sip_messages(run_id TEXT NOT NULL,seq INTEGER NOT NULL,sip_call_id 
 CREATE INDEX sip_call ON sip_messages(run_id,sip_call_id,seq);
 CREATE INDEX sip_number ON sip_messages(run_id,from_user,to_user);
 CREATE TABLE raw_messages(run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,hash BLOB NOT NULL,body BLOB NOT NULL,PRIMARY KEY(run_id,hash)) WITHOUT ROWID;
+`, `
+CREATE TABLE calls(run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,sip_call_id TEXT NOT NULL,instance_id TEXT,instance_label TEXT,from_user TEXT,to_user TEXT,first_ts INTEGER NOT NULL,last_ts INTEGER NOT NULL,final_code INTEGER NOT NULL DEFAULT 0,result TEXT NOT NULL,reason TEXT,messages INTEGER NOT NULL,problems INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(run_id,sip_call_id)) WITHOUT ROWID;
+CREATE INDEX calls_order ON calls(run_id,first_ts,sip_call_id);
+CREATE INDEX calls_result ON calls(run_id,result,first_ts,sip_call_id);
+CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+ALTER TABLE runs ADD COLUMN calls_built INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE runs ADD COLUMN failed INTEGER NOT NULL DEFAULT 0;
+UPDATE runs SET failed=1 WHERE outcome='failed' OR json_extract(CAST(verdict AS TEXT),'$.passed')=0;
+CREATE INDEX runs_failed ON runs(failed,started_at DESC);
 `}
 
 func migrate(db *sql.DB) error {

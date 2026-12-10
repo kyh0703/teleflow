@@ -13,6 +13,7 @@ import (
 )
 
 type HTML struct {
+	LogRunID       string
 	Scenario       string
 	Result         string
 	Execution      string
@@ -445,6 +446,7 @@ const htmlReport = `<!doctype html>
   <h1>Scenario report</h1>
   <p><span class="badge {{if eq .Result "PASS"}}pass{{else}}fail{{end}}">{{.Result}}</span> <code>{{.Scenario}}</code></p>
   <p class="muted">Execution: <code>{{.Execution}}</code></p>
+  {{with .LogRunID}}<p class="muted">Log run: <code>{{.}}</code></p>{{end}}
   {{with .Error}}<p>{{.}}</p>{{end}}
 </header>
 <section aria-labelledby="metrics" class="plate">

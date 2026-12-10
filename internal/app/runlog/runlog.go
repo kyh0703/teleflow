@@ -24,6 +24,7 @@ type Run struct {
 type RunFilter struct {
 	ScenarioID string `json:"scenarioId,omitempty"`
 	Outcome    string `json:"outcome,omitempty"`
+	TestRunID  int64  `json:"testRunId,omitempty"`
 	Before     int64  `json:"before,omitempty"`
 	Limit      int    `json:"limit,omitempty"`
 }
@@ -64,6 +65,43 @@ type Entry struct {
 	Data      map[string]any
 	Raw       string
 }
+type Call struct {
+	SIPCallID     string `json:"sipCallId"`
+	InstanceID    string `json:"instanceId,omitempty"`
+	InstanceLabel string `json:"instanceLabel,omitempty"`
+	FromUser      string `json:"fromUser,omitempty"`
+	ToUser        string `json:"toUser,omitempty"`
+	FirstAt       int64  `json:"firstAt"`
+	LastAt        int64  `json:"lastAt"`
+	FinalCode     int    `json:"finalCode,omitempty"`
+	Result        string `json:"result"`
+	Reason        string `json:"reason,omitempty"`
+	Messages      int    `json:"messages"`
+	Problems      int    `json:"problems"`
+}
+type CallFilter struct {
+	Result string `json:"result,omitempty"`
+	Query  string `json:"query,omitempty"`
+	After  string `json:"after,omitempty"`
+	Limit  int    `json:"limit,omitempty"`
+}
+type CallPage struct {
+	Calls   []Call `json:"calls"`
+	Next    string `json:"next,omitempty"`
+	Pending bool   `json:"pending,omitempty"`
+}
+type Retention struct {
+	Days     int   `json:"days"`
+	MaxBytes int64 `json:"maxBytes"`
+	StoreRaw bool  `json:"storeRaw"`
+}
+type Storage struct {
+	Path      string    `json:"path"`
+	Bytes     int64     `json:"bytes"`
+	Runs      int64     `json:"runs"`
+	Pinned    int64     `json:"pinned"`
+	Retention Retention `json:"retention"`
+}
 type Sink interface {
 	Start(Run)
 	Append(Entry)
@@ -77,6 +115,10 @@ type Store interface {
 	Export(context.Context, string, io.Writer) error
 	SetPinned(context.Context, string, bool) error
 	Delete(context.Context, string) error
+	ListCalls(ctx context.Context, runID string, f CallFilter) (CallPage, error)
+	Storage(ctx context.Context) (Storage, error)
+	SetRetention(ctx context.Context, r Retention) (Storage, error)
+	Clear(ctx context.Context) error
 }
 type Service struct{ Store }
 

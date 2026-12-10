@@ -62,6 +62,30 @@ func (b *LogBinding) DeleteLogRun(runID string) error {
 	}
 	return b.service.Delete(b.ctx, runID)
 }
+func (b *LogBinding) ListLogCalls(runID string, filter runlog.CallFilter) (runlog.CallPage, error) {
+	if err := b.available(); err != nil {
+		return runlog.CallPage{}, err
+	}
+	return b.service.ListCalls(b.ctx, runID, filter)
+}
+func (b *LogBinding) GetLogStorage() (runlog.Storage, error) {
+	if err := b.available(); err != nil {
+		return runlog.Storage{}, err
+	}
+	return b.service.Storage(b.ctx)
+}
+func (b *LogBinding) SetLogRetention(retention runlog.Retention) (runlog.Storage, error) {
+	if err := b.available(); err != nil {
+		return runlog.Storage{}, err
+	}
+	return b.service.SetRetention(b.ctx, retention)
+}
+func (b *LogBinding) ClearLogs() error {
+	if err := b.available(); err != nil {
+		return err
+	}
+	return b.service.Clear(b.ctx)
+}
 func (b *LogBinding) ExportLogRun(runID string) (string, error) {
 	if err := b.available(); err != nil {
 		return "", err

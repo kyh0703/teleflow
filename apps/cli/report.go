@@ -75,6 +75,7 @@ func (o *testOptions) setFlag(flag, value string) error {
 
 type runReport struct {
 	ScenarioID     string                     `json:"scenarioId"`
+	LogRunID       string                     `json:"logRunId,omitempty"`
 	Result         string                     `json:"result"`
 	Execution      string                     `json:"execution"`
 	Error          string                     `json:"error,omitempty"`
@@ -120,7 +121,7 @@ func protocolProblemDetail(problem sipcheck.ProtocolProblem) string {
 
 func (r runReport) writeHTML(w io.Writer, evidence map[string][]sipcheck.Message) error {
 	return (report.HTML{
-		Scenario: r.ScenarioID, Result: r.Result, Execution: r.Execution, Error: r.Error,
+		Scenario: r.ScenarioID, LogRunID: r.LogRunID, Result: r.Result, Execution: r.Execution, Error: r.Error,
 		Checks: r.Checks, CallChecks: r.CallChecks, Metrics: r.Metrics, Gates: r.Gates, Evidence: evidence, ProtocolChecks: r.ProtocolChecks,
 	}).Write(w)
 }

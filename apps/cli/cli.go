@@ -49,6 +49,7 @@ type commandConfig struct {
 	help       bool
 	logDBPath  string
 	noLogDB    bool
+	logs       logsOptions
 }
 
 type scenarioRepository interface {
@@ -96,6 +97,9 @@ func (c *cli) execute(args []string) int {
 	if cfg.help {
 		printUsage(c.out)
 		return exitSuccess
+	}
+	if cfg.name == "logs" {
+		return c.executeLogs(cfg)
 	}
 
 	dbPath := cfg.dbPath
@@ -237,6 +241,10 @@ func parseCommand(args []string) (commandConfig, error) {
 		if len(positionals) != 0 || cfg.jsonOutput {
 			return commandConfig{}, errors.New("serve accepts only --db and --port")
 		}
+	case "logs":
+		if err := parseLogsCommand(rest, &cfg); err != nil {
+			return commandConfig{}, err
+		}
 	default:
 		return commandConfig{}, fmt.Errorf("unknown command %q", cfg.name)
 	}
@@ -359,6 +367,10 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, `               [--expect-prack 'RX INVITE=183 ON "Caller" <= 1000ms']...`)
 	fmt.Fprintln(w, `               [--expect-session 'TX INVITE ON caller REFRESH UPDATE CYCLES 2']...`)
 	fmt.Fprintln(w, "               [--gate asr>=99,p95<=300] [--report-json path] [--junit path] [--report-html path]")
+	fmt.Fprintln(w, "  teleflow logs list [--log-db path | --db path] [--scenario id] [--outcome o] [--limit n] [--json]")
+	fmt.Fprintln(w, "  teleflow logs show <run-id> [--log-db path | --db path] [--call sip-call-id] [--level level[,level]] [--json]")
+	fmt.Fprintln(w, "  teleflow logs calls <run-id> [--log-db path | --db path] [--result passed|failed|incomplete] [--json]")
+	fmt.Fprintln(w, "  teleflow logs export <run-id> -o file.zip [--log-db path | --db path]")
 	fmt.Fprintln(w, "  TELEFLOW_API_TOKEN=<token> teleflow serve [--db path] [--port 9031]")
 }
 
@@ -516,7 +528,7 @@ func runScenarioWithRunner(runner scenarioRunner, opts runOptions) int {
 		logStore.Finish(logRun, testhistory.FromResult(result))
 	}
 	report := runReport{
-		ScenarioID: opts.scenarioID, Result: "PASS", Execution: execution, Error: reason,
+		ScenarioID: opts.scenarioID, LogRunID: emitter.logRunID, Result: "PASS", Execution: execution, Error: reason,
 		Checks: result.Checks, CallChecks: result.CallChecks, Metrics: result.Metrics, Gates: result.Gates,
 		ProtocolChecks: exportedProtocolChecks(result.ProtocolChecks),
 	}

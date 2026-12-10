@@ -12,6 +12,7 @@ import * as sipcheck$0 from "../sipcheck/models.js";
 export class Outcome {
     "result": sipcheck$0.Result;
     "testRunId"?: number;
+    "logRunId"?: string;
     "historyError": string;
 
     /** Creates a new Outcome instance. */

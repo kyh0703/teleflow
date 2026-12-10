@@ -336,6 +336,9 @@ func (s *Service) emit(name string, data map[string]any) {
 		var outcome testhistory.Outcome
 		if test != nil {
 			outcome = s.finishTest(test, state, reason)
+			if logRun != nil && logSink != nil {
+				outcome.LogRunID = logRun.ID
+			}
 		}
 		var verdict any
 		logState := state
