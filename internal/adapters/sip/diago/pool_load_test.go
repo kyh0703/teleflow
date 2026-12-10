@@ -22,8 +22,22 @@ func TestPoolLoadMeterMeasuresDispatchRateAndActiveSlots(t *testing.T) {
 	meter.end(context.Canceled)
 	meter.end(nil)
 	final := meter.sample(start.Add(1500*time.Millisecond), true)
-	if !final.Final || final.CPS != 2 || final.Active != 0 || final.Started != 3 || final.Failed != 1 {
+	if !final.Final || final.CPS != 1 || final.Active != 0 || final.Started != 3 || final.Failed != 1 {
 		t.Fatalf("partial window or cancellation counted incorrectly: %+v", final)
+	}
+}
+
+func TestPoolLoadMeterFinalSampleRightAfterTickStaysNearTarget(t *testing.T) {
+	start := time.Unix(100, 0)
+	meter := newPoolLoadMeter("load", 2, start)
+	for range 2 {
+		meter.begin()
+	}
+	meter.sample(start.Add(10*time.Second), false)
+	meter.begin()
+	final := meter.sample(start.Add(10*time.Second+51*time.Microsecond), true)
+	if final.CPS != 1 {
+		t.Fatalf("final sample 51µs after the last tick reported %v CPS for one start", final.CPS)
 	}
 }
 

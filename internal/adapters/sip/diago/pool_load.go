@@ -50,8 +50,9 @@ func (m *poolLoadMeter) sample(now time.Time, final bool) ports.PoolLoadSample {
 		PoolID: m.id, ElapsedMS: now.Sub(m.start).Milliseconds(), TargetCPS: m.target,
 		Started: m.started, Active: m.active, PeakActive: m.peak, Failed: m.failed, Final: final,
 	}
-	if elapsed := now.Sub(m.previous).Seconds(); elapsed > 0 {
-		v.CPS = float64(m.started-m.lastStarted) / elapsed
+	window := max(now.Sub(m.previous), min(time.Second, now.Sub(m.start)))
+	if window > 0 {
+		v.CPS = float64(m.started-m.lastStarted) / window.Seconds()
 	}
 	m.previous, m.lastStarted = now, m.started
 	return v
