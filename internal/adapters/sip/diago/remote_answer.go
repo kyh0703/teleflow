@@ -18,9 +18,29 @@ type remoteAnswerWaiters struct {
 }
 
 type remoteAnswerWaiter struct {
-	ctx      context.Context
 	received chan struct{}
 	accepted bool
+}
+
+func (inst *ManagedInstance) armRemoteAnswer(session *diago.DialogServerSession) *remoteAnswerWaiter {
+	inst.remoteAnswer.mu.Lock()
+	defer inst.remoteAnswer.mu.Unlock()
+	if waiter := inst.remoteAnswer.calls[session]; waiter != nil {
+		return waiter
+	}
+	if inst.remoteAnswer.calls == nil {
+		inst.remoteAnswer.calls = make(map[*diago.DialogServerSession]*remoteAnswerWaiter)
+	}
+	waiter := &remoteAnswerWaiter{received: make(chan struct{})}
+	inst.remoteAnswer.calls[session] = waiter
+	context.AfterFunc(session.Context(), func() { inst.disarmRemoteAnswer(session) })
+	return waiter
+}
+
+func (inst *ManagedInstance) disarmRemoteAnswer(session *diago.DialogServerSession) {
+	inst.remoteAnswer.mu.Lock()
+	delete(inst.remoteAnswer.calls, session)
+	inst.remoteAnswer.mu.Unlock()
 }
 
 func (inst *ManagedInstance) handleRemoteAnswerNotify(req *sip.Request, tx sip.ServerTransaction, dialog diago.DialogSession) (bool, error) {
@@ -38,7 +58,7 @@ func (inst *ManagedInstance) handleRemoteAnswerNotify(req *sip.Request, tx sip.S
 	var single *remoteAnswerWaiter
 	count := 0
 	for session, waiter := range inst.remoteAnswer.calls {
-		if waiter.ctx.Err() != nil || session.Context().Err() != nil {
+		if session.Context().Err() != nil {
 			continue
 		}
 		count++
@@ -63,7 +83,10 @@ func (inst *ManagedInstance) handleRemoteAnswerNotify(req *sip.Request, tx sip.S
 	return true, nil
 }
 
-func (ex *Executor) trackRingingStarted(session *diago.DialogServerSession) {
+func (ex *Executor) trackRingingStarted(instanceID string, session *diago.DialogServerSession) {
+	if instance, err := ex.im.GetInstance(instanceID); err == nil {
+		instance.armRemoteAnswer(session)
+	}
 	if _, loaded := ex.ringingStarted.LoadOrStore(session, time.Now()); !loaded {
 		context.AfterFunc(session.Context(), func() { ex.ringingStarted.Delete(session) })
 	}
@@ -95,19 +118,7 @@ func (ex *Executor) waitForRemoteAnswer(ctx context.Context, instanceID string, 
 		if err != nil {
 			return err
 		}
-		waiter := &remoteAnswerWaiter{ctx: waitCtx, received: make(chan struct{})}
-		instance.remoteAnswer.mu.Lock()
-		if instance.remoteAnswer.calls == nil {
-			instance.remoteAnswer.calls = make(map[*diago.DialogServerSession]*remoteAnswerWaiter)
-		}
-		instance.remoteAnswer.calls[session] = waiter
-		instance.remoteAnswer.mu.Unlock()
-		defer func() {
-			instance.remoteAnswer.mu.Lock()
-			delete(instance.remoteAnswer.calls, session)
-			instance.remoteAnswer.mu.Unlock()
-		}()
-		signal = waiter.received
+		signal = instance.armRemoteAnswer(session).received
 	case "auto-answer-header":
 		delay, present, err := inviteAutoAnswerDelay(session.InviteRequest)
 		if err != nil {

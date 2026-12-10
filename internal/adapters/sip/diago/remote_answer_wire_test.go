@@ -16,12 +16,15 @@ import (
 func TestRemoteAnswerOnWire(t *testing.T) {
 	for _, tc := range []struct {
 		name, trigger, header, value, event string
-		inDialog, answered                  bool
+		inDialog, answered, immediate, early bool
 		minimum                             time.Duration
-		timeout                             int
+		timeout, gap                        int
 	}{
 		{name: "out of dialog talk", trigger: "notify-talk", event: "TaLk;id=remote", answered: true},
 		{name: "early dialog talk", trigger: "notify-talk", event: "talk", inDialog: true, answered: true},
+		{name: "out of dialog talk right after 180", trigger: "notify-talk", event: "talk", answered: true, immediate: true, gap: 300},
+		{name: "early dialog talk right after 180", trigger: "notify-talk", event: "talk", inDialog: true, answered: true, immediate: true, gap: 300},
+		{name: "talk during early media ringing", trigger: "notify-talk", event: "talk", answered: true, immediate: true, early: true},
 		{name: "no notify", trigger: "notify-talk"},
 		{name: "hold does not answer", trigger: "notify-talk", event: "hold"},
 		{name: "header immediate", trigger: "auto-answer-header", header: "Call-Info", value: "<sip:pbx>;answer-after=0", answered: true},
@@ -52,6 +55,14 @@ func TestRemoteAnswerOnWire(t *testing.T) {
 				{ID: "failure", Type: "command", Data: map[string]any{"command": "Reject", "responseCode": 486}},
 			}
 			edges := []FlowEdge{{ID: "1", Source: "phone", Target: "incoming"}, {ID: "2", Source: "incoming", Target: "ring", SourceHandle: "success"}, {ID: "3", Source: "ring", Target: "answer", SourceHandle: "success"}, {ID: "4", Source: "answer", Target: "pause", SourceHandle: "success"}, {ID: "5", Source: "pause", Target: "release", SourceHandle: "success"}, {ID: "6", Source: "answer", Target: "failure", SourceHandle: "failure"}}
+			if tc.gap > 0 {
+				nodes = append(nodes, FlowNode{ID: "gap", Type: "event", Data: map[string]any{"event": "Timeout", "timeout": tc.gap}})
+				edges[2] = FlowEdge{ID: "3", Source: "ring", Target: "gap", SourceHandle: "success"}
+				edges = append(edges, FlowEdge{ID: "7", Source: "gap", Target: "answer", SourceHandle: "success"})
+			}
+			if tc.early {
+				nodes[2].Data["filePath"] = testDiagoAudioFixture(t)
+			}
 			scn, err := repo.CreateScenario(ctx, "default", t.Name())
 			if err != nil {
 				t.Fatal(err)
@@ -80,7 +91,7 @@ func TestRemoteAnswerOnWire(t *testing.T) {
 			ringing := make(chan *sip.Response, 1)
 			started := time.Now()
 			opts := diago.InviteClientOptions{OnResponse: func(res *sip.Response) error {
-				if res.StatusCode == 180 {
+				if res.StatusCode == 180 || res.StatusCode == 183 {
 					select {
 					case ringing <- res:
 					default:
@@ -108,7 +119,9 @@ func TestRemoteAnswerOnWire(t *testing.T) {
 				t.Fatal("no 180", ctx.Err())
 			}
 			if tc.event != "" {
-				waitRemoteAnswerLog(t, events, "Waiting for NOTIFY Event: talk", time.Second)
+				if !tc.immediate {
+					waitRemoteAnswerLog(t, events, "Waiting for NOTIFY Event: talk", time.Second)
+				}
 				if gotOK.Load() {
 					t.Fatal("INVITE answered before NOTIFY")
 				}

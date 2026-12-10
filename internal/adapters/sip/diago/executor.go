@@ -939,6 +939,9 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 			return err
 		}
 	}
+	if instance, err := ex.im.GetInstance(instanceID); err == nil {
+		instance.disarmRemoteAnswer(serverSession)
+	}
 
 	serverSession.OnReInviteAck(ex.remoteReInviteAckHandler(instanceID, node, serverSession))
 	instance, lookupErr := ex.im.GetInstance(instanceID)
@@ -1063,7 +1066,7 @@ func (ex *Executor) executeRinging(ctx context.Context, instanceID string, node 
 		if err != nil {
 			return fmt.Errorf("Ringing failed: %w", err)
 		}
-		ex.trackRingingStarted(serverSession)
+		ex.trackRingingStarted(instanceID, serverSession)
 
 		ex.emitNodeActionLog(
 			node,
@@ -1102,6 +1105,7 @@ func (ex *Executor) executeRinging(ctx context.Context, instanceID string, node 
 		return fmt.Errorf("Ringing failed to send 183 Session Progress: %w", err)
 	}
 	ex.sessions.setDialogMedia(instanceID, callID, serverSession, m)
+	ex.trackRingingStarted(instanceID, serverSession)
 
 	bytesPlayed, err := playAudioFile(ctx, m, node.FilePath)
 	if err != nil {
