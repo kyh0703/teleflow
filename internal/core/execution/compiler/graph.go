@@ -225,10 +225,11 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 				if gnode.Command == string(domain.SIPCommandAnswer) {
 					switch value := node.Data["answerTrigger"]; value {
 					case nil, "":
-					case "notify-talk", "auto-answer-header":
+						gnode.AnswerTrigger = "auto"
+					case "immediate", "notify-talk", "auto-answer-header":
 						gnode.AnswerTrigger = value.(string)
 					default:
-						return nil, fmt.Errorf("node %s has invalid answerTrigger: expected empty, notify-talk, or auto-answer-header", node.ID)
+						return nil, fmt.Errorf("node %s has invalid answerTrigger: expected empty, immediate, notify-talk, or auto-answer-header", node.ID)
 					}
 				}
 				gnode.Number = getStringField(node.Data, "number", "")

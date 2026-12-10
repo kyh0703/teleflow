@@ -433,7 +433,9 @@ SIP 통화에서 능동적으로 수행하는 동작입니다.
 
 #### Answer 응답 시점
 
-**Answer when**의 기본값 **Immediately**는 기존처럼 바로 응답합니다. **On NOTIFY Event: talk (3PCC remote answer)**는 교환기가 원격 응답을 지시할 때까지 기다립니다. `180 Ringing`을 아직 보내지 않았다면 먼저 보내며, `Event: talk`는 대소문자와 매개변수를 무시합니다. Call-ID가 일치하는 통화를 우선하고, 대화 밖 NOTIFY는 해당 인스턴스에서 기다리는 통화가 하나일 때만 받습니다. 대상이 없거나 여러 통화라 모호하면 `481`로 거절합니다. 수신 NOTIFY와 `200 OK`, 180부터 응답까지 걸린 시간은 타임라인에서 확인할 수 있습니다.
+**Answer when**의 기본값은 **Auto**입니다. INVITE에 자동 응답 헤더가 없으면 바로 응답합니다. `Call-Info: <sip:pbx>;answer-after=N`처럼 지연이 있으면 `180 Ringing`을 보내고 기다리다가, 그 사이 `NOTIFY Event: talk`가 오면 바로 응답합니다. 지연이 **Timeout (ms)**(기본 10000ms)보다 길면 제한 시간에 응답하고, 헤더 형식이 잘못되었으면 경고를 남기고 바로 응답합니다. Auto는 실패 분기로 가지 않습니다. 자동 응답 헤더를 무시하고 항상 바로 응답하려면 **Immediately**를 고릅니다.
+
+**On NOTIFY Event: talk (3PCC remote answer)**는 교환기가 원격 응답을 지시할 때까지 기다립니다. `180 Ringing`을 아직 보내지 않았다면 먼저 보내며, `Event: talk`는 대소문자와 매개변수를 무시합니다. NOTIFY에 `200 OK`를 보낸 뒤 INVITE에 `200 OK`를 보내고 ACK를 받습니다. Call-ID가 일치하는 통화를 우선하고, 대화 밖 NOTIFY는 해당 인스턴스에서 기다리는 통화가 하나일 때만 받습니다. 대상이 없거나 여러 통화라 모호하면 `481`로 거절합니다. 수신 NOTIFY와 `200 OK`, 180부터 응답까지 걸린 시간은 타임라인에서 확인할 수 있습니다.
 
 **When INVITE requests auto-answer**는 `Call-Info: <sip:pbx>;answer-after=N`(초), `Alert-Info`의 `auto-answer` 또는 `info=alert-autoanswer`, `Answer-Mode: Auto`를 확인합니다. 지정된 시간이 지나면 응답하고, 지연 숫자가 없는 자동 응답 표시는 즉시 응답합니다. 두 대기 모드는 **Timeout (ms)**(기본 10000ms)으로 제한합니다. 신호가 오지 않거나 통화가 취소된 경우, 자동 응답 헤더가 없거나 지연이 제한 시간을 넘는 경우에는 응답하지 않고 실패 분기로 진행합니다.
 

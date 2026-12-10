@@ -928,13 +928,16 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 	if !ok {
 		return fmt.Errorf("dialog for callID %s is %T, not DialogServerSession", callID, dialog)
 	}
-	if node.AnswerTrigger != "" {
+	remote := node.AnswerTrigger != "" && node.AnswerTrigger != "immediate"
+	waited := false
+	if remote {
 		answerCtx, cancel := context.WithCancel(ctx)
 		stop := context.AfterFunc(serverSession.Context(), cancel)
 		defer cancel()
 		defer stop()
 		ctx = answerCtx
-		if err := ex.waitForRemoteAnswer(ctx, instanceID, node, serverSession); err != nil {
+		var err error
+		if waited, err = ex.waitForRemoteAnswer(ctx, instanceID, node, serverSession); err != nil {
 			ex.emitNodeActionLog(node, instanceID, err.Error(), "error")
 			return err
 		}
@@ -953,12 +956,12 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 	}
 
 	if err := waitForAnswerResponseDelay(ctx); err != nil {
-		if node.AnswerTrigger != "" && serverSession.Context().Err() != nil {
+		if remote && serverSession.Context().Err() != nil {
 			return fmt.Errorf("Remote answer cancelled: %w", serverSession.Context().Err())
 		}
 		return err
 	}
-	if node.AnswerTrigger != "" && serverSession.Context().Err() != nil {
+	if remote && serverSession.Context().Err() != nil {
 		return fmt.Errorf("Remote answer cancelled: %w", serverSession.Context().Err())
 	}
 
@@ -992,7 +995,7 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 		instance.bindSIPInfoMedia(serverSession, m)
 	}
 	ex.sessions.setDialogMedia(instanceID, callID, serverSession, m)
-	if node.AnswerTrigger != "" {
+	if waited {
 		if started, ok := ex.ringingStarted.Load(serverSession); ok {
 			ex.emitNodeActionLog(node, instanceID,
 				fmt.Sprintf("Remote answer: answered %d ms after 180 Ringing", time.Since(started.(time.Time)).Milliseconds()), "info")

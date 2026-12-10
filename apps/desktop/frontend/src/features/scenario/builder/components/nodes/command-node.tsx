@@ -182,12 +182,13 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
             onChange={(event) => updateNodeData(id, { answerTrigger: event.target.value as CommandNodeType['data']['answerTrigger'] })}
             className="nodrag nopan h-9 w-full rounded-md border border-border bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring dark:bg-[#2a2a2d]"
           >
-            <option value="">Immediately</option>
+            <option value="">Auto: NOTIFY Event: talk, INVITE auto-answer delay, otherwise immediately</option>
+            <option value="immediate">Immediately</option>
             <option value="notify-talk">On NOTIFY Event: talk (3PCC remote answer)</option>
             <option value="auto-answer-header">When INVITE requests auto-answer</option>
           </select>
         </label>
-        {data.answerTrigger ? (
+        {data.answerTrigger !== 'immediate' ? (
           <label className="grid gap-2">
             <span className="text-[11px] font-medium uppercase text-muted-foreground">Timeout (ms)</span>
             <Input

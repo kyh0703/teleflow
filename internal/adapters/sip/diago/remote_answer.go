@@ -92,7 +92,7 @@ func (ex *Executor) trackRingingStarted(instanceID string, session *diago.Dialog
 	}
 }
 
-func (ex *Executor) waitForRemoteAnswer(ctx context.Context, instanceID string, node *GraphNode, session *diago.DialogServerSession) error {
+func (ex *Executor) waitForRemoteAnswer(ctx context.Context, instanceID string, node *GraphNode, session *diago.DialogServerSession) (bool, error) {
 	timeout := node.Timeout
 	if timeout <= 0 {
 		timeout = 10 * time.Second
@@ -108,7 +108,7 @@ func (ex *Executor) waitForRemoteAnswer(ctx context.Context, instanceID string, 
 	stop := context.AfterFunc(session.Context(), cancel)
 	defer stop()
 	if err := session.Context().Err(); err != nil {
-		return fmt.Errorf("Remote answer cancelled: %w", err)
+		return false, fmt.Errorf("Remote answer cancelled: %w", err)
 	}
 	var signal <-chan struct{}
 	var timer *time.Timer
@@ -116,32 +116,55 @@ func (ex *Executor) waitForRemoteAnswer(ctx context.Context, instanceID string, 
 	case "notify-talk":
 		instance, err := ex.im.GetInstance(instanceID)
 		if err != nil {
-			return err
+			return false, err
 		}
 		signal = instance.armRemoteAnswer(session).received
 	case "auto-answer-header":
 		delay, present, err := inviteAutoAnswerDelay(session.InviteRequest)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if !present {
-			return fmt.Errorf("INVITE has no auto-answer header")
+			return false, fmt.Errorf("INVITE has no auto-answer header")
 		}
 		if delay > timeout {
-			return fmt.Errorf("Remote answer: auto-answer delay %v exceeds timeout %v", delay, timeout)
+			return false, fmt.Errorf("Remote answer: auto-answer delay %v exceeds timeout %v", delay, timeout)
 		}
 		timer = time.NewTimer(delay)
 		defer timer.Stop()
+	case "auto":
+		delay, present, err := inviteAutoAnswerDelay(session.InviteRequest)
+		if err != nil {
+			ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Auto answer: %v; answering now", err), "warning")
+			return false, nil
+		}
+		if !present || delay == 0 {
+			return false, nil
+		}
+		if delay > timeout {
+			ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Auto answer: answer-after %v exceeds timeout %v; answering at timeout", delay, timeout), "warning")
+			delay = timeout
+		}
+		instance, err := ex.im.GetInstance(instanceID)
+		if err != nil {
+			return false, err
+		}
+		signal = instance.armRemoteAnswer(session).received
+		timer = time.NewTimer(delay)
+		defer timer.Stop()
 	default:
-		return fmt.Errorf("invalid answerTrigger %q", node.AnswerTrigger)
+		return false, fmt.Errorf("invalid answerTrigger %q", node.AnswerTrigger)
 	}
 	if _, ok := ex.ringingStarted.Load(session); !ok {
 		if err := ex.executeRinging(waitCtx, instanceID, &GraphNode{ID: node.ID, CallID: node.CallID}); err != nil {
-			return err
+			return false, err
 		}
 	}
-	if node.AnswerTrigger == "notify-talk" {
+	switch node.AnswerTrigger {
+	case "notify-talk":
 		ex.emitNodeActionLog(node, instanceID, "Waiting for NOTIFY Event: talk", "info")
+	case "auto":
+		ex.emitNodeActionLog(node, instanceID, "Auto answer: waiting for NOTIFY Event: talk or the INVITE auto-answer delay", "info")
 	}
 	var delay <-chan time.Time
 	if timer != nil {
@@ -150,20 +173,20 @@ func (ex *Executor) waitForRemoteAnswer(ctx context.Context, instanceID string, 
 	select {
 	case <-signal:
 		if err := waitCtx.Err(); err != nil {
-			return fmt.Errorf("Remote answer wait ended: %w", err)
+			return false, fmt.Errorf("Remote answer wait ended: %w", err)
 		}
 		ex.emitNodeActionLog(node, instanceID, "Remote answer: NOTIFY Event: talk received", "info")
 	case <-delay:
 	case <-waitCtx.Done():
 		if session.Context().Err() != nil {
-			return fmt.Errorf("Remote answer cancelled: %w", session.Context().Err())
+			return false, fmt.Errorf("Remote answer cancelled: %w", session.Context().Err())
 		}
-		return fmt.Errorf("Remote answer timed out waiting for %s after %v: %w", node.AnswerTrigger, timeout, waitCtx.Err())
+		return false, fmt.Errorf("Remote answer timed out waiting for %s after %v: %w", node.AnswerTrigger, timeout, waitCtx.Err())
 	}
 	if err := session.Context().Err(); err != nil {
-		return fmt.Errorf("Remote answer cancelled: %w", err)
+		return false, fmt.Errorf("Remote answer cancelled: %w", err)
 	}
-	return nil
+	return true, nil
 }
 
 func inviteAutoAnswerDelay(invite *sip.Request) (time.Duration, bool, error) {

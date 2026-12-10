@@ -17,7 +17,7 @@ func TestRemoteAnswerOnWire(t *testing.T) {
 	for _, tc := range []struct {
 		name, trigger, header, value, event  string
 		inDialog, answered, immediate, early bool
-		minimum                              time.Duration
+		minimum, maximum                     time.Duration
 		timeout, gap                         int
 	}{
 		{name: "out of dialog talk", trigger: "notify-talk", event: "TaLk;id=remote", answered: true},
@@ -34,6 +34,12 @@ func TestRemoteAnswerOnWire(t *testing.T) {
 		{name: "header exceeds timeout", trigger: "auto-answer-header", header: "Call-Info", value: "<sip:pbx>;answer-after=9"},
 		{name: "alert info", trigger: "auto-answer-header", header: "Alert-Info", value: "<http://pbx/auto-answer>", answered: true},
 		{name: "answer mode", trigger: "auto-answer-header", header: "Answer-Mode", value: "Auto", answered: true},
+		{name: "auto without signals answers at once", answered: true, maximum: 900 * time.Millisecond},
+		{name: "auto honors answer-after", header: "Call-Info", value: "<sip:pbx>;answer-after=1", answered: true, minimum: time.Second},
+		{name: "auto answers on talk before answer-after", header: "Call-Info", value: "<sip:pbx>;answer-after=3", timeout: 3500, event: "talk", answered: true, immediate: true, maximum: 1500 * time.Millisecond},
+		{name: "auto caps answer-after at timeout", header: "Call-Info", value: "<sip:pbx>;answer-after=9", timeout: 1000, answered: true, minimum: time.Second, maximum: 2500 * time.Millisecond},
+		{name: "auto ignores malformed answer-after", header: "Call-Info", value: "<sip:pbx>;answer-after=soon", answered: true, maximum: 900 * time.Millisecond},
+		{name: "explicit immediate ignores auto-answer header", trigger: "immediate", header: "Call-Info", value: "<sip:pbx>;answer-after=3", answered: true, maximum: 900 * time.Millisecond},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			requireUDPNetworking(t)
@@ -153,8 +159,8 @@ func TestRemoteAnswerOnWire(t *testing.T) {
 			if gotOK.Load() != tc.answered {
 				t.Fatalf("INVITE answered = %t, want %t (err=%v)", gotOK.Load(), tc.answered, err)
 			}
-			if tc.answered && (err != nil || elapsed < tc.minimum) {
-				t.Fatalf("answer after %v: %v; minimum %v", elapsed, err, tc.minimum)
+			if tc.answered && (err != nil || elapsed < tc.minimum || (tc.maximum > 0 && elapsed > tc.maximum)) {
+				t.Fatalf("answer after %v: %v; want between %v and %v", elapsed, err, tc.minimum, tc.maximum)
 			}
 			if !tc.answered && !waitForNodeState(t, events, "failure", NodeStateCompleted, time.Second) {
 				t.Fatal("Answer did not take failure branch")
@@ -162,7 +168,7 @@ func TestRemoteAnswerOnWire(t *testing.T) {
 			if !waitForEvent(t, events, EventCompleted, time.Second) {
 				t.Fatal("scenario did not complete")
 			}
-			if tc.trigger == "notify-talk" && tc.answered {
+			if strings.HasPrefix(strings.ToLower(tc.event), "talk") && tc.answered {
 				waitRemoteAnswerLog(t, events, "Remote answer: NOTIFY Event: talk received", time.Second)
 				want := []string{"received NOTIFY 0", "sent NOTIFY 200", "sent INVITE 200", "received ACK 0"}
 				var trace []string

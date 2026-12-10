@@ -68,6 +68,11 @@ describe('CommandNode', () => {
     const props = { id: 'answer', type: 'command', selected: false, data: { label: 'Answer', command: 'Answer' } };
     const { rerender } = render(<CommandNode {...(props as ComponentProps<typeof CommandNode>)} />);
     expect(screen.getByLabelText('Answer when')).toHaveValue('');
+    expect(screen.getByRole('option', { name: /^Auto/ })).toHaveProperty('selected', true);
+    expect(screen.getByLabelText('Answer timeout (ms)')).toHaveValue(10000);
+    fireEvent.change(screen.getByLabelText('Answer when'), { target: { value: 'immediate' } });
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('answer', { answerTrigger: 'immediate' });
+    rerender(<CommandNode {...({ ...props, data: { ...props.data, answerTrigger: 'immediate' } } as ComponentProps<typeof CommandNode>)} />);
     expect(screen.queryByLabelText('Answer timeout (ms)')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Answer when'), { target: { value: 'notify-talk' } });
     expect(state.updateNodeData).toHaveBeenLastCalledWith('answer', { answerTrigger: 'notify-talk' });
