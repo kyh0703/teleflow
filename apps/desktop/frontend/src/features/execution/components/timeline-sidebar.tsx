@@ -1,3 +1,4 @@
+import { cn } from '@/lib/utils';
 import {
   formatTime,
   getStatusSummary,
@@ -10,6 +11,7 @@ interface TimelineSidebarProps {
   callGroups: TimelineGroup[];
   selectedGroupId: string;
   onSelectGroup: (groupId: string) => void;
+  compact?: boolean;
 }
 
 function TimelineGroupButton({
@@ -24,6 +26,7 @@ function TimelineGroupButton({
   return (
     <button
       type="button"
+      aria-pressed={selected}
       onClick={() => onSelect(group.id)}
       className={`mb-2 w-full rounded-md border px-3 py-2 text-left transition-colors ${
         selected
@@ -90,9 +93,11 @@ export function TimelineSidebar({
   callGroups,
   selectedGroupId,
   onSelectGroup,
+  compact = false,
 }: TimelineSidebarProps) {
   return (
-    <div className="flex w-64 shrink-0 flex-col border-r border-border bg-[#f5f5f7] dark:bg-[#1d1d1f]">
+    <div className={cn('flex w-64 shrink-0 flex-col border-r border-border bg-[#f5f5f7] dark:bg-[#1d1d1f]',
+      compact && 'max-h-36 w-full border-r-0 border-b @min-[32rem]/trace:max-h-none @min-[32rem]/trace:w-44 @min-[32rem]/trace:border-r @min-[32rem]/trace:border-b-0')}>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         <TimelineGroupSection
           title="Register"

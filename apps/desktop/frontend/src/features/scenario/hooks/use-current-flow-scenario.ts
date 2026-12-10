@@ -3,6 +3,7 @@ import { useLocation } from '@tanstack/react-router';
 interface CurrentFlowScenario {
   scenarioId: string | null;
   scenarioName: string | null;
+  testRunId?: number;
   isFlowRoot: boolean;
   isFlowScenarioRoute: boolean;
 }
@@ -26,10 +27,12 @@ export function useCurrentFlowScenario(): CurrentFlowScenario {
         : '';
 
   const searchParams = new URLSearchParams(searchStr);
+  const testRunId = Number(searchParams.get('testRun'));
 
   return {
     scenarioId,
     scenarioName: searchParams.get('name'),
+    ...(Number.isSafeInteger(testRunId) && testRunId > 0 && testRunId < Number.MAX_SAFE_INTEGER ? { testRunId } : {}),
     isFlowRoot: pathname === '/flow' || pathname === '/flow/',
     isFlowScenarioRoute: Boolean(scenarioId),
   };

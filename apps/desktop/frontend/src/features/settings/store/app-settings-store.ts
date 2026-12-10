@@ -1,9 +1,10 @@
 import { createPersistStore } from '@/lib/store';
 import type { AppLocale } from '@/lib/i18n/types';
+import { getPbxNatSettings, getPbxPort, getPbxSecuritySettings, SIP_TRANSPORTS, type PbxNatSettings, type PbxSecuritySettings } from '../pbx-profile';
 
-export type SIPTransport = 'UDP' | 'TCP';
+export type SIPTransport = (typeof SIP_TRANSPORTS)[number];
 
-export interface PbxInstanceSettings {
+export interface PbxInstanceSettings extends PbxSecuritySettings, PbxNatSettings {
   id: string;
   name: string;
   host: string;
@@ -33,28 +34,21 @@ function createId(): string {
   return `pbx-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function createEmptyPbxInstance(index: number): PbxInstanceSettings {
-  return {
-    id: createId(),
-    name: `SIP ${index + 1}`,
-    host: '',
-    port: '5060',
-    transport: 'UDP',
-    registerInterval: '300',
-  };
-}
-
 function normalizePbxInstance(
   instance: Partial<PbxInstanceSettings> | undefined,
   index: number
 ): PbxInstanceSettings {
+  const requestedTransport = instance?.transport?.trim().toUpperCase();
+  const transport = SIP_TRANSPORTS.find((option) => option === requestedTransport) ?? 'UDP';
   return {
     id: instance?.id || createId(),
     name: instance?.name || `SIP ${index + 1}`,
     host: instance?.host || '',
-    port: instance?.port || '5060',
-    transport: instance?.transport === 'TCP' ? 'TCP' : 'UDP',
+    port: getPbxPort(instance?.port, transport),
+    transport,
     registerInterval: instance?.registerInterval || '300',
+    ...getPbxSecuritySettings(transport, instance ?? {}),
+    ...getPbxNatSettings(instance ?? {}),
   };
 }
 
@@ -70,13 +64,7 @@ export const useAppSettingsStore = createPersistStore<AppSettingsStoreState>(
       },
       addPbxInstance: (initialValues) => {
         const index = get().pbxInstances.length;
-        const instance = normalizePbxInstance(
-          {
-            ...createEmptyPbxInstance(index),
-            ...initialValues,
-          },
-          index
-        );
+        const instance = normalizePbxInstance(initialValues, index);
 
         set((state) => {
           state.pbxInstances.push(instance);
@@ -95,6 +83,9 @@ export const useAppSettingsStore = createPersistStore<AppSettingsStoreState>(
           }
 
           Object.assign(target, patch);
+          target.port = getPbxPort(target.port, target.transport);
+          Object.assign(target, getPbxSecuritySettings(target.transport, target));
+          Object.assign(target, getPbxNatSettings(target));
         });
       },
       removePbxInstance: (id) => {
@@ -133,7 +124,7 @@ export const useAppSettingsStore = createPersistStore<AppSettingsStoreState>(
                 {
                   name: state.name ?? 'SIP 1',
                   host: state.pbxHost ?? '',
-                  port: state.pbxPort ?? '5060',
+                  port: state.pbxPort,
                   transport: state.transport ?? 'UDP',
                   registerInterval: state.registerInterval ?? '300',
                 },

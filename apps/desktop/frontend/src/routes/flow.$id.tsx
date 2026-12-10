@@ -45,8 +45,10 @@ export function FlowScenarioPendingShell() {
 }
 
 export const Route = createFileRoute('/flow/$id')({
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (search: Record<string, unknown>): { name?: string; testRun?: number } => ({
     name: typeof search.name === 'string' ? search.name : undefined,
+    ...(typeof search.testRun === 'number' && Number.isSafeInteger(search.testRun) && search.testRun > 0 && search.testRun < Number.MAX_SAFE_INTEGER
+      ? { testRun: search.testRun } : {}),
   }),
   component: FlowScenarioPage,
   pendingComponent: FlowScenarioPendingShell,

@@ -7,7 +7,6 @@ import { ScenarioTree } from '@/features/scenario/components/scenario-tree';
 import { useI18n } from '@/lib/i18n/provider';
 import { FLOW_WORKSPACE_SIDEBAR_WIDTH } from '@/layouts/flow-workspace-layout';
 import { useWorkspacePanelActions } from '@/layouts/store/workspace-panel-store';
-import { HOME_NOTICE_ACCENT_CLASSES } from './flow.index';
 
 export function FlowNoticesPage() {
   const { resetForFlowRoot } = useWorkspacePanelActions();
@@ -58,7 +57,7 @@ export function FlowNoticesPage() {
               <div className="divide-y divide-border">
                 {copy.noticeItems.map((item, index) => (
                   <article key={item.title} className="flex gap-4 py-5">
-                    <div className={`mt-1 h-12 w-1 rounded-full ${index === 0 ? HOME_NOTICE_ACCENT_CLASSES[index] : 'bg-border'}`} />
+                    <div className={`mt-1 h-12 w-1 rounded-full ${index === 0 ? 'bg-primary' : 'bg-border'}`} />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge variant="secondary" className="h-6 rounded-md px-2 text-[11px]">

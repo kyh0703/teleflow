@@ -11,6 +11,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { showConfirmModal } from '@/components/modal/confirm-modal';
 import { showTextInputModal } from '@/components/modal/text-input-modal';
+import { showCreateScenarioModal } from './create-scenario-modal';
+import { ScenarioTestSuiteDialog } from './scenario-test-suite-dialog';
 import { useScenarioApi, type ScenarioListItem } from '../hooks/use-scenario-api';
 import { usePersistFlowSession } from '../hooks/use-persist-flow-session';
 import { useEngineApi } from '@/features/execution/hooks/use-engine-api';
@@ -29,10 +31,12 @@ import { useCurrentFlowScenario } from '../hooks/use-current-flow-scenario';
 import { usePbxInstances, type PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
 import { validateScenario, type ValidationError } from '../builder/lib/validation';
 import { normalizeLocalEndpointNodes } from '../builder/lib/local-endpoint';
+import { getLinkedPbxProfileId, matchesPbxProfileSnapshot, snapshotPbxStartNode } from '../builder/lib/pbx-snapshot';
 import { isStartSourceNodeType } from '../builder/types/scenario';
 import { useWorkspacePanelActions, useWorkspaceLastOpenedScenarioId } from '@/layouts/store/workspace-panel-store';
 import { useI18n } from '@/lib/i18n/provider';
 import { toast } from 'sonner';
+import { CreateScenarioFromTemplate } from '../../../../bindings/teleflow/apps/desktop/app';
 
 type ScenarioSortMode =
   | 'name-asc'
@@ -44,31 +48,6 @@ type ScenarioSortMode =
 
 const DEFAULT_SCENARIO_SORT_MODE: ScenarioSortMode = 'updated-desc';
 
-function getStringValue(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
-}
-
-function isRegisterEnabled(data: Record<string, unknown>): boolean {
-  return data.register !== false;
-}
-
-function resolveEffectivePbxInstance(
-  data: Record<string, unknown>,
-  pbxInstances: PbxInstanceSettings[]
-): PbxInstanceSettings | null {
-  const selectedId = getStringValue(data.pbxInstanceId) || getStringValue(data.serverId);
-  const selectedInstance = selectedId
-    ? pbxInstances.find((instance) => instance.id === selectedId)
-    : undefined;
-
-  if (selectedInstance) {
-    return selectedInstance.host.trim() ? selectedInstance : null;
-  }
-
-  const configuredInstances = pbxInstances.filter((instance) => instance.host.trim());
-  return configuredInstances.length === 1 ? configuredInstances[0] : null;
-}
-
 function snapshotPbxForScenarioRun(
   flowData: string,
   pbxInstances: PbxInstanceSettings[]
@@ -76,43 +55,7 @@ function snapshotPbxForScenarioRun(
   const parsed = JSON.parse(flowData || '{}') as { nodes?: Node[]; edges?: Edge[] };
   const nodes = Array.isArray(parsed.nodes) ? normalizeLocalEndpointNodes(parsed.nodes) : [];
   const edges = Array.isArray(parsed.edges) ? parsed.edges : [];
-  const nodesWithPbxSnapshot = nodes.map((node) => {
-    if (!isStartSourceNodeType(node.type)) {
-      return node;
-    }
-
-    const nodeData = { ...node.data } as Record<string, unknown>;
-    const pbxInstance = resolveEffectivePbxInstance(nodeData, pbxInstances);
-    if (!pbxInstance) {
-      return node;
-    }
-
-    return {
-      ...node,
-      data: {
-        ...nodeData,
-        ...(isRegisterEnabled(nodeData)
-          ? nodeData.registerAuth
-            ? {}
-            : {
-                authId: undefined,
-                authPassword: undefined,
-              }
-          : {
-              registerAuth: undefined,
-              authId: undefined,
-              authPassword: undefined,
-            }),
-        pbxInstanceId: pbxInstance.id,
-        serverId: pbxInstance.id,
-        pbxHost: pbxInstance.host.trim(),
-        pbxPort: pbxInstance.port.trim(),
-        pbxTransport: pbxInstance.transport,
-        registerIntervalSeconds:
-          Number.parseInt(pbxInstance.registerInterval || '300', 10) || 300,
-      },
-    };
-  });
+  const nodesWithPbxSnapshot = nodes.map((node) => snapshotPbxStartNode(node, pbxInstances));
   const errors = validateScenario(nodesWithPbxSnapshot, edges, { pbxInstances });
 
   return {
@@ -121,7 +64,7 @@ function snapshotPbxForScenarioRun(
   };
 }
 
-export function ScenarioTree() {
+export function ScenarioTree({ onScenarioChanged }: { onScenarioChanged?: () => void }) {
   const api = useScenarioApi();
   const navigate = useNavigate();
   const persistFlowSession = usePersistFlowSession();
@@ -170,23 +113,15 @@ export function ScenarioTree() {
   };
 
   const handleNewScenario = async () => {
-    const name = await showTextInputModal({
-      title: copy.createModal.title,
-      description: copy.createModal.description,
-      placeholder: copy.createModal.placeholder,
-      confirmLabel: copy.createModal.confirmLabel,
-    });
-    if (!name) {
-      return;
-    }
-
     try {
-      const didPersist = await persistFlowSession();
-      if (!didPersist) {
+      const result = await showCreateScenarioModal(copy.createModal);
+      if (!result || !(await persistFlowSession())) {
         return;
       }
 
-      const newScenario = await api.createScenario(name);
+      const newScenario = result.kind === 'empty'
+        ? await api.createScenario(result.name)
+        : { id: await CreateScenarioFromTemplate(result), name: result.name };
       await loadScenarios();
       await navigateToScenario(newScenario);
     } catch (error) {
@@ -225,6 +160,7 @@ export function ScenarioTree() {
 
     try {
       await api.renameScenario(scenario.id, newName);
+      onScenarioChanged?.();
       await loadScenarios();
 
       if (currentScenarioId === scenario.id) {
@@ -254,6 +190,7 @@ export function ScenarioTree() {
 
     try {
       await api.deleteScenario(scenario.id);
+      onScenarioChanged?.();
       clearScenarioSession(scenario.id);
 
       if (currentScenarioId === scenario.id) {
@@ -321,6 +258,23 @@ export function ScenarioTree() {
     }
   };
 
+  async function verifySuiteEndpoints(selected: readonly Pick<ScenarioListItem, 'id' | 'name'>[]) {
+    for (const scenario of selected) {
+      const saved = await api.loadScenario(scenario.id);
+      const flow = JSON.parse(saved.flow_data) as { nodes?: Node[] };
+      for (const node of flow.nodes ?? []) {
+        if (!isStartSourceNodeType(node.type)) continue;
+        const data = node.data ?? {};
+        const profileId = getLinkedPbxProfileId(data);
+        if (!profileId) continue;
+        const profile = pbxInstances.find(({ id }) => id === profileId);
+        if (!profile || !matchesPbxProfileSnapshot(data, profile)) {
+          throw new Error(formatCopy(copy.suite.stalePbx, { name: scenario.name }));
+        }
+      }
+    }
+  }
+
   const sortedScenarios = sortScenarios(scenarios, sortMode);
   const scenarioSortOptions = getScenarioSortOptions(copy.sortOptions);
   const activeSortLabel = getScenarioSortLabel(sortMode, scenarioSortOptions);
@@ -328,7 +282,7 @@ export function ScenarioTree() {
   return (
     <div className="flex h-full flex-col bg-[#f5f5f7] dark:bg-[#1d1d1f]">
       <div className="border-b border-border bg-card/92 p-2.5 backdrop-blur-sm dark:bg-[#242426]/92">
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           <button
             type="button"
             onClick={handleNewScenario}
@@ -364,6 +318,14 @@ export function ScenarioTree() {
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
+          <ScenarioTestSuiteDialog
+            scenarios={sortedScenarios}
+            loading={loading}
+            engineRunning={executionStatus === 'running'}
+            persistFlowSession={persistFlowSession}
+            verifyStoredEndpoints={verifySuiteEndpoints}
+            onFinished={onScenarioChanged}
+          />
         </div>
       </div>
 

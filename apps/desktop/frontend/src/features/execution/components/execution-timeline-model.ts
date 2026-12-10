@@ -70,7 +70,7 @@ export function formatMessageLabel(detail?: SIPMessageDetail): string {
   return '';
 }
 
-function getEffectiveCallId(log: ActionLog): string | null {
+export function getEffectiveCallId(log: ActionLog): string | null {
   const callId = log.sipMessage?.callId || log.callId || '';
   const trimmed = callId.trim();
   return trimmed ? trimmed : null;
@@ -525,17 +525,11 @@ export function buildLegacyTimelineGroups(sipMessages: ActionLog[]): TimelineGro
   return result.sort((a, b) => b.latestTimestamp - a.latestTimestamp);
 }
 
-export function getRowColor(detail?: SIPMessageDetail, treatAsChallenge = false): { stroke: string; marker: string } {
-  if (treatAsChallenge) {
-    return { stroke: '#0071e3', marker: 'url(#arrowhead-blue)' };
+export function getRowColor(detail?: SIPMessageDetail, treatAsChallenge = false): { stroke: string; marker: 'blue' | 'red' } {
+  if (!treatAsChallenge && (detail?.responseCode ?? 0) >= 400) {
+    return { stroke: '#b42318', marker: 'red' };
   }
-
-  const isError = detail?.responseCode && detail.responseCode >= 400;
-  if (isError) {
-    return { stroke: '#b42318', marker: 'url(#arrowhead-red)' };
-  }
-
-  return { stroke: '#0071e3', marker: 'url(#arrowhead-blue)' };
+  return { stroke: '#0071e3', marker: 'blue' };
 }
 
 export function getStatusTone(status: string): string {

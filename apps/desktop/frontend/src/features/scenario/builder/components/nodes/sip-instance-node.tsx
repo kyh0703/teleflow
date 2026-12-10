@@ -7,7 +7,8 @@ import {
   useExecutionInstanceStates,
   useExecutionNodeStates,
 } from '@/features/execution/store/execution-store';
-import { usePbxInstances, type PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
+import { getPbxPort, getPbxProfileLabel } from '@/features/settings/pbx-profile';
+import { usePbxInstances } from '@/features/settings/store/app-settings-store';
 import type { SipInstanceNode } from '../../types/scenario';
 import { DEFAULT_CODECS } from '../../types/scenario';
 import { isTrunkNodeType, START_NODE_TITLE, TRUNK_NODE_TITLE } from '../../types/scenario';
@@ -15,18 +16,6 @@ import { useFlowEditorEdges, useFlowEditorNodes, useFlowEditorValidationErrors }
 import { getSipInstanceExecutionState } from '../../lib/execution-progress';
 import { resolveInstanceAssignments } from '../../lib/instance-assignment';
 import { NodeShell } from './node-shell';
-
-function getSipInstanceLabel(instance: PbxInstanceSettings) {
-  if (instance.name.trim()) {
-    return instance.name;
-  }
-
-  if (instance.host.trim()) {
-    return `${instance.host}:${instance.port || '5060'}`;
-  }
-
-  return 'Unnamed SIP';
-}
 
 function getRegisterRuntimeBadge(
   registerEnabled: boolean,
@@ -94,9 +83,9 @@ export function SipInstanceNode({ data, id, selected, type }: NodeProps<SipInsta
     () => resolveInstanceAssignments(nodes, edges).assignedInstanceIds,
     [nodes, edges]
   );
-  const sipLabel = selectedSipInstance ? getSipInstanceLabel(selectedSipInstance) : 'No SIP settings';
+  const sipLabel = selectedSipInstance ? getPbxProfileLabel(selectedSipInstance) : 'No SIP settings';
   const sipEndpoint = selectedSipInstance?.host
-    ? `${selectedSipInstance.host}:${selectedSipInstance.port || '5060'}`
+    ? `${selectedSipInstance.host}:${getPbxPort(selectedSipInstance.port, selectedSipInstance.transport)}`
     : null;
 
   return (

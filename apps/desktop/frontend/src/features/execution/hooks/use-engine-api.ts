@@ -1,5 +1,8 @@
 import {
   StartScenario,
+  RunScenarioTest,
+  ListScenarioTestRuns,
+  SaveScenarioTestReport,
   StopScenario,
   IsRunning,
 } from '../../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding';
@@ -37,6 +40,9 @@ export function useEngineApi() {
 
   return {
     startScenario,
+    runScenarioTest: RunScenarioTest,
+    listScenarioTestRuns: ListScenarioTestRuns,
+    saveScenarioTestReport: SaveScenarioTestReport,
     stopScenario,
     isRunning,
   };

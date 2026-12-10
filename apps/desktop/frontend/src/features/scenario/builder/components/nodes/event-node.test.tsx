@@ -186,7 +186,7 @@ describe('EventNode', () => {
     });
   });
 
-  it('keeps summary rendering for non-inline events', () => {
+  it('edits DTMF receive transport, expected digit, and timeout inline', () => {
     render(
       <EventNode
         {...({
@@ -197,6 +197,8 @@ describe('EventNode', () => {
             label: 'DTMF Received',
             event: 'DtmfReceived',
             expectedDigit: '5',
+            dtmfMode: 'inband',
+            timeout: 3200,
           },
         } as any)}
       />
@@ -205,7 +207,25 @@ describe('EventNode', () => {
     expect(screen.queryByLabelText('Timeout delay')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Incoming caller number')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Incoming delay')).not.toBeInTheDocument();
-    expect(screen.getByText('Expect 5')).toBeInTheDocument();
+    const transport = screen.getByLabelText('Receive DTMF transport');
+    expect(transport).toHaveValue('inband');
+    expect(screen.getByLabelText('DTMF expected digit')).toHaveValue('5');
+    expect(screen.getByLabelText('DTMF timeout')).toHaveValue(3200);
+    fireEvent.change(transport, { target: { value: 'sip-info' } });
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('evt-3', { dtmfMode: 'sip-info' });
+    fireEvent.change(screen.getByLabelText('DTMF expected digit'), { target: { value: 'Da' } });
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('evt-3', { expectedDigit: 'D' });
+  });
+
+  it('preserves one values placeholder while typing an expected digit', () => {
+    render(<EventNode {...({ id: 'evt-values', type: 'event', data: { label: 'DTMF Received', event: 'DtmfReceived' } } as Parameters<typeof EventNode>[0])} />);
+    const input = screen.getByLabelText('DTMF expected digit');
+    for (const value of ['{', '{{', '{{c', '{{choice', '{{choice}', '{{choice}}']) {
+      fireEvent.change(input, { target: { value } });
+      expect(state.updateNodeData).toHaveBeenLastCalledWith('evt-values', { expectedDigit: value });
+    }
+    fireEvent.change(input, { target: { value: '{{choice}}#' } });
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('evt-values', { expectedDigit: '{{choice}}' });
   });
 
   it('renders the Connected event label without inline controls', () => {

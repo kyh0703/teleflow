@@ -1,9 +1,11 @@
+import { cn } from '@/lib/utils';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   useExecutionCallMessages,
   useExecutionRegisterMessages,
   useExecutionSipMessages,
 } from '../store/execution-store';
+import type { ActionLog } from '../types/execution';
 import {
   buildCallGroups,
   buildLegacyTimelineGroups,
@@ -17,9 +19,26 @@ export function ExecutionTimeline() {
   const sipMessages = useExecutionSipMessages();
   const registerMessages = useExecutionRegisterMessages();
   const callMessages = useExecutionCallMessages();
+  return <SipTimeline callMessages={callMessages} registerMessages={registerMessages} sipMessages={sipMessages} />;
+}
+
+const emptyMessages: ActionLog[] = [];
+
+interface SipTimelineProps {
+  callMessages: ActionLog[];
+  registerMessages?: ActionLog[];
+  sipMessages?: ActionLog[];
+  query?: string;
+  compact?: boolean;
+  emptyMessage?: string;
+  noMatchingCalls?: string;
+}
+
+export function SipTimeline({ callMessages, registerMessages = emptyMessages, sipMessages = emptyMessages, query = '', compact = false,
+  emptyMessage = 'No SIP messages yet. Start the scenario to see the message sequence.', noMatchingCalls }: SipTimelineProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [isAtBottom, setIsAtBottom] = useState(true);
-  const [selectedCallId, setSelectedCallId] = useState<string | null>(null);
+  const [selectedCallId, setSelectedCallId] = useState<string | null>(() => query.trim() || null);
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
   const useSeparatedStreams = registerMessages.length > 0 || callMessages.length > 0 || sipMessages.length === 0;
   const legacyTimelineGroups = useMemo(
@@ -40,9 +59,13 @@ export function ExecutionTimeline() {
         : legacyTimelineGroups.filter((group) => group.kind !== 'register'),
     [callMessages, legacyTimelineGroups, useSeparatedStreams]
   );
+  const visibleCallGroups = useMemo(() => {
+    const filter = query.trim();
+    return filter ? callGroups.filter((group) => group.id.includes(filter)) : callGroups;
+  }, [callGroups, query]);
   const timelineGroups = useMemo(
-    () => [...registerGroups, ...callGroups].sort((a, b) => b.latestTimestamp - a.latestTimestamp),
-    [callGroups, registerGroups]
+    () => [...registerGroups, ...visibleCallGroups].sort((a, b) => b.latestTimestamp - a.latestTimestamp),
+    [visibleCallGroups, registerGroups]
   );
 
   useEffect(() => {
@@ -55,9 +78,9 @@ export function ExecutionTimeline() {
       if (current && timelineGroups.some((group) => group.id === current)) {
         return current;
       }
-      return callGroups[0]?.id || timelineGroups[0].id;
+      return visibleCallGroups[0]?.id || timelineGroups[0].id;
     });
-  }, [callGroups, timelineGroups]);
+  }, [visibleCallGroups, timelineGroups]);
 
   const selectedGroup = timelineGroups.find((group) => group.id === selectedCallId) || timelineGroups[0] || null;
   const selectedRawRow = useMemo(
@@ -89,7 +112,7 @@ export function ExecutionTimeline() {
   if (!timelineGroups.length) {
     return (
       <div className="flex h-full min-h-[120px] items-center justify-center p-4 text-center text-sm text-muted-foreground">
-        No SIP messages yet. Start the scenario to see the message sequence.
+        {query.trim() && callGroups.length ? noMatchingCalls : emptyMessage}
       </div>
     );
   }
@@ -99,24 +122,25 @@ export function ExecutionTimeline() {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between border-b border-border bg-[#f5f5f7] px-3 py-1 dark:bg-[#1d1d1f]">
-        <span className="text-xs font-medium">Timeline</span>
-        <span className="text-xs text-muted-foreground">
-          {registerGroups.length > 0
-            ? `${registerGroups.length} register · ${callGroups.length} calls`
-            : `${callGroups.length} calls`}
-        </span>
-      </div>
-      <div className="min-h-0 flex flex-1">
+    <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', compact && '@container/trace')}>
+      {!compact && (
+        <div className="flex items-center justify-between border-b border-border bg-[#f5f5f7] px-3 py-1 dark:bg-[#1d1d1f]">
+          <span className="text-xs font-medium">Timeline</span>
+          <span className="text-xs text-muted-foreground">
+            {registerGroups.length > 0 ? `${registerGroups.length} register · ${callGroups.length} calls` : `${callGroups.length} calls`}
+          </span>
+        </div>
+      )}
+      <div className={cn('flex min-h-0 flex-1', compact && 'flex-col @min-[32rem]/trace:flex-row')}>
         <TimelineSidebar
           registerGroups={registerGroups}
-          callGroups={callGroups}
+          callGroups={visibleCallGroups}
           selectedGroupId={selectedGroup.id}
           onSelectGroup={setSelectedCallId}
+          compact={compact}
         />
 
-        <div className="min-h-0 flex flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <TimelineDetail
             group={selectedGroup}
             scrollContainerRef={scrollContainerRef}

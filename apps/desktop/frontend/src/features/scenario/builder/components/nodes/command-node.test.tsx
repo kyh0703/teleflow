@@ -142,14 +142,30 @@ describe('CommandNode', () => {
 
     expect(screen.getByLabelText('SendDTMF digits')).toHaveValue('12');
     expect(screen.getByLabelText('SendDTMF interval')).toHaveValue(120);
-    expect(screen.getByText('Valid: 0-9, *, #, A-D (max 20 digits)')).toBeInTheDocument();
+    expect(screen.getByText('Valid: 0-9, *, #, A-D or {{column}} (max 20 digits or placeholders)')).toBeInTheDocument();
     expect(screen.getByText('Delay between each digit (min: 50ms, default: 100ms)')).toBeInTheDocument();
+
+    const transport = screen.getByLabelText('SendDTMF transport');
+    expect(transport).toHaveValue('rtp');
+    fireEvent.change(transport, { target: { value: 'inband' } });
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('cmd-3', { dtmfMode: 'inband' });
 
     fireEvent.change(screen.getByLabelText('SendDTMF digits'), { target: { value: '9z#d' } });
     expect(state.updateNodeData).toHaveBeenLastCalledWith('cmd-3', { digits: '9#D' });
 
     fireEvent.change(screen.getByLabelText('SendDTMF interval'), { target: { value: '25' } });
     expect(state.updateNodeData).toHaveBeenLastCalledWith('cmd-3', { intervalMs: 50 });
+  });
+
+  it('preserves values placeholders while typing DTMF digits', () => {
+    render(<CommandNode {...({ id: 'cmd-values', type: 'command', data: { label: 'SendDTMF', command: 'SendDTMF' } } as Parameters<typeof CommandNode>[0])} />);
+    const input = screen.getByLabelText('SendDTMF digits');
+    for (const value of ['{', '{{', '{{p', '{{pi', '{{pin', '{{pin}', '{{pin}}', '{{pin}}#']) {
+      fireEvent.change(input, { target: { value } });
+      expect(state.updateNodeData).toHaveBeenLastCalledWith('cmd-values', { digits: value });
+    }
+    fireEvent.change(input, { target: { value: 'z{{pin}}#d!' } });
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('cmd-values', { digits: '{{pin}}#D' });
   });
 
   it('keeps summary rendering for non-inline commands', () => {

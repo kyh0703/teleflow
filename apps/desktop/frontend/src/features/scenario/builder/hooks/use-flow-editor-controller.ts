@@ -23,20 +23,18 @@ import { useUndoRedo, type FlowSnapshot } from '../hooks/use-undo-redo';
 import { stripStoredSipInstanceIds } from '../lib/instance-assignment';
 import { applyEventTimeoutDefaults } from '../lib/event-defaults';
 import { normalizeLocalEndpointNodes } from '../lib/local-endpoint';
+import { snapshotPbxStartNode } from '../lib/pbx-snapshot';
 import type { ValidationError } from '../lib/validation';
 import { getHelperLines } from '../lib/helper-line';
 import { buildFlowEdgeID } from '../lib/flow-ids';
 import { buildScenarioLoadErrorDetails } from '../lib/scenario-load-error';
 import type { BranchEdgeData } from '../types/scenario';
-import { isStartSourceNodeType, normalizeStartSourceNodeType } from '../types/scenario';
+import { normalizeStartSourceNodeType } from '../types/scenario';
 import {
   useScenarioActions,
   useScenarioIsDirty,
 } from '@/features/scenario/store/scenario-store';
-import {
-  usePbxInstances,
-  type PbxInstanceSettings,
-} from '@/features/settings/store/app-settings-store';
+import { usePbxInstances } from '@/features/settings/store/app-settings-store';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
 
 export interface FlowEditorActions {
@@ -139,35 +137,6 @@ function parseFlowJSON(json: string): FlowSnapshot {
   };
 }
 
-function getStringValue(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
-}
-
-function hasPbxSnapshot(data: Record<string, unknown>): boolean {
-  return getStringValue(data.pbxHost) !== '';
-}
-
-function isRegisterEnabled(data: Record<string, unknown>): boolean {
-  return data.register !== false;
-}
-
-function resolveEffectivePbxInstance(
-  data: Record<string, unknown>,
-  pbxInstances: PbxInstanceSettings[]
-): PbxInstanceSettings | null {
-  const selectedId = getStringValue(data.pbxInstanceId) || getStringValue(data.serverId);
-  const selectedInstance = selectedId
-    ? pbxInstances.find((instance) => instance.id === selectedId)
-    : undefined;
-
-  if (selectedInstance) {
-    return selectedInstance.host.trim() ? selectedInstance : null;
-  }
-
-  const configuredInstances = pbxInstances.filter((instance) => instance.host.trim());
-  return configuredInstances.length === 1 ? configuredInstances[0] : null;
-}
-
 export function useFlowEditorController(): FlowEditorContextValue {
   const {
     scenarioId: currentScenarioId,
@@ -252,63 +221,8 @@ export function useFlowEditorController(): FlowEditorContextValue {
   );
 
   const toFlowJSON = useCallback(() => {
-    const nodesWithPbxSnapshot = applyEventTimeoutDefaults(stripStoredSipInstanceIds(nodesRef.current)).map((node) => {
-      if (!isStartSourceNodeType(node.type)) {
-        return node;
-      }
-
-      const nodeData = { ...node.data } as Record<string, unknown>;
-      const pbxInstance = resolveEffectivePbxInstance(nodeData, pbxInstances);
-
-      if (!pbxInstance) {
-        if (!hasPbxSnapshot(nodeData)) {
-          delete nodeData.pbxHost;
-          delete nodeData.pbxPort;
-          delete nodeData.pbxTransport;
-          delete nodeData.pbxOutboundProxy;
-          delete nodeData.registerIntervalSeconds;
-        }
-        if (!isRegisterEnabled(nodeData)) {
-          delete nodeData.registerAuth;
-          delete nodeData.authId;
-          delete nodeData.authPassword;
-        } else if (!nodeData.registerAuth) {
-          delete nodeData.authId;
-          delete nodeData.authPassword;
-        }
-
-        return {
-          ...node,
-          data: nodeData,
-        };
-      }
-
-      return {
-        ...node,
-        data: {
-          ...nodeData,
-          ...(isRegisterEnabled(nodeData)
-            ? nodeData.registerAuth
-              ? {}
-              : {
-                  authId: undefined,
-                  authPassword: undefined,
-                }
-            : {
-                registerAuth: undefined,
-                authId: undefined,
-                authPassword: undefined,
-              }),
-          pbxInstanceId: pbxInstance.id,
-          serverId: pbxInstance.id,
-          pbxHost: pbxInstance.host.trim(),
-          pbxPort: pbxInstance.port.trim(),
-          pbxTransport: pbxInstance.transport,
-          registerIntervalSeconds:
-            Number.parseInt(pbxInstance.registerInterval || '300', 10) || 300,
-        },
-      };
-    });
+    const nodesWithPbxSnapshot = applyEventTimeoutDefaults(stripStoredSipInstanceIds(nodesRef.current))
+      .map((node) => snapshotPbxStartNode(node, pbxInstances));
 
     return JSON.stringify({
       nodes: stripNodeDragHandle(nodesWithPbxSnapshot),

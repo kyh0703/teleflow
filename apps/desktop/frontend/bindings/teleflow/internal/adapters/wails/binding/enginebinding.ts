@@ -10,6 +10,16 @@
 // @ts-ignore: Unused imports
 import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as sipcheck$0 from "../../../app/execution/sipcheck/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as testhistory$0 from "../../../app/execution/testhistory/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as testsuite$0 from "../../../app/execution/testsuite/models.js";
+
 /**
  * GetSupportedCommands returns backend-supported command names.
  */
@@ -42,11 +52,37 @@ export function IsRunning(): $CancellablePromise<boolean> {
     return $Call.ByID(1567203795);
 }
 
+export function ListScenarioTestRuns(scenarioID: string, before: number): $CancellablePromise<testhistory$0.Page> {
+    return $Call.ByID(3105575532, scenarioID, before).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
 /**
  * Ping returns "pong" for connectivity testing
  */
 export function Ping(): $CancellablePromise<string> {
     return $Call.ByID(1004903636);
+}
+
+export function RunScenarioTest(scenarioID: string, expectations: string[], gate: string, runID: string): $CancellablePromise<testhistory$0.Outcome> {
+    return $Call.ByID(4228883039, scenarioID, expectations, gate, runID).then(($result: any) => {
+        return $$createType2($result);
+    });
+}
+
+export function RunScenarioTestSuite(suiteID: string, items: testsuite$0.Item[]): $CancellablePromise<testsuite$0.Summary> {
+    return $Call.ByID(1451880033, suiteID, items).then(($result: any) => {
+        return $$createType3($result);
+    });
+}
+
+export function SaveScenarioTestReport(scenarioName: string, result: sipcheck$0.Result): $CancellablePromise<string> {
+    return $Call.ByID(671972545, scenarioName, result);
+}
+
+export function SaveSuiteComparisonReport(content: string): $CancellablePromise<string> {
+    return $Call.ByID(29301592, content);
 }
 
 /**
@@ -63,5 +99,12 @@ export function StopScenario(): $CancellablePromise<void> {
     return $Call.ByID(2241685542);
 }
 
+export function StopScenarioTestSuite(suiteID: string): $CancellablePromise<void> {
+    return $Call.ByID(2893816698, suiteID);
+}
+
 // Private type creation functions
 const $$createType0 = $Create.Array($Create.Any);
+const $$createType1 = testhistory$0.Page.createFrom;
+const $$createType2 = testhistory$0.Outcome.createFrom;
+const $$createType3 = testsuite$0.Summary.createFrom;

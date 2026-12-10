@@ -1,4 +1,5 @@
 import type { Node } from '@xyflow/react';
+import type { PbxNatSettings, PbxSecuritySettings } from '@/features/settings/pbx-profile';
 
 // Node categories constant
 export const NODE_CATEGORIES = {
@@ -121,8 +122,17 @@ export function isDefaultStartNodeLabel(label: string | undefined): boolean {
   );
 }
 
+interface PbxStartNodeData extends PbxSecuritySettings, PbxNatSettings {
+  pbxInstanceId?: string;
+  serverId?: string;
+  pbxHost?: string;
+  pbxPort?: string;
+  pbxTransport?: string;
+  registerIntervalSeconds?: number;
+}
+
 // Start Node (persisted as legacy `sipInstance`)
-export interface SipInstanceNodeData extends Record<string, unknown> {
+export interface SipInstanceNodeData extends Record<string, unknown>, PbxStartNodeData {
   label: string;
   dn?: string;
   ani?: string;
@@ -130,12 +140,6 @@ export interface SipInstanceNodeData extends Record<string, unknown> {
   registerAuth?: boolean;
   authId?: string;
   authPassword?: string;
-  pbxInstanceId?: string;
-  serverId?: string;
-  pbxHost?: string;
-  pbxPort?: string;
-  pbxTransport?: string;
-  registerIntervalSeconds?: number;
   useCustomLocalEndpoint?: boolean;
   localIp?: string;
   localPort?: string;
@@ -145,17 +149,12 @@ export interface SipInstanceNodeData extends Record<string, unknown> {
 
 export type SipInstanceNode = Node<SipInstanceNodeData, 'phone' | 'trunk' | 'sipInstance'>;
 
-export interface StartPoolNodeData extends Record<string, unknown> {
+export interface StartPoolNodeData extends Record<string, unknown>, PbxStartNodeData {
   label: string;
   startDn?: string;
   endDn?: string;
+  ani?: string;
   register: boolean;
-  pbxInstanceId?: string;
-  serverId?: string;
-  pbxHost?: string;
-  pbxPort?: string;
-  pbxTransport?: string;
-  registerIntervalSeconds?: number;
   cps?: number | string;
   maxCall?: number | string;
   concurrencyCall?: number | string;
@@ -164,9 +163,14 @@ export interface StartPoolNodeData extends Record<string, unknown> {
   localPort?: string;
   color: string;
   codecs?: string[];
+  valuesCsv?: string;
+  valuesFileName?: string;
+  valuesEachRowOnce?: boolean;
 }
 
 export type StartPoolNode = Node<StartPoolNodeData, 'phonePool' | 'trunkPool' | 'startPool'>;
+
+export type DtmfMode = 'rtp' | 'inband' | 'sip-info';
 
 // Command Node
 export interface CommandNodeData extends Record<string, unknown> {
@@ -177,9 +181,11 @@ export interface CommandNodeData extends Record<string, unknown> {
   targetUri?: string; // for MakeCall
   timeout?: number; // milliseconds
   responseCode?: number; // for Reject: SIP failure response code to send for pending inbound dialogs
+  measureRtp?: boolean;
   filePath?: string; // for PlayAudio / Ringing: WAV or raw PCM file absolute path
   playbackMode?: (typeof PLAY_AUDIO_PLAYBACK_MODES)[number]; // for PlayAudio playback intent
   digits?: string; // for SendDTMF: DTMF digit string (e.g. "1234*#")
+  dtmfMode?: DtmfMode;
   intervalMs?: number; // for SendDTMF: interval between digits in milliseconds (default 100)
   targetUser?: string; // for BlindTransfer: target SIP user
   targetHost?: string; // for BlindTransfer: target SIP host:port
@@ -194,10 +200,16 @@ export interface EventNodeData extends Record<string, unknown> {
   label: string;
   event: (typeof EVENT_TYPES)[number];
   number?: string; // for Incoming: caller number to match when matchMode = caller_number
+  calledNumber?: string;
+  afterDtmfNodeId?: string;
+  afterSignalNodeId?: string;
+  minSignalDelayMs?: number;
   matchMode?: IncomingMatchMode; // for Incoming: any caller or specific caller number
   callId?: string;
   timeout?: number; // for Timeout event
+  measureRtp?: boolean;
   expectedDigit?: string; // for DtmfReceived: specific digit to wait for (empty = any digit)
+  dtmfMode?: DtmfMode;
 }
 
 export function normalizeIncomingMatchMode(matchMode: string | undefined, number: string | undefined): IncomingMatchMode {

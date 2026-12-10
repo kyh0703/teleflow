@@ -1,11 +1,15 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as WailsRuntime from '@wailsio/runtime';
+import type * as DesktopApp from '../../../../../bindings/teleflow/apps/desktop/app';
 
 import { Canvas } from './canvas';
+import { useExecutionStore } from '@/features/execution/store/execution-store';
 
 const state = {
   nodes: [] as any[],
   edges: [] as any[],
+  scenarioId: 'scenario-1',
   executionStatus: 'idle',
   activeExecutionScenarioId: null as string | null,
   nodeStates: {} as Record<string, { nodeId: string; status: string; startedAt?: number; completedAt?: number }>,
@@ -13,11 +17,24 @@ const state = {
   saveNow: vi.fn(),
   validateAndNotify: vi.fn(),
   startScenario: vi.fn(),
+  listBuiltInChecks: vi.fn(),
+  runScenarioTest: vi.fn(),
   stopScenario: vi.fn(),
   showExecutionTimeline: vi.fn(),
   resetExecution: vi.fn(),
   syncEngineRunningState: vi.fn(),
+  onEvent: vi.fn(),
 };
+
+vi.mock('@wailsio/runtime', async (importOriginal) => {
+  const runtime = await importOriginal<typeof WailsRuntime>();
+  return { ...runtime, Events: { ...runtime.Events, On: (...args: unknown[]) => state.onEvent(...args) } };
+});
+
+vi.mock('../../../../../bindings/teleflow/apps/desktop/app', async (importOriginal) => ({
+  ...await importOriginal<typeof DesktopApp>(),
+  ListBuiltInChecks: () => state.listBuiltInChecks(),
+}));
 
 vi.mock('@xyflow/react/dist/base.css', () => ({}));
 
@@ -140,7 +157,7 @@ vi.mock('./helper-lines', () => ({
 
 vi.mock('@/features/scenario/hooks/use-current-flow-scenario', () => ({
   useCurrentFlowScenario: () => ({
-    scenarioId: 'scenario-1',
+    scenarioId: state.scenarioId,
     scenarioName: 'Scenario 1',
     isFlowRoot: false,
     isFlowScenarioRoute: true,
@@ -179,7 +196,8 @@ vi.mock('../hooks/use-validation', () => ({
   }),
 }));
 
-vi.mock('@/features/execution/store/execution-store', () => ({
+vi.mock('@/features/execution/store/execution-store', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/features/execution/store/execution-store')>(),
   useExecutionActiveScenarioId: () => state.activeExecutionScenarioId,
   useExecutionNodeStates: () => state.nodeStates,
   useExecutionActions: () => ({
@@ -193,6 +211,7 @@ vi.mock('@/features/execution/store/execution-store', () => ({
 vi.mock('@/features/execution/hooks/use-engine-api', () => ({
   useEngineApi: () => ({
     startScenario: state.startScenario,
+    runScenarioTest: state.runScenarioTest,
     stopScenario: state.stopScenario,
   }),
 }));
@@ -250,8 +269,10 @@ vi.mock('@/lib/i18n/provider', async () => {
 describe('Canvas default interaction', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useExecutionStore.getState().actions.reset();
     state.nodes = [];
     state.edges = [];
+    state.scenarioId = 'scenario-1';
     state.executionStatus = 'idle';
     state.activeExecutionScenarioId = null;
     state.nodeStates = {};
@@ -262,6 +283,7 @@ describe('Canvas default interaction', () => {
     state.validateAndNotify.mockReturnValue(true);
     state.startScenario.mockReset();
     state.startScenario.mockResolvedValue(undefined);
+    state.listBuiltInChecks.mockReset().mockResolvedValue([]);
     state.stopScenario.mockReset();
     state.stopScenario.mockResolvedValue(undefined);
     state.showExecutionTimeline.mockReset();
@@ -366,6 +388,200 @@ describe('Canvas default interaction', () => {
       expect(state.resetExecution).toHaveBeenCalledWith({ clearInspection: false });
       expect(state.startScenario).toHaveBeenCalledWith('scenario-1');
     });
+  });
+
+  it('prefills a starter scenario’s SIP test rules without running the test', async () => {
+    state.scenarioId = 'builtin-check-prack';
+    state.listBuiltInChecks.mockResolvedValue([
+      { scenarioId: 'builtin-check-call-audio', expectations: ['INVITE=200'] },
+      { scenarioId: 'builtin-check-prack', expectations: ['PRACK RX INVITE=180 ON caller', 'PRACK TX INVITE=180 ON receiver'] },
+    ]);
+    render(<Canvas />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'SIP tests' }));
+
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Expected SIP responses' }))
+      .toHaveValue('PRACK RX INVITE=180 ON caller\nPRACK TX INVITE=180 ON receiver'));
+    expect(screen.getByRole('button', { name: 'Run test' })).toBeEnabled();
+    expect(state.runScenarioTest).not.toHaveBeenCalled();
+  });
+
+  it('runs checks on the saved scenario and opens the ladder for a retained failure', async () => {
+    state.nodes = [{ id: 'load', type: 'trunkPool', data: { label: 'Capacity pool', cps: 12, maxCall: 120, concurrencyCall: 8 } }];
+    state.edges = [{ id: 'load-link', source: 'load', target: 'call' }];
+    const rule = 'CALL TX INVITE -> RX INVITE=200 <= 500ms -> TX ACK';
+    state.runScenarioTest.mockImplementationOnce(async () => {
+      const { addActionLog } = useExecutionStore.getState().actions;
+      addActionLog({ timestamp: 10, instanceId: 'trunk', nodeId: 'call', level: 'info', source: 'sip', message: '', sipMessage: { callId: 'sequence-2', direction: 'received', messageType: 'response', method: 'INVITE', responseCode: 486, reasonPhrase: 'Busy Here' } });
+      addActionLog({ timestamp: 20, instanceId: 'trunk', nodeId: 'call', level: 'info', source: 'sip', message: '', sipMessage: { callId: 'sequence-20', direction: 'sent', messageType: 'request', method: 'OPTIONS' } });
+      return {
+        historyError: '',
+        result: {
+          passed: false,
+          execution: 'completed',
+          metrics: {
+            attempted: 1, answered: 0, asr: 0, p95: 62, responseSamples: 1,
+            rtp: { windows: 2, lossWindows: 1, jitterWindows: 1, mosWindows: 1, received: 99, lost: 1, lossPercent: 1, jitterMs: 3.25, mos: 4.31 },
+          },
+          gates: [{ metric: 'asr', operator: '>=', limit: 99, actual: 0, passed: false }],
+          checks: [{ method: 'INVITE', code: 200, observedCodes: [486], passed: false }],
+          evidence: { INVITE: [{ direction: 'received', code: 486, reason: 'Busy Here', callId: 'call-42' }] },
+          callChecks: [{
+            rule, passed: false, calls: 2, passedCalls: 0,
+            failures: [
+              { callId: 'sequence-2', instance: 'trunk', step: 'RX INVITE=200', limitMs: 500, reason: 'Expected response was not observed' },
+              { callId: 'discarded', instance: 'trunk', step: 'TX ACK', reason: 'Expected request was not observed' },
+            ],
+          }],
+        },
+      };
+    });
+    render(<Canvas />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'SIP tests' }));
+    expect(screen.getByText('Capacity pool')).toBeVisible();
+    expect(screen.getByText('12', { exact: true })).toBeVisible();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Expected SIP responses' }), { target: { value: `INVITE=200\nREGISTER=200\n${rule}` } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Metric thresholds (optional)' }), { target: { value: 'asr>=99' } });
+    const run = screen.getByRole('button', { name: 'Run test' });
+    await waitFor(() => expect(run).toBeEnabled());
+    fireEvent.click(run);
+
+    const results = screen.getByRole('button', { name: 'Test results' });
+    await waitFor(() => expect(results).toBeEnabled());
+    fireEvent.click(results);
+    await screen.findByText('486 Busy Here');
+    expect(screen.getByText('1.00%')).toBeVisible();
+    expect(screen.getByText('3.25 ms')).toBeVisible();
+    expect(screen.getByText('4.31')).toBeVisible();
+    expect(screen.getByText(/Eligible \/ attempted windows: Packet loss 1\/2/)).toBeVisible();
+    expect(screen.getByText('call-42')).toBeVisible();
+    expect(screen.getByText('Observed: 486', { exact: true })).toBeVisible();
+    expect(state.saveNow).toHaveBeenCalledWith({ force: true });
+    expect(screen.getByText('asr>=99', { exact: true })).toBeVisible();
+    expect(state.runScenarioTest).toHaveBeenCalledWith('scenario-1', ['INVITE=200', 'REGISTER=200', rule], 'asr>=99', expect.any(String));
+    expect(state.saveNow.mock.invocationCallOrder[0]).toBeLessThan(state.runScenarioTest.mock.invocationCallOrder[0]);
+    expect(state.startScenario).not.toHaveBeenCalled();
+    expect(state.showExecutionTimeline).not.toHaveBeenCalled();
+    expect(screen.getByText('discarded')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'discarded' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'sequence-2' }));
+    expect(screen.getByRole('searchbox', { name: 'Filter by Call-ID' })).toHaveValue('sequence-2');
+    expect(screen.getByRole('button', { name: '486 Busy Here raw SIP message' })).toBeVisible();
+  });
+
+  it('lists SIP and SDP problems with a unitless problems gate and opens the first offending call', async () => {
+    const raw = 'SIP/2.0 200 OK\r\nCall-ID: codec-1\r\n\r\nm=audio 5000 RTP/AVP 9\r\n';
+    state.runScenarioTest.mockImplementationOnce(async () => {
+      useExecutionStore.getState().actions.addActionLog({ timestamp: 10, instanceId: 'caller', nodeId: 'call', level: 'info', source: 'sip', message: '', sipMessage: { callId: 'codec-1', direction: 'received', messageType: 'response', method: 'INVITE', responseCode: 200, reasonPhrase: 'OK' } });
+      return {
+        historyError: '',
+        result: {
+          passed: false,
+          execution: 'completed',
+          metrics: {
+            attempted: 1, answered: 1, asr: 100, p95: 4, responseSamples: 1, sipMessages: 9, sipProblems: 2, protocolKindsDropped: 4,
+            rtp: { windows: 0, lossWindows: 0, jitterWindows: 0, mosWindows: 0, received: 0, lost: 0 },
+          },
+          gates: [{ metric: 'problems', operator: '<=', limit: 0, actual: 2, passed: false, reason: 'observed 2 does not meet <=0' }],
+          checks: [],
+          evidence: {},
+          protocolChecks: [{
+            direction: 'received', message: '200 (INVITE)', count: 2, callId: 'codec-1', instance: 'caller', raw, rewritten: true, example: 'audio',
+            problem: 'offer/answer: the answer has no media format in common with the offer',
+          }],
+        },
+      };
+    });
+    render(<Canvas />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'SIP tests' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Metric thresholds (optional)' }), { target: { value: 'problems<=0' } });
+    const run = screen.getByRole('button', { name: 'Run test' });
+    await waitFor(() => expect(run).toBeEnabled());
+    fireEvent.click(run);
+    const results = screen.getByRole('button', { name: 'Test results' });
+    await waitFor(() => expect(results).toBeEnabled());
+    fireEvent.click(results);
+
+    const section = await screen.findByRole('region', { name: 'SIP and SDP checks' });
+    expect(section).toHaveTextContent('2 problems (1 kind) in 9 messages');
+    expect(section).toHaveTextContent('Received 200 (INVITE)');
+    expect(section).toHaveTextContent('the answer has no media format in common with the offer');
+    expect(section).toHaveTextContent('4 more kinds not listed');
+    expect(section).toHaveTextContent('audio');
+    expect(section).toHaveTextContent('×2');
+    expect(screen.getByText('Observed: 2', { exact: true })).toBeVisible();
+    fireEvent.click(within(section).getByText('Show message (rewritten copy)'));
+    expect(within(section).getByText(/m=audio 5000 RTP\/AVP 9/)).toBeVisible();
+    fireEvent.click(within(section).getByRole('button', { name: 'codec-1' }));
+    expect(screen.getByRole('searchbox', { name: 'Filter by Call-ID' })).toHaveValue('codec-1');
+  });
+
+  it('reports no problems in the messages checked', async () => {
+    state.runScenarioTest.mockResolvedValueOnce({
+      historyError: '',
+      result: {
+        passed: true, execution: 'completed', gates: [], checks: [], evidence: {},
+        metrics: { attempted: 1, answered: 1, responseSamples: 1, sipMessages: 6, sipProblems: 0, rtp: { windows: 0, lossWindows: 0, jitterWindows: 0, mosWindows: 0, received: 0, lost: 0 } },
+      },
+    });
+    render(<Canvas />);
+    fireEvent.click(screen.getByRole('button', { name: 'SIP tests' }));
+    const run = screen.getByRole('button', { name: 'Run test' });
+    await waitFor(() => expect(run).toBeEnabled());
+    fireEvent.click(run);
+    const results = screen.getByRole('button', { name: 'Test results' });
+    await waitFor(() => expect(results).toBeEnabled());
+    fireEvent.click(results);
+    expect(await screen.findByRole('region', { name: 'SIP and SDP checks' })).toHaveTextContent('No SIP or SDP problems found in 6 checked messages.');
+  });
+
+  it('updates the live pool chart before the test returns and ignores other runs', async () => {
+    state.nodes = [{ id: 'pool', type: 'trunkPool', data: { label: 'QA pool', cps: 8, maxCall: 20, concurrencyCall: 6 } }];
+    state.edges = [{ id: 'link', source: 'pool', target: 'call' }];
+    const { promise, resolve: complete } = Promise.withResolvers<{ result: { passed: boolean; execution: string }; historyError: string }>();
+    state.runScenarioTest.mockReturnValueOnce(promise);
+    let receive: (event: unknown) => void = () => { throw new Error('no live data listener'); };
+    state.onEvent.mockImplementationOnce((_name, listener: typeof receive) => {
+      receive = listener;
+      return vi.fn();
+    });
+    render(<Canvas />);
+    fireEvent.click(screen.getByRole('button', { name: 'SIP tests' }));
+    const run = screen.getByRole('button', { name: 'Run test' });
+    await waitFor(() => expect(run).toBeEnabled());
+    fireEvent.click(run);
+    await waitFor(() => expect(state.runScenarioTest).toHaveBeenCalled());
+    const runId = state.runScenarioTest.mock.calls[0][3];
+    const sample = { poolId: 'pool', elapsedMs: 1000, cps: 5, targetCps: 8, active: 3, peakActive: 4, started: 5, failed: 1, final: false };
+    act(() => receive({ data: { runId: 'other', sample } }));
+    expect(screen.queryByText('Started 5')).not.toBeInTheDocument();
+    act(() => receive({ data: { runId, sample } }));
+    expect(screen.getByRole('img', { name: 'Measured CPS' })).toBeVisible();
+    expect(screen.getByText('Started 5')).toBeVisible();
+    act(() => {
+      const { addActionLog } = useExecutionStore.getState().actions;
+      addActionLog({ timestamp: 10, instanceId: 'trunk', nodeId: 'pool', level: 'info', source: 'sip', message: '', sipMessage: { callId: 'lab-first', direction: 'sent', messageType: 'request', method: 'INVITE' } });
+      addActionLog({ timestamp: 20, instanceId: 'trunk', nodeId: 'pool', level: 'info', source: 'sip', message: '', sipMessage: { callId: 'lab-first', direction: 'received', messageType: 'response', method: 'INVITE', responseCode: 486, reasonPhrase: 'Busy Here' } });
+      addActionLog({ timestamp: 30, instanceId: 'trunk', nodeId: 'pool', level: 'info', source: 'sip', message: '', sipMessage: { callId: 'lab-latest', direction: 'sent', messageType: 'request', method: 'OPTIONS' } });
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /lab-first/ }));
+    expect(screen.getByRole('button', { name: '486 Busy Here raw SIP message' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'OPTIONS raw SIP message' })).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Measured CPS' })).toBeVisible();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Filter by Call-ID' }), { target: { value: 'lab-latest' } });
+    expect(screen.getByRole('button', { name: 'OPTIONS raw SIP message' })).toBeVisible();
+    expect(screen.queryByText('lab-first')).not.toBeInTheDocument();
+    await act(async () => {
+      receive({ data: { runId, sample: { ...sample, elapsedMs: 2000, active: 0, started: 8, failed: 2, final: true } } });
+      complete({ result: { passed: true, execution: 'completed' }, historyError: '' });
+    });
+    expect(screen.getByText('Started 8')).toBeVisible();
+    expect(screen.getByText('Final samples')).toBeVisible();
+    act(() => useExecutionStore.getState().actions.reset());
+    expect(screen.getByRole('button', { name: 'OPTIONS raw SIP message' })).toBeVisible();
   });
 
   it('does not start execution when saving the current scenario fails', async () => {

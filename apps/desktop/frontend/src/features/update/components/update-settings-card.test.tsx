@@ -7,6 +7,7 @@ import {
   SaveManifestURL,
 } from '../../../../bindings/teleflow/internal/adapters/wails/binding/updatebinding';
 import type { State as UpdateState } from '../../../../bindings/teleflow/internal/app/update/models';
+import { Status } from '../../../../bindings/teleflow/internal/core/update/domain/models';
 
 const copy = {
   title: 'Updates',
@@ -28,7 +29,7 @@ const copy = {
 const baseState: UpdateState = {
   appVersion: '0.1.0',
   manifestUrl: '',
-  status: 'idle',
+  status: Status.StatusIdle,
   remoteVersion: '',
   updateAvailable: false,
   platformKey: 'linux-amd64',
@@ -80,7 +81,7 @@ describe('UpdateSettingsCard', () => {
     vi.mocked(CheckForUpdates).mockResolvedValue({
       ...baseState,
       manifestUrl: editedURL,
-      status: 'current',
+      status: Status.StatusCurrent,
     });
 
     render(<UpdateSettingsCard />);
@@ -105,7 +106,7 @@ describe('UpdateSettingsCard', () => {
     vi.mocked(CheckForUpdates).mockResolvedValue({
       ...baseState,
       manifestUrl: savedURL,
-      status: 'current',
+      status: Status.StatusCurrent,
     });
 
     render(<UpdateSettingsCard />);

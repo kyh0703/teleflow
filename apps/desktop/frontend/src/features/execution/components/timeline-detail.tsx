@@ -1,4 +1,4 @@
-import type { RefObject } from 'react';
+import { useId, type RefObject } from 'react';
 import {
   HEADER_HEIGHT,
   LANE_WIDTH,
@@ -27,6 +27,7 @@ export function TimelineDetail({
   onScroll,
   onSelectRow,
 }: TimelineDetailProps) {
+  const markerId = useId();
   const svgWidth = group.lanes.length * LANE_WIDTH + 2 * PADDING;
   const svgHeight = HEADER_HEIGHT + group.rows.length * MESSAGE_HEIGHT + PADDING;
 
@@ -39,16 +40,8 @@ export function TimelineDetail({
     >
       <svg width={svgWidth} height={svgHeight} className="bg-background">
         <defs>
-          <linearGradient id="timeline-flow-blue" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#0071e3" />
-            <stop offset="100%" stopColor="#0071e3" />
-          </linearGradient>
-          <linearGradient id="timeline-flow-red" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#b42318" />
-            <stop offset="100%" stopColor="#b42318" />
-          </linearGradient>
           <marker
-            id="arrowhead-blue"
+            id={`${markerId}-blue`}
             markerWidth="8"
             markerHeight="8"
             refX="7"
@@ -59,7 +52,7 @@ export function TimelineDetail({
             <polygon points="0 0, 8 2.5, 0 5" fill="#0071e3" />
           </marker>
           <marker
-            id="arrowhead-red"
+            id={`${markerId}-red`}
             markerWidth="8"
             markerHeight="8"
             refX="7"
@@ -161,6 +154,7 @@ export function TimelineDetail({
               }}
             >
               <title>Raw SIP message</title>
+              <rect x={0} y={y - MESSAGE_HEIGHT / 2} width={svgWidth} height={MESSAGE_HEIGHT} fill="transparent" />
               <text
                 x={TIMESTAMP_X}
                 y={y}
@@ -187,7 +181,7 @@ export function TimelineDetail({
                 strokeWidth={1.9}
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                markerEnd={marker}
+                markerEnd={`url(#${markerId}-${marker})`}
               />
 
               <text

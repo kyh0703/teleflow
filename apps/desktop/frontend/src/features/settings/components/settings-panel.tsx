@@ -13,6 +13,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useI18n } from '@/lib/i18n/provider';
+import { getPbxPort } from '../pbx-profile';
 import {
   useAppSettingsActions,
   usePbxInstances,
@@ -28,29 +29,13 @@ export function SettingsPanel() {
 
   const addModalCopy = useMemo(
     () => ({
-      title: copy.addModal.title,
-      nameLabel: copy.addModal.nameLabel,
-      addressLabel: copy.addModal.addressLabel,
-      portLabel: copy.addModal.portLabel,
-      transportLabel: copy.addModal.transportLabel,
-      registerIntervalLabel: copy.addModal.registerIntervalLabel,
+      ...copy.addModal,
       addressPlaceholder: copy.addressPlaceholder,
       addressValidationMessage: copy.addressValidationMessage,
-      cancelLabel: copy.addModal.cancelLabel,
-      confirmLabel: copy.addModal.confirmLabel,
+      security: copy.security,
+      nat: copy.nat,
     }),
-    [
-      copy.addModal.addressLabel,
-      copy.addModal.cancelLabel,
-      copy.addModal.confirmLabel,
-      copy.addModal.nameLabel,
-      copy.addModal.portLabel,
-      copy.addModal.registerIntervalLabel,
-      copy.addModal.title,
-      copy.addModal.transportLabel,
-      copy.addressPlaceholder,
-      copy.addressValidationMessage,
-    ]
+    [copy]
   );
 
   const editModalCopy = useMemo(
@@ -67,7 +52,7 @@ export function SettingsPanel() {
       defaultValue: {
         name: `SIP ${pbxInstances.length + 1}`,
         host: '',
-        port: '5060',
+        port: '',
         transport: 'UDP',
         registerInterval: '300',
       },
@@ -94,23 +79,17 @@ export function SettingsPanel() {
     toast.success(copy.removeSuccess);
   }, [copy.removeConfirm, copy.removeSuccess, copy.unnamedInstance, removePbxInstance]);
 
-  const handleEditInstance = useCallback(async (instance: PbxInstanceSettings) => {
+  const handleEditInstance = useCallback(async ({ id, ...defaultValue }: PbxInstanceSettings) => {
     const nextValue = await showPbxSettingsModal({
       copy: editModalCopy,
-      defaultValue: {
-        name: instance.name,
-        host: instance.host,
-        port: instance.port,
-        transport: instance.transport,
-        registerInterval: instance.registerInterval,
-      },
+      defaultValue,
     });
 
     if (!nextValue) {
       return;
     }
 
-    updatePbxInstance(instance.id, nextValue);
+    updatePbxInstance(id, nextValue);
   }, [editModalCopy, updatePbxInstance]);
 
   const columns = useMemo<ColumnDef<PbxInstanceSettings>[]>(
@@ -134,8 +113,10 @@ export function SettingsPanel() {
       {
         accessorKey: 'port',
         header: 'Port',
-        cell: ({ getValue }) => (
-          <span className="tabular-nums text-muted-foreground">{getValue<string>() || '-'}</span>
+        cell: ({ row }) => (
+          <span className="tabular-nums text-muted-foreground">
+            {getPbxPort(row.original.port, row.original.transport)}
+          </span>
         ),
       },
       {

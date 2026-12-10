@@ -6,7 +6,7 @@ import { isPhoneNodeType } from '../types/scenario';
 const NUMBER_COMMANDS = new Set(['MakeCall', 'BlindTransfer']);
 const REJECT_COMMAND_ALIASES = new Set(['Reject', 'Respond']);
 const INLINE_EDITOR_COMMANDS = new Set(['MakeCall', 'BlindTransfer', 'SendDTMF', 'Reject', 'Respond']);
-const INLINE_EDITOR_EVENTS = new Set(['Timeout', 'Incoming']);
+const INLINE_EDITOR_EVENTS = { Timeout: true, Incoming: true, DtmfReceived: true };
 const COMMANDS_WITHOUT_PROPERTIES_PANEL = new Set(['Ringing']);
 const RESPONSE_CODE_OPTIONS = [
   { code: 400, reasonPhrase: 'Bad Request' },
@@ -143,7 +143,7 @@ export function parseResponseCodeInput(value: string): number | undefined {
 }
 
 export function usesInlineEventEditor(event: string): boolean {
-  return INLINE_EDITOR_EVENTS.has(event);
+  return Object.hasOwn(INLINE_EDITOR_EVENTS, event);
 }
 
 export function commandHasPropertiesPanel(command: string): boolean {

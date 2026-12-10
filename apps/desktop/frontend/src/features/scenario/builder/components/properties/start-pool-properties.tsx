@@ -3,24 +3,14 @@ import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { usePbxInstances, type PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
+import { getPbxPort, getPbxProfileLabel } from '@/features/settings/pbx-profile';
+import { usePbxInstances } from '@/features/settings/store/app-settings-store';
 import { isTrunkPoolNodeType, START_POOL_TITLE, TRUNK_POOL_TITLE, type StartPoolNode } from '../../types/scenario';
+import { ValuesFileSection } from './values-file-section';
 
 interface StartPoolPropertiesProps {
   node: StartPoolNode;
   onUpdate: (data: Partial<StartPoolNode['data']>) => void;
-}
-
-function getSipInstanceLabel(instance: PbxInstanceSettings) {
-  if (instance.name.trim()) {
-    return instance.name;
-  }
-
-  if (instance.host.trim()) {
-    return `${instance.host}:${instance.port || '5060'}`;
-  }
-
-  return 'Unnamed SIP';
 }
 
 export function StartPoolProperties({ node, onUpdate }: StartPoolPropertiesProps) {
@@ -56,7 +46,12 @@ export function StartPoolProperties({ node, onUpdate }: StartPoolPropertiesProps
             />
           </div>
         </div>
-        ) : null}
+        ) : (
+          <div className="space-y-2">
+            <Label htmlFor="startPoolAni">Caller ANI</Label>
+            <Input id="startPoolAni" value={data.ani ?? ''} onChange={(event) => onUpdate({ ani: event.target.value })} />
+          </div>
+        )}
 
         {!isTrunkPool ? (
           <div className="flex items-center justify-between gap-4 rounded-lg border border-border px-3 py-2">
@@ -107,6 +102,10 @@ export function StartPoolProperties({ node, onUpdate }: StartPoolPropertiesProps
 
       <Separator />
 
+      <ValuesFileSection data={data} onUpdate={onUpdate} />
+
+      <Separator />
+
       <section className="space-y-3">
         <h4 className="text-base font-semibold text-foreground">Connection</h4>
         <div className="space-y-2">
@@ -127,12 +126,15 @@ export function StartPoolProperties({ node, onUpdate }: StartPoolPropertiesProps
               <SelectItem value="none">None</SelectItem>
               {sipInstances.map((instance) => (
                 <SelectItem key={instance.id} value={instance.id}>
-                  {getSipInstanceLabel(instance)}
+                  {getPbxProfileLabel(instance)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
+        {selectedPbxInstanceId === 'none' && data.pbxHost && (
+          <p className="text-xs text-muted-foreground">{data.pbxHost}:{getPbxPort(data.pbxPort, data.pbxTransport)} · {data.pbxTransport || 'UDP'}</p>
+        )}
 
         <div className="flex items-center justify-between gap-4 rounded-lg border border-border px-3 py-2">
           <Label htmlFor="startPoolLocalEndpoint">Custom local endpoint</Label>

@@ -18,6 +18,7 @@ import { usesInlineEventEditor } from '../../lib/command-number';
 import { formatEventLabel, normalizeEventName } from '../../lib/event-label';
 import { DEFAULT_INLINE_EVENT_TIMEOUT_MS } from '../../lib/event-defaults';
 import { NodeShell } from './node-shell';
+import { DtmfModeSelect, normalizeDtmfDigits } from './dtmf-mode-select';
 
 const EVENT_ICONS = {
   Incoming: Bell,
@@ -50,8 +51,6 @@ function getEventSummary(data: EventNodeType['data']): string | null {
   switch (eventName) {
     case 'Timeout':
       return data.timeout ? `Wait ${data.timeout}ms` : 'Waiting for timeout';
-    case 'DtmfReceived':
-      return data.expectedDigit ? `Expect ${data.expectedDigit}` : 'Expect any digit';
     case 'Incoming':
       return normalizeIncomingMatchMode(data.matchMode, data.number) === 'caller_number' && data.number
         ? `Wait for caller ${data.number}`
@@ -108,6 +107,14 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
           }}
           className="nodrag nopan border-border bg-card text-sm shadow-none dark:bg-[#2a2a2d]"
         />
+        <label className="nodrag nopan flex items-center gap-2 text-xs text-card-foreground">
+          <input
+            type="checkbox"
+            checked={data.measureRtp === true}
+            onChange={(event) => updateNodeData(id, { measureRtp: event.target.checked })}
+          />
+          Measure inbound RTP
+        </label>
       </div>
     ) : eventName === 'Incoming' ? (
       <div className="space-y-3">
@@ -143,6 +150,24 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
             />
           </div>
         ) : null}
+        <label className="grid gap-2">
+          <span className="text-[11px] font-medium uppercase text-muted-foreground">Called extension</span>
+          <Input
+            aria-label="Incoming called extension"
+            value={data.calledNumber ?? ''}
+            placeholder="Any extension"
+            onChange={(event) => updateNodeData(id, { calledNumber: event.target.value })}
+            className="nodrag nopan border-border bg-card text-sm dark:bg-[#2a2a2d]"
+          />
+        </label>
+        {data.afterDtmfNodeId && (
+          <p className="text-xs text-muted-foreground">Only accepts calls after the linked SendDTMF step starts.</p>
+        )}
+        {data.afterSignalNodeId && (
+          <p className="text-xs text-muted-foreground">
+            {data.minSignalDelayMs ? `Accepts backup calls after ${data.minSignalDelayMs / 1000}s of primary ringing.` : 'Accepts backup calls after the linked primary response.'}
+          </p>
+        )}
         <div className="space-y-2">
           <div className="text-[11px] font-medium uppercase text-muted-foreground">Timeout (ms)</div>
           <Input
@@ -158,6 +183,31 @@ export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
             className="nodrag nopan border-border bg-card text-sm shadow-none dark:bg-[#2a2a2d]"
           />
         </div>
+      </div>
+    ) : eventName === 'DtmfReceived' ? (
+      <div className="space-y-3">
+        <DtmfModeSelect label="Receive DTMF transport" value={data.dtmfMode} onChange={(dtmfMode) => updateNodeData(id, { dtmfMode })} />
+        <label className="grid gap-2">
+          <span className="text-[11px] font-medium uppercase text-muted-foreground">Expected digit</span>
+          <Input
+            aria-label="DTMF expected digit"
+            value={data.expectedDigit ?? ''}
+            placeholder="Any digit"
+            onChange={(event) => updateNodeData(id, { expectedDigit: normalizeDtmfDigits(event.target.value, 1) })}
+            className="nodrag nopan border-border bg-card text-sm dark:bg-[#2a2a2d]"
+          />
+        </label>
+        <label className="grid gap-2">
+          <span className="text-[11px] font-medium uppercase text-muted-foreground">Timeout (ms)</span>
+          <Input
+            aria-label="DTMF timeout"
+            type="number"
+            min={1}
+            value={timeoutValue}
+            onChange={(event) => updateNodeData(id, { timeout: normalizeTimeoutValue(event.target.value) })}
+            className="nodrag nopan border-border bg-card text-sm dark:bg-[#2a2a2d]"
+          />
+        </label>
       </div>
     ) : null;
   const body =

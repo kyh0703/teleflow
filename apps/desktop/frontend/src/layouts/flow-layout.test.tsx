@@ -1,4 +1,5 @@
-import { render } from '@testing-library/react'
+import { fireEvent, render } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FlowLayout } from './flow-layout'
 
@@ -96,5 +97,24 @@ describe('FlowLayout beforeunload guard', () => {
     expect(getByText('Execution Log')).toBeTruthy()
     expect(getByText('Log')).toBeTruthy()
     expect(getByText('Timeline')).toBeTruthy()
+  })
+
+  it('keeps workspace input when opening and closing the execution console', () => {
+    function Workspace() {
+      const [value, setValue] = useState('')
+      return <input aria-label="Draft" value={value} onChange={(event) => setValue(event.target.value)} />
+    }
+
+    const view = () => <FlowLayout><Workspace /></FlowLayout>
+    const { getByRole, getByText, queryByText, rerender } = render(view())
+    fireEvent.change(getByRole('textbox', { name: 'Draft' }), { target: { value: 'INVITE=486' } })
+    mocks.isConsoleOpen = true
+    rerender(view())
+    expect(getByText('Execution Log')).toBeVisible()
+    expect(getByRole('textbox', { name: 'Draft' })).toHaveValue('INVITE=486')
+    mocks.isConsoleOpen = false
+    rerender(view())
+    expect(queryByText('Execution Log')).not.toBeInTheDocument()
+    expect(getByRole('textbox', { name: 'Draft' })).toHaveValue('INVITE=486')
   })
 })

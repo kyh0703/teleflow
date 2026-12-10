@@ -35,11 +35,7 @@ export function FlowLayout({ children }: FlowLayoutProps) {
       <div className="flex h-full w-full bg-background text-foreground">
         <AppSidebar />
         <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
-          {isConsoleOpen ? (
-            <FlowConsolePanel>{children}</FlowConsolePanel>
-          ) : (
-            children
-          )}
+          <FlowConsolePanel open={isConsoleOpen}>{children}</FlowConsolePanel>
         </main>
       </div>
     </FlowEditorProvider>

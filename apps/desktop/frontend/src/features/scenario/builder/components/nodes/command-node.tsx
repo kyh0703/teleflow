@@ -19,6 +19,7 @@ import {
 } from '../../lib/command-number';
 import { useExecutionNodeState } from '@/features/execution/store/execution-store';
 import { NodeShell } from './node-shell';
+import { DtmfModeSelect, normalizeDtmfDigits } from './dtmf-mode-select';
 import { NumberCombobox } from '../properties/number-combobox';
 import { SelectWAVFile } from '../../../../../../bindings/teleflow/internal/adapters/wails/binding/mediabinding';
 
@@ -39,10 +40,6 @@ const COMMAND_ICONS = {
 
 function getPlayAudioPlaybackModeLabel(playbackMode?: CommandNodeType['data']['playbackMode']): string {
   return playbackMode === 'loop' ? 'Loop' : 'User input timeout';
-}
-
-function normalizeDtmfDigits(value: string): string {
-  return value.replace(/[^0-9*#A-Da-d]/g, '').toUpperCase();
 }
 
 function normalizeDtmfInterval(value: string): number {
@@ -193,6 +190,7 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
       />
     ) : data.command === 'SendDTMF' ? (
       <>
+        <DtmfModeSelect label="SendDTMF transport" value={data.dtmfMode} onChange={(dtmfMode) => updateNodeData(id, { dtmfMode })} />
         <div className="space-y-2">
           <div className="text-[11px] font-medium uppercase text-muted-foreground">Digits</div>
           <Input
@@ -200,10 +198,9 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
             value={data.digits ?? ''}
             onChange={(event) => updateNodeData(id, { digits: normalizeDtmfDigits(event.target.value) })}
             placeholder="1234*#"
-            maxLength={20}
             className="nodrag nopan border-border bg-card text-sm shadow-none dark:bg-[#2a2a2d]"
           />
-          <p className="text-xs text-muted-foreground">Valid: 0-9, *, #, A-D (max 20 digits)</p>
+          <p className="text-xs text-muted-foreground">Valid: 0-9, *, #, A-D or {'{{column}}'} (max 20 digits or placeholders)</p>
         </div>
         <div className="space-y-2">
           <div className="text-[11px] font-medium uppercase text-muted-foreground">Interval</div>

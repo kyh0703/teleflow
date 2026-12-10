@@ -94,6 +94,14 @@ export function PlayAudioProperties({ node, onUpdate }: CommandPropertySectionPr
           </p>
         </div>
       ) : null}
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={data.measureRtp === true}
+          onChange={(event) => onUpdate({ measureRtp: event.target.checked })}
+        />
+        Measure inbound RTP during playback
+      </label>
     </div>
   );
 }

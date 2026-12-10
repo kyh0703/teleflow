@@ -2,23 +2,12 @@ import type { NodeProps } from '@xyflow/react';
 import { Gauge } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { useExecutionActionLogs } from '@/features/execution/store/execution-store';
-import { usePbxInstances, type PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
+import { getPbxProfileLabel } from '@/features/settings/pbx-profile';
+import { usePbxInstances } from '@/features/settings/store/app-settings-store';
 import type { StartPoolNode as StartPoolNodeType } from '../../types/scenario';
 import { isTrunkPoolNodeType, START_POOL_TITLE, TRUNK_POOL_TITLE } from '../../types/scenario';
 import { useFlowEditorValidationErrors } from '../../store/flow-editor-context';
 import { NodeShell } from './node-shell';
-
-function getSipInstanceLabel(instance: PbxInstanceSettings) {
-  if (instance.name.trim()) {
-    return instance.name;
-  }
-
-  if (instance.host.trim()) {
-    return `${instance.host}:${instance.port || '5060'}`;
-  }
-
-  return 'Unnamed SIP';
-}
 
 const summaryBadgeClassName =
   'rounded-md border-primary/20 bg-primary/[0.08] px-1.5 py-0.5 text-[10px] text-[var(--accent-text)]';
@@ -34,7 +23,7 @@ export function StartPoolNode({ data, id, selected, type }: NodeProps<StartPoolN
   const selectedSipInstance = selectedPbxInstanceId
     ? sipInstances.find((instance) => instance.id === selectedPbxInstanceId)
     : null;
-  const sipLabel = selectedSipInstance ? getSipInstanceLabel(selectedSipInstance) : 'No SIP settings';
+  const sipLabel = selectedSipInstance ? getPbxProfileLabel(selectedSipInstance) : 'No SIP settings';
   const rangeLabel = data.startDn && data.endDn
       ? `${data.startDn}-${data.endDn}`
       : 'Not set';

@@ -10,9 +10,42 @@
 // @ts-ignore: Unused imports
 import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as testhistory$0 from "../../internal/app/execution/testhistory/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as templates$0 from "../../internal/app/scenario/templates/models.js";
+
+export function CreateScenarioFromTemplate(request: templates$0.Request): $CancellablePromise<string> {
+    return $Call.ByID(1467590993, request);
+}
+
 /**
  * Greet returns a greeting for the given name
  */
 export function Greet(name: string): $CancellablePromise<string> {
     return $Call.ByID(2659711170, name);
 }
+
+export function ListBuiltInChecks(): $CancellablePromise<templates$0.BuiltInCheck[]> {
+    return $Call.ByID(122190293).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+export function ListRecentTestRuns(): $CancellablePromise<testhistory$0.RecentRun[]> {
+    return $Call.ByID(3881110688).then(($result: any) => {
+        return $$createType3($result);
+    });
+}
+
+export function SetScenarioTestBaseline(scenarioID: string, runID: number): $CancellablePromise<void> {
+    return $Call.ByID(3423562710, scenarioID, runID);
+}
+
+// Private type creation functions
+const $$createType0 = templates$0.BuiltInCheck.createFrom;
+const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = testhistory$0.RecentRun.createFrom;
+const $$createType3 = $Create.Array($$createType2);

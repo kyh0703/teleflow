@@ -3,7 +3,8 @@ import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { usePbxInstances, type PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
+import { getPbxPort, getPbxProfileLabel } from '@/features/settings/pbx-profile';
+import { usePbxInstances } from '@/features/settings/store/app-settings-store';
 import { useI18n } from '@/lib/i18n/provider';
 import type { SipInstanceNode } from '../../types/scenario';
 import { DEFAULT_CODECS, isDefaultStartNodeLabel, isTrunkNodeType } from '../../types/scenario';
@@ -13,18 +14,6 @@ import { CodecListItem } from './codec-list-item';
 interface SipInstancePropertiesProps {
   node: SipInstanceNode;
   onUpdate: (data: Partial<SipInstanceNode['data']>) => void;
-}
-
-function getSipInstanceLabel(instance: PbxInstanceSettings) {
-  if (instance.name.trim()) {
-    return instance.name;
-  }
-
-  if (instance.host.trim()) {
-    return `${instance.host}:${instance.port || '5060'}`;
-  }
-
-  return 'Unnamed SIP';
 }
 
 export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesProps) {
@@ -211,15 +200,15 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
               <SelectItem value="none">None</SelectItem>
               {sipInstances.map((instance) => (
                 <SelectItem key={instance.id} value={instance.id}>
-                  {getSipInstanceLabel(instance)}
+                  {getPbxProfileLabel(instance)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
-          {sipInstances.length === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              {copy.noSipInstanceHint}
-            </p>
+          {selectedPbxInstanceId === 'none' && data.pbxHost ? (
+            <p className="text-xs text-muted-foreground">{data.pbxHost}:{getPbxPort(data.pbxPort, data.pbxTransport)} · {data.pbxTransport || 'UDP'}</p>
+          ) : sipInstances.length === 0 ? (
+            <p className="text-xs text-muted-foreground">{copy.noSipInstanceHint}</p>
           ) : null}
         </div>
       </section>

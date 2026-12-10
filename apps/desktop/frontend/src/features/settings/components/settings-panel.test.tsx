@@ -1,19 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { getTranslations } from '@/lib/i18n/messages'
+import type { PbxInstanceSettings } from '../store/app-settings-store'
 import { SettingsPanel } from './settings-panel'
 
 const mocks = vi.hoisted(() => ({
-  pbxInstances: [
-    {
-      id: 'pbx-1',
-      name: 'SIP 1',
-      host: '127.0.0.1',
-      port: '5060',
-      transport: 'UDP',
-      registerInterval: '300',
-    },
-  ],
+  pbxInstances: [] as PbxInstanceSettings[],
   addPbxInstance: vi.fn(),
   updatePbxInstance: vi.fn(),
   removePbxInstance: vi.fn(),
@@ -46,38 +39,7 @@ vi.mock('sonner', () => ({
 }))
 
 vi.mock('@/lib/i18n/provider', () => ({
-  useI18n: () => ({
-    messages: {
-      settingsSip: {
-        sectionTitle: 'PBX 설정',
-        addButton: '추가',
-        pendingTitle: 'SIP 설정을 불러오는 중...',
-        pendingDescription: 'SIP 설정 화면을 준비하고 있습니다.',
-        addressPlaceholder: '127.0.0.1',
-        addressValidationMessage: '유효한 IPv4 주소를 입력해 주세요.',
-        addSuccess: '새 SIP 인스턴스를 추가했습니다.',
-        addModal: {
-          title: 'PBX 설정 추가',
-          nameLabel: '이름',
-          addressLabel: '주소',
-          portLabel: '포트',
-          transportLabel: '전송',
-          registerIntervalLabel: 'Expires',
-          cancelLabel: '취소',
-          confirmLabel: '저장',
-        },
-        editModal: {
-          title: 'PBX 설정 수정',
-        },
-        removeConfirm: '"{name}" 인스턴스를 삭제할까요?',
-        unnamedInstance: '이름 없는 SIP',
-        removeSuccess: 'SIP 인스턴스를 삭제했습니다.',
-        emptyState: '아직 등록된 SIP 인스턴스가 없습니다. 우측 상단의 "추가" 버튼으로 시작하세요.',
-        deleteLabel: 'SIP 인스턴스 삭제',
-        deleteTitle: '삭제',
-      },
-    },
-  }),
+  useI18n: () => ({ messages: getTranslations('ko') }),
 }))
 
 describe('SettingsPanel delete confirmation', () => {
@@ -111,22 +73,11 @@ describe('SettingsPanel delete confirmation', () => {
 
     await waitFor(() => {
       expect(mocks.showPbxSettingsModal).toHaveBeenCalledWith({
-        copy: {
-          title: 'PBX 설정 추가',
-          nameLabel: '이름',
-          addressLabel: '주소',
-          portLabel: '포트',
-          transportLabel: '전송',
-          registerIntervalLabel: 'Expires',
-          addressPlaceholder: '127.0.0.1',
-          addressValidationMessage: '유효한 IPv4 주소를 입력해 주세요.',
-          cancelLabel: '취소',
-          confirmLabel: '저장',
-        },
+        copy: expect.objectContaining({ title: 'PBX 설정 추가' }),
         defaultValue: {
           name: 'SIP 2',
           host: '',
-          port: '5060',
+          port: '',
           transport: 'UDP',
           registerInterval: '300',
         },
@@ -143,6 +94,11 @@ describe('SettingsPanel delete confirmation', () => {
       port: '5070',
       transport: 'TCP',
       registerInterval: '600',
+      natBindIp: '127.0.0.1',
+      natSipIp: '192.0.2.10',
+      natSipPort: '5090',
+      natMediaIp: '192.0.2.11',
+      natSymmetricRtp: true,
     }
     mocks.showPbxSettingsModal.mockResolvedValue(modalValue)
 
@@ -191,8 +147,26 @@ describe('SettingsPanel delete confirmation', () => {
     expect(screen.queryByDisplayValue('127.0.0.1')).toBeNull()
   })
 
-  it('opens the PBX modal with row values on double click without immediately updating', async () => {
+  it('preloads the saved security and NAT settings when editing a PBX profile', async () => {
     mocks.showPbxSettingsModal.mockResolvedValue(null)
+    mocks.pbxInstances = [{
+      id: 'pbx-1',
+      name: 'SIP 1',
+      host: 'sip.example.test',
+      port: '5061',
+      transport: 'TLS',
+      registerInterval: '300',
+      tlsCertFile: '/certs/listener.pem',
+      tlsKeyFile: '/certs/listener.key',
+      tlsCaFile: '/certs/pbx-ca.pem',
+      tlsServerName: 'pbx.example.test',
+      srtp: true,
+      natBindIp: '127.0.0.1',
+      natSipIp: '192.0.2.10',
+      natSipPort: '5090',
+      natMediaIp: '192.0.2.11',
+      natSymmetricRtp: true,
+    }]
 
     render(<SettingsPanel />)
     const row = screen.getByText('SIP 1').closest('tr')
@@ -202,24 +176,26 @@ describe('SettingsPanel delete confirmation', () => {
 
     await waitFor(() => {
       expect(mocks.showPbxSettingsModal).toHaveBeenCalledWith({
-        copy: {
+        copy: expect.objectContaining({
           title: 'PBX 설정 수정',
-          nameLabel: '이름',
-          addressLabel: '주소',
-          portLabel: '포트',
-          transportLabel: '전송',
-          registerIntervalLabel: 'Expires',
-          addressPlaceholder: '127.0.0.1',
-          addressValidationMessage: '유효한 IPv4 주소를 입력해 주세요.',
-          cancelLabel: '취소',
-          confirmLabel: '저장',
-        },
+          nat: expect.objectContaining({ title: 'NAT 설정 (선택)' }),
+        }),
         defaultValue: {
           name: 'SIP 1',
-          host: '127.0.0.1',
-          port: '5060',
-          transport: 'UDP',
+          host: 'sip.example.test',
+          port: '5061',
+          transport: 'TLS',
           registerInterval: '300',
+          tlsCertFile: '/certs/listener.pem',
+          tlsKeyFile: '/certs/listener.key',
+          tlsCaFile: '/certs/pbx-ca.pem',
+          tlsServerName: 'pbx.example.test',
+          srtp: true,
+          natBindIp: '127.0.0.1',
+          natSipIp: '192.0.2.10',
+          natSipPort: '5090',
+          natMediaIp: '192.0.2.11',
+          natSymmetricRtp: true,
         },
       })
     })
@@ -270,6 +246,6 @@ describe('SettingsPanel delete confirmation', () => {
     render(<SettingsPanel />)
 
     expect(screen.getByText('999.999.0.1')).toBeTruthy()
-    expect(screen.queryByText('유효한 IPv4 주소를 입력해 주세요.')).toBeNull()
+    expect(screen.queryByText('유효한 IPv4 주소 또는 DNS 이름을 입력해 주세요.')).toBeNull()
   })
 })

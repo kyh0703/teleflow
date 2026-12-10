@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from 'next-themes';
+import { FlaskConical } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   ReactFlow,
@@ -15,6 +16,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/base.css';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
+import { Button } from '@/components/ui/button';
 import { useScenarioSaveStatus } from '@/features/scenario/store/scenario-store';
 import { useWorkspacePanelActions } from '@/layouts/store/workspace-panel-store';
 import {
@@ -30,6 +32,7 @@ import {
   useExecutionNodeStates,
   useExecutionStatus,
 } from '@/features/execution/store/execution-store';
+import { ScenarioTestWorkspace } from '@/features/execution/components/scenario-test-workspace';
 import { useEngineApi } from '@/features/execution/hooks/use-engine-api';
 import { useEngineRunningSync } from '@/features/execution/hooks/use-engine-running-sync';
 import { formatMessage } from '@/lib/i18n/messages';
@@ -43,12 +46,13 @@ import { nodeTypes } from './nodes';
 import { CanvasToolbar } from './canvas-toolbar';
 import { CanvasMinimap } from './canvas-minimap';
 import { HelperLines } from './helper-lines';
-import { INSTANCE_COLORS, DEFAULT_CODECS, START_POOL_TITLE, isStartSourceNodeType } from '../types/scenario';
+import { INSTANCE_COLORS, DEFAULT_CODECS, START_POOL_TITLE, isPoolNodeType, isStartSourceNodeType } from '../types/scenario';
 import type { EdgeAnimationMessage } from '@/features/execution/types/execution';
 import { formatEventLabel } from '../lib/event-label';
 import { createFlowNodeID } from '../lib/flow-ids';
 import { getIncomingProgressEdge } from '../lib/execution-progress';
 import { applyEventTimeoutDefault } from '../lib/event-defaults';
+import { getInstanceDisplayName } from '../lib/instance-key';
 
 export function Canvas() {
   const { screenToFlowPosition } = useReactFlow();
@@ -62,7 +66,23 @@ export function Canvas() {
 
   const nodes = useFlowEditorNodes();
   const edges = useFlowEditorEdges();
-  const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
+  const loadProfile = useMemo(() => {
+    const linkedSources = new Set(edges.map((edge) => edge.source));
+    return nodes.filter((node) => isPoolNodeType(node.type) && linkedSources.has(node.id)).map((node) => ({
+      id: node.id,
+      label: getInstanceDisplayName(node),
+      cps: String(node.data.cps ?? 1),
+      concurrent: String(node.data.concurrencyCall ?? 1),
+      total: String(node.data.maxCall ?? 1),
+    }));
+  }, [edges, nodes]);
+  const { scenarioId: currentScenarioId, scenarioName, testRunId } = useCurrentFlowScenario();
+  const [testScenarioId, setTestScenarioId] = useState(testRunId ? currentScenarioId : null);
+  const testTriggerRef = useRef<HTMLButtonElement>(null);
+  const testOpen = Boolean(currentScenarioId && testScenarioId === currentScenarioId);
+  useEffect(() => {
+    if (testRunId) setTestScenarioId(currentScenarioId);
+  }, [currentScenarioId, testRunId]);
   useEngineRunningSync(currentScenarioId);
   const saveStatus = useScenarioSaveStatus();
   const activeScenarioId = useExecutionActiveScenarioId();
@@ -82,7 +102,7 @@ export function Canvas() {
   const status = useExecutionStatus();
   const nodeStates = useExecutionNodeStates();
   const { syncEdgeAnimations, reset, syncEngineRunningState } = useExecutionActions();
-  const { startScenario, stopScenario } = useEngineApi();
+  const { startScenario, runScenarioTest, listScenarioTestRuns, saveScenarioTestReport, stopScenario } = useEngineApi();
   const incomingEdgesByTarget = useMemo(() => {
     const edgeMap = new Map<string, Edge[]>();
 
@@ -263,7 +283,7 @@ export function Canvas() {
     }
 
     try {
-      await saveNow();
+      await saveNow({ force: true });
       toast.success(copy.saveSuccess);
     } catch (error) {
       toast.error(formatMessage(copy.errors.saveFailed, { error: String(error) }));
@@ -276,6 +296,13 @@ export function Canvas() {
   const canRunCurrentScenario =
     Boolean(currentScenarioId) &&
     (isCurrentScenarioRunning || status !== 'running');
+
+  const prepareRun = async () => {
+    if (!validateAndNotify()) return false;
+    await saveNow({ force: true });
+    reset({ clearInspection: false });
+    return true;
+  };
 
   const handleRunToggle = async () => {
     if (isCurrentScenarioRunning) {
@@ -297,14 +324,10 @@ export function Canvas() {
     }
 
     try {
-      if (!validateAndNotify()) {
-        return;
+      if (await prepareRun()) {
+        showExecutionTimeline();
+        await startScenario(currentScenarioId);
       }
-
-      await saveNow({ force: true });
-      showExecutionTimeline();
-      reset({ clearInspection: false });
-      await startScenario(currentScenarioId);
     } catch (error) {
       toast.error(formatMessage(copy.errors.startFailed, { error: String(error) }));
     }
@@ -314,9 +337,33 @@ export function Canvas() {
     setSelectedNode(selectedNodes.length === 1 ? selectedNodes[0].id : null);
   };
 
-  return (
+  const testWorkspace = currentScenarioId && (
+    <ScenarioTestWorkspace
+      key={`${currentScenarioId}:${testRunId ?? ''}`}
+      open={testOpen}
+      scenarioId={currentScenarioId}
+      initialRunId={testRunId}
+      listRuns={listScenarioTestRuns}
+      scenarioName={scenarioName || currentScenarioId}
+      loadProfile={loadProfile}
+      engineRunning={status === 'running'}
+      canStop={isCurrentScenarioRunning}
+      onRun={async (expectations, gate, runId) => {
+        if (await prepareRun()) return runScenarioTest(currentScenarioId, expectations, gate, runId);
+      }}
+      onStop={stopScenario}
+      onExport={saveScenarioTestReport}
+      onBack={() => {
+        setTestScenarioId(null);
+        requestAnimationFrame(() => testTriggerRef.current?.focus());
+      }}
+    />
+  );
+
+  const canvas = (
     <div
       id="xyflow"
+      hidden={testOpen}
       ref={shortcutTargetRef}
       tabIndex={0}
       className="relative h-full bg-[#f5f5f7] outline-none dark:bg-black"
@@ -352,7 +399,7 @@ export function Canvas() {
         <CanvasMinimap resolvedTheme={resolvedTheme} />
       </ReactFlow>
       <div className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2">
-        <div className="pointer-events-auto">
+        <div className="pointer-events-auto flex items-center gap-1.5">
           <CanvasToolbar
             canSave={Boolean(currentScenarioId)}
             canRun={canRunCurrentScenario}
@@ -365,8 +412,15 @@ export function Canvas() {
             }}
             saveStatus={saveStatus}
           />
+          {currentScenarioId && (
+            <Button ref={testTriggerRef} onClick={() => setTestScenarioId(currentScenarioId)} variant="outline" size="sm" className="h-8 rounded-lg border-border bg-card shadow-sm">
+              <FlaskConical aria-hidden="true" /> {messages.scenarioTest.title}
+            </Button>
+          )}
         </div>
       </div>
     </div>
   );
+
+  return <>{canvas}{testWorkspace}</>;
 }
