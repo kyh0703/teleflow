@@ -91,6 +91,14 @@ func (row testRunRecord) decodeRun() (testhistory.Run, error) {
 	return run, nil
 }
 
+func (r *Repository) ListTestBaselineRunIDs(ctx context.Context) ([]int64, error) {
+	var ids []int64
+	if err := r.db.NewRaw(`SELECT run_id FROM scenario_test_baselines`).Scan(ctx, &ids); err != nil {
+		return nil, fmt.Errorf("list test baselines: %w", err)
+	}
+	return ids, nil
+}
+
 func (r *Repository) SetTestBaseline(ctx context.Context, scenarioID string, runID int64) error {
 	if runID == 0 {
 		if _, err := r.db.NewRaw(`DELETE FROM scenario_test_baselines WHERE scenario_id = ?`, scenarioID).Exec(ctx); err != nil {

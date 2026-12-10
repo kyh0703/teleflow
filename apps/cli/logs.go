@@ -16,6 +16,7 @@ import (
 	"time"
 
 	logsqlite "teleflow/internal/adapters/sqlite/runlog"
+	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
 	"teleflow/internal/app/runlog"
 )
 
@@ -144,7 +145,7 @@ func (c *cli) executeLogs(cfg commandConfig) int {
 		fmt.Fprintf(c.errOut, "run log database unavailable: %v\n", err)
 		return exitFailure
 	}
-	store, err := logsqlite.Open(path)
+	store, err := openLogStore(path, c.baselineDBPath(cfg))
 	if err != nil {
 		fmt.Fprintf(c.errOut, "run log database unavailable: %v\n", err)
 		return exitFailure
@@ -303,4 +304,39 @@ func writeEventLine(w io.Writer, e runlog.Event) error {
 func writeCallLine(w io.Writer, c runlog.Call) error {
 	_, err := fmt.Fprintf(w, "%s\t%s\t%d\t%s -> %s\t%s\t%s\t%d messages\t%d problems\t%s\n", lineEscaper.Replace(c.SIPCallID), c.Result, c.FinalCode, lineEscaper.Replace(c.FromUser), lineEscaper.Replace(c.ToUser), lineEscaper.Replace(instanceName(c.InstanceLabel, c.InstanceID)), logTime(c.FirstAt), c.Messages, c.Problems, lineEscaper.Replace(c.Reason))
 	return err
+}
+
+func (c *cli) baselineDBPath(cfg commandConfig) string {
+	if cfg.dbPath != "" {
+		return cfg.dbPath
+	}
+	if cfg.logDBPath != "" {
+		return ""
+	}
+	dbPath, err := c.defaultDBPath()
+	if err != nil {
+		return ""
+	}
+	return dbPath
+}
+
+func openLogStore(logPath, scenarioDBPath string) (*logsqlite.Store, error) {
+	if scenarioDBPath == "" {
+		return logsqlite.Open(logPath)
+	}
+	if _, err := os.Stat(scenarioDBPath); err != nil {
+		return logsqlite.Open(logPath)
+	}
+	repo, err := scenariosqlite.NewRepository(scenarioDBPath)
+	if err != nil {
+		return nil, err
+	}
+	baselines, err := repo.ListTestBaselineRunIDs(context.Background())
+	if closeErr := repo.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return nil, err
+	}
+	return logsqlite.Open(logPath, logsqlite.WithBaselines(baselines))
 }

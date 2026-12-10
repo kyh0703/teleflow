@@ -59,7 +59,7 @@ func TestV1DatabaseMigratesAndKeepsRunsAndEvents(t *testing.T) {
 	}
 	defer s.Close()
 	var version int
-	if err := s.db.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil || version != 2 {
+	if err := s.db.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil || version != len(migrations) {
 		t.Fatalf("schema: %d %v", version, err)
 	}
 	page, err := s.ListRuns(t.Context(), app.RunFilter{})

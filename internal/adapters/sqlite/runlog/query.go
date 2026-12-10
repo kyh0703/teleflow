@@ -168,7 +168,7 @@ func changed(res sql.Result, err error) error {
 	return err
 }
 func (s *Store) Retain(ctx context.Context, now time.Time, age time.Duration, maxBytes int64) error {
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM runs WHERE pinned=0 AND outcome!='running' AND started_at<? AND id NOT IN (SELECT id FROM runs WHERE failed=1 ORDER BY started_at DESC,id DESC LIMIT ?)`, now.Add(-age).UnixMilli(), keptFailedRuns); err != nil {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM runs WHERE pinned=0 AND baseline=0 AND outcome!='running' AND started_at<? AND id NOT IN (SELECT id FROM runs WHERE failed=1 ORDER BY started_at DESC,id DESC LIMIT ?)`, now.Add(-age).UnixMilli(), keptFailedRuns); err != nil {
 		return err
 	}
 	for {
@@ -179,7 +179,7 @@ func (s *Store) Retain(ctx context.Context, now time.Time, age time.Duration, ma
 		if used <= maxBytes {
 			break
 		}
-		res, err := s.db.ExecContext(ctx, `DELETE FROM runs WHERE id=(SELECT id FROM runs WHERE pinned=0 AND outcome!='running' ORDER BY started_at LIMIT 1)`)
+		res, err := s.db.ExecContext(ctx, `DELETE FROM runs WHERE id=(SELECT id FROM runs WHERE pinned=0 AND baseline=0 AND outcome!='running' ORDER BY started_at LIMIT 1)`)
 		if err != nil {
 			return err
 		}

@@ -189,16 +189,17 @@ func (c *cli) executeRun(dbPath string, cfg commandConfig) int {
 		scenarioName = scenario.Name
 	}
 	return runScenarioWithRunner(c.newRunner(repo), runOptions{
-		scenarioID:   cfg.scenarioID,
-		scenarioName: scenarioName,
-		logDBPath:    logPath,
-		jsonOutput:   cfg.jsonOutput,
-		timeout:      cfg.timeout,
-		timeoutSet:   cfg.timeoutSet,
-		test:         cfg.test,
-		out:          c.out,
-		errOut:       c.errOut,
-		signals:      sigCh,
+		scenarioID:     cfg.scenarioID,
+		scenarioName:   scenarioName,
+		logDBPath:      logPath,
+		baselineDBPath: c.baselineDBPath(cfg),
+		jsonOutput:     cfg.jsonOutput,
+		timeout:        cfg.timeout,
+		timeoutSet:     cfg.timeoutSet,
+		test:           cfg.test,
+		out:            c.out,
+		errOut:         c.errOut,
+		signals:        sigCh,
 	})
 }
 
@@ -375,16 +376,17 @@ func printUsage(w io.Writer) {
 }
 
 type runOptions struct {
-	scenarioID   string
-	scenarioName string
-	logDBPath    string
-	jsonOutput   bool
-	timeout      time.Duration
-	timeoutSet   bool
-	test         testOptions
-	out          io.Writer
-	errOut       io.Writer
-	signals      <-chan os.Signal
+	scenarioID     string
+	scenarioName   string
+	logDBPath      string
+	baselineDBPath string
+	jsonOutput     bool
+	timeout        time.Duration
+	timeoutSet     bool
+	test           testOptions
+	out            io.Writer
+	errOut         io.Writer
+	signals        <-chan os.Signal
 }
 
 type terminalEvent struct {
@@ -488,7 +490,7 @@ func runScenarioWithRunner(runner scenarioRunner, opts runOptions) int {
 	var logRun runlog.Run
 	if opts.logDBPath != "" {
 		var err error
-		logStore, err = logsqlite.Open(opts.logDBPath)
+		logStore, err = openLogStore(opts.logDBPath, opts.baselineDBPath)
 		if err != nil {
 			fmt.Fprintf(opts.errOut, "run log storage unavailable: %v\n", err)
 		} else {

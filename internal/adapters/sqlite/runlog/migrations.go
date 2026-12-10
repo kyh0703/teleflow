@@ -25,6 +25,9 @@ ALTER TABLE runs ADD COLUMN calls_built INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE runs ADD COLUMN failed INTEGER NOT NULL DEFAULT 0;
 UPDATE runs SET failed=1 WHERE outcome='failed' OR json_extract(CAST(verdict AS TEXT),'$.passed')=0;
 CREATE INDEX runs_failed ON runs(failed,started_at DESC);
+`, `
+ALTER TABLE runs ADD COLUMN baseline INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX runs_test_run ON runs(test_run_id);
 `}
 
 func migrate(db *sql.DB) error {

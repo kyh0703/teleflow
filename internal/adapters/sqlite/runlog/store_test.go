@@ -85,7 +85,7 @@ func TestReopenedLogRetainsLadderRawAndExport(t *testing.T) {
 		t.Fatalf("export: %v", files)
 	}
 	var version int
-	if err := s.db.QueryRow("SELECT version FROM schema_version").Scan(&version); err != nil || version != 2 {
+	if err := s.db.QueryRow("SELECT version FROM schema_version").Scan(&version); err != nil || version != len(migrations) {
 		t.Fatalf("schema: %d %v", version, err)
 	}
 }

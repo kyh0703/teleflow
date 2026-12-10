@@ -53,10 +53,25 @@ type Store struct {
 	encoder        rawEncoder
 }
 
-func Open(path string) (*Store, error) {
-	return open(path, nil)
+type Option func(*openOptions)
+
+type openOptions struct {
+	baselines    []int64
+	setBaselines bool
 }
-func open(path string, ticks <-chan time.Time) (*Store, error) {
+
+func WithBaselines(testRunIDs []int64) Option {
+	return func(o *openOptions) { o.baselines, o.setBaselines = testRunIDs, true }
+}
+
+func Open(path string, options ...Option) (*Store, error) {
+	return open(path, nil, options...)
+}
+func open(path string, ticks <-chan time.Time, options ...Option) (*Store, error) {
+	var opts openOptions
+	for _, option := range options {
+		option(&opts)
+	}
 	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path)}
 	q := u.Query()
 	q.Set("_busy_timeout", "250")
@@ -84,12 +99,48 @@ func open(path string, ticks <-chan time.Time) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{db: db, path: path, retention: retention, capacity: 65536, protectedLimit: 1000000, ticks: ticks, dropped: map[string]int64{}, protected: map[string]int64{}, wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{})}
+	if opts.setBaselines {
+		if err = s.markBaselines(context.Background(), opts.baselines); err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
 	if err = s.applyRetention(context.Background()); err != nil {
 		db.Close()
 		return nil, err
 	}
 	go s.writeLoop()
 	return s, nil
+}
+func (s *Store) SetBaselines(ctx context.Context, testRunIDs []int64) error {
+	if err := s.Flush(ctx); err != nil {
+		return err
+	}
+	return s.markBaselines(ctx, testRunIDs)
+}
+func (s *Store) markBaselines(ctx context.Context, testRunIDs []int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, `UPDATE runs SET baseline=0 WHERE baseline=1`); err != nil {
+		return fmt.Errorf("clear log baselines: %w", err)
+	}
+	stmt, err := tx.PrepareContext(ctx, `UPDATE runs SET baseline=1 WHERE test_run_id=?`)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	for _, id := range testRunIDs {
+		if id <= 0 {
+			continue
+		}
+		if _, err = stmt.ExecContext(ctx, id); err != nil {
+			return fmt.Errorf("mark log baseline: %w", err)
+		}
+	}
+	return tx.Commit()
 }
 func (s *Store) SetObserver(observer func(app.Run)) {
 	s.mu.Lock()

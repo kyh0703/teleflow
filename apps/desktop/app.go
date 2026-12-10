@@ -68,7 +68,9 @@ func NewApp() *App {
 	var logPort runlog.Store
 	if logPath, pathErr := config.LogDBPath(); pathErr != nil {
 		slog.Error("run log storage unavailable", "error", pathErr)
-	} else if store, openErr := logsqlite.Open(logPath); openErr != nil {
+	} else if baselines, listErr := repo.ListTestBaselineRunIDs(context.Background()); listErr != nil {
+		slog.Error("run log storage unavailable", "error", listErr)
+	} else if store, openErr := logsqlite.Open(logPath, logsqlite.WithBaselines(baselines)); openErr != nil {
 		slog.Error("run log storage unavailable", "error", openErr)
 	} else {
 		logStore, logPort = store, store
@@ -175,7 +177,20 @@ func (a *App) ListRecentTestRuns() ([]testhistory.RecentRun, error) {
 }
 
 func (a *App) SetScenarioTestBaseline(scenarioID string, runID int64) error {
-	return a.scenarioRepo.SetTestBaseline(a.ctx, scenarioID, runID)
+	if err := a.scenarioRepo.SetTestBaseline(a.ctx, scenarioID, runID); err != nil {
+		return err
+	}
+	if a.logStore == nil {
+		return nil
+	}
+	baselines, err := a.scenarioRepo.ListTestBaselineRunIDs(a.ctx)
+	if err == nil {
+		err = a.logStore.SetBaselines(a.ctx, baselines)
+	}
+	if err != nil {
+		return fmt.Errorf("baseline saved, but its run log is not protected from cleanup: %w", err)
+	}
+	return nil
 }
 
 // Greet returns a greeting for the given name
