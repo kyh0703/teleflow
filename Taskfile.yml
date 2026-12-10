@@ -8,6 +8,7 @@ vars:
   DESKTOP_FRONTEND_DIR: apps/desktop/frontend
   DESKTOP_CONFIG: apps/desktop/build/config.yml
   CLI_DIR: apps/cli
+  WAILS_CLI: go run github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
   VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
   APP_VERSION:
     sh: tr -d '[:space:]' < VERSION
@@ -46,7 +47,7 @@ tasks:
     deps:
       - version:check
     cmds:
-      - wails3 dev -config ./{{.DESKTOP_CONFIG}} -port {{.VITE_PORT}}
+      - '{{.WAILS_CLI}} dev -config ./{{.DESKTOP_CONFIG}} -port {{.VITE_PORT}}'
 
   dev:frontend:
     desc: Runs the frontend development server for Wails v3 dev mode.
@@ -82,7 +83,7 @@ tasks:
       - version:check
     cmds:
       - npm --prefix {{.DESKTOP_FRONTEND_DIR}} install
-      - wails3 generate bindings -clean=true -d {{.DESKTOP_FRONTEND_DIR}}/bindings -ts ./...
+      - '{{.WAILS_CLI}} generate bindings -clean=true -d {{.DESKTOP_FRONTEND_DIR}}/bindings -ts ./{{.DESKTOP_DIR}}'
       - npm --prefix {{.DESKTOP_FRONTEND_DIR}} run build
       - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.DESKTOP_APP_NAME}} ./{{.DESKTOP_DIR}}
 
@@ -93,7 +94,7 @@ tasks:
       - version:check
     cmds:
       - npm --prefix {{.DESKTOP_FRONTEND_DIR}} install
-      - wails3 generate bindings -clean=true -d {{.DESKTOP_FRONTEND_DIR}}/bindings -ts ./...
+      - '{{.WAILS_CLI}} generate bindings -clean=true -d {{.DESKTOP_FRONTEND_DIR}}/bindings -ts ./{{.DESKTOP_DIR}}'
       - npm --prefix {{.DESKTOP_FRONTEND_DIR}} run build
       - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.DESKTOP_APP_NAME}} ./{{.DESKTOP_DIR}}
 
@@ -104,7 +105,7 @@ tasks:
       - version:check
     cmds:
       - npm --prefix {{.DESKTOP_FRONTEND_DIR}} install
-      - wails3 generate bindings -clean=true -d {{.DESKTOP_FRONTEND_DIR}}/bindings -ts ./...
+      - '{{.WAILS_CLI}} generate bindings -clean=true -d {{.DESKTOP_FRONTEND_DIR}}/bindings -ts ./{{.DESKTOP_DIR}}'
       - npm --prefix {{.DESKTOP_FRONTEND_DIR}} run build
       - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.DESKTOP_APP_NAME}}.exe ./{{.DESKTOP_DIR}}
 
