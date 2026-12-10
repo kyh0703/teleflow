@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -62,6 +62,23 @@ describe('CommandNode', () => {
     state.validationErrors = [];
     state.executionNodeState = null;
     state.nodeShellProps = [];
+  });
+
+  it('edits the Answer trigger and its timeout inline', () => {
+    const props = { id: 'answer', type: 'command', selected: false, data: { label: 'Answer', command: 'Answer' } };
+    const { rerender } = render(<CommandNode {...(props as ComponentProps<typeof CommandNode>)} />);
+    expect(screen.getByLabelText('Answer when')).toHaveValue('');
+    expect(screen.queryByLabelText('Answer timeout (ms)')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Answer when'), { target: { value: 'notify-talk' } });
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('answer', { answerTrigger: 'notify-talk' });
+    rerender(<CommandNode {...({ ...props, data: { ...props.data, answerTrigger: 'notify-talk' } } as ComponentProps<typeof CommandNode>)} />);
+    expect(screen.getByLabelText('Answer timeout (ms)')).toHaveValue(10000);
+    fireEvent.change(screen.getByLabelText('Answer timeout (ms)'), { target: { value: '2500' } });
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('answer', { timeout: 2500 });
+    fireEvent.change(screen.getByLabelText('Answer when'), { target: { value: 'auto-answer-header' } });
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('answer', { answerTrigger: 'auto-answer-header' });
+    fireEvent.change(screen.getByLabelText('Answer when'), { target: { value: '' } });
+    expect(state.updateNodeData).toHaveBeenLastCalledWith('answer', { answerTrigger: '' });
   });
 
   it('renders an inline makecall input with normalized legacy value', () => {

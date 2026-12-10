@@ -180,6 +180,7 @@ export interface CommandNodeData extends Record<string, unknown> {
   number?: string; // for MakeCall / BlindTransfer: number-first target identifier
   targetUri?: string; // for MakeCall
   timeout?: number; // milliseconds
+  answerTrigger?: '' | 'notify-talk' | 'auto-answer-header';
   responseCode?: number; // for Reject: SIP failure response code to send for pending inbound dialogs
   measureRtp?: boolean;
   filePath?: string; // for PlayAudio / Ringing: WAV or raw PCM file absolute path

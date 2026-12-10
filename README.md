@@ -412,7 +412,7 @@ SIP 통화에서 능동적으로 수행하는 동작입니다.
 | Command | 설명 | 주요 속성 |
 |---------|------|----------|
 | **MakeCall** | 번호 기반 대상에게 SIP INVITE 전송 | `number`, `callId` |
-| **Answer** | 수신 통화 응답 (200 OK) | 문맥 기반 |
+| **Answer** | 수신 통화 응답 (200 OK) | `answerTrigger`, `timeout`, `callId` |
 | **Respond** | 수신 통화에 SIP response code 전송 | `responseCode`, `callId` |
 | **Release** | 현재 dialog 종료 | 문맥 기반 |
 | **Hold** | 특정 통화를 보류(sendonly) | 문맥 기반 |
@@ -426,10 +426,17 @@ SIP 통화에서 능동적으로 수행하는 동작입니다.
 - 여기서 `number`는 숫자형이 아니라 string field name이며, `4300`, `4300_1`처럼 `_`를 포함한 값도 허용합니다.
 - `Respond`는 pending inbound dialog에만 사용하며, provisional `100-199` 또는 non-2xx final `300-699` response code만 허용합니다.
 - `Answer`는 `200 OK` answer path 전용입니다. `Respond`로 `2xx`를 보내지는 않습니다.
-- `Answer`, `Release`, `Hold`, `Retrieve`는 별도 입력 필드가 없는 문맥 노드이며, `Assigned SIP Number`와 그래프 위치가 실행 의미를 결정합니다.
+- `Answer`, `Release`, `Hold`, `Retrieve`는 `Assigned SIP Number`와 그래프 위치로 대상 통화를 결정합니다. `Answer`의 응답 시점은 노드 안에서 선택합니다.
 - 내부 SIP Instance DN 추천과 외부 번호 직접 입력은 같은 `number` 문자열 하나로 저장되는 것으로 정의합니다.
 - 실행 시 `number`는 local DN 여부와 무관하게 source SIP Instance의 PBX 설정으로 outbound SIP URI를 구성합니다. PBX Host가 없으면 번호 기반 발신은 실패합니다.
 - old scenario의 `targetUri` / `targetUser` / `targetHost`는 실행 호환성 fallback으로만 유지됩니다.
+
+#### Answer 응답 시점
+
+**Answer when**의 기본값 **Immediately**는 기존처럼 바로 응답합니다. **On NOTIFY Event: talk (3PCC remote answer)**는 교환기가 원격 응답을 지시할 때까지 기다립니다. `180 Ringing`을 아직 보내지 않았다면 먼저 보내며, `Event: talk`는 대소문자와 매개변수를 무시합니다. Call-ID가 일치하는 통화를 우선하고, 대화 밖 NOTIFY는 해당 인스턴스에서 기다리는 통화가 하나일 때만 받습니다. 대상이 없거나 여러 통화라 모호하면 `481`로 거절합니다. 수신 NOTIFY와 `200 OK`, 180부터 응답까지 걸린 시간은 타임라인에서 확인할 수 있습니다.
+
+**When INVITE requests auto-answer**는 `Call-Info: <sip:pbx>;answer-after=N`(초), `Alert-Info`의 `auto-answer` 또는 `info=alert-autoanswer`, `Answer-Mode: Auto`를 확인합니다. 지정된 시간이 지나면 응답하고, 지연 숫자가 없는 자동 응답 표시는 즉시 응답합니다. 두 대기 모드는 **Timeout (ms)**(기본 10000ms)으로 제한합니다. 신호가 오지 않거나 통화가 취소된 경우, 자동 응답 헤더가 없거나 지연이 제한 시간을 넘는 경우에는 응답하지 않고 실패 분기로 진행합니다.
+
 
 ### 3. Event 노드 (노란색)
 

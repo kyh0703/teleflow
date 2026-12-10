@@ -39,6 +39,7 @@ type Diago struct {
 	cache             DialogCachePool
 	serverMiddleware  func(next sipgo.RequestHandler) sipgo.RequestHandler
 	beforeRequestSend requestSendObserver
+	notifyHandler     func(*sip.Request, sip.ServerTransaction, DialogSession) (bool, error)
 }
 
 // We can extend this WithClientOptions, WithServerOptions
@@ -192,6 +193,12 @@ func WithLogger(l *slog.Logger) DiagoOption {
 func WithServerRequestMiddleware(f func(next sipgo.RequestHandler) sipgo.RequestHandler) DiagoOption {
 	return func(dg *Diago) {
 		dg.serverMiddleware = f
+	}
+}
+
+func WithNotifyHandler(handler func(*sip.Request, sip.ServerTransaction, DialogSession) (bool, error)) DiagoOption {
+	return func(dg *Diago) {
+		dg.notifyHandler = handler
 	}
 }
 
@@ -459,6 +466,17 @@ func NewDiago(ua *sipgo.UserAgent, opts ...DiagoOption) *Diago {
 	dg.server.OnNotify(errHandler(func(req *sip.Request, tx sip.ServerTransaction) error {
 		// THIS should match now subscribtion instead dialog
 		sd, cd, err := dg.cache.MatchDialog(req)
+		if dg.notifyHandler != nil {
+			var dialog DialogSession
+			if sd != nil {
+				dialog = sd
+			} else if cd != nil {
+				dialog = cd
+			}
+			if handled, handlerErr := dg.notifyHandler(req, tx, dialog); handled || handlerErr != nil {
+				return handlerErr
+			}
+		}
 		if err != nil {
 			return handleNoDialog(req, tx, err)
 		}

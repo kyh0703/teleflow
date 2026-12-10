@@ -140,7 +140,7 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
   const details = [
     data.callId ? { label: 'Call ID', value: data.callId } : null,
     data.command === 'PlayAudio' ? { label: 'Mode', value: playAudioPlaybackModeLabel } : null,
-    data.timeout
+    data.timeout && data.command !== 'Answer'
       ? {
           label: data.command === 'PlayAudio' ? (data.playbackMode === 'loop' ? 'Loop For' : 'Input Timeout') : 'Timeout',
           value: `${data.timeout}ms`,
@@ -171,6 +171,39 @@ export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) 
           onChange={(event) => updateNodeData(id, normalizeCommandNumberUpdate(event.target.value))}
           className="nodrag nopan border-border bg-card text-sm shadow-none dark:bg-[#2a2a2d]"
         />
+      </div>
+    ) : data.command === 'Answer' ? (
+      <div className="space-y-2">
+        <label className="grid gap-2">
+          <span className="text-[11px] font-medium uppercase text-muted-foreground">Answer when</span>
+          <select
+            aria-label="Answer when"
+            value={data.answerTrigger ?? ''}
+            onChange={(event) => updateNodeData(id, { answerTrigger: event.target.value as CommandNodeType['data']['answerTrigger'] })}
+            className="nodrag nopan h-9 w-full rounded-md border border-border bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring dark:bg-[#2a2a2d]"
+          >
+            <option value="">Immediately</option>
+            <option value="notify-talk">On NOTIFY Event: talk (3PCC remote answer)</option>
+            <option value="auto-answer-header">When INVITE requests auto-answer</option>
+          </select>
+        </label>
+        {data.answerTrigger ? (
+          <label className="grid gap-2">
+            <span className="text-[11px] font-medium uppercase text-muted-foreground">Timeout (ms)</span>
+            <Input
+              aria-label="Answer timeout (ms)"
+              type="number"
+              min={1}
+              step={1}
+              value={data.timeout ?? 10000}
+              onChange={(event) => {
+                const timeout = Number(event.target.value);
+                if (Number.isInteger(timeout) && timeout > 0) updateNodeData(id, { timeout });
+              }}
+              className="nodrag nopan border-border bg-card text-sm shadow-none dark:bg-[#2a2a2d]"
+            />
+          </label>
+        ) : null}
       </div>
     ) : isReject ? (
       <NumberCombobox

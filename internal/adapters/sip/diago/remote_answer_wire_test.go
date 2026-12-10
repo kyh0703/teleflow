@@ -1,0 +1,190 @@
+package diago
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/emiago/diago"
+	"github.com/emiago/sipgo"
+	"github.com/emiago/sipgo/sip"
+)
+
+func TestRemoteAnswerOnWire(t *testing.T) {
+	for _, tc := range []struct {
+		name, trigger, header, value, event string
+		inDialog, answered                  bool
+		minimum                             time.Duration
+		timeout                             int
+	}{
+		{name: "out of dialog talk", trigger: "notify-talk", event: "TaLk;id=remote", answered: true},
+		{name: "early dialog talk", trigger: "notify-talk", event: "talk", inDialog: true, answered: true},
+		{name: "no notify", trigger: "notify-talk"},
+		{name: "hold does not answer", trigger: "notify-talk", event: "hold"},
+		{name: "header immediate", trigger: "auto-answer-header", header: "Call-Info", value: "<sip:pbx>;answer-after=0", answered: true},
+		{name: "header delayed", trigger: "auto-answer-header", header: "Call-Info", value: "<sip:pbx>;answer-after=1", answered: true, minimum: time.Second},
+		{name: "header delay equals timeout", trigger: "auto-answer-header", header: "Call-Info", value: "<sip:pbx>;answer-after=1", answered: true, minimum: time.Second, timeout: 1000},
+		{name: "header absent", trigger: "auto-answer-header"},
+		{name: "header exceeds timeout", trigger: "auto-answer-header", header: "Call-Info", value: "<sip:pbx>;answer-after=9"},
+		{name: "alert info", trigger: "auto-answer-header", header: "Alert-Info", value: "<http://pbx/auto-answer>", answered: true},
+		{name: "answer mode", trigger: "auto-answer-header", header: "Answer-Mode", value: "Auto", answered: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			requireUDPNetworking(t)
+			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+			defer cancel()
+			port := nextAvailableUDPPort(t)
+			eng, repo, events := newTestEngine(t, nextAvailableUDPPort(t))
+			timeout := 1400
+			if tc.timeout > 0 {
+				timeout = tc.timeout
+			}
+			nodes := []FlowNode{
+				{ID: "phone", Type: "sipInstance", Data: map[string]any{"dn": "200", "codecs": []string{"PCMU"}, "useCustomLocalEndpoint": true, "localIp": "127.0.0.1", "localPort": fmt.Sprint(port)}},
+				{ID: "incoming", Type: "event", Data: map[string]any{"event": "Incoming", "timeout": 2500}},
+				{ID: "ring", Type: "command", Data: map[string]any{"command": "Ringing"}},
+				{ID: "answer", Type: "command", Data: map[string]any{"command": "Answer", "answerTrigger": tc.trigger, "timeout": timeout}},
+				{ID: "pause", Type: "event", Data: map[string]any{"event": "Timeout", "timeout": 30}},
+				{ID: "release", Type: "command", Data: map[string]any{"command": "Release"}},
+				{ID: "failure", Type: "command", Data: map[string]any{"command": "Reject", "responseCode": 486}},
+			}
+			edges := []FlowEdge{{ID: "1", Source: "phone", Target: "incoming"}, {ID: "2", Source: "incoming", Target: "ring", SourceHandle: "success"}, {ID: "3", Source: "ring", Target: "answer", SourceHandle: "success"}, {ID: "4", Source: "answer", Target: "pause", SourceHandle: "success"}, {ID: "5", Source: "pause", Target: "release", SourceHandle: "success"}, {ID: "6", Source: "answer", Target: "failure", SourceHandle: "failure"}}
+			scn, err := repo.CreateScenario(ctx, "default", t.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = repo.SaveScenario(ctx, scn.ID, buildTestFlowData(t, nodes, edges)); err != nil {
+				t.Fatal(err)
+			}
+			if err = eng.StartScenario(scn.ID); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if eng.IsRunning() {
+					_ = eng.StopScenario()
+				}
+			})
+			ua := newSIPInfoTestUA(t)
+			peer := diago.NewDiago(ua, diago.WithTransport(diago.Transport{Transport: "udp", BindHost: "127.0.0.1"}))
+			target := sip.Uri{Scheme: "sip", User: "200", Host: "127.0.0.1", Port: port}
+			call, err := peer.NewDialog(target, diago.NewDialogOptions{Transport: "udp"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer call.Close()
+			var gotOK atomic.Bool
+			result := make(chan error, 1)
+			ringing := make(chan *sip.Response, 1)
+			started := time.Now()
+			opts := diago.InviteClientOptions{OnResponse: func(res *sip.Response) error {
+				if res.StatusCode == 180 {
+					select {
+					case ringing <- res:
+					default:
+					}
+				}
+				if res.StatusCode == 200 {
+					gotOK.Store(true)
+				}
+				return nil
+			}}
+			if tc.header != "" {
+				opts.Headers = []sip.Header{sip.NewHeader(tc.header, tc.value)}
+			}
+			go func() {
+				_, err := call.Invite(ctx, opts)
+				if err == nil {
+					err = call.Ack(ctx)
+				}
+				result <- err
+			}()
+			var provisional *sip.Response
+			select {
+			case provisional = <-ringing:
+			case <-ctx.Done():
+				t.Fatal("no 180", ctx.Err())
+			}
+			if tc.event != "" {
+				waitRemoteAnswerLog(t, events, "Waiting for NOTIFY Event: talk", time.Second)
+				if gotOK.Load() {
+					t.Fatal("INVITE answered before NOTIFY")
+				}
+				client, err := sipgo.NewClient(ua)
+				if err != nil {
+					t.Fatal(err)
+				}
+				req := sip.NewRequest(sip.NOTIFY, target)
+				req.AppendHeader(sip.NewHeader("Event", tc.event))
+				if tc.inDialog {
+					req.AppendHeader(sip.HeaderClone(call.InviteRequest.From()))
+					req.AppendHeader(sip.HeaderClone(provisional.To()))
+					req.AppendHeader(sip.HeaderClone(call.InviteRequest.CallID()))
+				}
+				response, err := client.Do(ctx, req, sipgo.ClientRequestBuild)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if strings.HasPrefix(strings.ToLower(tc.event), "talk") && response.StatusCode != 200 {
+					t.Fatalf("talk response = %d", response.StatusCode)
+				}
+			}
+			select {
+			case err = <-result:
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			elapsed := time.Since(started)
+			if gotOK.Load() != tc.answered {
+				t.Fatalf("INVITE answered = %t, want %t (err=%v)", gotOK.Load(), tc.answered, err)
+			}
+			if tc.answered && (err != nil || elapsed < tc.minimum) {
+				t.Fatalf("answer after %v: %v; minimum %v", elapsed, err, tc.minimum)
+			}
+			if !tc.answered && !waitForNodeState(t, events, "failure", NodeStateCompleted, time.Second) {
+				t.Fatal("Answer did not take failure branch")
+			}
+			if !waitForEvent(t, events, EventCompleted, time.Second) {
+				t.Fatal("scenario did not complete")
+			}
+			if tc.trigger == "notify-talk" && tc.answered {
+				waitRemoteAnswerLog(t, events, "Remote answer: NOTIFY Event: talk received", time.Second)
+				for _, status := range []int{0, 200} {
+					found := false
+					for _, event := range events.GetEventsByName(EventActionLog) {
+						detail, _ := event.Data["sipMessage"].(map[string]any)
+						code, _ := detail["responseCode"].(int)
+						if event.Data["source"] == "sip" && detail["method"] == "NOTIFY" && code == status {
+							found = true
+						}
+					}
+					if !found {
+						t.Fatalf("NOTIFY status %d missing from wire trace", status)
+					}
+				}
+			}
+		})
+	}
+}
+
+func waitRemoteAnswerLog(t *testing.T, events *TestEventEmitter, message string, timeout time.Duration) {
+	t.Helper()
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	ticker := time.NewTicker(5 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		for _, event := range events.GetEventsByName(EventActionLog) {
+			if strings.Contains(fmt.Sprint(event.Data["message"]), message) {
+				return
+			}
+		}
+		select {
+		case <-ticker.C:
+		case <-deadline.C:
+			t.Fatalf("missing log %q", message)
+		}
+	}
+}

@@ -5,7 +5,7 @@ import { isPhoneNodeType } from '../types/scenario';
 
 const NUMBER_COMMANDS = new Set(['MakeCall', 'BlindTransfer']);
 const REJECT_COMMAND_ALIASES = new Set(['Reject', 'Respond']);
-const INLINE_EDITOR_COMMANDS = new Set(['MakeCall', 'BlindTransfer', 'SendDTMF', 'Reject', 'Respond']);
+const INLINE_EDITOR_COMMANDS = new Set(['MakeCall', 'Answer', 'BlindTransfer', 'SendDTMF', 'Reject', 'Respond']);
 const INLINE_EDITOR_EVENTS = { Timeout: true, Incoming: true, DtmfReceived: true };
 const COMMANDS_WITHOUT_PROPERTIES_PANEL = new Set(['Ringing']);
 const RESPONSE_CODE_OPTIONS = [

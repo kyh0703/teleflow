@@ -560,10 +560,11 @@ func (ss *SessionStore) UnsubscribeSIPEventHandler(sipCallID string, listener ev
 
 // Executor는 시나리오 그래프의 노드를 실행한다
 type Executor struct {
-	engine        *Engine          // 이벤트 발행용 부모 참조
-	im            *InstanceManager // UA 조회용
-	signalStarted sync.Map
-	sessions      *SessionStore // 활성 세션 저장소
+	engine         *Engine          // 이벤트 발행용 부모 참조
+	im             *InstanceManager // UA 조회용
+	signalStarted  sync.Map
+	ringingStarted sync.Map
+	sessions       *SessionStore // 활성 세션 저장소
 }
 
 type answerReferDialog interface {
@@ -927,6 +928,17 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 	if !ok {
 		return fmt.Errorf("dialog for callID %s is %T, not DialogServerSession", callID, dialog)
 	}
+	if node.AnswerTrigger != "" {
+		answerCtx, cancel := context.WithCancel(ctx)
+		stop := context.AfterFunc(serverSession.Context(), cancel)
+		defer cancel()
+		defer stop()
+		ctx = answerCtx
+		if err := ex.waitForRemoteAnswer(ctx, instanceID, node, serverSession); err != nil {
+			ex.emitNodeActionLog(node, instanceID, err.Error(), "error")
+			return err
+		}
+	}
 
 	serverSession.OnReInviteAck(ex.remoteReInviteAckHandler(instanceID, node, serverSession))
 	instance, lookupErr := ex.im.GetInstance(instanceID)
@@ -938,7 +950,13 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 	}
 
 	if err := waitForAnswerResponseDelay(ctx); err != nil {
+		if node.AnswerTrigger != "" && serverSession.Context().Err() != nil {
+			return fmt.Errorf("Remote answer cancelled: %w", serverSession.Context().Err())
+		}
 		return err
+	}
+	if node.AnswerTrigger != "" && serverSession.Context().Err() != nil {
+		return fmt.Errorf("Remote answer cancelled: %w", serverSession.Context().Err())
 	}
 
 	hasRemoteOffer := serverSession.InviteRequest != nil && len(serverSession.InviteRequest.Body()) > 0
@@ -971,6 +989,12 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 		instance.bindSIPInfoMedia(serverSession, m)
 	}
 	ex.sessions.setDialogMedia(instanceID, callID, serverSession, m)
+	if node.AnswerTrigger != "" {
+		if started, ok := ex.ringingStarted.Load(serverSession); ok {
+			ex.emitNodeActionLog(node, instanceID,
+				fmt.Sprintf("Remote answer: answered %d ms after 180 Ringing", time.Since(started.(time.Time)).Milliseconds()), "info")
+		}
+	}
 
 	// 성공 로그 (SIP 메시지 상세 정보 포함)
 	ex.engine.emitSIPEvent(instanceID, eventhandler.SIPEventConnected, callID)
@@ -1039,6 +1063,7 @@ func (ex *Executor) executeRinging(ctx context.Context, instanceID string, node 
 		if err != nil {
 			return fmt.Errorf("Ringing failed: %w", err)
 		}
+		ex.trackRingingStarted(serverSession)
 
 		ex.emitNodeActionLog(
 			node,

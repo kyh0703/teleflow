@@ -39,6 +39,7 @@ type GraphNode struct {
 	InstanceID        string
 	CallID            string
 	Command           string
+	AnswerTrigger     string
 	Number            string
 	ResponseCode      int
 	TargetURI         string

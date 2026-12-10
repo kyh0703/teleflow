@@ -181,6 +181,7 @@ type ManagedInstance struct {
 	ringGroupSends *ringGroupSends
 	prackSends     *sipSendTrace
 	sessionSends   *sipSendTrace
+	remoteAnswer   remoteAnswerWaiters
 
 	sessionTimerSchedule func(time.Duration, func()) func()
 }
@@ -756,7 +757,10 @@ func (im *InstanceManager) StartServing(ctx context.Context) error {
 }
 
 func (inst *ManagedInstance) initDiago(logger *slog.Logger, options ...diago.DiagoOption) {
-	inst.UA = diago.NewDiago(inst.SIPUA, append(options, diago.WithServerRequestMiddleware(inst.sipMiddleware(logger)))...)
+	inst.UA = diago.NewDiago(inst.SIPUA, append(options,
+		diago.WithServerRequestMiddleware(inst.sipMiddleware(logger)),
+		diago.WithNotifyHandler(inst.handleRemoteAnswerNotify),
+	)...)
 }
 
 func (inst *ManagedInstance) sipMiddleware(logger *slog.Logger) func(sipgo.RequestHandler) sipgo.RequestHandler {

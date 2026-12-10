@@ -222,6 +222,15 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 				if gnode.Command != "" && !slices.Contains(supportedCommands, gnode.Command) {
 					return nil, fmt.Errorf("node %s uses unsupported command %s", node.ID, gnode.Command)
 				}
+				if gnode.Command == string(domain.SIPCommandAnswer) {
+					switch value := node.Data["answerTrigger"]; value {
+					case nil, "":
+					case "notify-talk", "auto-answer-header":
+						gnode.AnswerTrigger = value.(string)
+					default:
+						return nil, fmt.Errorf("node %s has invalid answerTrigger: expected empty, notify-talk, or auto-answer-header", node.ID)
+					}
+				}
 				gnode.Number = getStringField(node.Data, "number", "")
 				gnode.ResponseCode = int(getFloatField(node.Data, "responseCode", 0))
 				gnode.TargetURI = getStringField(node.Data, "targetUri", "")
