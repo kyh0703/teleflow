@@ -8,39 +8,28 @@ vi.mock('@/features/settings/components/settings-general-panel', () => ({
   SettingsGeneralPanel: () => <div>General panel content</div>,
 }));
 
-vi.mock('@/features/settings/components/settings-panel', () => ({
-  SettingsPanel: () => <div>PBX panel content</div>,
-}));
-
 vi.mock('@/lib/i18n/provider', async () => {
   const { getTranslations } = await vi.importActual<typeof import('@/lib/i18n/messages')>('@/lib/i18n/messages');
   return { useI18n: () => ({ messages: getTranslations('en') }) };
 });
 
 afterEach(() => {
-  useSettingsModal.setState({ open: false, section: 'general' });
+  useSettingsModal.setState({ open: false });
 });
 
 describe('SettingsModal', () => {
-  it('renders nothing until opened and switches between general and PBX sections', async () => {
+  it('renders nothing until opened', () => {
     render(<SettingsModal />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
 
-    useSettingsModal.getState().openSettings('general');
+  it('opens general settings and closes from the dialog close button', async () => {
+    useSettingsModal.getState().openSettings();
+    render(<SettingsModal />);
     const dialog = await screen.findByRole('dialog', { name: getTranslations('en').settingsModal.title });
     expect(dialog).toBeVisible();
     expect(screen.getByText('General panel content')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'General' })).toHaveAttribute('aria-current', 'page');
-
-    fireEvent.click(screen.getByRole('button', { name: 'PBX' }));
-    await waitFor(() => expect(screen.getByText('PBX panel content')).toBeVisible());
-    expect(screen.getByRole('button', { name: 'PBX' })).toHaveAttribute('aria-current', 'page');
-  });
-
-  it('opens directly on PBX and closes from the dialog close button', async () => {
-    useSettingsModal.getState().openSettings('pbx');
-    render(<SettingsModal />);
-    expect(await screen.findByText('PBX panel content')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'PBX' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());

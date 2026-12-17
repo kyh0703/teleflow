@@ -99,9 +99,7 @@ export const translations = {
     },
     settingsModal: {
       title: 'Settings',
-      description: 'Change app appearance, language, logs, license, PBX and updates.',
-      general: 'General',
-      pbx: 'PBX',
+      description: 'Change app appearance, language, logs, license and updates.',
     },
     settingsGeneral: {
       themeTitle: 'Default theme',
@@ -1004,9 +1002,7 @@ export const translations = {
     },
     settingsModal: {
       title: '설정',
-      description: '앱 테마, 언어, 로그, 라이선스, PBX와 업데이트를 변경합니다.',
-      general: '일반',
-      pbx: 'PBX',
+      description: '앱 테마, 언어, 로그, 라이선스와 업데이트를 변경합니다.',
     },
     settingsGeneral: {
       themeTitle: '기본 테마',
@@ -1890,8 +1886,6 @@ export const translations = {
   settingsModal: {
     title: string;
     description: string;
-    general: string;
-    pbx: string;
   };
   settingsGeneral: {
     themeTitle: string;

@@ -7,7 +7,6 @@ import type { PbxInstanceSettings } from '../store/app-settings-store'
 import { SettingsPanel } from './settings-panel'
 import { RunLogSettings } from './run-log-settings'
 import { useRunLogStore } from '@/features/logs/store/run-log-store'
-import { useSettingsModal } from '../store/settings-modal-store'
 
 const mocks = vi.hoisted(() => ({
   pbxInstances: [] as PbxInstanceSettings[],
@@ -82,7 +81,6 @@ describe('SettingsPanel delete confirmation', () => {
   })
 
   beforeEach(() => {
-    useSettingsModal.setState({ open: true, section: 'pbx' })
     mocks.getStorage.mockReset().mockResolvedValue({ bytes: 1048576, runs: 3, pinned: 1, retention: { days: 30, maxBytes: 2147483648, storeRaw: true } })
     mocks.setRetention.mockReset()
     mocks.clearAll.mockReset().mockResolvedValue(undefined)
@@ -319,7 +317,6 @@ describe('SettingsPanel delete confirmation', () => {
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({
       to: '/flow/$id', params: { id: 'registered-call' }, search: { name: 'Branch · 0100 → 200' },
     }))
-    expect(useSettingsModal.getState().open).toBe(false)
     expect(mocks.createCall).toHaveBeenCalledWith(expect.objectContaining({
       kind: 'pbx-outgoing', extension: '0100', authId: '0100', authPassword: 'test-secret',
       callDurationSeconds: 30, measureRtp: true, warnRtp: true,
@@ -471,17 +468,6 @@ describe('SettingsPanel delete confirmation', () => {
     expect(dialog.getByLabelText('내 번호 (DN)')).toHaveValue('100')
     expect(submit).toBeEnabled()
     expect(mocks.navigate).not.toHaveBeenCalled()
-    expect(useSettingsModal.getState().open).toBe(true)
-  })
-
-  it('keeps the settings modal open when call setup is cancelled', async () => {
-    render(<SettingsPanel />)
-    fireEvent.click(screen.getByRole('button', { name: '통화 설정: SIP 1' }))
-    const dialog = within(await screen.findByRole('dialog'))
-    fireEvent.click(dialog.getByRole('button', { name: '취소' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(mocks.navigate).not.toHaveBeenCalled()
-    expect(useSettingsModal.getState().open).toBe(true)
   })
 
   it('does not delete when the user cancels the confirm modal', async () => {

@@ -111,17 +111,18 @@ describe('AppSidebar', () => {
     },
   )
 
-  it('opens PBX and general settings in the modal without navigating away', async () => {
+  it('navigates to the PBX settings page and opens general settings in the modal', async () => {
     mocks.pathname = '/flow/scenario-1'
     render(<AppSidebar />)
 
     expect(screen.queryByRole('button', { name: 'SDP tools' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'PBX settings' }))
-    await waitFor(() => expect(useSettingsModal.getState()).toMatchObject({ open: true, section: 'pbx' }))
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: '/settings/sip' }))
+    expect(useSettingsModal.getState().open).toBe(false)
+
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
-    await waitFor(() => expect(useSettingsModal.getState()).toMatchObject({ open: true, section: 'general' }))
-    expect(mocks.navigate).not.toHaveBeenCalled()
-    useSettingsModal.setState({ open: false, section: 'general' })
+    await waitFor(() => expect(useSettingsModal.getState().open).toBe(true))
+    useSettingsModal.setState({ open: false })
   })
 
   it('uses Korean labels for icon-only navigation buttons when Korean locale is selected', () => {

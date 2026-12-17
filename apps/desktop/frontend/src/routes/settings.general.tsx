@@ -5,7 +5,7 @@ import { openSettings } from '@/features/settings/store/settings-modal-store';
 function SettingsGeneralRedirect() {
   const navigate = useNavigate();
   useEffect(() => {
-    openSettings('general');
+    openSettings();
     void navigate({ to: '/flow/dashboard', replace: true });
   }, [navigate]);
   return null;

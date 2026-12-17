@@ -36,7 +36,7 @@ const NavButton = forwardRef<HTMLButtonElement, NavButtonProps>(function NavButt
   </Tooltip>;
 });
 
-type Page = '/flow/dashboard' | '/flow' | '/flow/phone' | '/flow/monitor' | '/flow/soak' | '/flow/pcap';
+type Page = '/flow/dashboard' | '/flow/phone' | '/flow' | '/flow/monitor' | '/flow/soak' | '/flow/pcap' | '/settings/sip';
 
 export function AppSidebar() {
   const { messages, locale } = useI18n();
@@ -66,7 +66,6 @@ export function AppSidebar() {
   const deskLabel = locale === 'ko' ? '성능 시험' : 'Performance testing';
   const ko = locale === 'ko';
   const settingsOpen = useSettingsModal(state => state.open);
-  const settingsSection = useSettingsModal(state => state.section);
   const captions: Record<Page, string> = {
     '/flow/dashboard': ko ? '홈' : 'Home',
     '/flow/phone': ko ? '전화' : 'Phone',
@@ -74,6 +73,7 @@ export function AppSidebar() {
     '/flow/soak': ko ? '성능 시험' : 'Load',
     '/flow/monitor': ko ? '모니터' : 'Monitor',
     '/flow/pcap': 'PCAP',
+    '/settings/sip': 'PBX',
   };
 
   async function go(to: Page, reports = false) {
@@ -87,10 +87,10 @@ export function AppSidebar() {
     }
   }
 
-  async function openSettingsModal(section: 'general' | 'pbx') {
+  async function openSettingsModal() {
     if (!await persist()) return;
     try {
-      openSettings(section);
+      openSettings();
     } catch (error) {
       toast.error(copy.navigateFailed.replace('{error}', String(error)));
     }
@@ -137,12 +137,7 @@ export function AppSidebar() {
     </div>
     <nav aria-label={nav.navigation} className="-mx-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1 pt-1 pb-3">
       {page('/flow/dashboard', nav.dashboard, LayoutDashboard)}
-      <NavButton compact={collapsed} label={messages.flowHome.pbxSettings} caption="PBX"
-        aria-current={settingsOpen && settingsSection === 'pbx' ? 'page' : undefined}
-        onClick={() => void openSettingsModal('pbx')}>
-        <Network aria-hidden="true" className="size-4 shrink-0" />
-        {!collapsed && <span className="truncate">{messages.flowHome.pbxSettings}</span>}
-      </NavButton>
+      {page('/settings/sip', messages.flowHome.pbxSettings, Network, location.pathname === '/settings/sip')}
       {page('/flow/phone', incoming ? `${phoneLabel} · ${incoming.instanceId} ← ${incoming.peer}` : phoneLabel, incoming ? PhoneIncoming : Phone)}
       {page('/flow', messages.flowHome.scenarios, Workflow, (isFlowRoot && !results) || isFlowScenarioRoute)}
       {isFlowScenarioRoute ? <NavButton compact={collapsed} label={nav.editorList} caption={ko ? '목록' : 'List'} aria-expanded={leftPanel === 'scenario'} onClick={() => toggleLeftPanel('scenario')}>
@@ -165,8 +160,8 @@ export function AppSidebar() {
         <SquareTerminal className="size-4 shrink-0" aria-hidden="true" />{!collapsed && copy.console}
       </NavButton>}
       <NavButton compact={collapsed} label={copy.settings} caption={ko ? '설정' : 'Settings'}
-        aria-current={settingsOpen && settingsSection === 'general' ? 'page' : undefined}
-        onClick={() => void openSettingsModal('general')}>
+        aria-current={settingsOpen ? 'page' : undefined}
+        onClick={() => void openSettingsModal()}>
         <Settings aria-hidden="true" className="size-4 shrink-0" />
         {!collapsed && <span className="truncate">{copy.settings}</span>}
       </NavButton>
