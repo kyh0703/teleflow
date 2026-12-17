@@ -1,5 +1,5 @@
 import { Activity, CircleCheck, CircleDashed, CircleX, Info, LoaderCircle } from 'lucide-react';
-import { Link } from '@tanstack/react-router';
+import { SettingsLink } from './settings-link';
 import { useId } from 'react';
 import { Button } from '@/components/ui/button';
 import type { PBXProbeResult } from '../../../../bindings/teleflow/internal/adapters/sip/diago/models';
@@ -85,7 +85,7 @@ export function PbxConnection({ copy, check, name, disabled, onTest }: PbxConnec
         </div>
         {hint && <p className="text-muted-foreground">{hint}</p>}
         {check?.status === 'license' && name && (
-          <Link to="/settings/general" className="font-medium text-[var(--accent-text)] underline">{copy.manageLicense}</Link>
+          <SettingsLink section="general" className="font-medium text-[var(--accent-text)] underline">{copy.manageLicense}</SettingsLink>
         )}
       </div>
       <Button

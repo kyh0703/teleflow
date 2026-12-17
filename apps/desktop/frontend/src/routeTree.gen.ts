@@ -17,7 +17,6 @@ import { Route as FlowIndexRouteImport } from './routes/flow.index'
 import { Route as SettingsSipRouteImport } from './routes/settings.sip'
 import { Route as SettingsGeneralRouteImport } from './routes/settings.general'
 import { Route as FlowSoakRouteImport } from './routes/flow.soak'
-import { Route as FlowSdpRouteImport } from './routes/flow.sdp'
 import { Route as FlowPhoneRouteImport } from './routes/flow.phone'
 import { Route as FlowPcapRouteImport } from './routes/flow.pcap'
 import { Route as FlowNoticesRouteImport } from './routes/flow.notices'
@@ -65,11 +64,6 @@ const FlowSoakRoute = FlowSoakRouteImport.update({
   path: '/soak',
   getParentRoute: () => FlowRoute,
 } as any)
-const FlowSdpRoute = FlowSdpRouteImport.update({
-  id: '/sdp',
-  path: '/sdp',
-  getParentRoute: () => FlowRoute,
-} as any)
 const FlowPhoneRoute = FlowPhoneRouteImport.update({
   id: '/phone',
   path: '/phone',
@@ -111,7 +105,6 @@ export interface FileRoutesByFullPath {
   '/flow/notices': typeof FlowNoticesRoute
   '/flow/pcap': typeof FlowPcapRoute
   '/flow/phone': typeof FlowPhoneRoute
-  '/flow/sdp': typeof FlowSdpRoute
   '/flow/soak': typeof FlowSoakRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/sip': typeof SettingsSipRoute
@@ -126,7 +119,6 @@ export interface FileRoutesByTo {
   '/flow/notices': typeof FlowNoticesRoute
   '/flow/pcap': typeof FlowPcapRoute
   '/flow/phone': typeof FlowPhoneRoute
-  '/flow/sdp': typeof FlowSdpRoute
   '/flow/soak': typeof FlowSoakRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/sip': typeof SettingsSipRoute
@@ -144,7 +136,6 @@ export interface FileRoutesById {
   '/flow/notices': typeof FlowNoticesRoute
   '/flow/pcap': typeof FlowPcapRoute
   '/flow/phone': typeof FlowPhoneRoute
-  '/flow/sdp': typeof FlowSdpRoute
   '/flow/soak': typeof FlowSoakRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/sip': typeof SettingsSipRoute
@@ -163,7 +154,6 @@ export interface FileRouteTypes {
     | '/flow/notices'
     | '/flow/pcap'
     | '/flow/phone'
-    | '/flow/sdp'
     | '/flow/soak'
     | '/settings/general'
     | '/settings/sip'
@@ -178,7 +168,6 @@ export interface FileRouteTypes {
     | '/flow/notices'
     | '/flow/pcap'
     | '/flow/phone'
-    | '/flow/sdp'
     | '/flow/soak'
     | '/settings/general'
     | '/settings/sip'
@@ -195,7 +184,6 @@ export interface FileRouteTypes {
     | '/flow/notices'
     | '/flow/pcap'
     | '/flow/phone'
-    | '/flow/sdp'
     | '/flow/soak'
     | '/settings/general'
     | '/settings/sip'
@@ -267,13 +255,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FlowSoakRouteImport
       parentRoute: typeof FlowRoute
     }
-    '/flow/sdp': {
-      id: '/flow/sdp'
-      path: '/sdp'
-      fullPath: '/flow/sdp'
-      preLoaderRoute: typeof FlowSdpRouteImport
-      parentRoute: typeof FlowRoute
-    }
     '/flow/phone': {
       id: '/flow/phone'
       path: '/phone'
@@ -326,7 +307,6 @@ interface FlowRouteChildren {
   FlowNoticesRoute: typeof FlowNoticesRoute
   FlowPcapRoute: typeof FlowPcapRoute
   FlowPhoneRoute: typeof FlowPhoneRoute
-  FlowSdpRoute: typeof FlowSdpRoute
   FlowSoakRoute: typeof FlowSoakRoute
   FlowIndexRoute: typeof FlowIndexRoute
 }
@@ -338,7 +318,6 @@ const FlowRouteChildren: FlowRouteChildren = {
   FlowNoticesRoute: FlowNoticesRoute,
   FlowPcapRoute: FlowPcapRoute,
   FlowPhoneRoute: FlowPhoneRoute,
-  FlowSdpRoute: FlowSdpRoute,
   FlowSoakRoute: FlowSoakRoute,
   FlowIndexRoute: FlowIndexRoute,
 }

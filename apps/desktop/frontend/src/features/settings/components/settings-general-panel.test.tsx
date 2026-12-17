@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SettingsGeneralPage, SettingsGeneralPending } from './settings.general';
+import { SettingsGeneralPanel, SettingsGeneralPending } from './settings-general-panel';
 import { getTranslations } from '@/lib/i18n/messages';
 
 vi.mock('@/features/logs/api', () => ({
@@ -111,7 +111,7 @@ vi.mock('@/components/route-pending', () => ({
   ),
 }));
 
-describe('SettingsGeneralPage', () => {
+describe('SettingsGeneralPanel', () => {
   beforeEach(() => {
     mocks.locale = 'en';
     mocks.theme = 'system';
@@ -123,14 +123,14 @@ describe('SettingsGeneralPage', () => {
 
   it('offers log retention directly in settings without PBX setup', async () => {
     mocks.locale = 'ko';
-    render(<SettingsGeneralPage />);
+    render(<SettingsGeneralPanel />);
     expect(await screen.findByLabelText('보존 기간(일)')).toHaveValue(30);
     expect(screen.getByLabelText('SIP 원문 저장')).toBeChecked();
     expect(screen.queryByRole('heading', { name: 'PBX 설정' })).toBeNull();
   });
 
   it('renders English copy by default and keeps the language selector on screen', () => {
-    render(<SettingsGeneralPage />);
+    render(<SettingsGeneralPanel />);
 
     expect(screen.getByRole('group', { name: 'Default theme' })).toBeVisible();
     expect(screen.getByText('Language')).toBeInTheDocument();
@@ -140,7 +140,7 @@ describe('SettingsGeneralPage', () => {
   it('keeps a named dark preset distinct from following the system', () => {
     mocks.theme = 'dracula';
     mocks.locale = 'ko';
-    render(<SettingsGeneralPage />);
+    render(<SettingsGeneralPanel />);
 
     expect(screen.getByRole('radio', { name: 'Dracula' })).toBeChecked();
     fireEvent.click(screen.getByRole('radio', { name: '시스템' }));
@@ -148,19 +148,19 @@ describe('SettingsGeneralPage', () => {
   });
 
   it('switches to a named preset from the general settings screen', () => {
-    render(<SettingsGeneralPage />);
+    render(<SettingsGeneralPanel />);
     fireEvent.click(screen.getByRole('radio', { name: 'Solarized Light' }));
     expect(mocks.setTheme).toHaveBeenCalledWith('solarized-light');
   });
 
   it('offers Solarized Osaka as a dark preset', () => {
-    render(<SettingsGeneralPage />);
+    render(<SettingsGeneralPanel />);
     fireEvent.click(screen.getByRole('radio', { name: 'Solarized Osaka' }));
     expect(mocks.setTheme).toHaveBeenCalledWith('solarized-osaka');
   });
 
   it('updates locale through the language selector', () => {
-    render(<SettingsGeneralPage />);
+    render(<SettingsGeneralPanel />);
 
     fireEvent.change(screen.getByLabelText('mock-select'), { target: { value: 'ko' } });
 

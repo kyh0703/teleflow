@@ -1,7 +1,6 @@
 import { workspace } from '@/features/dashboard/workspace-messages';
 import { pcapImport } from '@/features/pcap/pcap-import-messages';
 import { monitor } from '@/features/monitor/monitor-messages';
-import { sdpTools } from '@/features/tools/sdp-tools-messages';
 import { consoleInspector } from '@/features/execution/components/console-inspector-messages';
 import { failureDiagnosis } from '@/features/execution/components/failure-diagnosis-messages';
 import { audioSource } from '@/features/scenario/builder/lib/audio-source-messages';
@@ -65,7 +64,6 @@ export const translations = {
     workspace: workspace.en,
     pcapImport: pcapImport.en,
     monitor: monitor.en,
-    sdpTools: sdpTools.en,
     consoleInspector: consoleInspector.en,
     pbxConnection: pbxConnectionEn,
     audioSource: audioSource.en,
@@ -98,6 +96,12 @@ export const translations = {
       open: 'View result #{id}',
       next: 'Check your PBX',
       exportError: 'Could not save the report. Choose another folder and try again.',
+    },
+    settingsModal: {
+      title: 'Settings',
+      description: 'Change app appearance, language, logs, license, PBX and updates.',
+      general: 'General',
+      pbx: 'PBX',
     },
     settingsGeneral: {
       themeTitle: 'Default theme',
@@ -965,7 +969,6 @@ export const translations = {
     workspace: workspace.ko,
     pcapImport: pcapImport.ko,
     monitor: monitor.ko,
-    sdpTools: sdpTools.ko,
     consoleInspector: consoleInspector.ko,
     pbxConnection: pbxConnectionKo,
     audioSource: audioSource.ko,
@@ -998,6 +1001,12 @@ export const translations = {
       open: '결과 #{id} 보기',
       next: '내 PBX 연결 확인',
       exportError: '보고서를 저장하지 못했습니다. 다른 폴더를 선택하고 다시 시도하세요.',
+    },
+    settingsModal: {
+      title: '설정',
+      description: '앱 테마, 언어, 로그, 라이선스, PBX와 업데이트를 변경합니다.',
+      general: '일반',
+      pbx: 'PBX',
     },
     settingsGeneral: {
       themeTitle: '기본 테마',
@@ -1865,7 +1874,6 @@ export const translations = {
   workspace: (typeof workspace)[AppLocale];
   pcapImport: (typeof pcapImport)[AppLocale];
   monitor: (typeof monitor)[AppLocale];
-  sdpTools: (typeof sdpTools)[AppLocale];
   consoleInspector: (typeof consoleInspector)[AppLocale];
   pbxConnection: typeof pbxConnectionEn | typeof pbxConnectionKo;
   audioSource: (typeof audioSource)[AppLocale];
@@ -1879,6 +1887,12 @@ export const translations = {
     'running' | 'busy' | 'passed' | 'failed' | 'signalFailed' | 'audioFailed' | 'couldNotRun' | 'stopped' |
     'retry' | 'stopFailed' | 'notSaved' | 'open' | 'next' | 'exportError', string
   >;
+  settingsModal: {
+    title: string;
+    description: string;
+    general: string;
+    pbx: string;
+  };
   settingsGeneral: {
     themeTitle: string;
     themeDescription: string;

@@ -23,6 +23,11 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => mocks.navigate,
 }))
 
+vi.mock('@/features/settings/store/settings-modal-store', () => ({
+  openSettings: () => { throw new Error('router failed') },
+  useSettingsModal: () => ({ open: false, section: 'general' }),
+}))
+
 vi.mock('./store/workspace-panel-store', () => ({
   useWorkspaceConsoleOpen: () => false,
   useNavigationCollapsed: () => false,
@@ -103,7 +108,7 @@ describe('AppSidebar flow persistence guard', () => {
     mocks.toastError.mockReset()
   })
 
-  it('saves the current scenario before navigating away from the flow route', async () => {
+  it('saves the current scenario before opening settings in the modal', async () => {
     mocks.isDirty = true
 
     render(<AppSidebar />)
@@ -111,11 +116,12 @@ describe('AppSidebar flow persistence guard', () => {
 
     await waitFor(() => {
       expect(mocks.saveNow).toHaveBeenCalledTimes(1)
-      expect(mocks.navigate).toHaveBeenCalledWith({ to: '/settings/general' })
+      expect(mocks.toastError).toHaveBeenCalledWith('Failed to navigate: Error: router failed')
     })
+    expect(mocks.navigate).not.toHaveBeenCalled()
   })
 
-  it.each(['Settings', 'Dashboard', 'Softphone', 'Run logs', 'Live monitor', 'Performance testing', 'PCAP analysis', 'SDP tools', 'Scenarios'])('blocks navigation to %s when saving the current scenario fails', async (item) => {
+  it.each(['Settings', 'PBX settings', 'Dashboard', 'Softphone', 'Run logs', 'Live monitor', 'Performance testing', 'PCAP analysis', 'Scenarios'])('blocks navigation to %s when saving the current scenario fails', async (item) => {
     mocks.isDirty = true
     mocks.saveNow.mockRejectedValue(new Error('save failed'))
 
@@ -150,10 +156,10 @@ describe('AppSidebar flow persistence guard', () => {
     mocks.navigate.mockRejectedValue(new Error('router failed'))
 
     render(<AppSidebar />)
-    fireEvent.click(screen.getByLabelText('Settings'))
+    fireEvent.click(screen.getByLabelText('Dashboard'))
 
     await waitFor(() => {
-      expect(mocks.navigate).toHaveBeenCalledWith({ to: '/settings/general' })
+      expect(mocks.navigate).toHaveBeenCalledWith({ to: '/flow/dashboard' })
       expect(mocks.toastError).toHaveBeenCalledWith('Failed to navigate: Error: router failed')
     })
   })

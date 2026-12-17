@@ -7,6 +7,7 @@ import { listenPhone } from '@/features/phone/phone-session';
 import { VoiceProvider } from '@/features/phone/voice-controls';
 import { useOperatorAlerts } from '@/features/phone/use-operator-alerts';
 import { CaptureIndicator } from '@/features/pcap/capture-save-controls';
+import { SettingsModal } from '@/features/settings/components/settings-modal';
 
 function RootComponent() {
   const { startListening, stopListening } = useExecutionActions();
@@ -26,6 +27,7 @@ function RootComponent() {
         </div>
         <AppStatusFooter />
       </div>
+      <SettingsModal />
       <Toaster
         position="bottom-right"
         richColors

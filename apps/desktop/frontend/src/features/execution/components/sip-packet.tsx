@@ -1,9 +1,8 @@
 import { Clipboard, System } from '@wailsio/runtime';
-import { Copy, FileCode2 } from 'lucide-react';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Copy } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { useI18n } from '@/lib/i18n/provider';
 import { redactSip } from '../lib/redact-sip';
 import type { ActionLog } from '../types/execution';
@@ -11,8 +10,6 @@ import { formatRawLogTitle, formatTime } from './execution-timeline-model';
 import { SipSourceView } from './sip-source-view';
 import { PacketAudio, type AudioHistory } from './sip-codecs';
 import { headerEvidence, wireSummary } from '../lib/sip-wire';
-
-const SdpWorkbench = lazy(() => import('@/features/tools/sdp-workbench').then(({ SdpWorkbench }) => ({ default: SdpWorkbench })));
 
 export type RawLoader = (log: ActionLog) => Promise<string | undefined>;
 
@@ -59,24 +56,6 @@ export function PacketNotice({ packet }: { packet: PacketState }) {
   </div>;
 }
 
-function InspectSdp({ source }: { source: string }) {
-  const { messages } = useI18n();
-  return <Dialog>
-    <DialogTrigger asChild>
-      <Button size="icon-xs" variant="ghost" title={messages.workspace.sdp} aria-label={messages.workspace.sdp}>
-        <FileCode2 className="size-4" aria-hidden="true" />
-      </Button>
-    </DialogTrigger>
-    <DialogContent className="flex h-[90dvh] w-[95vw] max-w-6xl flex-col gap-4 overflow-hidden p-0 pt-8">
-      <DialogTitle className="sr-only">{messages.sdpTools.title}</DialogTitle>
-      <DialogDescription className="sr-only">{messages.sdpTools.description}</DialogDescription>
-      <Suspense fallback={<p className="p-4 text-sm">{messages.runLogs.loading}</p>}>
-        <SdpWorkbench initialText={source} />
-      </Suspense>
-    </DialogContent>
-  </Dialog>;
-}
-
 export function SipPacket({ log, packet, audio }: { log: ActionLog; packet: PacketState; audio?: AudioHistory }) {
   const { locale, messages: { consoleInspector: copy, runLogs } } = useI18n();
   const { source } = packet;
@@ -98,7 +77,6 @@ export function SipPacket({ log, packet, audio }: { log: ActionLog; packet: Pack
     <div className="flex min-h-9 shrink-0 items-center gap-2 bg-muted/50 px-2 text-xs">
       <strong className={sent ? 'truncate text-[var(--accent-text)]' : 'truncate text-[var(--flow-success-text)]'} title={title}>{title}</strong>
       <time className="ml-auto font-mono text-[11px] tabular-nums text-muted-foreground">{formatTime(log.timestamp, log.sipMessage?.timestampMicros)}</time>
-      {source && /^(?:content-type|c):\s*application\/sdp\b|^v=0\s*$/im.test(source) && <InspectSdp source={source} />}
       {source && <Button size="icon-xs" variant="ghost" aria-label={runLogs.copy} title={runLogs.copy} onClick={() => void copyMessage(source)}>
         <Copy aria-hidden="true" className="size-3.5" />
       </Button>}

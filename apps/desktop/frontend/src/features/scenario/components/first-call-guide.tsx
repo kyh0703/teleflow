@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
+import { SettingsLink } from '@/features/settings/components/settings-link';
 import { ArrowRight, Check, CircleAlert, Loader2, Play, Square, X } from 'lucide-react';
 import alice from '@/assets/call/alice.png';
 import bob from '@/assets/call/bob.png';
@@ -203,7 +204,7 @@ export function FirstCallGuide({ scenario, rules, featured, outlined = featured,
                 <Square aria-hidden="true" /> {messages.scenarioTree.actions.stop}
               </Button>
             ) : passed && !outcome?.historyError ? (
-              <Button asChild size="sm"><Link to="/settings/sip">{copy.next}</Link></Button>
+              <Button asChild size="sm"><SettingsLink section="pbx">{copy.next}</SettingsLink></Button>
             ) : (
               <Button onClick={start} disabled={busy || report === 'saving'} size="sm"><Play aria-hidden="true" />{state.phase === 'ready' ? copy.run : copy.retry}</Button>
             )}

@@ -40,23 +40,6 @@ describe('ExecutionTimeline', () => {
     }));
   });
 
-  it('takes the selected SDP to the calculator without exposing authorization or losing the trace', async () => {
-    const raw = 'INVITE sip:b@example.test SIP/2.0\r\nAuthorization: Digest password=private\r\nContent-Type: application/sdp\r\nContent-Length: 999\r\n\r\nv=0\r\nm=audio 39000 RTP/AVP 0\r\n';
-    useExecutionStore.setState({ callMessages: [{
-      id: 'rx', timestamp: 100, nodeId: '', instanceId: 'alice', message: 'received INVITE', level: 'info', source: 'sip',
-      sipMessage: { direction: 'received', method: 'INVITE', callId: 'sdp-call', raw },
-    }] });
-    render(<ExecutionTimeline />, { wrapper: I18nProvider });
-    fireEvent.click(screen.getByLabelText('INVITE raw SIP message'));
-    fireEvent.click(screen.getByRole('button', { name: 'SDP tools' }));
-    expect(await screen.findByText('Length mismatch')).toBeVisible();
-    const input = screen.getByRole('textbox') as HTMLTextAreaElement;
-    expect(input.value).toContain('m=audio 39000');
-    expect(input.value).not.toContain('private');
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    expect(screen.getByRole('region', { name: 'Raw SIP Message' })).toHaveTextContent('m=audio 39000');
-  });
-
   it('distinguishes a matched cancellation from an unsolicited 487 on a different branch', () => {
     const trace = (branch: string) => ([
       { direction: 'sent', method: 'INVITE' },

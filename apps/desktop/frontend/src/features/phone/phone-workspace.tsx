@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
+import { SettingsLink } from '@/features/settings/components/settings-link';
 import { useMutation } from '@tanstack/react-query';
 import {
   AudioLines, ChartNoAxesCombined, ChevronRight, LoaderCircle, Network, Phone, Plus, Power, Radio, Server, Trash2,
@@ -176,7 +177,7 @@ export function PhoneWorkspace({ failover = false }: { failover?: boolean } = {}
             </h1>
             {active ? <span className="truncate text-xs text-muted-foreground" title={current?.host}>{current?.name}</span>
               : <Button asChild size="xs" variant="ghost" className="text-muted-foreground">
-                  <Link to="/settings/sip"><Network aria-hidden />{ko ? 'PBX 설정' : 'PBX settings'}</Link>
+                  <SettingsLink section="pbx"><Network aria-hidden />{ko ? 'PBX 설정' : 'PBX settings'}</SettingsLink>
                 </Button>}
           </div>
           {!active ? (
@@ -444,7 +445,7 @@ export function PhoneWorkspace({ failover = false }: { failover?: boolean } = {}
                     {ko ? '등록과 통화 메시지가 도착하는 순서대로 표시됩니다.' : 'Registration and call messages appear here as they arrive.'}
                   </p>
                   {!configured.length && !profileError && !loadingProfiles && <Button asChild size="sm" variant="outline">
-                    <Link to="/settings/sip"><Plus />{ko ? 'PBX 추가' : 'Add PBX'}</Link>
+                    <SettingsLink section="pbx"><Plus />{ko ? 'PBX 추가' : 'Add PBX'}</SettingsLink>
                   </Button>}
                 </div>
               </div>

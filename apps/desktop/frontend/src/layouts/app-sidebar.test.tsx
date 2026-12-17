@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppSidebar as Navigation } from './app-sidebar'
+import { useSettingsModal } from '@/features/settings/store/settings-modal-store'
 
 function AppSidebar() {
   return <Navigation />
@@ -98,7 +99,7 @@ describe('AppSidebar', () => {
     expect(screen.getByRole('button', { name: 'Scenarios' })).toHaveAttribute('aria-current', 'page')
   })
 
-  it.each(['/flow', '/flow/scenario-1', '/settings/general', '/settings/sip'])(
+  it.each(['/flow', '/flow/scenario-1'])(
     'keeps settings reachable without a separate theme menu on %s',
     (pathname) => {
       mocks.pathname = pathname
@@ -109,6 +110,19 @@ describe('AppSidebar', () => {
       expect(screen.queryByLabelText('Components')).not.toBeInTheDocument()
     },
   )
+
+  it('opens PBX and general settings in the modal without navigating away', async () => {
+    mocks.pathname = '/flow/scenario-1'
+    render(<AppSidebar />)
+
+    expect(screen.queryByRole('button', { name: 'SDP tools' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'PBX settings' }))
+    await waitFor(() => expect(useSettingsModal.getState()).toMatchObject({ open: true, section: 'pbx' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    await waitFor(() => expect(useSettingsModal.getState()).toMatchObject({ open: true, section: 'general' }))
+    expect(mocks.navigate).not.toHaveBeenCalled()
+    useSettingsModal.setState({ open: false, section: 'general' })
+  })
 
   it('uses Korean labels for icon-only navigation buttons when Korean locale is selected', () => {
     mocks.locale = 'ko'

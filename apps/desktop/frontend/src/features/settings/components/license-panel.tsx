@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router';
+import { SettingsLink } from './settings-link';
 import { Browser } from '@wailsio/runtime';
 import { ArrowRight, KeyRound, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -128,7 +128,7 @@ export function LicensePanel() {
     </div>}
     {issue && <p role="alert" className="text-[13px] text-destructive">{text[issue]}</p>}
     {status && state !== 'development' && <div className="flex flex-wrap items-center gap-3">
-      {(paid || trial) && <Button asChild size="sm"><Link to="/settings/sip">{text.pbx}<ArrowRight aria-hidden="true" /></Link></Button>}
+      {(paid || trial) && <Button asChild size="sm"><SettingsLink section="pbx">{text.pbx}<ArrowRight aria-hidden="true" /></SettingsLink></Button>}
       <label className="cursor-pointer rounded text-[13px] font-medium text-[var(--accent-text)] hover:underline focus-within:ring-2 focus-within:ring-ring">
         {text.install}
         <Input type="file" accept=".tfl" className="sr-only" disabled={pending} onChange={event => {

@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router';
+import { SettingsLink } from '@/features/settings/components/settings-link';
 import { Activity, ArrowRight, Bell, ChevronRight, CircleAlert, History, PhoneCall, Star } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -67,7 +68,7 @@ function Profiles({ profiles }: { profiles: PbxInstanceSettings[] }) {
   return <section aria-label={copy.profiles} className="operator-panel min-w-0">
     <header className={sectionHeader}>
       <h2 className="operator-section-title">{copy.profiles} <span className="ml-1 text-xs font-normal tabular-nums text-muted-foreground">{profiles.length}</span></h2>
-      <Link to="/settings/sip" className={linkStyle}>{copy.endpoints}</Link>
+      <SettingsLink section="pbx" className={linkStyle}>{copy.endpoints}</SettingsLink>
     </header>
     {profiles.length ? <ul className="divide-y divide-border border-t">
       {profiles.slice(0, 5).map((profile) => (
@@ -202,7 +203,7 @@ export function TestDashboard() {
           {copy.openMonitor}
         </Link>}
         {hasPbx && <Button asChild size="sm" variant="outline" className="h-auto min-h-8 max-w-full text-[13px] whitespace-normal">
-          <Link to="/settings/sip"><PhoneCall aria-hidden="true" />{copy.registeredCall}</Link>
+          <SettingsLink section="pbx"><PhoneCall aria-hidden="true" />{copy.registeredCall}</SettingsLink>
         </Button>}
       </div>
     </header>
