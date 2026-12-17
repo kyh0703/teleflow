@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import queryClient from '@/lib/query-client';
 import { useNavigate } from '@tanstack/react-router';
 import { prepareScenario } from '../builder/lib/prepare-scenario';
 import { isRoleTemplate } from '../builder/types/scenario';
@@ -69,7 +71,13 @@ export function ScenarioTree({ onScenarioChanged, library = false, renderRecent,
   const moreLabel = locale === 'ko' ? '추가 작업' : 'More actions';
   const builtInChecks = useBuiltInChecks();
   const { startScenario, stopScenario } = useEngineApi();
-  const [scenarios, setScenarios] = useState<ScenarioListItem[]>([]);
+  const scenariosQuery = useQuery({
+    queryKey: ['scenarios'],
+    queryFn: () => api.listScenarios(),
+    placeholderData: keepPreviousData,
+  }, queryClient);
+  const scenarios = scenariosQuery.data ?? [];
+  const loading = scenariosQuery.isPending;
   const [sortMode, setSortMode] = useState<ScenarioSortMode>(DEFAULT_SCENARIO_SORT_MODE);
   const [search, setSearch] = useState('');
   const [previewId, setPreviewId] = useState<string | null>(null);
@@ -78,8 +86,6 @@ export function ScenarioTree({ onScenarioChanged, library = false, renderRecent,
   const [scope, setScope] = useState<(typeof libraryScopes)[number]>('all');
   const favorites = useFavoriteScenarioIds();
   const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
-  const [loading, setLoading] = useState(false);
-
   const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
   useEngineRunningSync(currentScenarioId);
   const saveStatusByScenarioId = useScenarioSaveStatusMap();
@@ -90,21 +96,7 @@ export function ScenarioTree({ onScenarioChanged, library = false, renderRecent,
   const activeExecutionScenarioId = useExecutionActiveScenarioId();
   const { reset, syncEngineRunningState } = useExecutionActions();
 
-  const loadScenarios = async () => {
-    try {
-      setLoading(true);
-      const list = await api.listScenarios();
-      setScenarios(list ?? []);
-    } catch (error) {
-      console.error('Failed to load scenarios:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void loadScenarios();
-  }, []);
+  const loadScenarios = () => queryClient.invalidateQueries({ queryKey: ['scenarios'] });
 
   const navigateToScenario = async (scenario: Pick<ScenarioListItem, 'id' | 'name'>, testWorkspace = false) => {
     setLastOpenedScenario(scenario.id, scenario.name);

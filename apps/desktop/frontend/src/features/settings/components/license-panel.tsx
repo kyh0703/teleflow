@@ -1,7 +1,9 @@
 import { SettingsLink } from './settings-link';
 import { Browser } from '@wailsio/runtime';
 import { ArrowRight, KeyRound, RefreshCw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import queryClient from '@/lib/query-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useI18n } from '@/lib/i18n/provider';
@@ -46,53 +48,46 @@ type Problem = 'lookup' | 'issue' | 'save' | 'file' | 'size' | 'external';
 export function LicensePanel() {
   const { locale } = useI18n();
   const text = copy[locale];
-  const [status, setStatus] = useState<Status>();
   const [problem, setProblem] = useState<Problem>();
-  const [pending, setPending] = useState(true);
   const [code, setCode] = useState('');
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    let active = true;
-    setPending(true);
-    setProblem(undefined);
-    GetLicenseStatus().then(result => {
-      if (active) setStatus(result);
-    }, () => {
-      if (!active) return;
-      setStatus(undefined);
-      setProblem('lookup');
-    }).finally(() => { if (active) setPending(false); });
-    return () => { active = false; };
-  }, [reload]);
+  const statusKey = ['license', 'status'] as const;
+  const statusQuery = useQuery({
+    queryKey: statusKey,
+    queryFn: () => GetLicenseStatus(),
+    staleTime: 30_000,
+  }, queryClient);
+  const status = statusQuery.data;
+  const activateTrial = useMutation({
+    mutationFn: (value: string) => ActivateTrial(value),
+  }, queryClient);
+  const installLicense = useMutation({
+    mutationFn: (text: string) => InstallLicense(text),
+  }, queryClient);
+  const pending = statusQuery.isPending || activateTrial.isPending || installLicense.isPending;
 
   async function activate() {
-    setPending(true);
     setProblem(undefined);
     try {
-      const result = await ActivateTrial(code.trim());
+      const result = await activateTrial.mutateAsync(code.trim());
       if (result.state === 'invalid') setProblem('issue');
       else if (result.state === 'unavailable') setProblem('lookup');
       else {
         setCode('');
-        setStatus(result);
+        queryClient.setQueryData(statusKey, result);
       }
     } catch {
       setProblem('save');
-    } finally {
-      setPending(false);
     }
   }
 
   async function install(file: File) {
     if (file.size > 65536) { setProblem('size'); return; }
-    setPending(true);
     setProblem(undefined);
     try {
-      await InstallLicense(await file.text());
-      setReload(n => n + 1);
+      await installLicense.mutateAsync(await file.text());
+      await statusQuery.refetch();
     } catch {
       setProblem('file');
-      setPending(false);
     }
   }
 
@@ -100,7 +95,7 @@ export function LicensePanel() {
   const paid = state === 'pro';
   const trial = state === 'trial';
   const portal = status?.portalUrl;
-  const issue = problem ?? (state === 'unavailable' ? 'lookup' : undefined);
+  const issue = problem ?? (state === 'unavailable' || statusQuery.isError ? 'lookup' : undefined);
   return <section id="license" aria-labelledby="license-heading" aria-busy={pending} className="operator-panel min-w-0 space-y-2.5 p-4">
     <header className="flex flex-wrap items-center gap-2">
       <h2 id="license-heading" className="operator-section-title flex items-center gap-2">
@@ -110,7 +105,7 @@ export function LicensePanel() {
       <span role="status" className="rounded-md bg-muted px-2 py-1 text-xs font-medium">
         {pending ? text.checking : state && text.states[state as keyof typeof text.states]}
       </span>
-      <Button className="ml-auto" size="sm" variant="ghost" disabled={pending} onClick={() => setReload(n => n + 1)}>
+      <Button className="ml-auto" size="sm" variant="ghost" disabled={pending} onClick={() => { setProblem(undefined); void statusQuery.refetch(); }}>
         <RefreshCw aria-hidden="true" />{text.refresh}
       </Button>
     </header>

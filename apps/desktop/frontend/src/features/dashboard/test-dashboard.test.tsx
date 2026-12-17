@@ -41,6 +41,29 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('shows the dashboard header immediately and keeps the layout while tests load', async () => {
+  const pending = Promise.withResolvers<typeof snapshot>();
+  api.dashboard.mockReturnValueOnce(pending.promise);
+  render(<TestDashboard />);
+  expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  expect(screen.getByText('Loading test activity…')).toBeVisible();
+  pending.resolve(snapshot);
+  expect(await screen.findByText('Pass rate')).toBeVisible();
+});
+
+it('does not refetch the same dashboard range when PBX profiles finish loading', async () => {
+  let profiles: appSettings.PbxInstanceSettings[] = [];
+  vi.spyOn(appSettings, 'usePbxInstances').mockImplementation(() => profiles);
+  const { rerender } = render(<TestDashboard />);
+  expect(await screen.findByText('Pass rate')).toBeVisible();
+  expect(api.dashboard).toHaveBeenCalledTimes(1);
+  api.dashboard.mockClear();
+  profiles = [{ id: 'office', name: 'Office', host: 'pbx.example.com', port: '5060', transport: 'UDP', registerInterval: '300' }];
+  rerender(<TestDashboard />);
+  expect(await screen.findByText('Office')).toBeVisible();
+  expect(api.dashboard).not.toHaveBeenCalled();
+});
+
 it('separates test pass rate, call answer rate, measured zero and unavailable media', async () => {
   render(<TestDashboard />);
   const metrics = within(await screen.findByRole('region', { name: 'Saved SIP tests' }));

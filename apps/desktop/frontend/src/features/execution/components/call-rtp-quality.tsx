@@ -1,5 +1,7 @@
 import { ArrowUpRight, AudioLines, Radio } from 'lucide-react';
-import { useEffect, useMemo, useState, type PointerEvent } from 'react';
+import { useMemo, useState, type PointerEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import queryClient from '@/lib/query-client';
 import { Button } from '@/components/ui/button';
 import { SelectField, SelectOption } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
@@ -21,22 +23,15 @@ interface QualityProps {
 export function CallRTPQuality({ group, runId, running, onSignal, initialReceiver }: QualityProps) {
   const { messages: { consoleInspector: { rtp: copy }, runLogs } } = useI18n();
   const live = useExecutionStore((state) => !runId || (running && state.logRunId === runId) ? state.rtpByCall[`:${group.id}`] : undefined);
-  const [history, setHistory] = useState<CallRTPPoint[]>();
-  const [failed, setFailed] = useState(false);
-  const [retry, setRetry] = useState(0);
   const [selected, setSelected] = useState(initialReceiver ?? '');
   const lookup = live ? undefined : runId;
-  useEffect(() => {
-    if (!lookup) return;
-    let active = true;
-    setFailed(false);
-    void logApi.getCallRTP(lookup, group.id).then((points) => {
-      if (active) setHistory(points);
-    }).catch(() => { if (active) setFailed(true); });
-    return () => { active = false; };
-  }, [lookup, group.id, retry, running]);
+  const history = useQuery({
+    queryKey: ['run', lookup, 'call-rtp', group.id],
+    enabled: !!lookup,
+    queryFn: () => logApi.getCallRTP(lookup!, group.id),
+  }, queryClient);
 
-  const points = live ?? history;
+  const points = live ?? history.data;
   const receivers = useMemo(() => {
     const grouped = new Map<string, CallRTPPoint[]>();
     for (const point of points ?? []) {
@@ -51,8 +46,8 @@ export function CallRTPQuality({ group, runId, running, onSignal, initialReceive
   const label = (id: string) => redactSip(group.lanes.find((lane) => lane.id === id)?.label || id);
 
   return <section aria-label={copy.title} className="@container/quality min-h-0 flex-1 overflow-auto overscroll-contain bg-background p-3 text-xs @min-[46rem]/trace:p-5">
-    {lookup && failed ? <div role="alert" className="flex flex-wrap items-center justify-center gap-2 p-4 text-destructive">
-      {copy.failed}<Button type="button" variant="outline" size="sm" onClick={() => setRetry((value) => value + 1)}>{runLogs.retry}</Button>
+    {lookup && history.isError ? <div role="alert" className="flex flex-wrap items-center justify-center gap-2 p-4 text-destructive">
+      {copy.failed}<Button type="button" variant="outline" size="sm" onClick={() => void history.refetch()}>{runLogs.retry}</Button>
     </div> : !track ? <div role="status" className="mx-auto flex h-full min-h-32 max-w-sm flex-col items-center justify-center gap-2 text-center">
       <AudioLines aria-hidden="true" className="size-6 text-[var(--accent-text)]" />
       <p className="font-medium">{lookup && !history ? runLogs.loading : running ? copy.waiting : copy.empty}</p>

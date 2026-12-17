@@ -99,6 +99,23 @@ it('never presents missing stored RTP as sampled traffic and recovers from a loa
   expect(screen.getByRole('button', { name: 'Jump to first fault' })).toBeDisabled();
 });
 
+it('reuses cached stored RTP samples when reopening the same call replay', async () => {
+  vi.mocked(logApi.getCallRTP).mockResolvedValue([
+    { at: 2500, startedAt: 2000, instanceId: 'b', received: 97, lost: 3, lossPercent: 3, jitterMs: 12, mos: 3.8, final: false },
+  ]);
+  const first = render(<SipTimeline callMessages={calls} logRunId="cached-run" />, { wrapper: I18nProvider });
+  fireEvent.click(screen.getByRole('button', { name: 'Replay call' }));
+  fireEvent.click(within(screen.getByRole('region', { name: 'Call replay' })).getByRole('button', { name: 'Pause replay' }));
+  await screen.findByText('No RTP samples at this position');
+  first.unmount();
+  render(<SipTimeline callMessages={calls} logRunId="cached-run" />, { wrapper: I18nProvider });
+  fireEvent.click(screen.getByRole('button', { name: 'Replay call' }));
+  fireEvent.click(within(screen.getByRole('region', { name: 'Call replay' })).getByRole('button', { name: 'Pause replay' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Jump to first fault' }));
+  expect(screen.getByRole('region', { name: 'Replay RTP samples' })).toHaveTextContent('3%');
+  expect(logApi.getCallRTP).toHaveBeenCalledTimes(1);
+});
+
 it('jumps to the captured evidence for an ACK fault without requiring an RTP sample', async () => {
   const invite = { ...calls[0], sipMessage: { ...calls[0].sipMessage!, cseq: 1, branch: 'initial' } };
   const reply = { ...invite, id: 'ok-1', timestamp: 2000,

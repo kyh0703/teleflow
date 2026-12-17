@@ -141,6 +141,16 @@ describe('SettingsPanel delete confirmation', () => {
     expect(useRunLogStore.getState().revision).toBe(revision + 1)
   })
 
+  it('reuses the cached log storage query on remount', async () => {
+    const first = render(<RunLogSettings />)
+    await screen.findByLabelText('최대 크기(GB)')
+    expect(mocks.getStorage).toHaveBeenCalledTimes(1)
+    first.unmount()
+    render(<RunLogSettings />)
+    await screen.findByLabelText('최대 크기(GB)')
+    expect(mocks.getStorage).toHaveBeenCalledTimes(1)
+  })
+
   it('replaces storage controls with the translated unavailable message', async () => {
     mocks.getStorage.mockRejectedValue(new Error('run log storage unavailable'))
     render(<RunLogSettings />)

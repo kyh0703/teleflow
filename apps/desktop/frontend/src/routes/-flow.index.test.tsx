@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { FlowEmptyShell } from './flow.index'
+import queryClient from '@/lib/query-client'
 
 const mocks = vi.hoisted(() => ({
   listRecentRuns: vi.fn(),
@@ -64,5 +65,17 @@ describe('Test dashboard', () => {
     expect(screen.queryByText('No saved tests yet.')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(await screen.findByText('No saved tests yet.')).toBeVisible()
+  })
+
+  it('shares the recent-runs cache between the scenario tree and results tab', async () => {
+    mocks.listRecentRuns.mockResolvedValue([{ id: 1, scenarioId: 's1', scenarioName: 'S1', finishedAt: Date.UTC(2026, 1, 12), execution: 'completed', passed: true, asr: 100, p95: 10, mos: 4 }])
+    const { rerender } = render(<FlowEmptyShell />)
+    await screen.findByText('Scenario Tree')
+    await waitFor(() => expect(mocks.listRecentRuns).toHaveBeenCalledTimes(1))
+    rerender(<FlowEmptyShell view="results" />)
+    expect(await screen.findByRole('table', { name: 'Recent SIP tests' })).toBeVisible()
+    expect(mocks.listRecentRuns).toHaveBeenCalledTimes(1)
+    await queryClient.invalidateQueries({ queryKey: ['recent-runs'] })
+    expect(mocks.listRecentRuns).toHaveBeenCalledTimes(2)
   })
 })

@@ -1334,7 +1334,7 @@ describe('ScenarioTree flow persistence', () => {
 
     expect(createButton).toHaveAttribute('title', '새 시나리오')
     expect(sortButton).toHaveAttribute('title', '시나리오 정렬 (수정일 (최신순))')
-    expect(screen.getAllByTitle('저장 상태: 저장됨').length).toBeGreaterThan(0)
+    expect((await screen.findAllByTitle('저장 상태: 저장됨')).length).toBeGreaterThan(0)
   })
 
   it('opens a sort dropdown and applies the selected sort criteria', async () => {
@@ -1461,6 +1461,27 @@ describe('ScenarioTree flow persistence', () => {
       expect(mocks.deleteScenario).toHaveBeenCalledWith('scenario-1')
       expect(mocks.clearScenarioSession).toHaveBeenCalledWith('scenario-1')
     })
+  })
+
+  it('shares the saved-scenario cache and keeps the last list visible while it refreshes', async () => {
+    const { default: client } = await import('@/lib/query-client')
+    let resolveRefresh: (value: any[]) => void = () => {}
+    mocks.listScenarios
+      .mockResolvedValueOnce([
+        { id: 'scenario-1', name: 'Scenario 1', created_at: '', updated_at: '' },
+        { id: 'scenario-2', name: 'Scenario 2', created_at: '', updated_at: '' },
+      ])
+      .mockReturnValueOnce(new Promise((resolve) => { resolveRefresh = resolve }))
+    const app = render(<ScenarioTree />)
+    await screen.findByText('Scenario 1')
+    expect(mocks.listScenarios).toHaveBeenCalledTimes(1)
+    void client.invalidateQueries({ queryKey: ['scenarios'] })
+    await waitFor(() => expect(mocks.listScenarios).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText('Scenario 1')).toBeVisible()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    resolveRefresh([{ id: 'scenario-1', name: 'Scenario 1', created_at: '', updated_at: '' }])
+    await waitFor(() => expect(screen.queryByText('Scenario 2')).not.toBeInTheDocument())
+    app.unmount()
   })
 
   it('refreshes the dashboard rows and totals after scenario rename and delete', async () => {

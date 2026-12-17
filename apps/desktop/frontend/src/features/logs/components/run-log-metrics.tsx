@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import queryClient from '@/lib/query-client';
 import { Button } from '@/components/ui/button';
 import { PoolLoadMonitor, type PoolLoadSample } from '@/features/execution/components/pool-load-monitor';
 import { useI18n } from '@/lib/i18n/provider';
@@ -8,18 +10,13 @@ import { openRunLog } from '../store/run-log-store';
 export function RunLogMetrics({ run }: { run: Run }) {
   const { messages } = useI18n();
   const copy = messages.runLogs;
-  const [series, setSeries] = useState<Series | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    let active = true;
-    setLoading(true); setError(''); setSeries(null);
-    void logApi.getSeries(run.id).then((value) => { if (active) setSeries(value); })
-      .catch((cause) => { if (active) setError(String(cause)); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [run.id, run.outcome, retry]);
+  const query = useQuery({
+    queryKey: ['runLogs', 'series', run.id, run.outcome],
+    queryFn: () => logApi.getSeries(run.id),
+  }, queryClient);
+  const series = query.data ?? null;
+  const loading = query.isPending;
+  const error = query.isError ? String(query.error) : '';
   const history = useMemo(() => {
     const map = new Map<string, PoolLoadSample[]>();
     for (const row of series?.pool ?? []) {
@@ -36,7 +33,7 @@ export function RunLogMetrics({ run }: { run: Run }) {
   const minimum = rtp.reduce<number | null>((min, point) => point.minMos == null ? min : Math.min(min ?? point.minMos, point.minMos), null);
   return <div className="operator-surface min-h-0 flex-1 overflow-auto p-3">
     {loading && <p role="status" className="text-xs text-muted-foreground">{copy.loading}</p>}
-    {error && <div role="alert" className="text-xs text-destructive">{error.includes('run log storage unavailable') ? copy.storageUnavailable : error}<Button size="sm" variant="ghost" onClick={() => setRetry((value) => value + 1)}>{copy.retry}</Button></div>}
+    {error && <div role="alert" className="text-xs text-destructive">{error.includes('run log storage unavailable') ? copy.storageUnavailable : error}<Button size="sm" variant="ghost" onClick={() => void query.refetch()}>{copy.retry}</Button></div>}
     {series && !series.pool.length && !rtp.length && <p className="py-6 text-center text-xs text-muted-foreground">{copy.emptyMetrics}</p>}
     <div className="grid gap-4">
       {!!pools.length && <PoolLoadMonitor title={copy.poolLoad} pools={pools} history={history} running={false}
