@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Evaluate TeleFlow — SIP regression testing</title>
+  <link rel="stylesheet" href="./evaluation.css">
+</head>
+<body>
+  <header class="bar wrap">
+    <a class="wordmark" href="./">Tele<span>Flow</span></a>
+    <span class="label">Private evaluation</span>
+  </header>
+  <main class="wrap">
+    <section class="hero" aria-labelledby="heading">
+      <div>
+        <p class="eyebrow">SIP regression testing for PBX &amp; SBC teams</p>
+        <h1 id="heading">Prove calls still work after a change.</h1>
+        <p class="intro">Build a scenario in the desktop app. Run it again in CI. When a call fails, open its SIP ladder instead of reproducing the run.</p>
+        <div class="links">
+          <a class="primary" href="./TeleFlow-evaluation.zip" download>Download evaluation ZIP</a>
+          <a class="secondary" href="./reports/builtin-check-call-audio.html">Open actual SIP report <span aria-hidden="true">↗</span></a>
+        </div>
+        <p class="meta"><a href="./release.txt">Platform and SHA-256</a><span aria-hidden="true"> · </span><a href="./SIP-TEST-QUICKSTART.md">Quickstart</a></p>
+      </div>
+      <aside class="evidence" aria-labelledby="evidence-heading">
+        <div class="evidence-top"><h2 id="evidence-heading">Built-in SIP checks</h2><span class="pass">Passed</span></div>
+        <dl>
+          <div><dt>Call signaling + two-way audio</dt><dd><a href="./reports/builtin-check-call-audio.html">SIP ladder</a></dd></div>
+          <div><dt>RTP, in-band and SIP INFO DTMF</dt><dd><a href="./reports/builtin-check-dtmf-rtp.html">RTP DTMF</a></dd></div>
+          <div><dt>PRACK, hold/resume and transfer</dt><dd><a href="./reports/builtin-check-transfer.html">Transfer</a></dd></div>
+        </dl>
+        <p>Generated from real local calls by the CLI in this ZIP. No PBX, credentials, or microphone required.</p>
+      </aside>
+    </section>
+    <section class="steps" aria-labelledby="workflow-heading">
+      <div>
+        <p class="eyebrow">Your first run</p>
+        <h2 id="workflow-heading">From download to CI evidence.</h2>
+      </div>
+      <ol>
+        <li><strong>Start locally.</strong> In the desktop app, open <b>Basic SIP Checks</b>. From a terminal in the extracted ZIP, run <code>./cli/teleflow check --output-dir sip-check</code>.</li>
+        <li><strong>Inspect the evidence.</strong> Open the HTML report for the verdict and SIP ladder. Publish the JUnit XML files in CI and retain JSON for automation.</li>
+        <li><strong>Bring a test PBX.</strong> Save your own scenario, configure authorized endpoints, and reuse its SIP assertions in CI.</li>
+      </ol>
+    </section>
+    <section class="scope" aria-labelledby="scope-heading">
+      <h2 id="scope-heading">What this evaluation covers</h2>
+      <p>With Chrome or Chromium installed, run <code>./cli/teleflow check-webrtc --output-dir webrtc-check</code> for a local WSS and encrypted audio check.</p>
+      <p>To test your WebRTC gateway, add <code>--gateway gateway.json</code>. Use two dedicated SIP extensions and a TURN server. The check verifies registration, an incoming call and a different audio tone in each direction over the selected relays. See the <a href="./SIP-TEST-QUICKSTART.md">gateway setup</a> for credentials and reports.</p>
+      <p>This is a private evaluation build. Public checkout is not available. macOS release ZIPs are not notarized; do not redistribute them as signed public installers.</p>
+    </section>
+  </main>
+  <footer class="wrap">TeleFlow <span>Local SIP tests. Shareable evidence.</span></footer>
+</body>
+</html>
