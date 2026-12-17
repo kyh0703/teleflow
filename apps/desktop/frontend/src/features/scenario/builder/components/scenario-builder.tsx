@@ -1,9 +1,11 @@
 import { ReactFlowProvider } from '@xyflow/react';
 import { useEffect } from 'react';
+import { useExecutionActiveScenarioId, useExecutionStatus } from '@/features/execution/store/execution-store';
+import { useI18n } from '@/lib/i18n/provider';
+import { nodeMessages } from './nodes/node-messages';
 import { toast } from 'sonner';
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from '@/components/ui/resizable';
 import { Canvas } from './canvas';
-import { NodePalette } from './node-palette';
 import { PropertiesPanel } from './properties-panel';
 import { ScenarioTree } from '@/features/scenario/components/scenario-tree';
 import { validateBackendContract } from '../lib/backend-contract';
@@ -15,23 +17,25 @@ import {
   FLOW_WORKSPACE_SIDEBAR_WIDTH,
 } from '@/layouts/flow-workspace-layout';
 import {
+  useFlowEditorLoadedScenarioId,
   useFlowEditorNodes,
   useFlowEditorSelectedNodeId,
 } from '../store/flow-editor-context';
-import { useExecutionActions } from '@/features/execution/store/execution-store';
 
-const PROPERTIES_PANEL_DEFAULT_SIZE = '22%';
-const PROPERTIES_PANEL_MIN_SIZE = '15%';
-const PROPERTIES_PANEL_MAX_SIZE = '30%';
+const PROPERTIES_PANEL_DEFAULT_SIZE = '22rem';
+const PROPERTIES_PANEL_MIN_SIZE = '18rem';
+const PROPERTIES_PANEL_MAX_SIZE = '30rem';
 
 export function ScenarioBuilder() {
   const leftPanel = useWorkspaceLeftPanel();
   const hasLeftSidebar = leftPanel !== 'closed';
+  const { locale } = useI18n();
   const selectedNodeId = useFlowEditorSelectedNodeId();
   const nodes = useFlowEditorNodes();
-  const selectedNode = nodes.find((node) => node.id === selectedNodeId);
-  const hasPropertiesSidebar = nodeHasPropertiesPanel(selectedNode);
-  const { startListening, stopListening } = useExecutionActions();
+  const scenarioId = useFlowEditorLoadedScenarioId();
+  const activeScenarioId = useExecutionActiveScenarioId();
+  const running = useExecutionStatus() === 'running' && scenarioId !== null && scenarioId === activeScenarioId;
+  const selectedNode = selectedNodeId && !running ? nodes.find(node => node.id === selectedNodeId) : undefined;
 
   useEffect(() => {
     if (!import.meta.env.DEV) {
@@ -61,13 +65,6 @@ export function ScenarioBuilder() {
     };
   }, []);
 
-  useEffect(() => {
-    startListening();
-    return () => {
-      stopListening();
-    };
-  }, [startListening, stopListening]);
-
   return (
     <ReactFlowProvider>
       <div className="flex h-full min-h-0 w-full flex-col">
@@ -84,12 +81,7 @@ export function ScenarioBuilder() {
                   collapsedSize={0}
                 >
                   <div className="h-full overflow-y-auto">
-                    {leftPanel === 'scenario' ? <ScenarioTree /> : null}
-                    {leftPanel === 'palette' ? (
-                      <div className="p-2">
-                        <NodePalette />
-                      </div>
-                    ) : null}
+                    <ScenarioTree />
                   </div>
                 </ResizablePanel>
 
@@ -103,21 +95,17 @@ export function ScenarioBuilder() {
               </div>
             </ResizablePanel>
 
-            {hasPropertiesSidebar ? (
+            {nodeHasPropertiesPanel(selectedNode) ? (
               <>
-                <ResizableHandle withHandle />
+                <ResizableHandle withHandle aria-label={nodeMessages[locale].panel.resize} />
 
                 <ResizablePanel
                   id="properties"
                   defaultSize={PROPERTIES_PANEL_DEFAULT_SIZE}
                   minSize={PROPERTIES_PANEL_MIN_SIZE}
                   maxSize={PROPERTIES_PANEL_MAX_SIZE}
-                  collapsible
-                  collapsedSize={0}
                 >
-                  <div className="h-full overflow-y-auto p-3">
-                    <PropertiesPanel />
-                  </div>
+                  <PropertiesPanel node={selectedNode} />
                 </ResizablePanel>
               </>
             ) : null}

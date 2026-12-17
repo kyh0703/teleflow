@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SettingsSipPending } from './settings.sip'
+import { getTranslations } from '@/lib/i18n/messages'
 
 const mocks = vi.hoisted(() => ({
   locale: 'en' as 'en' | 'ko',
@@ -8,15 +9,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/lib/i18n/provider', () => ({
   useI18n: () => ({
-    messages: {
-      settingsSip: {
-        pendingTitle: mocks.locale === 'en' ? 'Loading SIP settings...' : 'SIP 설정을 불러오는 중...',
-        pendingDescription:
-          mocks.locale === 'en'
-            ? 'Preparing the SIP settings screen.'
-            : 'SIP 설정 화면을 준비하고 있습니다.',
-      },
-    },
+    messages: getTranslations(mocks.locale),
   }),
 }))
 
@@ -42,11 +35,11 @@ describe('SettingsSipPending', () => {
 
     expect(screen.getByTestId('route-pending')).toHaveAttribute(
       'data-title',
-      'SIP 설정을 불러오는 중...'
+      'PBX 설정을 불러오는 중...'
     )
     expect(screen.getByTestId('route-pending')).toHaveAttribute(
       'data-description',
-      'SIP 설정 화면을 준비하고 있습니다.'
+      '저장된 PBX 목록을 불러오고 있습니다.'
     )
   })
 })

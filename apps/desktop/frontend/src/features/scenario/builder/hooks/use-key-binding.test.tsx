@@ -1,5 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Checkbox } from '@/components/ui/checkbox';
+import { SelectField, SelectOption } from '@/components/ui/select';
 import { useKeyBinding } from './use-key-binding';
 
 const mocks = {
@@ -10,6 +12,7 @@ const mocks = {
   copy: vi.fn(),
   cut: vi.fn(),
   paste: vi.fn(),
+  deleteSelected: vi.fn(),
 };
 
 function TestHarness() {
@@ -54,8 +57,8 @@ vi.mock('./use-copy-paste', () => ({
 
 vi.mock('./use-delete', () => ({
   useDelete: () => ({
-    canDelete: false,
-    deleteSelected: vi.fn(),
+    canDelete: true,
+    deleteSelected: mocks.deleteSelected,
   }),
 }));
 
@@ -103,6 +106,7 @@ describe('useKeyBinding shortcuts', () => {
     mocks.copy.mockReset();
     mocks.cut.mockReset();
     mocks.paste.mockReset();
+    mocks.deleteSelected.mockReset();
   });
 
   it('does not assign any action to Space', () => {
@@ -167,6 +171,33 @@ describe('useKeyBinding shortcuts', () => {
     expect(mocks.copy).not.toHaveBeenCalled();
     expect(mocks.cut).not.toHaveBeenCalled();
     expect(mocks.paste).not.toHaveBeenCalled();
+  });
+
+  it('keeps deletion and undo on the canvas out of property controls and their open options', async () => {
+    render(<>
+      <TestHarness />
+      <Checkbox aria-label="Record call" />
+      <SelectField aria-label="Transport" defaultValue="ws">
+        <SelectOption value="ws">WS</SelectOption>
+        <SelectOption value="wss">WSS</SelectOption>
+      </SelectField>
+    </>);
+    const transport = screen.getByRole('combobox');
+    fireEvent.keyDown(screen.getByRole('checkbox'), { key: 'Delete' });
+    fireEvent.keyDown(transport, { key: 'Backspace' });
+    fireEvent.keyDown(transport, { key: 'Enter' });
+    const option = await screen.findByRole('option', { name: 'WSS' });
+    fireEvent.keyDown(option, { key: 'Delete' });
+    fireEvent.keyDown(option, { key: 'z', ctrlKey: true });
+    expect(mocks.deleteSelected).not.toHaveBeenCalled();
+    expect(mocks.undo).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(option, { key: 'Escape' });
+    const canvas = screen.getByTestId('flow-shortcut-target');
+    fireEvent.keyDown(canvas, { key: 'Delete' });
+    fireEvent.keyDown(canvas, { key: 'z', ctrlKey: true });
+    expect(mocks.deleteSelected).toHaveBeenCalledTimes(1);
+    expect(mocks.undo).toHaveBeenCalledTimes(1);
   });
 
   it('does not copy, cut, or paste while an editable field has focus', () => {

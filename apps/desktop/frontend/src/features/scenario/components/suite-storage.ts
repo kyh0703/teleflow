@@ -1,8 +1,17 @@
 import { z } from 'zod';
+import { workspaceStorageKey } from '@/features/workspaces/storage';
 import type { Item, Summary } from '../../../../bindings/teleflow/internal/app/execution/testsuite/models';
 
 const id = z.string().min(1);
-const selection = z.object({ id, name: z.string(), expectations: z.string(), gate: z.string(), localOnly: z.boolean().optional() });
+const selection = z.object({
+  id,
+  name: z.string(),
+  enabled: z.boolean().default(true),
+  autoExpectations: z.boolean().optional(),
+  expectations: z.string(),
+  gate: z.string(),
+  localOnly: z.boolean().optional(),
+});
 const uniqueIds = (values: { id: string }[]) => new Set(values.map((value) => value.id)).size === values.length;
 const suites = z.array(z.object({
   id,
@@ -36,8 +45,8 @@ export type SavedSuite = z.infer<typeof suites>[number];
 export type SuiteRunSnapshot = z.infer<typeof runs>[number];
 export type SuiteScenarioSnapshot = z.infer<typeof runScenario>;
 
-const presetKey = 'teleflow-test-suites';
-const runKey = (suiteId: string) => `teleflow-test-suite-runs:${suiteId}`;
+const presetKey = workspaceStorageKey('teleflow-test-suites');
+const runKey = (suiteId: string) => workspaceStorageKey(`teleflow-test-suite-runs:${suiteId}`);
 
 export function loadSavedSuites(): SavedSuite[] {
   return suites.parse(JSON.parse(localStorage.getItem(presetKey) ?? '[]'));

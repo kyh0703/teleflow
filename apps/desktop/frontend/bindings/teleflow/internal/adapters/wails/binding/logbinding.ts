@@ -19,63 +19,85 @@ export function CompareLogCalls(baseRunID: string, otherRunID: string, filter: r
     });
 }
 
+export function DeleteLogRecording(runID: string, recordingID: string): $CancellablePromise<void> {
+    return $Call.ByID(2581375860, runID, recordingID);
+}
+
 export function DeleteLogRun(runID: string): $CancellablePromise<void> {
     return $Call.ByID(1821637266, runID);
+}
+
+export function ExportIncidentBundle(runID: string, recordingIDs: string[], choosePCAP: boolean, locale: string): $CancellablePromise<string> {
+    return $Call.ByID(2649193178, runID, recordingIDs, choosePCAP, locale);
 }
 
 export function ExportLogRun(runID: string): $CancellablePromise<string> {
     return $Call.ByID(266869623, runID);
 }
 
+export function GetLogCallRTP(runID: string, sipCallID: string): $CancellablePromise<runlog$0.CallRTPPoint[]> {
+    return $Call.ByID(1288162090, runID, sipCallID).then(($result: any) => {
+        return $$createType2($result);
+    });
+}
+
 export function GetLogRawMessage(runID: string, sequence: number): $CancellablePromise<string> {
     return $Call.ByID(41378157, runID, sequence);
 }
 
-export function GetLogRun(id: string): $CancellablePromise<runlog$0.Run> {
+export function GetLogRun(id: string): $CancellablePromise<runlog$0.RunDetail> {
     return $Call.ByID(2645540557, id).then(($result: any) => {
-        return $$createType1($result);
+        return $$createType3($result);
     });
 }
 
 export function GetLogSeries(runID: string): $CancellablePromise<runlog$0.Series> {
     return $Call.ByID(236008901, runID).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType4($result);
     });
 }
 
 export function GetLogStorage(): $CancellablePromise<runlog$0.Storage> {
     return $Call.ByID(3998077625).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType5($result);
     });
 }
 
 export function ListLogCalls(runID: string, filter: runlog$0.CallFilter): $CancellablePromise<runlog$0.CallPage> {
     return $Call.ByID(1099284705, runID, filter).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType6($result);
     });
 }
 
 export function ListLogRuns(filter: runlog$0.RunFilter): $CancellablePromise<runlog$0.RunPage> {
     return $Call.ByID(4091613322, filter).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType7($result);
     });
 }
 
 export function QueryLogEvents(runID: string, filter: runlog$0.EventFilter): $CancellablePromise<runlog$0.EventPage> {
     return $Call.ByID(3606836913, runID, filter).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType8($result);
     });
+}
+
+export function SaveDiagnostics(report: string): $CancellablePromise<void> {
+    return $Call.ByID(3934418649, report);
+}
+
+export function SaveRecording(url: string, channel: string): $CancellablePromise<void> {
+    return $Call.ByID(2118611582, url, channel);
 }
 
 export function SearchLogCalls(search: runlog$0.CallSearch): $CancellablePromise<runlog$0.CallHitPage> {
     return $Call.ByID(1685975229, search).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType9($result);
     });
 }
 
 export function SetLogRetention(retention: runlog$0.Retention): $CancellablePromise<runlog$0.Storage> {
     return $Call.ByID(3685687078, retention).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType5($result);
     });
 }
 
@@ -85,10 +107,12 @@ export function SetLogRunPinned(runID: string, pinned: boolean): $CancellablePro
 
 // Private type creation functions
 const $$createType0 = runlog$0.CallComparison.createFrom;
-const $$createType1 = runlog$0.Run.createFrom;
-const $$createType2 = runlog$0.Series.createFrom;
-const $$createType3 = runlog$0.Storage.createFrom;
-const $$createType4 = runlog$0.CallPage.createFrom;
-const $$createType5 = runlog$0.RunPage.createFrom;
-const $$createType6 = runlog$0.EventPage.createFrom;
-const $$createType7 = runlog$0.CallHitPage.createFrom;
+const $$createType1 = runlog$0.CallRTPPoint.createFrom;
+const $$createType2 = $Create.Array($$createType1);
+const $$createType3 = runlog$0.RunDetail.createFrom;
+const $$createType4 = runlog$0.Series.createFrom;
+const $$createType5 = runlog$0.Storage.createFrom;
+const $$createType6 = runlog$0.CallPage.createFrom;
+const $$createType7 = runlog$0.RunPage.createFrom;
+const $$createType8 = runlog$0.EventPage.createFrom;
+const $$createType9 = runlog$0.CallHitPage.createFrom;

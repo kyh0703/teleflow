@@ -1,178 +1,158 @@
-import { Component, FolderTree, Settings, SquareTerminal } from 'lucide-react';
-import type { ComponentType } from 'react';
+import { forwardRef, useEffect, type ComponentPropsWithoutRef } from 'react';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLocation, useNavigate } from '@tanstack/react-router';
+import { Activity, FileCode2, FileInput, FolderTree, Gauge, History, LayoutDashboard, Logs, Network, PanelLeftClose, PanelLeftOpen, Phone, PhoneIncoming, Play, Radio, Settings, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { usePhone } from '@/features/phone/phone-session';
 import { toast } from 'sonner';
-import appLogo from '@/assets/images/logo-universal.png';
 import { useI18n } from '@/lib/i18n/provider';
 import { cn } from '@/lib/utils';
+import { LiveCaptureDialog } from '@/features/logs/components/live-capture-dialog';
+import { useExecutionStatus } from '@/features/execution/store/execution-store';
 import { usePersistFlowSession } from '@/features/scenario/hooks/use-persist-flow-session';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
 import {
-  useWorkspaceConsoleOpen,
-  useWorkspaceLastOpenedScenarioId,
-  useWorkspaceLastOpenedScenarioName,
-  useWorkspaceLeftPanel,
-  useWorkspacePanelActions,
+  useNavigationCollapsed, useWorkspaceConsoleOpen, useWorkspaceLastOpenedScenarioId,
+  useWorkspaceLastOpenedScenarioName, useWorkspaceLeftPanel, useWorkspacePanelActions,
 } from './store/workspace-panel-store';
 
-function AppActionButton({
-  label,
-  icon: Icon,
-  isActive,
-  onClick,
-}: {
-  label: string;
-  icon: ComponentType<{ className?: string }>;
-  isActive: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={label}
-      aria-label={label}
-      className={cn(
-        'mx-auto flex h-9 w-9 items-center justify-center rounded-lg border transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-out motion-safe:hover:-translate-y-0.5',
-        isActive
-          ? 'border-transparent bg-primary text-white shadow-[0_10px_24px_rgba(0,113,227,0.28)]'
-          : 'border-transparent text-[#6e6e73] hover:border-black/10 hover:bg-[#e8e8ed] hover:text-[#1d1d1f] dark:text-white/58 dark:hover:border-white/10 dark:hover:bg-white/12 dark:hover:text-white'
-      )}
-    >
-      <Icon className="h-4 w-4" />
-    </button>
-  );
-}
+const itemStyle = 'relative flex h-10 w-full shrink-0 cursor-pointer items-center gap-3 rounded-[10px] px-3 text-left text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground dark:hover:bg-sidebar-accent/50 focus-visible:outline-2 focus-visible:outline-ring aria-expanded:bg-sidebar-accent aria-[current=page]:font-semibold';
+
+type NavButtonProps = ComponentPropsWithoutRef<'button'> & { compact: boolean; label: string; caption?: string };
+
+const NavButton = forwardRef<HTMLButtonElement, NavButtonProps>(function NavButton(
+  { compact, label, caption, children, title = label, className = itemStyle, ...props }, ref
+) {
+  const button = <Button variant="ghost" size="custom" ref={ref} type="button" aria-label={label} title={compact ? undefined : title}
+    className={cn('justify-start', className, compact && caption && 'rail-caption h-[54px] flex-col justify-center gap-1 px-0 text-[11px] leading-4')} {...props}>
+    {children}
+    {compact && caption && <span aria-hidden className="max-w-full truncate">{caption}</span>}
+  </Button>;
+  if (!compact) return button;
+  return <Tooltip>
+    <TooltipTrigger asChild>{button}</TooltipTrigger>
+    <TooltipContent side="right" sideOffset={10} collisionPadding={6}>{title}</TooltipContent>
+  </Tooltip>;
+});
+
+type Page = '/flow/dashboard' | '/flow' | '/flow/phone' | '/flow/monitor' | '/flow/soak' | '/flow/pcap' | '/flow/sdp' | '/settings/general' | '/settings/sip';
 
 export function AppSidebar() {
-  const { messages } = useI18n();
+  const { messages, locale } = useI18n();
+  const incoming = usePhone(state => Object.values(state.lines).find(line => line.phase === 'incoming'));
+  const phoneLabel = locale === 'ko' ? '소프트폰' : 'Softphone';
   const copy = messages.appSidebar;
+  const nav = messages.workspace;
   const location = useLocation();
   const navigate = useNavigate();
-  const persistFlowSession = usePersistFlowSession();
-  const isConsoleOpen = useWorkspaceConsoleOpen();
+  const persist = usePersistFlowSession();
+  const consoleOpen = useWorkspaceConsoleOpen();
   const leftPanel = useWorkspaceLeftPanel();
-  const lastOpenedScenarioId = useWorkspaceLastOpenedScenarioId();
-  const lastOpenedScenarioName = useWorkspaceLastOpenedScenarioName();
-  const { isFlowRoot, isFlowScenarioRoute } = useCurrentFlowScenario();
-  const { toggleConsole, toggleLeftPanel, setLeftPanel } = useWorkspacePanelActions();
-  const isFlowWorkspace = isFlowRoot || isFlowScenarioRoute;
-
-  const handleNavigate = async (
-    to: '/flow' | '/settings/general' | '/settings/sip'
-  ) => {
-    if (location.pathname === to) {
-      return;
+  const lastId = useWorkspaceLastOpenedScenarioId();
+  const lastName = useWorkspaceLastOpenedScenarioName();
+  const { isFlowRoot, isFlowScenarioRoute, scenarioId, scenarioName } = useCurrentFlowScenario();
+  const { toggleConsole, toggleLeftPanel, setNavigationCollapsed, setLastOpenedScenario } = useWorkspacePanelActions();
+  useEffect(() => {
+    if (isFlowScenarioRoute && scenarioId && scenarioName && (lastId !== scenarioId || lastName !== scenarioName)) {
+      setLastOpenedScenario(scenarioId, scenarioName);
     }
+  }, [isFlowScenarioRoute, scenarioId, scenarioName, lastId, lastName, setLastOpenedScenario]);
+  const running = useExecutionStatus() === 'running';
+  const collapsed = useNavigationCollapsed() ?? true;
+  const results = isFlowRoot && (location.search?.view === 'results' || location.search?.view === 'logs');
+  const Collapse = collapsed ? PanelLeftOpen : PanelLeftClose;
+  const toggleLabel = collapsed ? nav.expand : nav.collapse;
+  const deskLabel = locale === 'ko' ? '성능 시험' : 'Performance testing';
+  const ko = locale === 'ko';
+  const captions: Record<Page, string> = {
+    '/flow/dashboard': ko ? '홈' : 'Home',
+    '/settings/sip': 'PBX',
+    '/flow/phone': ko ? '전화' : 'Phone',
+    '/flow': ko ? '시나리오' : 'Flows',
+    '/flow/soak': ko ? '성능 시험' : 'Load',
+    '/flow/monitor': ko ? '모니터' : 'Monitor',
+    '/flow/pcap': 'PCAP',
+    '/flow/sdp': 'SDP',
+    '/settings/general': ko ? '설정' : 'Settings',
+  };
 
-    const didPersist = await persistFlowSession();
-    if (!didPersist) {
-      return;
-    }
-
+  async function go(to: Page, reports = false) {
+    if (location.pathname === to && results === reports) return;
+    if (!await persist()) return;
     try {
-      await navigate({ to });
+      if (to === '/flow') await navigate({ to, search: reports ? { view: 'logs' } : {} });
+      else await navigate({ to });
     } catch (error) {
       toast.error(copy.navigateFailed.replace('{error}', String(error)));
     }
-  };
+  }
 
-  const handleFlowPanel = async (panel: 'scenario' | 'palette') => {
-    if (isFlowScenarioRoute) {
-      toggleLeftPanel(panel);
-      return;
+  async function openLast() {
+    if (!lastId || !await persist()) return;
+    try {
+      await navigate({ to: '/flow/$id', params: { id: lastId }, search: { name: lastName ?? undefined } });
+    } catch (error) {
+      toast.error(copy.navigateFailed.replace('{error}', String(error)));
     }
+  }
 
-    if (isFlowRoot) {
-      setLeftPanel(panel);
+  function page(to: Page, title: string, Icon: LucideIcon, active = location.pathname === to, reports = false) {
+    const live = to === '/flow/monitor' && running;
+    return <NavButton compact={collapsed} label={title} caption={reports ? (ko ? '실행 로그' : 'Logs') : captions[to]} aria-current={active ? 'page' : undefined} onClick={() => void go(to, reports)}>
+      <Icon aria-hidden="true" className="size-4 shrink-0" />
+      {!collapsed && <span className="truncate">{title}</span>}
+      {live && <span role="status" aria-label={messages.runLogs.running}
+        className={cn('shrink-0 rounded-full bg-emerald-300 text-emerald-950', collapsed ? 'absolute right-0 top-0 p-0.5' : 'ml-auto px-1.5 py-0.5 text-[11px]')}>
+        {collapsed ? <Play aria-hidden="true" className="size-2.5 fill-current" /> : messages.runLogs.running}
+      </span>}
+    </NavButton>;
+  }
 
-      if (lastOpenedScenarioId) {
-        await navigate({
-          to: '/flow/$id',
-          params: { id: lastOpenedScenarioId },
-          search: { name: lastOpenedScenarioName ?? undefined },
-        });
-      }
-      return;
-    }
+  function section(label: string) {
+    return collapsed ? <div className="mx-2 my-1 h-px shrink-0 bg-sidebar-foreground/20" />
+      : <h2 className="px-3 pt-4 pb-1.5 text-xs font-semibold text-sidebar-foreground/80">{label}</h2>;
+  }
 
-    const didPersist = await persistFlowSession();
-    if (!didPersist) {
-      return;
-    }
-
-    setLeftPanel(panel);
-
-    if (lastOpenedScenarioId) {
-      await navigate({
-        to: '/flow/$id',
-        params: { id: lastOpenedScenarioId },
-        search: { name: lastOpenedScenarioName ?? undefined },
-      });
-      return;
-    }
-
-    await navigate({ to: '/flow' });
-  };
-
-  const isScenarioPanelActive = isFlowWorkspace && leftPanel === 'scenario';
-  const isPalettePanelActive = isFlowWorkspace && leftPanel === 'palette';
-
-  return (
-    <aside className="flex w-14 shrink-0 flex-col border-r border-border bg-[#f5f5f7] px-2 py-3 text-[#1d1d1f] backdrop-blur-xl [backdrop-filter:saturate(180%)_blur(20px)] dark:border-sidebar-border dark:bg-black/80 dark:text-white">
-      <div className="flex h-10 items-center justify-center">
-        <button
-          type="button"
-          onClick={() => {
-            void handleNavigate('/flow');
-          }}
-          title={copy.home}
-          aria-label={copy.home}
-          className="flex h-8 w-8 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 dark:focus-visible:ring-white/60"
-        >
-          <img
-            src={appLogo}
-            alt=""
-            className="h-8 w-8 rounded-md object-contain"
-            draggable={false}
-          />
-        </button>
-      </div>
-      <nav className="mt-1 flex flex-col gap-1.5">
-        <AppActionButton
-          label={copy.tree}
-          icon={FolderTree}
-          isActive={isScenarioPanelActive}
-          onClick={() => {
-            void handleFlowPanel('scenario');
-          }}
-        />
-        <AppActionButton
-          label={copy.components}
-          icon={Component}
-          isActive={isPalettePanelActive}
-          onClick={() => {
-            void handleFlowPanel('palette');
-          }}
-        />
-      </nav>
-
-      <div className="mt-auto flex flex-col items-center gap-1.5">
-        <AppActionButton
-          label={copy.console}
-          icon={SquareTerminal}
-          isActive={isConsoleOpen}
-          onClick={toggleConsole}
-        />
-        <AppActionButton
-          label={copy.settings}
-          icon={Settings}
-          isActive={location.pathname.startsWith('/settings')}
-          onClick={() => {
-            void handleNavigate('/settings/general');
-          }}
-        />
-      </div>
+  return <TooltipProvider delayDuration={180} disableHoverableContent>
+    <aside aria-label={nav.navigation} className={cn('operator-rail flex h-full shrink-0 flex-col text-sidebar-foreground', collapsed ? 'w-[70px] px-1.5 [&_button]:justify-center [&_button]:px-0 [&_button>svg]:size-5' : 'w-52 px-3 lg:w-56')}>
+    <div className={cn('flex shrink-0 items-center py-3', collapsed ? 'flex-col gap-2' : 'justify-between pl-1')}>
+      <Button variant="ghost" size="custom" type="button" onClick={() => void go('/flow/dashboard')} title={copy.home} aria-label={copy.home}
+        className="flex h-10 cursor-pointer items-center gap-2.5 rounded-xl text-foreground hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-ring">
+        <img src="/favicon.png?v=alice" alt="" className="size-10 rounded-xl bg-white/10 object-contain p-0.5" draggable={false} />
+        {!collapsed && <span className="text-[18px] font-bold tracking-[-0.04em]">TeleFlow</span>}
+      </Button>
+      <NavButton compact label={toggleLabel} onClick={() => setNavigationCollapsed(!collapsed)} aria-expanded={!collapsed}
+        className="grid size-8 cursor-pointer place-items-center rounded-lg text-sidebar-foreground hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-ring">
+        <Collapse aria-hidden="true" className="size-4" />
+      </NavButton>
+    </div>
+    <nav aria-label={nav.navigation} className="-mx-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1 pt-1 pb-3">
+      {page('/flow/dashboard', nav.dashboard, LayoutDashboard)}
+      {page('/settings/sip', messages.flowHome.pbxSettings, Network)}
+      {page('/flow/phone', incoming ? `${phoneLabel} · ${incoming.instanceId} ← ${incoming.peer}` : phoneLabel, incoming ? PhoneIncoming : Phone)}
+      {page('/flow', messages.flowHome.scenarios, Workflow, (isFlowRoot && !results) || isFlowScenarioRoute)}
+      {isFlowScenarioRoute ? <NavButton compact={collapsed} label={nav.editorList} caption={ko ? '목록' : 'List'} aria-expanded={leftPanel === 'scenario'} onClick={() => toggleLeftPanel('scenario')}>
+        <FolderTree aria-hidden="true" className="size-4 shrink-0" />{!collapsed && nav.editorList}
+      </NavButton> : lastId && <NavButton compact={collapsed} caption={ko ? '최근' : 'Recent'} label={lastName ? `${nav.resume}: ${lastName}` : nav.resume} onClick={() => void openLast()}>
+        <History aria-hidden="true" className="size-4 shrink-0" />{!collapsed && <span className="truncate">{lastName || nav.resume}</span>}
+      </NavButton>}
+      {page('/flow/soak', deskLabel, Gauge)}
+      {section(nav.analysis)}
+      {page('/flow/monitor', nav.monitor, Activity)}
+      {page('/flow', messages.runLogs.title, Logs, results, true)}
+      {section(nav.tools)}
+      <LiveCaptureDialog trigger={<NavButton compact={collapsed} label={messages.liveCapture.title} caption={ko ? '캡처' : 'Capture'}>
+        <Radio className="size-4 shrink-0" aria-hidden="true" />{!collapsed && nav.capture}
+      </NavButton>} />
+      {page('/flow/pcap', messages.pcapImport.title, FileInput)}
+      {page('/flow/sdp', nav.sdp, FileCode2)}
+    </nav>
+    <div className="flex shrink-0 flex-col gap-1 border-t border-sidebar-foreground/15 py-1.5">
+      {isFlowScenarioRoute && <NavButton compact={collapsed} label={copy.console} aria-expanded={consoleOpen} onClick={toggleConsole}>
+        <SquareTerminal className="size-4 shrink-0" aria-hidden="true" />{!collapsed && copy.console}
+      </NavButton>}
+      {page('/settings/general', copy.settings, Settings)}
+    </div>
     </aside>
-  );
+  </TooltipProvider>;
 }

@@ -7,7 +7,43 @@ import { Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as ports$0 from "../../../core/execution/ports/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as rtpquality$0 from "../../../core/execution/rtpquality/models.js";
+
+export class CallAudioEvidence {
+    "callId": string;
+    "instance": string;
+    "audio": ConnectedAudioEvidence;
+
+    /** Creates a new CallAudioEvidence instance. */
+    constructor($$source: Partial<CallAudioEvidence> = {}) {
+        if (!("callId" in $$source)) {
+            this["callId"] = "";
+        }
+        if (!("instance" in $$source)) {
+            this["instance"] = "";
+        }
+        if (!("audio" in $$source)) {
+            this["audio"] = (new ConnectedAudioEvidence());
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CallAudioEvidence instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CallAudioEvidence {
+        const $$createField2_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("audio" in $$parsedSource) {
+            $$parsedSource["audio"] = $$createField2_0($$parsedSource["audio"]);
+        }
+        return new CallAudioEvidence($$parsedSource as Partial<CallAudioEvidence>);
+    }
+}
 
 export class CallCheck {
     "rule": string;
@@ -22,6 +58,7 @@ export class CallCheck {
     "pracks"?: PRACKEvidence[];
     "sessions"?: SessionTimerEvidence[];
     "nats"?: NATEvidence[];
+    "audio"?: CallAudioEvidence[];
 
     /** Creates a new CallCheck instance. */
     constructor($$source: Partial<CallCheck> = {}) {
@@ -48,13 +85,14 @@ export class CallCheck {
      * Creates a new CallCheck instance from a string or object.
      */
     static createFrom($$source: any = {}): CallCheck {
-        const $$createField4_0 = $$createType1;
-        const $$createField6_0 = $$createType3;
-        const $$createField7_0 = $$createType5;
-        const $$createField8_0 = $$createType7;
-        const $$createField9_0 = $$createType9;
-        const $$createField10_0 = $$createType11;
-        const $$createField11_0 = $$createType13;
+        const $$createField4_0 = $$createType2;
+        const $$createField6_0 = $$createType4;
+        const $$createField7_0 = $$createType6;
+        const $$createField8_0 = $$createType8;
+        const $$createField9_0 = $$createType10;
+        const $$createField10_0 = $$createType12;
+        const $$createField11_0 = $$createType14;
+        const $$createField12_0 = $$createType16;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("failures" in $$parsedSource) {
             $$parsedSource["failures"] = $$createField4_0($$parsedSource["failures"]);
@@ -76,6 +114,9 @@ export class CallCheck {
         }
         if ("nats" in $$parsedSource) {
             $$parsedSource["nats"] = $$createField11_0($$parsedSource["nats"]);
+        }
+        if ("audio" in $$parsedSource) {
+            $$parsedSource["audio"] = $$createField12_0($$parsedSource["audio"]);
         }
         return new CallCheck($$parsedSource as Partial<CallCheck>);
     }
@@ -159,11 +200,11 @@ export class CallLegLink {
      * Creates a new CallLegLink instance from a string or object.
      */
     static createFrom($$source: any = {}): CallLegLink {
-        const $$createField7_0 = $$createType15;
-        const $$createField8_0 = $$createType15;
-        const $$createField9_0 = $$createType17;
-        const $$createField10_0 = $$createType17;
-        const $$createField11_0 = $$createType19;
+        const $$createField7_0 = $$createType17;
+        const $$createField8_0 = $$createType17;
+        const $$createField9_0 = $$createType19;
+        const $$createField10_0 = $$createType19;
+        const $$createField11_0 = $$createType21;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("outboundAudio" in $$parsedSource) {
             $$parsedSource["outboundAudio"] = $$createField7_0($$parsedSource["outboundAudio"]);
@@ -213,7 +254,7 @@ export class Check {
      * Creates a new Check instance from a string or object.
      */
     static createFrom($$source: any = {}): Check {
-        const $$createField2_0 = $$createType20;
+        const $$createField2_0 = $$createType22;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("observedCodes" in $$parsedSource) {
             $$parsedSource["observedCodes"] = $$createField2_0($$parsedSource["observedCodes"]);
@@ -346,6 +387,7 @@ export class Metrics {
     "sipMessages": number;
     "sipProblems": number;
     "protocolKindsDropped": number;
+    "pools"?: ports$0.PoolLoadSample[];
 
     /** Creates a new Metrics instance. */
     constructor($$source: Partial<Metrics> = {}) {
@@ -390,10 +432,14 @@ export class Metrics {
      * Creates a new Metrics instance from a string or object.
      */
     static createFrom($$source: any = {}): Metrics {
-        const $$createField7_0 = $$createType21;
+        const $$createField7_0 = $$createType23;
+        const $$createField11_0 = $$createType25;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("rtp" in $$parsedSource) {
             $$parsedSource["rtp"] = $$createField7_0($$parsedSource["rtp"]);
+        }
+        if ("pools" in $$parsedSource) {
+            $$parsedSource["pools"] = $$createField11_0($$parsedSource["pools"]);
         }
         return new Metrics($$parsedSource as Partial<Metrics>);
     }
@@ -429,9 +475,9 @@ export class NATEvidence {
      * Creates a new NATEvidence instance from a string or object.
      */
     static createFrom($$source: any = {}): NATEvidence {
-        const $$createField5_0 = $$createType23;
-        const $$createField6_0 = $$createType25;
-        const $$createField7_0 = $$createType25;
+        const $$createField5_0 = $$createType27;
+        const $$createField6_0 = $$createType29;
+        const $$createField7_0 = $$createType29;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("registration" in $$parsedSource) {
             $$parsedSource["registration"] = $$createField5_0($$parsedSource["registration"]);
@@ -465,7 +511,7 @@ export class NATMediaEvidence {
      * Creates a new NATMediaEvidence instance from a string or object.
      */
     static createFrom($$source: any = {}): NATMediaEvidence {
-        const $$createField0_0 = $$createType14;
+        const $$createField0_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("audio" in $$parsedSource) {
             $$parsedSource["audio"] = $$createField0_0($$parsedSource["audio"]);
@@ -633,12 +679,12 @@ export class Result {
      * Creates a new Result instance from a string or object.
      */
     static createFrom($$source: any = {}): Result {
-        const $$createField3_0 = $$createType27;
-        const $$createField4_0 = $$createType30;
-        const $$createField5_0 = $$createType31;
-        const $$createField6_0 = $$createType33;
-        const $$createField7_0 = $$createType35;
-        const $$createField8_0 = $$createType37;
+        const $$createField3_0 = $$createType31;
+        const $$createField4_0 = $$createType34;
+        const $$createField5_0 = $$createType35;
+        const $$createField6_0 = $$createType37;
+        const $$createField7_0 = $$createType39;
+        const $$createField8_0 = $$createType41;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("checks" in $$parsedSource) {
             $$parsedSource["checks"] = $$createField3_0($$parsedSource["checks"]);
@@ -769,7 +815,7 @@ export class RingGroupEvidence {
      * Creates a new RingGroupEvidence instance from a string or object.
      */
     static createFrom($$source: any = {}): RingGroupEvidence {
-        const $$createField6_0 = $$createType39;
+        const $$createField6_0 = $$createType43;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("branches" in $$parsedSource) {
             $$parsedSource["branches"] = $$createField6_0($$parsedSource["branches"]);
@@ -813,8 +859,8 @@ export class RoutingHeaderEvidence {
      * Creates a new RoutingHeaderEvidence instance from a string or object.
      */
     static createFrom($$source: any = {}): RoutingHeaderEvidence {
-        const $$createField4_0 = $$createType40;
-        const $$createField5_0 = $$createType40;
+        const $$createField4_0 = $$createType44;
+        const $$createField5_0 = $$createType44;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("observed" in $$parsedSource) {
             $$parsedSource["observed"] = $$createField4_0($$parsedSource["observed"]);
@@ -911,7 +957,7 @@ export class SessionTimerEvidence {
      * Creates a new SessionTimerEvidence instance from a string or object.
      */
     static createFrom($$source: any = {}): SessionTimerEvidence {
-        const $$createField9_0 = $$createType42;
+        const $$createField9_0 = $$createType46;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("refreshes" in $$parsedSource) {
             $$parsedSource["refreshes"] = $$createField9_0($$parsedSource["refreshes"]);
@@ -978,8 +1024,8 @@ export class TransferEvidence {
      * Creates a new TransferEvidence instance from a string or object.
      */
     static createFrom($$source: any = {}): TransferEvidence {
-        const $$createField13_0 = $$createType15;
-        const $$createField14_0 = $$createType15;
+        const $$createField13_0 = $$createType17;
+        const $$createField14_0 = $$createType17;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("peerAudio" in $$parsedSource) {
             $$parsedSource["peerAudio"] = $$createField13_0($$parsedSource["peerAudio"]);
@@ -992,46 +1038,50 @@ export class TransferEvidence {
 }
 
 // Private type creation functions
-const $$createType0 = CallFailure.createFrom;
-const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = CallLegLink.createFrom;
-const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = TransferEvidence.createFrom;
-const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = RingGroupEvidence.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = PRACKEvidence.createFrom;
-const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = SessionTimerEvidence.createFrom;
-const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = NATEvidence.createFrom;
-const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = ConnectedAudioEvidence.createFrom;
-const $$createType15 = $Create.Nullable($$createType14);
-const $$createType16 = ResumeAudioEvidence.createFrom;
-const $$createType17 = $Create.Nullable($$createType16);
-const $$createType18 = RoutingHeaderEvidence.createFrom;
-const $$createType19 = $Create.Array($$createType18);
-const $$createType20 = $Create.Array($Create.Any);
-const $$createType21 = rtpquality$0.Metrics.createFrom;
-const $$createType22 = NATRegistrationEvidence.createFrom;
-const $$createType23 = $Create.Nullable($$createType22);
-const $$createType24 = NATMediaEvidence.createFrom;
-const $$createType25 = $Create.Nullable($$createType24);
-const $$createType26 = Check.createFrom;
-const $$createType27 = $Create.Array($$createType26);
-const $$createType28 = Message.createFrom;
-const $$createType29 = $Create.Array($$createType28);
-const $$createType30 = $Create.Map($Create.Any, $$createType29);
-const $$createType31 = Metrics.createFrom;
-const $$createType32 = GateCheck.createFrom;
+const $$createType0 = ConnectedAudioEvidence.createFrom;
+const $$createType1 = CallFailure.createFrom;
+const $$createType2 = $Create.Array($$createType1);
+const $$createType3 = CallLegLink.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = TransferEvidence.createFrom;
+const $$createType6 = $Create.Array($$createType5);
+const $$createType7 = RingGroupEvidence.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = PRACKEvidence.createFrom;
+const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = SessionTimerEvidence.createFrom;
+const $$createType12 = $Create.Array($$createType11);
+const $$createType13 = NATEvidence.createFrom;
+const $$createType14 = $Create.Array($$createType13);
+const $$createType15 = CallAudioEvidence.createFrom;
+const $$createType16 = $Create.Array($$createType15);
+const $$createType17 = $Create.Nullable($$createType0);
+const $$createType18 = ResumeAudioEvidence.createFrom;
+const $$createType19 = $Create.Nullable($$createType18);
+const $$createType20 = RoutingHeaderEvidence.createFrom;
+const $$createType21 = $Create.Array($$createType20);
+const $$createType22 = $Create.Array($Create.Any);
+const $$createType23 = rtpquality$0.Metrics.createFrom;
+const $$createType24 = ports$0.PoolLoadSample.createFrom;
+const $$createType25 = $Create.Array($$createType24);
+const $$createType26 = NATRegistrationEvidence.createFrom;
+const $$createType27 = $Create.Nullable($$createType26);
+const $$createType28 = NATMediaEvidence.createFrom;
+const $$createType29 = $Create.Nullable($$createType28);
+const $$createType30 = Check.createFrom;
+const $$createType31 = $Create.Array($$createType30);
+const $$createType32 = Message.createFrom;
 const $$createType33 = $Create.Array($$createType32);
-const $$createType34 = CallCheck.createFrom;
-const $$createType35 = $Create.Array($$createType34);
-const $$createType36 = ProtocolProblem.createFrom;
+const $$createType34 = $Create.Map($Create.Any, $$createType33);
+const $$createType35 = Metrics.createFrom;
+const $$createType36 = GateCheck.createFrom;
 const $$createType37 = $Create.Array($$createType36);
-const $$createType38 = RingGroupBranch.createFrom;
+const $$createType38 = CallCheck.createFrom;
 const $$createType39 = $Create.Array($$createType38);
-const $$createType40 = $Create.Array($Create.Any);
-const $$createType41 = SessionRefreshEvidence.createFrom;
-const $$createType42 = $Create.Array($$createType41);
+const $$createType40 = ProtocolProblem.createFrom;
+const $$createType41 = $Create.Array($$createType40);
+const $$createType42 = RingGroupBranch.createFrom;
+const $$createType43 = $Create.Array($$createType42);
+const $$createType44 = $Create.Array($Create.Any);
+const $$createType45 = SessionRefreshEvidence.createFrom;
+const $$createType46 = $Create.Array($$createType45);

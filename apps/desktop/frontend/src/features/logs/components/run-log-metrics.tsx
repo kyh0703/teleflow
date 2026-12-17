@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { PoolLoadMonitor, type PoolLoadSample } from '@/features/execution/components/pool-load-monitor';
 import { useI18n } from '@/lib/i18n/provider';
 import { logApi, type RTPPoint, type Run, type Series } from '../api';
+import { openRunLog } from '../store/run-log-store';
 
 export function RunLogMetrics({ run }: { run: Run }) {
   const { messages } = useI18n();
@@ -21,7 +22,8 @@ export function RunLogMetrics({ run }: { run: Run }) {
   }, [run.id, run.outcome, retry]);
   const history = useMemo(() => {
     const map = new Map<string, PoolLoadSample[]>();
-    for (const point of series?.pool ?? []) {
+    for (const row of series?.pool ?? []) {
+      const point = row.telemetry ?? row;
       const samples = map.get(point.poolId);
       if (samples) samples.push(point); else map.set(point.poolId, [point]);
     }
@@ -32,18 +34,19 @@ export function RunLogMetrics({ run }: { run: Run }) {
   const last = rtp.at(-1);
   const format = (value: number | null | undefined) => value == null ? '—' : value.toFixed(2);
   const minimum = rtp.reduce<number | null>((min, point) => point.minMos == null ? min : Math.min(min ?? point.minMos, point.minMos), null);
-  return <div className="min-h-0 flex-1 overflow-auto p-3">
+  return <div className="operator-surface min-h-0 flex-1 overflow-auto p-3">
     {loading && <p role="status" className="text-xs text-muted-foreground">{copy.loading}</p>}
     {error && <div role="alert" className="text-xs text-destructive">{error.includes('run log storage unavailable') ? copy.storageUnavailable : error}<Button size="sm" variant="ghost" onClick={() => setRetry((value) => value + 1)}>{copy.retry}</Button></div>}
     {series && !series.pool.length && !rtp.length && <p className="py-6 text-center text-xs text-muted-foreground">{copy.emptyMetrics}</p>}
     <div className="grid gap-4">
-      {!!pools.length && <PoolLoadMonitor title={copy.poolLoad} pools={pools} history={history} running={false} />}
+      {!!pools.length && <PoolLoadMonitor title={copy.poolLoad} pools={pools} history={history} running={false}
+        onShowCall={sipCallId => openRunLog({ runId: run.id, sipCallId })} />}
       {last && <section className="grid gap-2">
-        <p className="text-xs font-semibold">{copy.latest}</p>
+        <h3 className="operator-section-title">{copy.latest}</h3>
         <RTPChart title={copy.rtpLoss} points={rtp} field="lossPercent" value={format(last.lossPercent)} />
         <RTPChart title={copy.rtpJitter} points={rtp} field="jitterMs" value={format(last.jitterMs)} />
         <RTPChart title={copy.rtpMos} points={rtp} field="mos" value={format(last.mos)} minimumLabel={copy.minimumMos} />
-        <p className="text-xs font-semibold">{copy.overall}</p>
+        <h3 className="operator-section-title mt-1">{copy.overall}</h3>
         <p className="text-xs tabular-nums text-muted-foreground">{copy.receivedPackets}: {rtp.reduce((sum, point) => sum + point.received, 0)} · {copy.lostPackets}: {rtp.reduce((sum, point) => sum + point.lost, 0)} · {copy.minimumMos}: {format(minimum)}</p>
       </section>}
     </div>
@@ -68,9 +71,10 @@ function RTPChart({ title, points, field, value, minimumLabel }: { title: string
       return segment;
     }).join(' ');
   };
-  return <figure className="min-w-0 rounded-md border border-border bg-card p-2.5 text-xs">
-    <figcaption className="font-medium text-muted-foreground">{title}</figcaption>
-    <p className="text-lg font-semibold tabular-nums">{value}</p>
+  return <figure className="operator-panel min-w-0 px-3 py-2 text-xs">
+    <figcaption className="flex items-center justify-between gap-2 font-medium text-muted-foreground">
+      {title}<span className="text-base font-semibold text-foreground tabular-nums">{value}</span>
+    </figcaption>
     <svg viewBox="0 0 240 74" className="h-16 w-full text-primary" role="img" aria-label={title}>
       <title>{title}: {value}</title>
       <path d="M5 65H235 M5 37H235" stroke="currentColor" opacity="0.16" />

@@ -1,64 +1,136 @@
-import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
-import { PanelRight, X } from 'lucide-react';
-import { usePanelRef } from 'react-resizable-panels';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { useLocation } from '@tanstack/react-router';
+import { History, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Drawer, DrawerClose, DrawerContent, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
 import { useI18n } from '@/lib/i18n/provider';
+import { AppSidebar } from '@/layouts/app-sidebar';
+import { BackgroundCalls } from '@/features/phone/background-calls';
+import { GlobalScheduleBar } from '@/features/execution/components/scenario-test-schedule';
 import { RunLogSidebar } from './run-log-sidebar';
 import { useRunLogStore } from '../store/run-log-store';
 
-const storageKey = 'teleflow-run-log-sidebar';
-function readPreferences(): { open: boolean; width: number } {
+import { workspaceStorageKey } from '@/features/workspaces/storage';
+
+const storageKey = workspaceStorageKey('teleflow-run-log-sidebar');
+function readWidth() {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
-    return { open: saved?.open === true, width: typeof saved?.width === 'number' && saved.width >= 320 ? saved.width : 440 };
-  } catch { return { open: false, width: 440 }; }
+    return typeof saved?.width === 'number' && saved.width >= 320 ? saved.width : 440;
+  } catch { return 440; }
 }
 
-function ConnectedSidebar() {
+function LogDock({ children }: { children: ReactNode }) {
+  const { messages: { runLogs: copy } } = useI18n();
+  const [initialWidth] = useState(readWidth);
+  const lastWidth = useRef(initialWidth);
+  useEffect(() => () => {
+    if (lastWidth.current !== initialWidth && typeof localStorage.setItem === 'function') {
+      localStorage.setItem(storageKey, JSON.stringify({ width: lastWidth.current }));
+    }
+  }, [initialWidth]);
+  return <>
+    <ResizableHandle withHandle aria-label={copy.title} />
+    <ResizablePanel id="run-log-sidebar-panel" defaultSize={`${initialWidth}px`} minSize="340px" maxSize="46%"
+      onResize={({ inPixels }) => {
+        if (inPixels >= 340) lastWidth.current = Math.round(inPixels);
+      }}>
+      {children}
+    </ResizablePanel>
+  </>;
+}
+
+function LogInspector({ compact, close }: { compact: boolean; close: () => void }) {
+  const { messages: { runLogs: copy } } = useI18n();
   const { scenarioId } = useCurrentFlowScenario();
-  return <RunLogSidebar scenarioId={scenarioId} />;
+  const [host] = useState(() => {
+    const node = document.createElement('div');
+    node.className = 'h-full min-h-0 min-w-0';
+    return node;
+  });
+  const mount = useCallback((element: HTMLDivElement | null) => {
+    if (element) element.appendChild(host);
+  }, [host]);
+  const content = <div ref={mount} className="min-h-0 min-w-0 flex-1 overflow-hidden" />;
+  const icon = <History aria-hidden className="size-4 shrink-0 text-[var(--accent-text)]" />;
+  const dismiss = <Button type="button" size="icon-sm" variant="ghost" aria-label={copy.close} title={copy.close} onClick={close}><X /></Button>;
+  return <>
+    {compact ? (
+      <Drawer open onOpenChange={(next, details) => {
+        if (next) return;
+        const target = details.event.target;
+        if (target instanceof Element && target.closest('[role="listbox"],[role="menu"],[data-slot="dialog-content"],[data-reading-sip]')) {
+          details.cancel();
+          details.allowPropagation();
+          return;
+        }
+        close();
+      }}>
+        <DrawerContent className="operator-surface h-[88dvh]">
+          <DrawerHeader>
+            {icon}
+            <DrawerTitle className="operator-section-title mr-auto">{copy.title}</DrawerTitle>
+            <DrawerClose render={<Button variant="ghost" size="icon-sm" aria-label={copy.close} title={copy.close} />}><X /></DrawerClose>
+          </DrawerHeader>
+          {content}
+        </DrawerContent>
+      </Drawer>
+    ) : (
+      <LogDock>
+        <aside id="run-log-sidebar" aria-label={copy.title} className="operator-surface flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-l border-border">
+          <div className="operator-bar flex h-10 shrink-0 items-center gap-2 pr-1.5 pl-3">
+            {icon}
+            <h2 className="operator-section-title mr-auto">{copy.title}</h2>
+            {dismiss}
+          </div>
+          {content}
+        </aside>
+      </LogDock>
+    )}
+    {createPortal(<RunLogSidebar scenarioId={scenarioId} />, host)}
+  </>;
 }
 
 export function RunLogWorkspace({ children }: { children: ReactNode }) {
-  const { messages } = useI18n();
-  const copy = messages.runLogs;
-  const [preferences, setPreferences] = useState(readPreferences);
-  const panelRef = usePanelRef();
-  const { open, width } = preferences;
+  const location = useLocation();
+  const fullPage = /^\/flow\/?$/.test(location.pathname) && location.search?.view === 'logs';
+  const [inspecting, setInspecting] = useState(false);
+  const open = inspecting && !fullPage;
+  const workspace = useRef<HTMLElement>(null);
+  const [compact, setCompact] = useState(false);
+
+  useLayoutEffect(() => {
+    const element = workspace.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width) setCompact(entry.contentRect.width < 960);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   const request = useRunLogStore((state) => state.request);
   const comparison = useRunLogStore((state) => state.comparison);
 
   useEffect(() => {
-    if (request || comparison) setPreferences((current) => ({ ...current, open: true }));
-  }, [request, comparison]);
+    if (fullPage) setInspecting(false);
+    else if (request || comparison) setInspecting(true);
+  }, [request, comparison, fullPage]);
 
-  useEffect(() => {
-    if (typeof localStorage.setItem === 'function') localStorage.setItem(storageKey, JSON.stringify(preferences));
-  }, [preferences]);
 
-  useLayoutEffect(() => {
-    panelRef.current?.resize(open ? `${width}px` : '0%');
-  }, [open, panelRef]);
-
-  return <div className="flex h-full min-h-0 min-w-0 flex-col">
-    <div className="flex h-9 shrink-0 items-center justify-end border-b border-border bg-card px-2">
-      <Button size="sm" variant={open ? 'secondary' : 'ghost'} aria-expanded={open} aria-controls="run-log-sidebar" onClick={() => setPreferences((current) => ({ ...current, open: !current.open }))}>
-        <PanelRight className="size-3.5" />{copy.title}
-      </Button>
-    </div>
-    <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
-      <ResizablePanel id="run-log-canvas" minSize="20%"><div className="h-full min-h-0">{children}</div></ResizablePanel>
-      <ResizableHandle withHandle disabled={!open} className={open ? undefined : 'hidden'} aria-label={copy.title} />
-      <ResizablePanel id="run-log-sidebar-panel" panelRef={panelRef} defaultSize={open ? `${width}px` : '0%'} minSize={open ? '320px' : '0%'} maxSize="75%" onResize={(size) => {
-        if (open && size.inPixels >= 320) setPreferences((current) => Math.abs(current.width - size.inPixels) < 1 ? current : { ...current, width: size.inPixels });
-      }}>
-        {open && <aside id="run-log-sidebar" aria-label={copy.title} className="flex h-full min-h-0 flex-col border-l border-border">
-          <div className="flex h-9 shrink-0 items-center justify-between border-b border-border bg-muted/40 px-3"><h1 className="text-xs font-semibold">{copy.title}</h1><Button size="icon-sm" variant="ghost" aria-label={copy.close} onClick={() => setPreferences((current) => ({ ...current, open: false }))}><X className="size-3.5" /></Button></div>
-          <div className="min-h-0 flex-1"><ConnectedSidebar /></div>
-        </aside>}
-      </ResizablePanel>
-    </ResizablePanelGroup>
+  return <div className="operator-shell flex h-full w-full text-foreground">
+    <AppSidebar />
+    <main ref={workspace} className="@container/workspace flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
+      <BackgroundCalls />
+      <GlobalScheduleBar />
+      <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
+        <ResizablePanel id="run-log-canvas" minSize="54%">
+          <div className="h-full min-h-0 min-w-0 overflow-hidden">{children}</div>
+        </ResizablePanel>
+        {open && <LogInspector compact={compact} close={() => setInspecting(false)} />}
+      </ResizablePanelGroup>
+    </main>
   </div>;
 }

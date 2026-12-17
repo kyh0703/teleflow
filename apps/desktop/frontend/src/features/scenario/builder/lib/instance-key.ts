@@ -1,7 +1,9 @@
 import type { Node } from '@xyflow/react';
 import {
+  getPoolRole,
   isDefaultStartNodeLabel,
   isPhonePoolNodeType,
+  isRoleTemplate,
   isTrunkNodeType,
   isTrunkPoolNodeType,
   START_NODE_TITLE,
@@ -27,6 +29,12 @@ export function getInstanceDisplayName(node: Node): string {
   }
 
   if (isPhonePoolNodeType(node.type)) {
+    const role = getPoolRole(node.type, node.data);
+    if (role && isRoleTemplate(node.type, node.data)) {
+      const name = role.toUpperCase();
+      return isDefaultStartPoolLabel(label) || label.toUpperCase() === name ? name : `${name} · ${label}`;
+    }
+    if (role) return startDn && endDn ? `${role.toUpperCase()} ${startDn}-${endDn}` : role.toUpperCase();
     if (startDn && endDn) return `${START_POOL_TITLE} ${startDn}-${endDn}`;
     return label && !isDefaultStartPoolLabel(label) ? label : START_POOL_TITLE;
   }

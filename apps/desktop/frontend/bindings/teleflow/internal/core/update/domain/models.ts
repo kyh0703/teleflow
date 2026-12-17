@@ -5,10 +5,14 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as time$0 from "../../../../../time/models.js";
+
 export class State {
     "appVersion": string;
     "manifestUrl": string;
-    "checkedAt"?: string;
+    "checkedAt"?: time$0.Time;
     "status": Status;
     "remoteVersion"?: string;
     "updateAvailable": boolean;

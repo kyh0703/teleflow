@@ -1,6 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsGeneralPage, SettingsGeneralPending } from './settings.general';
+import { getTranslations } from '@/lib/i18n/messages';
+
+vi.mock('@/features/logs/api', () => ({
+  logApi: {
+    getStorage: async () => ({ bytes: 0, runs: 0, pinned: 0, retention: { days: 30, maxBytes: 1073741824, storeRaw: true } }),
+  },
+}));
 
 const mocks = vi.hoisted(() => ({
   locale: 'en' as 'en' | 'ko',
@@ -9,6 +16,10 @@ const mocks = vi.hoisted(() => ({
   setTheme: vi.fn(),
   pendingTitle: '',
   pendingDescription: '',
+}));
+
+vi.mock('@/features/settings/components/license-panel', () => ({
+  LicensePanel: () => <section aria-label="License" />,
 }));
 
 vi.mock('next-themes', () => ({
@@ -27,8 +38,9 @@ vi.mock('@/lib/i18n/provider', () => ({
     locale: mocks.locale,
     setLocale: mocks.setLocale,
     messages: {
+      runLogs: getTranslations(mocks.locale).runLogs,
+      appSidebar: getTranslations(mocks.locale).appSidebar,
       settingsGeneral: {
-        sectionTitle: mocks.locale === 'en' ? 'General Settings' : '기본 설정',
         themeTitle: mocks.locale === 'en' ? 'Default theme' : '기본 테마',
         themeDescription:
           mocks.locale === 'en'
@@ -109,21 +121,42 @@ describe('SettingsGeneralPage', () => {
     mocks.setTheme.mockReset();
   });
 
+  it('offers log retention directly in settings without PBX setup', async () => {
+    mocks.locale = 'ko';
+    render(<SettingsGeneralPage />);
+    expect(await screen.findByLabelText('보존 기간(일)')).toHaveValue(30);
+    expect(screen.getByLabelText('SIP 원문 저장')).toBeChecked();
+    expect(screen.queryByRole('heading', { name: 'PBX 설정' })).toBeNull();
+  });
+
   it('renders English copy by default and keeps the language selector on screen', () => {
     render(<SettingsGeneralPage />);
 
-    expect(screen.getByRole('heading', { name: 'General Settings' })).toBeInTheDocument();
-    expect(screen.getByText('Default theme')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Default theme' })).toBeVisible();
     expect(screen.getByText('Language')).toBeInTheDocument();
     expect(screen.getByText('English')).toBeInTheDocument();
+  });
+
+  it('keeps a named dark preset distinct from following the system', () => {
+    mocks.theme = 'dracula';
+    mocks.locale = 'ko';
+    render(<SettingsGeneralPage />);
+
+    expect(screen.getByRole('radio', { name: 'Dracula' })).toBeChecked();
+    fireEvent.click(screen.getByRole('radio', { name: '시스템' }));
+    expect(mocks.setTheme).toHaveBeenCalledWith('system');
+  });
+
+  it('switches to a named preset from the general settings screen', () => {
+    render(<SettingsGeneralPage />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Solarized Light' }));
+    expect(mocks.setTheme).toHaveBeenCalledWith('solarized-light');
   });
 
   it('updates locale through the language selector', () => {
     render(<SettingsGeneralPage />);
 
-    const selects = screen.getAllByLabelText('mock-select');
-
-    fireEvent.change(selects[1], { target: { value: 'ko' } });
+    fireEvent.change(screen.getByLabelText('mock-select'), { target: { value: 'ko' } });
 
     expect(mocks.setLocale).toHaveBeenCalledWith('ko');
   });

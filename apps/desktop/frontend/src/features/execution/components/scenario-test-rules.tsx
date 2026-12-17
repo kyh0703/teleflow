@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
 import { formatMessage } from '@/lib/i18n/messages';
 import { useI18n } from '@/lib/i18n/provider';
 import { cn } from '@/lib/utils';
@@ -16,6 +17,8 @@ export function ScenarioTestRuleHint({ id, className }: { id: string; className?
       <code className="block break-words text-foreground">{'CALL TX INVITE -> RX INVITE=180 -> RX INVITE=200 <= 1500ms -> TX ACK'}</code>
       <code className="block break-words text-foreground">{'CALL TX INVITE -> RX INVITE=183 SDP=PCMU -> RX EARLY-RTP=PCMU <= 500ms'}</code>
       <p>{copy.earlyMediaSyntax}</p>
+      <code className="block break-words text-foreground">{'CALL TX INVITE -> RX INVITE=200 -> TX ACK -> RX AUDIO'}</code>
+      <p>{copy.callAudioSyntax}</p>
       <p>{copy.prackSyntax}</p>
       <code className="block break-words text-foreground">{'PRACK RX INVITE=183 ON "Caller" <= 1000ms'}</code>
       <code className="block break-words text-foreground">{'PRACK TX INVITE=180 ON "Receiver"'}</code>
@@ -129,6 +132,26 @@ export function CallCheckResults({ checks, stopped, className, ladder, logRunId 
                   </li>
                 ))}
               </ul>
+            ) : null}
+            {check.audio?.length ? (
+              <div>
+                <p className="font-medium text-muted-foreground">{copy.callAudioSamples}</p>
+                <ul role="list" aria-label={copy.callAudioSamples} className="divide-y divide-border">
+                  {check.audio.map((sample, index) => (
+                    <li key={`${sample.instance}:${sample.callId}:${index}`} className="min-w-0 space-y-0.5 py-1.5">
+                      <dl className="flex flex-wrap gap-x-3 gap-y-0.5">
+                        <EvidenceField label={copy.callInstance}>{sample.instance}</EvidenceField>
+                        <EvidenceField label="Call-ID">
+                          <EvidenceCallId callId={sample.callId} ladder={ladder} traceLabel={copy.sipTrace} />
+                        </EvidenceField>
+                      </dl>
+                      <p className={sample.audio.status === 'audible' ? 'text-emerald-700 dark:text-emerald-300' : unmetColor}>
+                        {audioSummary(sample.audio)}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ) : null}
             {check.pracks?.length ? (
               <div>
@@ -562,8 +585,9 @@ function EvidenceCallId({ callId, ladder, traceLabel }: {
 }) {
   const logRunId = useContext(RunLogIdContext);
   return <>
-    {ladder?.callIds.has(callId) ? <button type="button" title={traceLabel} className="max-w-full text-left font-mono break-all text-primary underline underline-offset-2"
-      onClick={() => ladder.onShowCall(callId)}>{callId}</button> : <code className="break-all">{callId}</code>}
+    {ladder?.callIds.has(callId) ? <Button type="button" variant="link" size="custom" title={traceLabel}
+      className="inline max-w-full text-left font-mono text-xs whitespace-normal break-all text-primary underline underline-offset-2"
+      onClick={() => ladder.onShowCall(callId)}>{callId}</Button> : <code className="break-all">{callId}</code>}
     <RunLogCallLink runId={logRunId} sipCallId={callId} />
   </>;
 }

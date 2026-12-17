@@ -40,7 +40,13 @@ export function usePersistFlowSession() {
     }
 
     if (options.validate) {
-      const errors = validateScenario(flowEditorContext.nodes, flowEditorContext.edges, { pbxInstances });
+      const errors = validateScenario(flowEditorContext.nodes, flowEditorContext.edges, {
+        pbxInstances,
+        pbxConnection: messages.pbxConnection,
+        sipHeaders: messages.sipHeaders,
+        audioSource: messages.audioSource,
+        poolRole: messages.poolRole,
+      });
       flowEditorContext.actions.setValidationErrors(errors);
 
       if (errors.length > 0) {
@@ -58,5 +64,5 @@ export function usePersistFlowSession() {
       toast.error(formatMessage(copy.errors.saveCurrentFailed, { error: getErrorMessage(error) }));
       return false;
     }
-  }, [copy, flowEditorContext, isDirty, pbxInstances, scenarioId]);
+  }, [copy, flowEditorContext, isDirty, messages.audioSource, messages.pbxConnection, messages.poolRole, messages.sipHeaders, pbxInstances, scenarioId]);
 }

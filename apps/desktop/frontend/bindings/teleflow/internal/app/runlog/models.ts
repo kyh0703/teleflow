@@ -5,6 +5,13 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as testhistory$0 from "../execution/testhistory/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as ports$0 from "../../core/execution/ports/models.js";
+
 export class Call {
     "sipCallId": string;
     "instanceId"?: string;
@@ -118,6 +125,8 @@ export class CallFilter {
 export class CallHit {
     "run": Run;
     "call": Call;
+    "method"?: string;
+    "matchedEndpoint"?: string;
 
     /** Creates a new CallHit instance. */
     constructor($$source: Partial<CallHit> = {}) {
@@ -257,6 +266,59 @@ export class CallPair {
     }
 }
 
+export class CallRTPPoint {
+    "at": number;
+    "startedAt": number;
+    "instanceId": string;
+    "received": number;
+    "lost": number;
+    "lossPercent": number | null;
+    "jitterMs": number | null;
+    "mos": number | null;
+    "final": boolean;
+
+    /** Creates a new CallRTPPoint instance. */
+    constructor($$source: Partial<CallRTPPoint> = {}) {
+        if (!("at" in $$source)) {
+            this["at"] = 0;
+        }
+        if (!("startedAt" in $$source)) {
+            this["startedAt"] = 0;
+        }
+        if (!("instanceId" in $$source)) {
+            this["instanceId"] = "";
+        }
+        if (!("received" in $$source)) {
+            this["received"] = 0;
+        }
+        if (!("lost" in $$source)) {
+            this["lost"] = 0;
+        }
+        if (!("lossPercent" in $$source)) {
+            this["lossPercent"] = null;
+        }
+        if (!("jitterMs" in $$source)) {
+            this["jitterMs"] = null;
+        }
+        if (!("mos" in $$source)) {
+            this["mos"] = null;
+        }
+        if (!("final" in $$source)) {
+            this["final"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CallRTPPoint instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CallRTPPoint {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new CallRTPPoint($$parsedSource as Partial<CallRTPPoint>);
+    }
+}
+
 export class CallSearch {
     "query": string;
     "scenarioId"?: string;
@@ -313,6 +375,8 @@ export class Event {
     "callId"?: string;
     "message": string;
     "sipMessage"?: { [_ in string]?: any };
+    "negotiatedAudio"?: NegotiatedAudio | null;
+    "rtpDiagnostics"?: RTPDiagnostics | null;
 
     /** Creates a new Event instance. */
     constructor($$source: Partial<Event> = {}) {
@@ -349,15 +413,25 @@ export class Event {
      */
     static createFrom($$source: any = {}): Event {
         const $$createField10_0 = $$createType9;
+        const $$createField11_0 = $$createType11;
+        const $$createField12_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("sipMessage" in $$parsedSource) {
             $$parsedSource["sipMessage"] = $$createField10_0($$parsedSource["sipMessage"]);
+        }
+        if ("negotiatedAudio" in $$parsedSource) {
+            $$parsedSource["negotiatedAudio"] = $$createField11_0($$parsedSource["negotiatedAudio"]);
+        }
+        if ("rtpDiagnostics" in $$parsedSource) {
+            $$parsedSource["rtpDiagnostics"] = $$createField12_0($$parsedSource["rtpDiagnostics"]);
         }
         return new Event($$parsedSource as Partial<Event>);
     }
 }
 
 export class EventFilter {
+    "sipOnly"?: boolean;
+    "includeAudio"?: boolean;
     "levels"?: string[];
     "sources"?: string[];
     "instanceIds"?: string[];
@@ -376,18 +450,18 @@ export class EventFilter {
      * Creates a new EventFilter instance from a string or object.
      */
     static createFrom($$source: any = {}): EventFilter {
-        const $$createField0_0 = $$createType8;
-        const $$createField1_0 = $$createType8;
         const $$createField2_0 = $$createType8;
+        const $$createField3_0 = $$createType8;
+        const $$createField4_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("levels" in $$parsedSource) {
-            $$parsedSource["levels"] = $$createField0_0($$parsedSource["levels"]);
+            $$parsedSource["levels"] = $$createField2_0($$parsedSource["levels"]);
         }
         if ("sources" in $$parsedSource) {
-            $$parsedSource["sources"] = $$createField1_0($$parsedSource["sources"]);
+            $$parsedSource["sources"] = $$createField3_0($$parsedSource["sources"]);
         }
         if ("instanceIds" in $$parsedSource) {
-            $$parsedSource["instanceIds"] = $$createField2_0($$parsedSource["instanceIds"]);
+            $$parsedSource["instanceIds"] = $$createField4_0($$parsedSource["instanceIds"]);
         }
         return new EventFilter($$parsedSource as Partial<EventFilter>);
     }
@@ -410,7 +484,7 @@ export class EventPage {
      * Creates a new EventPage instance from a string or object.
      */
     static createFrom($$source: any = {}): EventPage {
-        const $$createField0_0 = $$createType11;
+        const $$createField0_0 = $$createType15;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("events" in $$parsedSource) {
             $$parsedSource["events"] = $$createField0_0($$parsedSource["events"]);
@@ -419,15 +493,64 @@ export class EventPage {
     }
 }
 
+export class NegotiatedAudio {
+    "callId": string;
+    "codec": string;
+    "clockRate": number;
+    "txPayload": number;
+    "rxPayload": number;
+    "cseq"?: number;
+    "branch"?: string;
+    "toTag"?: string;
+
+    /** Creates a new NegotiatedAudio instance. */
+    constructor($$source: Partial<NegotiatedAudio> = {}) {
+        if (!("callId" in $$source)) {
+            this["callId"] = "";
+        }
+        if (!("codec" in $$source)) {
+            this["codec"] = "";
+        }
+        if (!("clockRate" in $$source)) {
+            this["clockRate"] = 0;
+        }
+        if (!("txPayload" in $$source)) {
+            this["txPayload"] = 0;
+        }
+        if (!("rxPayload" in $$source)) {
+            this["rxPayload"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new NegotiatedAudio instance from a string or object.
+     */
+    static createFrom($$source: any = {}): NegotiatedAudio {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new NegotiatedAudio($$parsedSource as Partial<NegotiatedAudio>);
+    }
+}
+
 export class PoolPoint {
+    "telemetry"?: ports$0.PoolLoadSample | null;
     "poolId": string;
     "elapsedMs": number;
     "targetCps": number;
+    "targetConcurrency"?: number;
+    "maxCps"?: number;
+    "maxConcurrency"?: number;
     "cps": number;
     "started": number;
     "active": number;
     "peakActive": number;
     "failed": number;
+    "planned"?: number | null;
+    "succeeded"?: number | null;
+    "timedOut"?: number | null;
+    "canceled"?: number | null;
+    "notStarted"?: number | null;
     "final": boolean;
 
     /** Creates a new PoolPoint instance. */
@@ -467,8 +590,49 @@ export class PoolPoint {
      * Creates a new PoolPoint instance from a string or object.
      */
     static createFrom($$source: any = {}): PoolPoint {
+        const $$createField0_0 = $$createType17;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("telemetry" in $$parsedSource) {
+            $$parsedSource["telemetry"] = $$createField0_0($$parsedSource["telemetry"]);
+        }
         return new PoolPoint($$parsedSource as Partial<PoolPoint>);
+    }
+}
+
+export class RTPDiagnostics {
+    "sipCallId": string;
+    "sent": number;
+    "received": number;
+    "media": { [_ in string]?: any };
+
+    /** Creates a new RTPDiagnostics instance. */
+    constructor($$source: Partial<RTPDiagnostics> = {}) {
+        if (!("sipCallId" in $$source)) {
+            this["sipCallId"] = "";
+        }
+        if (!("sent" in $$source)) {
+            this["sent"] = 0;
+        }
+        if (!("received" in $$source)) {
+            this["received"] = 0;
+        }
+        if (!("media" in $$source)) {
+            this["media"] = {};
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RTPDiagnostics instance from a string or object.
+     */
+    static createFrom($$source: any = {}): RTPDiagnostics {
+        const $$createField3_0 = $$createType9;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("media" in $$parsedSource) {
+            $$parsedSource["media"] = $$createField3_0($$parsedSource["media"]);
+        }
+        return new RTPDiagnostics($$parsedSource as Partial<RTPDiagnostics>);
     }
 }
 
@@ -521,7 +685,43 @@ export class RTPPoint {
     }
 }
 
+export class Recording {
+    "id": string;
+    "sipCallId": string;
+    "instanceId": string;
+    "instanceLabel"?: string;
+    "startedAt": number;
+    "url"?: string;
+
+    /** Creates a new Recording instance. */
+    constructor($$source: Partial<Recording> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("sipCallId" in $$source)) {
+            this["sipCallId"] = "";
+        }
+        if (!("instanceId" in $$source)) {
+            this["instanceId"] = "";
+        }
+        if (!("startedAt" in $$source)) {
+            this["startedAt"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Recording instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Recording {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Recording($$parsedSource as Partial<Recording>);
+    }
+}
+
 export class Retention {
+    "recordingDays"?: number;
     "days": number;
     "maxBytes": number;
     "storeRaw": boolean;
@@ -608,7 +808,76 @@ export class Run {
     }
 }
 
+export class RunDetail {
+    "id": string;
+    "kind": string;
+    "scenarioId": string;
+    "scenarioName": string;
+    "testRunId"?: number;
+    "suiteId"?: string;
+    "startedAt": number;
+    "finishedAt"?: number;
+    "outcome": string;
+    "error"?: string;
+    "eventCount": number;
+    "dropped": number;
+    "droppedProtected"?: number;
+    "pinned": boolean;
+    "failure"?: testhistory$0.Verdict | null;
+    "recordings"?: Recording[];
+
+    /** Creates a new RunDetail instance. */
+    constructor($$source: Partial<RunDetail> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
+        if (!("scenarioId" in $$source)) {
+            this["scenarioId"] = "";
+        }
+        if (!("scenarioName" in $$source)) {
+            this["scenarioName"] = "";
+        }
+        if (!("startedAt" in $$source)) {
+            this["startedAt"] = 0;
+        }
+        if (!("outcome" in $$source)) {
+            this["outcome"] = "";
+        }
+        if (!("eventCount" in $$source)) {
+            this["eventCount"] = 0;
+        }
+        if (!("dropped" in $$source)) {
+            this["dropped"] = 0;
+        }
+        if (!("pinned" in $$source)) {
+            this["pinned"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RunDetail instance from a string or object.
+     */
+    static createFrom($$source: any = {}): RunDetail {
+        const $$createField14_0 = $$createType19;
+        const $$createField15_0 = $$createType21;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("failure" in $$parsedSource) {
+            $$parsedSource["failure"] = $$createField14_0($$parsedSource["failure"]);
+        }
+        if ("recordings" in $$parsedSource) {
+            $$parsedSource["recordings"] = $$createField15_0($$parsedSource["recordings"]);
+        }
+        return new RunDetail($$parsedSource as Partial<RunDetail>);
+    }
+}
+
 export class RunFilter {
+    "pinnedOnly"?: boolean;
     "scenarioId"?: string;
     "outcome"?: string;
     "testRunId"?: number;
@@ -647,7 +916,7 @@ export class RunPage {
      * Creates a new RunPage instance from a string or object.
      */
     static createFrom($$source: any = {}): RunPage {
-        const $$createField0_0 = $$createType12;
+        const $$createField0_0 = $$createType22;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("runs" in $$parsedSource) {
             $$parsedSource["runs"] = $$createField0_0($$parsedSource["runs"]);
@@ -676,8 +945,8 @@ export class Series {
      * Creates a new Series instance from a string or object.
      */
     static createFrom($$source: any = {}): Series {
-        const $$createField0_0 = $$createType14;
-        const $$createField1_0 = $$createType16;
+        const $$createField0_0 = $$createType24;
+        const $$createField1_0 = $$createType26;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("pool" in $$parsedSource) {
             $$parsedSource["pool"] = $$createField0_0($$parsedSource["pool"]);
@@ -721,7 +990,7 @@ export class Storage {
      * Creates a new Storage instance from a string or object.
      */
     static createFrom($$source: any = {}): Storage {
-        const $$createField4_0 = $$createType17;
+        const $$createField4_0 = $$createType27;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("retention" in $$parsedSource) {
             $$parsedSource["retention"] = $$createField4_0($$parsedSource["retention"]);
@@ -741,11 +1010,21 @@ const $$createType6 = $Create.Array($$createType3);
 const $$createType7 = $Create.Nullable($$createType3);
 const $$createType8 = $Create.Array($Create.Any);
 const $$createType9 = $Create.Map($Create.Any, $Create.Any);
-const $$createType10 = Event.createFrom;
-const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = $Create.Array($$createType2);
-const $$createType13 = PoolPoint.createFrom;
-const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = RTPPoint.createFrom;
-const $$createType16 = $Create.Array($$createType15);
-const $$createType17 = Retention.createFrom;
+const $$createType10 = NegotiatedAudio.createFrom;
+const $$createType11 = $Create.Nullable($$createType10);
+const $$createType12 = RTPDiagnostics.createFrom;
+const $$createType13 = $Create.Nullable($$createType12);
+const $$createType14 = Event.createFrom;
+const $$createType15 = $Create.Array($$createType14);
+const $$createType16 = ports$0.PoolLoadSample.createFrom;
+const $$createType17 = $Create.Nullable($$createType16);
+const $$createType18 = testhistory$0.Verdict.createFrom;
+const $$createType19 = $Create.Nullable($$createType18);
+const $$createType20 = Recording.createFrom;
+const $$createType21 = $Create.Array($$createType20);
+const $$createType22 = $Create.Array($$createType2);
+const $$createType23 = PoolPoint.createFrom;
+const $$createType24 = $Create.Array($$createType23);
+const $$createType25 = RTPPoint.createFrom;
+const $$createType26 = $Create.Array($$createType25);
+const $$createType27 = Retention.createFrom;

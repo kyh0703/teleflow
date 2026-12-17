@@ -2,8 +2,9 @@ import type { Node } from '@xyflow/react';
 import { normalizeEventName } from './event-label';
 
 export const DEFAULT_INLINE_EVENT_TIMEOUT_MS = 10000;
+export const MAX_REINVITE_TIMEOUT_MS = 86400000;
 
-const EVENTS_WITH_DEFAULT_TIMEOUT = new Set(['Incoming', 'Timeout']);
+const EVENTS_WITH_DEFAULT_TIMEOUT: Record<string, true> = { Incoming: true, Timeout: true, ReInviteReceived: true };
 
 export function applyEventTimeoutDefault<T extends Node>(node: T): T {
   if (node.type !== 'event') {
@@ -12,11 +13,11 @@ export function applyEventTimeoutDefault<T extends Node>(node: T): T {
 
   const data = node.data as Record<string, unknown> | undefined;
   const eventName = typeof data?.event === 'string' ? data.event : '';
-  if (!EVENTS_WITH_DEFAULT_TIMEOUT.has(normalizeEventName(eventName))) {
+  if (!Object.hasOwn(EVENTS_WITH_DEFAULT_TIMEOUT, normalizeEventName(eventName))) {
     return node;
   }
 
-  if (typeof data?.timeout === 'number' && Number.isFinite(data.timeout)) {
+  if (eventName === 'ReInviteReceived' ? data?.timeout !== undefined : typeof data?.timeout === 'number' && Number.isFinite(data.timeout)) {
     return node;
   }
 

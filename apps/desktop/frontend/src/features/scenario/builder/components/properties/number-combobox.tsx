@@ -12,7 +12,7 @@ interface NumberComboboxProps {
   id: string;
   label: string;
   value: string | null;
-  suggestions: string[];
+  suggestions: readonly string[];
   onChange: (value: string) => void;
   inputValue?: string;
   onInputChange?: (value: string) => void;

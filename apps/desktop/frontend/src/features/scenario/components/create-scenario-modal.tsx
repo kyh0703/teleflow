@@ -1,10 +1,23 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { overlay } from 'overlay-kit';
 import { Modal, ModalAction } from '@/components/modal/modal';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { DialogDescription } from '@/components/ui/dialog';
+import { Disclosure } from '@/components/ui/disclosure';
 import { Input } from '@/components/ui/input';
+import { SelectField, SelectOption } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
+import { AudioSourcePicker } from '../builder/components/properties/audio-source-picker';
+import type { CommandNodeData } from '../builder/types/scenario';
 import type { ScenarioCreateModalCopy } from '@/lib/i18n/messages';
+import { useI18n } from '@/lib/i18n/provider';
+import {
+  getPbxPemPathIssue, getPbxPort, getPbxWebSocketPath, isSecureSipTransport, isValidWebSocketPath,
+  isWebSocketTransport, PBX_PEM_PATH_FIELDS, SIP_TRANSPORTS,
+} from '@/features/settings/pbx-profile';
 import type { CreateScenarioFromTemplate } from '../../../../bindings/teleflow/apps/desktop/app';
+import { Field, selectClassName, WebSocketTemplateFields } from './scenario-fields';
 
 type ScenarioKind = keyof ScenarioCreateModalCopy['kinds'];
 type TemplateRequest = Parameters<typeof CreateScenarioFromTemplate>[0];
@@ -12,15 +25,8 @@ type CreateScenarioResult =
   | { kind: 'empty'; name: string }
   | (TemplateRequest & { kind: Exclude<ScenarioKind, 'empty'> });
 
-const selectClassName = 'h-9 w-full min-w-0 rounded-md border border-input bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-      <span>{label}</span>
-      {children}
-    </label>
-  );
+function isWebSocketTemplate(kind: ScenarioKind) {
+  return kind === 'ws-incoming' || kind === 'ws-outgoing';
 }
 
 function readTemplateRequest(
@@ -31,6 +37,21 @@ function readTemplateRequest(
   const data = new FormData(form);
   const value = (field: string) => String(data.get(field) ?? '');
 
+  if (isWebSocketTemplate(kind)) {
+    const transport = value('transport');
+    return {
+      kind, name, transport,
+      extension: value('extension'),
+      wsPeerDn: value('wsPeerDn'),
+      wsWebRTC: data.has('wsWebRTC'),
+      localPort: Number(value('localPort')),
+      wsPath: getPbxWebSocketPath(value('wsPath'), transport),
+      ...(transport === 'WSS' && {
+        tlsCertFile: value('tlsCertFile').trim(),
+        tlsKeyFile: value('tlsKeyFile').trim(),
+      }),
+    };
+  }
   if (kind === 'local-dtmf') {
     return { kind, name, dtmfMode: value('dtmfMode') };
   }
@@ -59,10 +80,25 @@ function readTemplateRequest(
     targetNumber: value('targetNumber').trim(),
     callerNumber: value('callerNumber'),
   };
+  const transport = value('transport').toUpperCase();
+  if (isWebSocketTransport(transport)) {
+    request.wsPath = getPbxWebSocketPath(value('wsPath'), transport);
+  }
+  if (isSecureSipTransport(transport)) {
+    request.tlsServerName = value('tlsServerName').trim();
+    request.tlsCertFile = value('tlsCertFile').trim();
+    request.tlsKeyFile = value('tlsKeyFile').trim();
+    request.tlsCaFile = value('tlsCaFile').trim();
+    request.srtp = data.has('srtp');
+  }
   if (kind === 'trunk-load') {
     request.cps = Number(value('cps'));
     request.concurrency = Number(value('concurrency'));
     request.totalCalls = Number(value('totalCalls'));
+    request.callDurationSeconds = Number(value('callDurationSeconds'));
+    request.measureRtp = data.has('measureRtp');
+    if (value('builtinAudio')) request.builtinAudio = value('builtinAudio');
+    if (value('audioPath')) request.audioPath = value('audioPath');
     return request;
   }
 
@@ -92,6 +128,12 @@ function CreateScenarioForm({ copy, onClose }: {
   onClose: (result: CreateScenarioResult | null) => void;
 }) {
   const [kind, setKind] = useState<ScenarioKind>('empty');
+  const { messages, locale } = useI18n();
+  const [audio, setAudio] = useState<Pick<CommandNodeData, 'builtinAudio' | 'filePath'>>({});
+  const { security } = messages.settingsSip;
+  const [transport, setTransport] = useState('udp');
+  const [port, setPort] = useState(getPbxPort('', transport));
+  const pemLabels = { tlsCaFile: security.caFileLabel, tlsCertFile: security.certFileLabel, tlsKeyFile: security.keyFileLabel };
   const [name, setName] = useState('');
   const helpId = useId();
   const trimmedName = name.trim();
@@ -109,27 +151,35 @@ function CreateScenarioForm({ copy, onClose }: {
 
   return (
     <form onSubmit={handleSubmit} autoComplete="off">
-      <div className="grid gap-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={copy.fields.kind}>
-            <select
-              className={selectClassName}
-              value={kind}
-              onChange={(event) => setKind(event.target.value as ScenarioKind)}
-              aria-describedby={helpId}
-            >
-              {Object.entries(copy.kinds).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-          </Field>
-          <Field label={copy.fields.name}>
-            <Input name="name" value={name} onChange={(event) => setName(event.target.value)} required />
-          </Field>
-        </div>
-        <p id={helpId} className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+      <DialogDescription className="sr-only">{copy.description}</DialogDescription>
+      <Field label={copy.fields.name}>
+        <Input name="name" value={name} required onChange={(event) => setName(event.target.value)} />
+      </Field>
+      <Disclosure
+        title={locale === 'ko' ? '템플릿 사용' : 'Use template'}
+        className="mt-3"
+        triggerClassName={buttonVariants({ variant: 'outline', size: 'sm', className: 'w-fit' })}
+        contentClassName="mt-4 grid gap-4"
+        open={kind !== 'empty'}
+        onOpenChange={(open) => setKind(open ? 'local-dtmf' : 'empty')}
+      >
+        <Field label={copy.fields.kind}>
+          <SelectField
+            className={selectClassName}
+            aria-label={copy.fields.kind}
+            aria-describedby={helpId}
+            value={kind}
+            onValueChange={(value) => setKind(value as ScenarioKind)}
+          >
+            {Object.entries(copy.kinds).map(([value, label]) => value !== 'empty' && (
+              <SelectOption key={value} value={value}>{label}</SelectOption>
+            ))}
+          </SelectField>
+        </Field>
+        <p id={helpId} className="rounded-xl border bg-muted/70 px-3 py-2.5 text-[13px] leading-5 text-muted-foreground">
           {copy.help[kind]}
         </p>
+        {isWebSocketTemplate(kind) && <WebSocketTemplateFields />}
         {(kind === 'local-transfer' || kind === 'local-hold-resume') && (
           <Field label={copy.fields.audioPath}>
             <Input name="audioPath" pattern=".*\S.*" required />
@@ -146,7 +196,7 @@ function CreateScenarioForm({ copy, onClose }: {
               </Field>
             </div>
             <label className="flex items-center gap-2 text-sm">
-              <input name="skipSessionRefresh" type="checkbox" />
+              <Checkbox name="skipSessionRefresh" />
               {copy.fields.skipSessionRefresh}
             </label>
           </>
@@ -158,15 +208,52 @@ function CreateScenarioForm({ copy, onClose }: {
                 <Input name="pbxHost" pattern=".*\S.*" required />
               </Field>
               <Field label={copy.fields.pbxPort}>
-                <Input name="pbxPort" type="number" min={1} max={65535} defaultValue={5060} required />
+                <Input name="pbxPort" type="number" min={1} max={65535} value={port}
+                  onChange={(event) => setPort(event.target.value)} required />
               </Field>
               <Field label={copy.fields.transport}>
-                <select className={selectClassName} name="transport" defaultValue="udp">
-                  <option value="udp">UDP</option>
-                  <option value="tcp">TCP</option>
-                </select>
+                <SelectField className={selectClassName} name="transport" aria-label={copy.fields.transport} value={transport}
+                  onValueChange={(next) => {
+                    setPort(getPbxPort(port, next, transport));
+                    setTransport(next);
+                  }}>
+                  {SIP_TRANSPORTS.map((mode) => <SelectOption key={mode} value={mode.toLowerCase()}>{mode}</SelectOption>)}
+                </SelectField>
               </Field>
             </div>
+            {isWebSocketTransport(transport) && (
+              <div className="grid gap-1">
+                <Field label={messages.pbxConnection.wsPathLabel}>
+                  <Input name="wsPath" placeholder="/" maxLength={1024} autoComplete="off" spellCheck={false}
+                    onChange={(event) => event.currentTarget.setCustomValidity(
+                      isValidWebSocketPath(event.target.value) ? '' : messages.pbxConnection.wsPathInvalid
+                    )} />
+                </Field>
+                <p className="text-xs text-muted-foreground">{messages.pbxConnection.wsPathHint}</p>
+              </div>
+            )}
+            {isSecureSipTransport(transport.toUpperCase()) && (
+              <fieldset className="grid gap-3 rounded-xl border border-border p-3">
+                <legend className="px-1 text-xs font-semibold">{security.title}</legend>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {PBX_PEM_PATH_FIELDS.map((field) => (
+                    <Field key={field} label={pemLabels[field]}>
+                      <Input name={field} autoComplete="off" spellCheck={false} required={field !== 'tlsCaFile'}
+                        onChange={(event) => {
+                          const issue = getPbxPemPathIssue(field, event.target.value);
+                          event.currentTarget.setCustomValidity(issue ? security[issue] : '');
+                        }} />
+                    </Field>
+                  ))}
+                  <Field label={security.serverNameLabel}>
+                    <Input name="tlsServerName" autoComplete="off" spellCheck={false} />
+                  </Field>
+                </div>
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox name="srtp" />{security.srtpLabel}
+                </label>
+              </fieldset>
+            )}
             <div className={isIvr ? 'grid gap-3 sm:grid-cols-3' : 'grid gap-3 sm:grid-cols-2'}>
               <Field label={isIvr ? copy.fields.ivrTargetNumber : copy.fields.targetNumber}>
                 <Input name="targetNumber" pattern=".*\S.*" required />
@@ -215,11 +302,11 @@ function CreateScenarioForm({ copy, onClose }: {
               </Field>
             )}
             <Field label={copy.fields.dtmfMode}>
-              <select className={selectClassName} name="dtmfMode" defaultValue="rtp">
-                <option value="rtp">{copy.dtmfModes.rtp}</option>
-                <option value="inband">{copy.dtmfModes.inband}</option>
-                <option value="sip-info">{copy.dtmfModes['sip-info']}</option>
-              </select>
+              <SelectField className={selectClassName} name="dtmfMode" aria-label={copy.fields.dtmfMode} defaultValue="rtp">
+                {Object.entries(copy.dtmfModes).map(([value, label]) => (
+                  <SelectOption key={value} value={value}>{label}</SelectOption>
+                ))}
+              </SelectField>
             </Field>
           </div>
         )}
@@ -234,19 +321,32 @@ function CreateScenarioForm({ copy, onClose }: {
           </div>
         )}
         {isLoad && (
-          <div className="grid items-end gap-3 sm:grid-cols-3">
+          <div className="grid items-end gap-3 rounded-lg border bg-muted/20 p-3 sm:grid-cols-3">
             <Field label={copy.fields.cps}>
               <Input name="cps" type="number" min={1} defaultValue={2} required />
             </Field>
             <Field label={copy.fields.concurrency}>
-              <Input name="concurrency" type="number" min={1} defaultValue={2} required />
+              <Input name="concurrency" type="number" min={1} max={1000} defaultValue={2} required />
             </Field>
             <Field label={copy.fields.totalCalls}>
-              <Input name="totalCalls" type="number" min={1} defaultValue={10} required />
+              <Input name="totalCalls" type="number" min={1} max={100000} defaultValue={10} required />
             </Field>
+            <Field label={locale === 'ko' ? '통화 유지 시간(초)' : 'Call duration (seconds)'}>
+              <Input name="callDurationSeconds" type="number" min={1} max={86400} defaultValue={1} required />
+            </Field>
+            <label className="flex h-9 items-center gap-2 text-sm sm:col-span-2">
+              <Switch name="measureRtp" />
+              {locale === 'ko' ? '수신 RTP 측정' : 'Measure inbound RTP'}
+            </label>
+            <Disclosure className="text-sm sm:col-span-3" triggerClassName="py-1 font-medium"
+              title={locale === 'ko' ? '통화 중 음원 반복 송출 (선택)' : 'Loop audio during calls (optional)'}>
+              <AudioSourcePicker data={{ label: '', command: 'PlayAudio', ...audio }} onUpdate={setAudio} />
+            </Disclosure>
+            <Input type="hidden" name="builtinAudio" value={audio.builtinAudio ?? ''} />
+            <Input type="hidden" name="audioPath" value={audio.filePath ?? ''} />
           </div>
         )}
-      </div>
+      </Disclosure>
       <ModalAction>
         <Button type="button" variant="outline" onClick={() => onClose(null)}>{copy.cancelLabel}</Button>
         <Button type="submit" disabled={!trimmedName}>{copy.confirmLabel}</Button>
@@ -266,8 +366,7 @@ export function showCreateScenarioModal(copy: ScenarioCreateModalCopy) {
       <Modal
         isOpen={isOpen}
         title={copy.title}
-        description={copy.description}
-        className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] min-w-0 justify-start overflow-y-auto"
+        className="scenario-glass max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md min-w-0 justify-start overflow-y-auto rounded-2xl has-[[data-slot=collapsible][data-state=open]]:max-w-2xl"
         onExit={() => finish(null)}
       >
         <CreateScenarioForm copy={copy} onClose={finish} />

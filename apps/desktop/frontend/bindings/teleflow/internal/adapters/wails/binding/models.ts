@@ -5,6 +5,35 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
+export class DeskResources {
+    "access": string;
+    "limitFD": number;
+    "availableFD": number | null;
+
+    /** Creates a new DeskResources instance. */
+    constructor($$source: Partial<DeskResources> = {}) {
+        if (!("access" in $$source)) {
+            this["access"] = "";
+        }
+        if (!("limitFD" in $$source)) {
+            this["limitFD"] = 0;
+        }
+        if (!("availableFD" in $$source)) {
+            this["availableFD"] = null;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DeskResources instance from a string or object.
+     */
+    static createFrom($$source: any = {}): DeskResources {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new DeskResources($$parsedSource as Partial<DeskResources>);
+    }
+}
+
 export class ScenarioDTO {
     "id": string;
     "project_id": string;

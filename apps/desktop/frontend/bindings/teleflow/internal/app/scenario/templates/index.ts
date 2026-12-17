@@ -3,5 +3,6 @@
 
 export {
     BuiltInCheck,
-    Request
+    Request,
+    SoakRequest
 } from "./models.js";

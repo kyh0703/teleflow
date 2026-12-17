@@ -18,23 +18,26 @@ import {
   type OnNodesChange,
 } from '@xyflow/react';
 import { toast } from 'sonner';
-import { LoadScenario, SaveScenario } from '../../../../../bindings/teleflow/internal/adapters/wails/binding/scenariobinding';
+import { LoadScenario } from '../../../../../bindings/teleflow/internal/adapters/wails/binding/scenariobinding';
+import { useScenarioApi } from '../../hooks/use-scenario-api';
 import { useUndoRedo, type FlowSnapshot } from '../hooks/use-undo-redo';
 import { stripStoredSipInstanceIds } from '../lib/instance-assignment';
 import { applyEventTimeoutDefaults } from '../lib/event-defaults';
 import { normalizeLocalEndpointNodes } from '../lib/local-endpoint';
 import { snapshotPbxStartNode } from '../lib/pbx-snapshot';
+import { normalizeRoleTemplates } from '../lib/role-template';
 import type { ValidationError } from '../lib/validation';
 import { getHelperLines } from '../lib/helper-line';
 import { buildFlowEdgeID } from '../lib/flow-ids';
 import { buildScenarioLoadErrorDetails } from '../lib/scenario-load-error';
-import type { BranchEdgeData } from '../types/scenario';
-import { normalizeStartSourceNodeType } from '../types/scenario';
+import { buildBranchEdge } from '../lib/flow-connection';
+import { getPoolRole, isWebSocketServer, normalizeStartSourceNodeType } from '../types/scenario';
+import { activeGraph } from '../lib/active-graph';
 import {
   useScenarioActions,
   useScenarioIsDirty,
 } from '@/features/scenario/store/scenario-store';
-import { usePbxInstances } from '@/features/settings/store/app-settings-store';
+import { useAppSettingsStore, usePbxInstances } from '@/features/settings/store/app-settings-store';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
 
 export interface FlowEditorActions {
@@ -43,6 +46,7 @@ export interface FlowEditorActions {
   onConnect: OnConnect;
   addNode: (node: Node) => void;
   addElements: (nodes: Node[], edges: Edge[]) => void;
+  commitGraph: (nodes: Node[], edges: Edge[], selection?: string | null) => void;
   removeNode: (nodeId: string) => void;
   removeEdge: (edgeId: string) => void;
   removeSelectedElements: () => void;
@@ -60,6 +64,7 @@ export interface FlowEditorActions {
 }
 
 export interface FlowEditorContextValue {
+  loadedScenarioId: string | null;
   nodes: Node[];
   edges: Edge[];
   selectedNodeId: string | null;
@@ -143,11 +148,15 @@ export function useFlowEditorController(): FlowEditorContextValue {
     scenarioName: currentScenarioName,
   } = useCurrentFlowScenario();
   const isDirty = useScenarioIsDirty();
+  const { saveScenario } = useScenarioApi();
   const pbxInstances = usePbxInstances();
   const { setDirty, setSaveStatus } = useScenarioActions();
 
-  const [nodes, setNodes, onNodesStateChange] = useNodesState<Node>([]);
+  const [loadedScenarioId, setLoadedScenarioId] = useState<string | null>(null);
+  const [draftNodes, setNodes, onNodesStateChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesStateChange] = useEdgesState<Edge>([]);
+  const nodes = useMemo(() => normalizeRoleTemplates(draftNodes, edges), [draftNodes, edges]);
+  if (nodes !== draftNodes) setNodes(nodes);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<ValidationError[]>([]);
   const [horizontalLine, setHorizontalLine] = useState<number | undefined>(undefined);
@@ -157,8 +166,10 @@ export function useFlowEditorController(): FlowEditorContextValue {
   const edgesRef = useRef(edges);
   const selectedNodeIdRef = useRef(selectedNodeId);
   const currentScenarioNameRef = useRef(currentScenarioName);
+  const editVersion = useRef(0);
   const setCurrentScenarioDirty = useCallback(
     (dirty: boolean) => {
+      editVersion.current++;
       setDirty(currentScenarioId, dirty);
     },
     [currentScenarioId, setDirty]
@@ -197,6 +208,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
   }, [resetHistory]);
 
   const clearCanvas = useCallback(() => {
+    setLoadedScenarioId(null);
     setNodes([]);
     setEdges([]);
     resetTransientState();
@@ -204,6 +216,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
 
   const loadFlowSnapshot = useCallback(
     (snapshot: FlowSnapshot) => {
+      setLoadedScenarioId(currentScenarioId);
       setNodes(snapshot.nodes);
       setEdges(snapshot.edges);
       resetTransientState();
@@ -247,18 +260,17 @@ export function useFlowEditorController(): FlowEditorContextValue {
       return;
     }
 
+    if (currentScenarioId !== loadedScenarioId) throw new Error('Scenario is not loaded.');
+    const version = editVersion.current;
     try {
       setSaveStatus(currentScenarioId, 'saving');
-      await SaveScenario(currentScenarioId, toFlowJSON());
-      setCurrentScenarioDirty(false);
-      setSaveStatus(currentScenarioId, 'saved');
-      console.log('[Manual Save] Saved scenario:', currentScenarioId);
+      await saveScenario(currentScenarioId, toFlowJSON());
+      if (version === editVersion.current) setSaveStatus(currentScenarioId, 'saved');
     } catch (error) {
-      setSaveStatus(currentScenarioId, 'modified');
-      console.error('[Manual Save] Failed:', error);
+      if (version === editVersion.current) setSaveStatus(currentScenarioId, 'modified');
       throw error;
     }
-  }, [currentScenarioId, isDirty, setCurrentScenarioDirty, setSaveStatus, toFlowJSON]);
+  }, [currentScenarioId, loadedScenarioId, isDirty, saveScenario, setSaveStatus, toFlowJSON]);
 
   useEffect(() => {
     let cancelled = false;
@@ -319,9 +331,9 @@ export function useFlowEditorController(): FlowEditorContextValue {
     }
 
     const timeoutId = window.setTimeout(() => {
-      void saveNow().catch(() => {
-        // saveNow already handles UI state + logging
-      });
+      void saveNow().catch(() => toast.error(() => useAppSettingsStore.getState().locale === 'ko'
+        ? '자동 저장에 실패했습니다. 다시 저장하세요.'
+        : 'Autosave failed. Save your changes again.'));
     }, AUTOSAVE_DEBOUNCE_MS);
 
     return () => {
@@ -376,13 +388,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
         }
       },
       onConnect: (connection) => {
-        const newEdge = {
-          ...connection,
-          sourceHandle: 'source',
-          id: buildFlowEdgeID(connection.source, connection.target),
-          type: 'branch',
-          data: { branchType: 'success' } as BranchEdgeData,
-        };
+        const newEdge = buildBranchEdge(connection);
 
         pushHistory();
 
@@ -392,6 +398,14 @@ export function useFlowEditorController(): FlowEditorContextValue {
       addNode: (node) => {
         pushHistory();
         setNodes((currentNodes) => [...currentNodes, node]);
+        setCurrentScenarioDirty(true);
+      },
+      commitGraph: (nextNodes, nextEdges, selection) => {
+        if (nextNodes === nodesRef.current && nextEdges === edgesRef.current) return;
+        pushHistory();
+        setNodes(nextNodes);
+        setEdges(nextEdges);
+        if (selection !== undefined) setSelectedNodeId(selection);
         setCurrentScenarioDirty(true);
       },
       addElements: (nextNodes, nextEdges) => {
@@ -482,11 +496,29 @@ export function useFlowEditorController(): FlowEditorContextValue {
       },
       updateNodeData: (nodeId, data) => {
         pushHistory();
-        setNodes((currentNodes) =>
-          currentNodes.map((node) =>
-            node.id === nodeId ? { ...node, data: { ...node.data, ...data } } : node
-          )
-        );
+        setNodes((currentNodes) => {
+          const phone = typeof data.wsPeerDn === 'string' ? currentNodes.find((node) => node.id === nodeId) : undefined;
+          const dialId = phone && isWebSocketServer(phone.data)
+            ? edgesRef.current.find((edge) => edge.source === nodeId)?.target
+            : undefined;
+          const poolId = typeof data.number === 'string' &&
+            currentNodes.some(node => node.id === nodeId && node.type === 'command' && node.data.command === 'MakeCall')
+            ? activeGraph(currentNodes, edgesRef.current).edges.find(edge => edge.target === nodeId)?.source
+            : undefined;
+          return currentNodes.map((node) => {
+            if (node.id === nodeId) return { ...node, data: { ...node.data, ...data } };
+            if (node.id === poolId && getPoolRole(node.type, node.data) === 'uac') {
+              const { dispatch } = node.data;
+              if (dispatch && typeof dispatch === 'object' && 'mode' in dispatch && dispatch.mode === 'external') {
+                return { ...node, data: { ...node.data, dispatch: { ...dispatch, target: data.number.trim() } } };
+              }
+            }
+            if (node.id === dialId && node.data.command === 'MakeCall' && node.data.number === phone?.data.wsPeerDn) {
+              return { ...node, data: { ...node.data, number: data.wsPeerDn } };
+            }
+            return node;
+          });
+        });
         setCurrentScenarioDirty(true);
       },
       setSelectedNode: (nodeId) => {
@@ -527,6 +559,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
 
   return useMemo(
     () => ({
+      loadedScenarioId,
       nodes,
       edges,
       selectedNodeId,
@@ -543,6 +576,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
       canUndo,
       edges,
       horizontalLine,
+      loadedScenarioId,
       nodes,
       selectedNodeId,
       validationErrors,

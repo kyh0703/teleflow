@@ -1,6 +1,7 @@
 import { useShallow } from 'zustand/react/shallow';
 import { createStore } from '@/lib/store';
 import { Events } from '@wailsio/runtime';
+import type { CallRTPPoint } from '@/features/logs/api';
 import type {
   ActionLog,
   ActionLogEvent,
@@ -19,6 +20,13 @@ import type {
   ScenarioStoppedEvent,
 } from '../types/execution';
 import { EXECUTION_EVENTS } from '../types/execution';
+import { nextTraffic, trafficKey, type TrafficSample, type TrafficTrack } from '../lib/rtp-traffic';
+
+export interface NodeProgress {
+  active: number;
+  processed: number;
+  failed: number;
+}
 
 interface ExecutionStoreState {
   status: ScenarioExecutionStatus;
@@ -26,11 +34,17 @@ interface ExecutionStoreState {
   engineSyncEpoch: number;
   timelinePrimedForRun: boolean;
   nodeStates: Record<string, NodeExecutionState>;
+  nodeProgress: Record<string, NodeProgress>;
   instanceStates: Record<string, InstanceExecutionState>;
   actionLogs: ActionLog[];
   sipMessages: ActionLog[];
   registerMessages: ActionLog[];
   callMessages: ActionLog[];
+  logRunId?: string;
+  rtpByCall: Record<string, CallRTPPoint[]>;
+  rtpTraffic: Record<string, TrafficTrack>;
+  trafficKeys: string[];
+  rtpCallKeys: string[];
   edgeAnimations: EdgeAnimationMessage[];
   scenarioError: string | null;
   lastRunResult: LastRunResult | null;
@@ -59,6 +73,71 @@ type ExecutionStore = ExecutionStoreState & {
 };
 
 const MAX_ACTION_LOGS = 500;
+const MAX_LIVE_RTP_POINTS = 600;
+
+type QualitySample = {
+  received: number;
+  lost: number;
+  expectedForLoss: number;
+  jitterMs: number | null;
+  mos: number | null;
+};
+
+interface QualityEvent {
+  timestamp: number;
+  rtpStartedAt: number;
+  logRunId?: string;
+  instanceId: string;
+  sipCallId?: string;
+  rtpQuality?: QualitySample;
+  rtpTrend?: QualitySample;
+}
+
+function compactRTP(points: CallRTPPoint[]) {
+  const sides = new Map<string, { count: number; last: number; loss?: number; jitter?: number; mos?: number }>();
+  const keep = new Set<number>();
+  for (const [i, point] of points.entries()) {
+    let side = sides.get(point.instanceId);
+    if (!side) {
+      side = { count: 0, last: i };
+      sides.set(point.instanceId, side);
+    }
+    if (side.count++ % 2 === 0) keep.add(i);
+    side.last = i;
+    if (point.lossPercent != null && (side.loss == null || point.lossPercent > points[side.loss].lossPercent!)) side.loss = i;
+    if (point.jitterMs != null && (side.jitter == null || point.jitterMs > points[side.jitter].jitterMs!)) side.jitter = i;
+    if (point.mos != null && (side.mos == null || point.mos < points[side.mos].mos!)) side.mos = i;
+  }
+  for (const { last, loss, jitter, mos } of sides.values()) {
+    keep.add(last);
+    if (loss != null) keep.add(loss);
+    if (jitter != null) keep.add(jitter);
+    if (mos != null) keep.add(mos);
+  }
+  return points.filter((_, index) => keep.has(index));
+}
+
+function addQualityPoint(state: ExecutionStoreState, event: QualityEvent) {
+  const sample = event.rtpQuality ?? event.rtpTrend;
+  if (!event.sipCallId || !sample || event.logRunId !== state.logRunId) return;
+  const key = `:${event.sipCallId}`;
+  if (!state.rtpByCall[key]) {
+    if (state.rtpCallKeys.length === MAX_ACTION_LOGS) {
+      delete state.rtpByCall[state.rtpCallKeys.shift()!];
+    }
+    state.rtpCallKeys.push(key);
+    state.rtpByCall[key] = [];
+  }
+  if (state.rtpByCall[key].length >= MAX_LIVE_RTP_POINTS) {
+    state.rtpByCall[key] = compactRTP(state.rtpByCall[key]);
+  }
+  state.rtpByCall[key].push({
+    at: event.timestamp, startedAt: event.rtpStartedAt, instanceId: event.instanceId,
+    received: sample.received, lost: sample.lost, jitterMs: sample.jitterMs, mos: sample.mos,
+    lossPercent: sample.expectedForLoss > 0 ? sample.lost * 100 / sample.expectedForLoss : null,
+    final: event.rtpQuality !== undefined,
+  });
+}
 
 type RuntimeEvent<T> = {
   data: T;
@@ -207,6 +286,9 @@ function snapshotRunResult(
   finishedAt: number,
   failureReason?: string
 ) {
+  for (const progress of Object.values(state.nodeProgress)) {
+    if (progress.active) progress.active = 0;
+  }
   state.lastRunResult = {
     outcome,
     scenarioId,
@@ -231,6 +313,7 @@ function resetExecutionVisualState(
 
   if (options.clearInspection) {
     state.nodeStates = {};
+    state.nodeProgress = {};
     state.instanceStates = {};
     state.lastRunResult = null;
   }
@@ -240,6 +323,11 @@ function resetTimelineState(state: ExecutionStoreState) {
   state.sipMessages = [];
   state.registerMessages = [];
   state.callMessages = [];
+  state.logRunId = undefined;
+  state.rtpByCall = {};
+  state.rtpTraffic = {};
+  state.trafficKeys = [];
+  state.rtpCallKeys = [];
 }
 
 function prepareTimelineForRun(state: ExecutionStoreState) {
@@ -253,6 +341,7 @@ function prepareTimelineForRun(state: ExecutionStoreState) {
 
 function prepareExecutionStateForRun(state: ExecutionStoreState) {
   state.nodeStates = {};
+  state.nodeProgress = {};
   state.instanceStates = {};
   state.edgeAnimations = [];
   state.scenarioError = null;
@@ -273,11 +362,16 @@ export const useExecutionStore = createStore<ExecutionStore>(
     engineSyncEpoch: 0,
     timelinePrimedForRun: false,
     nodeStates: {},
+    nodeProgress: {},
     instanceStates: {},
     actionLogs: [],
     sipMessages: [],
     registerMessages: [],
     callMessages: [],
+    rtpByCall: {},
+    rtpTraffic: {},
+    trafficKeys: [],
+    rtpCallKeys: [],
     edgeAnimations: [],
     scenarioError: null,
     lastRunResult: null,
@@ -295,10 +389,33 @@ export const useExecutionStore = createStore<ExecutionStore>(
           get().actions.addActionLog(runtimeData<ActionLogEvent>(event));
         });
 
+        Events.On(EXECUTION_EVENTS.RTP_TRAFFIC, (event) => {
+          const data = runtimeData<TrafficSample>(event);
+          set((state) => {
+            if (state.logRunId !== data.logRunId || !data.sipCallId || !data.instanceId) return;
+            const key = trafficKey(data.instanceId, data.sipCallId);
+            const previous = state.rtpTraffic[key];
+            if (previous && (previous.final || data.timestamp < previous.timestamp)) return;
+            if (!previous) {
+              if (state.trafficKeys.length === MAX_ACTION_LOGS) delete state.rtpTraffic[state.trafficKeys.shift()!];
+              state.trafficKeys.push(key);
+            }
+            state.rtpTraffic[key] = nextTraffic(previous, data);
+          });
+        });
+
+        for (const name of [EXECUTION_EVENTS.RTP_TREND, EXECUTION_EVENTS.RTP_QUALITY]) {
+          Events.On(name, (event) => {
+            const data = runtimeData<QualityEvent>(event);
+            set((state) => addQualityPoint(state, data));
+          });
+        }
+
         Events.On(EXECUTION_EVENTS.STARTED, (event) => {
           const data = runtimeData<ScenarioStartedEvent>(event);
           set((state) => {
             prepareTimelineForRun(state);
+            state.logRunId = data.logRunId;
             prepareExecutionStateForRun(state);
             state.engineSyncEpoch += 1;
             state.status = 'running';
@@ -338,6 +455,9 @@ export const useExecutionStore = createStore<ExecutionStore>(
           EXECUTION_EVENTS.NODE_STATE,
           EXECUTION_EVENTS.INSTANCE_STATE,
           EXECUTION_EVENTS.ACTION_LOG,
+          EXECUTION_EVENTS.RTP_TRAFFIC,
+          EXECUTION_EVENTS.RTP_TREND,
+          EXECUTION_EVENTS.RTP_QUALITY,
           EXECUTION_EVENTS.STARTED,
           EXECUTION_EVENTS.COMPLETED,
           EXECUTION_EVENTS.FAILED,
@@ -351,6 +471,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
           }
 
           if (running) {
+            if (state.status !== 'running') prepareExecutionStateForRun(state);
             state.status = 'running';
             if (scenarioId) {
               state.activeScenarioId = scenarioId;
@@ -378,17 +499,21 @@ export const useExecutionStore = createStore<ExecutionStore>(
       },
       updateNodeState: (event) => {
         set((state) => {
-          const existingNode = state.nodeStates[event.nodeId];
-          state.nodeStates[event.nodeId] = {
-            nodeId: event.nodeId,
-            status: event.newState,
-            startedAt:
-              existingNode?.startedAt ||
-              (event.newState === 'running' ? event.timestamp : undefined),
-            completedAt:
-              event.newState === 'completed' || event.newState === 'failed'
-                ? event.timestamp
-                : existingNode?.completedAt,
+          const { nodeId, newState, timestamp } = event;
+          const terminal = newState === 'completed' || newState === 'failed';
+          const progress = state.nodeProgress[nodeId] ??= { active: 0, processed: 0, failed: 0 };
+          if (newState === 'running') {
+            progress.active++;
+          } else if (terminal) {
+            if (progress.active) progress.active--;
+            progress.processed++;
+            if (newState === 'failed') progress.failed++;
+          }
+          state.nodeStates[nodeId] = {
+            nodeId,
+            status: progress.active ? 'running' : newState,
+            startedAt: newState === 'running' && progress.active === 1 ? timestamp : state.nodeStates[nodeId]?.startedAt,
+            completedAt: terminal && !progress.active ? timestamp : undefined,
           };
         });
       },
@@ -411,7 +536,8 @@ export const useExecutionStore = createStore<ExecutionStore>(
       },
       addActionLog: (event) => {
         set((state) => {
-          if (event.sipMessage && state.status === 'idle' && state.activeScenarioId === null) {
+          const trace = event.sipMessage && (event.source !== 'action' || event.sipMessage.raw);
+          if (trace && state.status === 'idle' && state.activeScenarioId === null) {
             prepareTimelineForRun(state);
           }
 
@@ -434,11 +560,12 @@ export const useExecutionStore = createStore<ExecutionStore>(
             level: event.level,
             source: resolveLogSource(event),
             sipMessage,
+            negotiatedAudio: event.negotiatedAudio,
           };
 
           pushBoundedLog(state.actionLogs, newLog);
 
-          if (event.sipMessage) {
+          if (trace) {
             pushBoundedLog(state.sipMessages, newLog);
             if (isRegisterTimelineMessage(newLog, state)) {
               promoteMatchingCallMessagesToRegister(state, newLog);
@@ -494,17 +621,26 @@ export const useExecutionScenarioError = () =>
 export const useExecutionLastRunResult = () =>
   useExecutionStore((state) => state.lastRunResult);
 
-export const useExecutionNodeState = (nodeId: string) =>
-  useExecutionStore((state) => state.nodeStates[nodeId]);
+const noExecutionStates: Record<string, never> = {};
 
-export const useExecutionNodeStates = () =>
-  useExecutionStore((state) => state.nodeStates);
+function matchesRun(state: ExecutionStoreState, scenarioId?: string | null) {
+  return scenarioId === undefined || (scenarioId !== null && scenarioId === (state.activeScenarioId ?? state.lastRunResult?.scenarioId));
+}
 
-export const useExecutionInstanceState = (instanceId: string) =>
-  useExecutionStore((state) => state.instanceStates[instanceId]);
+export const useExecutionNodeState = (nodeId: string, scenarioId: string | null) =>
+  useExecutionStore((state) => matchesRun(state, scenarioId) ? state.nodeStates[nodeId] : undefined);
 
-export const useExecutionInstanceStates = () =>
-  useExecutionStore((state) => state.instanceStates);
+export const useExecutionNodeStates = (scenarioId?: string | null) =>
+  useExecutionStore((state) => matchesRun(state, scenarioId) ? state.nodeStates : noExecutionStates);
+
+export const useExecutionNodeProgress = (scenarioId?: string | null) =>
+  useExecutionStore((state) => matchesRun(state, scenarioId) ? state.nodeProgress : noExecutionStates);
+
+export const useExecutionStepProgress = (nodeId: string, scenarioId: string | null) =>
+  useExecutionStore((state) => matchesRun(state, scenarioId) ? state.nodeProgress[nodeId] : undefined);
+
+export const useExecutionInstanceStates = (scenarioId?: string | null) =>
+  useExecutionStore((state) => matchesRun(state, scenarioId) ? state.instanceStates : noExecutionStates);
 
 export const useExecutionEdgeAnimations = (edgeId: string) =>
   useExecutionStore(

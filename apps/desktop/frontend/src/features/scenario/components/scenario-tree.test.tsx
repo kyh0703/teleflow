@@ -1,14 +1,27 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { OverlayProvider } from 'overlay-kit'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as WailsRuntime from '@wailsio/runtime'
 import type { PbxInstanceSettings } from '@/features/settings/store/app-settings-store'
+import { chooseOption } from '@/test/choose-option'
 
 import { ScenarioTree } from './scenario-tree'
 import { showCreateScenarioModal } from './create-scenario-modal'
 import { FlowEmptyShell } from '@/routes/flow.index'
 import { Check, GateCheck, Metrics, Result } from '../../../../bindings/teleflow/internal/app/execution/sipcheck/models'
 import type { Item, Step, Summary } from '../../../../bindings/teleflow/internal/app/execution/testsuite/models'
+
+const storage = vi.hoisted(() => {
+  const entries = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => entries.get(key) ?? null,
+    setItem: (key: string, value: string) => { entries.set(key, value) },
+    removeItem: (key: string) => { entries.delete(key) },
+  })
+  return entries
+})
+
+afterAll(() => vi.unstubAllGlobals())
 
 const suiteListeners = vi.hoisted(() => new Map<string, (event: { data: unknown }) => void>())
 
@@ -25,7 +38,6 @@ const mocks = vi.hoisted(() => ({
   syncEngineRunningState: vi.fn(),
   showExecutionTimeline: vi.fn(),
   setLastOpenedScenario: vi.fn(),
-  setLeftPanel: vi.fn(),
   resetForFlowRoot: vi.fn(),
   listRecentTestRuns: vi.fn(),
   listBuiltInChecks: vi.fn(),
@@ -45,11 +57,13 @@ const mocks = vi.hoisted(() => ({
   runScenarioTestSuite: vi.fn<(suiteId: string, items: Item[]) => Promise<Summary>>(),
   stopScenarioTestSuite: vi.fn<(suiteId: string) => Promise<void>>(),
   saveSuiteComparisonReport: vi.fn<(html: string) => Promise<string>>(),
+  saveScenarioTestReport: vi.fn(),
   showTextInputModal: vi.fn<(...args: any[]) => Promise<string | null>>(),
   locale: 'en' as 'en' | 'ko',
 }))
 
-vi.mock('@tanstack/react-router', () => ({
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...await original<typeof import('@tanstack/react-router')>(),
   createFileRoute: () => (config: unknown) => config,
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a>,
   useNavigate: () => mocks.navigate,
@@ -65,6 +79,7 @@ vi.mock('../../../../bindings/teleflow/internal/adapters/wails/binding/enginebin
   RunScenarioTestSuite: mocks.runScenarioTestSuite,
   StopScenarioTestSuite: mocks.stopScenarioTestSuite,
   SaveSuiteComparisonReport: mocks.saveSuiteComparisonReport,
+  SaveScenarioTestReport: mocks.saveScenarioTestReport,
 }))
 
 vi.mock('@wailsio/runtime', async (importOriginal) => {
@@ -131,15 +146,19 @@ vi.mock('../hooks/use-current-flow-scenario', () => ({
   }),
 }))
 
-vi.mock('@/layouts/store/workspace-panel-store', () => ({
-  useWorkspacePanelActions: () => ({
-    showExecutionTimeline: mocks.showExecutionTimeline,
-    setLastOpenedScenario: mocks.setLastOpenedScenario,
-    setLeftPanel: mocks.setLeftPanel,
-    resetForFlowRoot: mocks.resetForFlowRoot,
-  }),
-  useWorkspaceLastOpenedScenarioId: () => mocks.lastOpenedScenarioId,
-}))
+vi.mock('@/layouts/store/workspace-panel-store', async (original) => {
+  const store = await original<typeof import('@/layouts/store/workspace-panel-store')>()
+  return {
+    ...store,
+    useWorkspacePanelActions: () => ({
+      ...store.useWorkspacePanelActions(),
+      showExecutionTimeline: mocks.showExecutionTimeline,
+      setLastOpenedScenario: mocks.setLastOpenedScenario,
+      resetForFlowRoot: mocks.resetForFlowRoot,
+    }),
+    useWorkspaceLastOpenedScenarioId: () => mocks.lastOpenedScenarioId,
+  }
+})
 
 vi.mock('@/features/execution/store/execution-store', () => ({
   useExecutionStatus: () => mocks.executionStatus,
@@ -201,21 +220,17 @@ function emitSuiteStep(suiteId: string, index: number, step: Step) {
 }
 
 function suiteResultRows() {
-  return Array.from(screen.getByRole('list', { name: 'Suite results' }).children, (row) => within(row as HTMLElement))
+  const table = within(screen.getByRole('table', { name: 'Suite results' }))
+  return table.getAllByRole('row').slice(1).map((row) => within(row))
 }
 
 describe('ScenarioTree flow persistence', () => {
   afterEach(() => {
     cleanup()
-    vi.unstubAllGlobals()
   })
 
   beforeEach(() => {
-    const storage = new Map<string, string>()
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => { storage.set(key, value) },
-    })
+    storage.clear()
     mocks.isDirty = false
     mocks.saveNow.mockReset()
     mocks.saveNow.mockResolvedValue(undefined)
@@ -229,7 +244,6 @@ describe('ScenarioTree flow persistence', () => {
     mocks.syncEngineRunningState.mockReset()
     mocks.showExecutionTimeline.mockReset()
     mocks.setLastOpenedScenario.mockReset()
-    mocks.setLeftPanel.mockReset()
     mocks.navigate.mockReset()
     mocks.showConfirmModal.mockReset()
     mocks.toastError.mockReset()
@@ -261,6 +275,7 @@ describe('ScenarioTree flow persistence', () => {
     mocks.stopScenario.mockReset()
     mocks.runScenarioTestSuite.mockReset()
     mocks.stopScenarioTestSuite.mockReset()
+    mocks.saveScenarioTestReport.mockReset()
     mocks.saveSuiteComparisonReport.mockReset()
     mocks.saveSuiteComparisonReport.mockResolvedValue('/reports/suite-comparison.html')
     suiteListeners.clear()
@@ -282,6 +297,103 @@ describe('ScenarioTree flow persistence', () => {
         updated_at: '2026-04-09T10:00:00Z',
       },
     ])
+  })
+
+  it('guides the first call through the local-only suite and links its own saved verdict', async () => {
+    mocks.currentScenarioId = ''
+    mocks.listRecentTestRuns.mockResolvedValue([])
+    mocks.listScenarios.mockResolvedValue([starterAudio])
+    mocks.listBuiltInChecks.mockResolvedValue(starterCatalog)
+    mocks.runScenarioTestSuite.mockImplementation(async (suiteId) => ({
+      suiteId, stopped: false, results: [{
+        scenarioId: starterAudio.id, state: 'passed', outcome: {
+          testRunId: 42, historyError: '', result: Result.createFrom({
+            passed: true, execution: 'completed', callChecks: [
+              { rule: 'CALL TX INVITE -> RX INVITE=200 -> TX ACK', passed: true, calls: 1, passedCalls: 1 },
+              { rule: 'LINK \"caller\" -> \"receiver\" BY TOKEN TO 200 AUDIO', passed: true, calls: 1, passedCalls: 1, links: [{
+                passed: true, outboundAudio: { status: 'audible', nonSilentPackets: 45 },
+                inboundAudio: { status: 'audible', nonSilentPackets: 39 },
+              }] },
+            ],
+          }),
+        },
+      }],
+    }))
+    render(<FlowEmptyShell />)
+    fireEvent.click(await screen.findByRole('button', { name: 'First call guide' }))
+    const panel = within(screen.getByRole('dialog', { name: 'Your first SIP call' }))
+    expect(mocks.runScenarioTestSuite).not.toHaveBeenCalled()
+    fireEvent.click(panel.getByRole('button', { name: 'Run local test' }))
+    expect(await panel.findByText('Call and two-way audio verified')).toBeVisible()
+    expect(mocks.runScenarioTestSuite).toHaveBeenCalledExactlyOnceWith(expect.any(String), [{
+      scenarioId: starterAudio.id, expectations: starterCatalog[0].expectations, gate: '', localOnly: true,
+    }])
+    expect(panel.getByText(/45.*39/)).toBeVisible()
+    expect(panel.getByRole('link', { name: 'View result #42' })).toBeVisible()
+    expect(mocks.listRecentTestRuns).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps failed audio evidence exportable without claiming an unsaved history entry exists', async () => {
+    mocks.currentScenarioId = ''
+    mocks.listRecentTestRuns.mockResolvedValue([])
+    mocks.listScenarios.mockResolvedValue([starterAudio])
+    mocks.listBuiltInChecks.mockResolvedValue(starterCatalog)
+    const result = Result.createFrom({
+      passed: false, execution: 'completed', callChecks: [
+        { rule: 'CALL TX INVITE -> RX INVITE=200 -> TX ACK', passed: true },
+        { rule: 'LINK caller -> receiver BY TOKEN TO 200 AUDIO', passed: false },
+      ],
+    })
+    mocks.runScenarioTestSuite.mockImplementation(async (suiteId) => ({
+      suiteId, stopped: false, results: [{
+        scenarioId: starterAudio.id, state: 'failed', outcome: { logRunId: 'audio-log', historyError: 'no space', result },
+      }],
+    }))
+    mocks.saveScenarioTestReport.mockResolvedValue('/report.html')
+    render(<FlowEmptyShell />)
+    fireEvent.click(await screen.findByRole('button', { name: 'First call guide' }))
+    const panel = within(screen.getByRole('dialog'))
+    fireEvent.click(panel.getByRole('button', { name: 'Run local test' }))
+    expect(await panel.findByText(/Check audio playback/)).toBeVisible()
+    expect(panel.getByRole('alert')).toHaveTextContent(/not saved/)
+    expect(panel.queryByRole('link', { name: /View result/ })).not.toBeInTheDocument()
+    fireEvent.click(panel.getByRole('button', { name: 'Save HTML report' }))
+    expect(await panel.findByText('HTML report saved.')).toBeVisible()
+    expect(mocks.saveScenarioTestReport).toHaveBeenCalledWith(starterAudio.name, 'audio-log', result)
+  })
+
+  it('does not treat an edited starter rejection or a stopped retry as a passed call', async () => {
+    mocks.currentScenarioId = ''
+    mocks.listRecentTestRuns.mockResolvedValue([])
+    mocks.listScenarios.mockResolvedValue([starterAudio])
+    mocks.listBuiltInChecks.mockResolvedValue(starterCatalog)
+    mocks.runScenarioTestSuite
+      .mockImplementationOnce(async (suiteId) => ({
+        suiteId, stopped: false, results: [{ scenarioId: starterAudio.id, state: 'error', error: 'local-only scenarios' }],
+      }))
+      .mockImplementationOnce(async (suiteId) => ({
+        suiteId, stopped: true, results: [{ scenarioId: starterAudio.id, state: 'stopped' }],
+      }))
+    render(<FlowEmptyShell />)
+    fireEvent.click(await screen.findByRole('button', { name: 'First call guide' }))
+    const panel = within(screen.getByRole('dialog'))
+    fireEvent.click(panel.getByRole('button', { name: 'Run local test' }))
+    expect(await panel.findByRole('alert')).toHaveTextContent(/loopback/i)
+    fireEvent.click(panel.getByRole('button', { name: 'Try again' }))
+    expect(await panel.findByText('Local test stopped')).toBeVisible()
+    expect(panel.queryByText('Call and two-way audio verified')).not.toBeInTheDocument()
+    expect(panel.queryByRole('link', { name: /View result/ })).not.toBeInTheDocument()
+  })
+
+  it('never substitutes another saved scenario when the local audio example was deleted', async () => {
+    mocks.currentScenarioId = ''
+    mocks.listRecentTestRuns.mockResolvedValue([])
+    mocks.listScenarios.mockResolvedValue([starterPrack, { id: 'user-pbx', name: starterAudio.name }])
+    mocks.listBuiltInChecks.mockResolvedValue(starterCatalog)
+    render(<FlowEmptyShell />)
+    expect(await screen.findByRole('button', { name: starterAudio.name })).toBeVisible()
+    expect(await screen.findByRole('button', { name: 'Starter checks' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'First call guide' })).not.toBeInTheDocument()
   })
 
   it('opens starter checks in catalog order with runnable rules but waits for Run suite', async () => {
@@ -346,15 +458,33 @@ describe('ScenarioTree flow persistence', () => {
 
     render(<ScenarioTree />)
     dialog = await openTestSuite(starterPrack.name)
-    const suite = (dialog.getByRole('option', { name: 'My SIP checks' }) as HTMLOptionElement).value
-    fireEvent.change(dialog.getByRole('combobox', { name: 'Saved suites' }), { target: { value: suite } })
+    const suites = dialog.getByRole('combobox', { name: 'Saved suites' })
+    await chooseOption(suites, 'My SIP checks')
     expect(dialog.getByRole('textbox', { name: 'Expected SIP responses: Starter PRACK' })).toHaveValue('INVITE=486')
-    const localSuite = (dialog.getByRole('option', { name: 'Local SIP checks' }) as HTMLOptionElement).value
     expect(mocks.runScenarioTestSuite).not.toHaveBeenCalled()
-    fireEvent.change(dialog.getByRole('combobox', { name: 'Saved suites' }), { target: { value: localSuite } })
+    await chooseOption(suites, 'Local SIP checks')
     fireEvent.click(dialog.getByRole('button', { name: 'Run suite' }))
     await waitFor(() => expect(mocks.runScenarioTestSuite).toHaveBeenCalledWith(expect.any(String), [
       { scenarioId: 'builtin-check-prack', expectations: ['PRACK RX INVITE=180 ON caller', 'PRACK TX INVITE=180 ON receiver'], gate: '', localOnly: true },
+    ]))
+  })
+
+  it('resolves cancellation checks from the saved flow but respects a manually entered suite verdict', async () => {
+    mocks.loadScenario.mockImplementation(async (id: string) => ({
+      id, name: id, flow_data: JSON.stringify({ nodes: [
+        { type: 'command', data: { command: 'MakeCall' } }, { type: 'command', data: { command: 'Cancel' } },
+      ] }),
+    }))
+    mocks.runScenarioTestSuite.mockImplementation(async (suiteId) => ({ suiteId, stopped: false, results: [] }))
+    render(<ScenarioTree />)
+    const dialog = await openTestSuite()
+    fireEvent.click(dialog.getByRole('checkbox', { name: 'Scenario 2' }))
+    fireEvent.click(dialog.getByRole('checkbox', { name: 'Scenario 1' }))
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Expected SIP responses: Scenario 1' }), { target: { value: 'INVITE=486' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Run suite' }))
+    await waitFor(() => expect(mocks.runScenarioTestSuite).toHaveBeenCalledWith(expect.any(String), [
+      { scenarioId: 'scenario-2', expectations: ['CANCEL=200', 'INVITE=487'], gate: '' },
+      { scenarioId: 'scenario-1', expectations: ['INVITE=486'], gate: '' },
     ]))
   })
 
@@ -372,8 +502,7 @@ describe('ScenarioTree flow persistence', () => {
 
     render(<ScenarioTree />)
     dialog = await openTestSuite()
-    const saved = dialog.getByRole('option', { name: 'Before release' }) as HTMLOptionElement
-    fireEvent.change(dialog.getByRole('combobox', { name: 'Saved suites' }), { target: { value: saved.value } })
+    await chooseOption(dialog.getByRole('combobox', { name: 'Saved suites' }), 'Before release')
     expect(dialog.getByRole('textbox', { name: 'Expected SIP responses: Scenario 2' })).toHaveValue('REGISTER=200\nOPTIONS=200')
     expect(mocks.runScenarioTestSuite).not.toHaveBeenCalled()
     fireEvent.click(dialog.getByRole('button', { name: 'Run suite' }))
@@ -396,8 +525,7 @@ describe('ScenarioTree flow persistence', () => {
     mocks.listScenarios.mockResolvedValue([{ id: 'scenario-1', name: 'Scenario 1' }])
     render(<ScenarioTree />)
     dialog = await openTestSuite('Scenario 1')
-    const saved = dialog.getByRole('option', { name: 'Two scenarios' }) as HTMLOptionElement
-    fireEvent.change(dialog.getByRole('combobox', { name: 'Saved suites' }), { target: { value: saved.value } })
+    await chooseOption(dialog.getByRole('combobox', { name: 'Saved suites' }), 'Two scenarios')
     expect(dialog.getByRole('button', { name: 'Run suite' })).toBeDisabled()
     expect(dialog.getByText('Scenario unavailable')).toBeVisible()
     expect(mocks.runScenarioTestSuite).not.toHaveBeenCalled()
@@ -429,7 +557,7 @@ describe('ScenarioTree flow persistence', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Save suite' }))
     fireEvent.click(dialog.getByRole('button', { name: 'Run suite' }))
     expect(await dialog.findByText('Suite complete')).toBeVisible()
-    fireEvent.click(dialog.getByRole('button', { name: 'Edit suite' }))
+    fireEvent.click(dialog.getByRole('tab', { name: 'Settings' }))
     fireEvent.click(dialog.getByRole('button', { name: 'Remove Scenario 1' }))
     fireEvent.click(dialog.getByRole('checkbox', { name: 'Scenario 1' }))
     fireEvent.change(dialog.getByRole('textbox', { name: 'Expected SIP responses: Scenario 1' }), { target: { value: 'INVITE=486' } })
@@ -442,16 +570,13 @@ describe('ScenarioTree flow persistence', () => {
 
     render(<ScenarioTree />)
     dialog = await openTestSuite()
-    const saved = dialog.getByRole('option', { name: suiteName }) as HTMLOptionElement
-    fireEvent.change(dialog.getByRole('combobox', { name: 'Saved suites' }), { target: { value: saved.value } })
+    await chooseOption(dialog.getByRole('combobox', { name: 'Saved suites' }), suiteName)
     fireEvent.click(dialog.getByRole('button', { name: 'Compare runs' }))
     const selected = dialog.getByRole('combobox', { name: 'Selected run' })
     const baseline = dialog.getByRole('combobox', { name: 'Baseline run' })
-    const oldest = (within(selected).getByRole('option', { name: /^#1 / }) as HTMLOptionElement).value
-    const previous = (within(selected).getByRole('option', { name: /^#2 / }) as HTMLOptionElement).value
-    expect(baseline).toHaveValue(previous)
-    fireEvent.change(selected, { target: { value: previous } })
-    expect(baseline).toHaveValue(oldest)
+    expect(baseline).toHaveTextContent(/^#2 /)
+    await chooseOption(selected, /^#2 /)
+    expect(baseline).toHaveTextContent(/^#1 /)
     expect(dialog.getByText('Run order or test conditions changed.')).toBeVisible()
     const table = within(dialog.getByRole('table', { name: 'Suite comparison' }))
     const cells = within(table.getByRole('row', { name: /Scenario 1/ })).getAllByRole('cell')
@@ -474,12 +599,12 @@ describe('ScenarioTree flow persistence', () => {
     expect(reportRow?.cells[2]?.textContent).toContain('FAIL')
     expect(reportRow?.cells[2]?.textContent).toContain('INVITE=486')
     expect(report.querySelector('code[hidden]')).toBeNull()
-    fireEvent.change(selected, { target: { value: oldest } })
-    expect(baseline).toHaveValue('')
+    await chooseOption(selected, /^#1 /)
+    expect(baseline).toHaveTextContent('Choose a baseline run')
     expect(dialog.getByRole('button', { name: 'Save HTML report' })).toBeDisabled()
     expect(baseline).toBeEnabled()
-    fireEvent.change(baseline, { target: { value: previous } })
-    expect(baseline).toHaveValue(previous)
+    await chooseOption(baseline, /^#2 /)
+    expect(baseline).toHaveTextContent(/^#2 /)
     expect(mocks.runScenarioTestSuite).toHaveBeenCalledTimes(3)
   })
 
@@ -491,7 +616,8 @@ describe('ScenarioTree flow persistence', () => {
     render(<ScenarioTree />)
     const dialog = await openTestSuite()
     expect(dialog.getByRole('alert')).toHaveTextContent('Could not load saved suites')
-    expect(dialog.queryByRole('option', { name: 'Apparently valid' })).not.toBeInTheDocument()
+    expect(dialog.getByRole('combobox', { name: 'Saved suites' })).toBeDisabled()
+    expect(dialog.getByRole('button', { name: 'Run suite' })).toBeDisabled()
     expect(mocks.runScenarioTestSuite).not.toHaveBeenCalled()
   })
 
@@ -781,13 +907,17 @@ describe('ScenarioTree flow persistence', () => {
 
   it('creates an empty scenario and saves the current one first', async () => {
     mocks.isDirty = true
-    vi.mocked(showCreateScenarioModal).mockResolvedValueOnce({ kind: 'empty', name: 'Scenario 3' })
     mocks.createScenario.mockResolvedValue({ id: 'scenario-3', name: 'Scenario 3' })
 
-    render(<ScenarioTree />)
+    render(<ScenarioTree />, { wrapper: OverlayProvider })
 
     await screen.findAllByText('Scenario 2')
     fireEvent.click(screen.getByRole('button', { name: 'New Scenario' }))
+    const modal = within(await screen.findByRole('dialog', { name: 'Create Scenario' }))
+    expect(modal.queryByRole('combobox')).toBeNull()
+    expect(modal.getByRole('button', { name: 'Create' })).toBeDisabled()
+    fireEvent.change(modal.getByLabelText('Scenario name'), { target: { value: ' Scenario 3 ' } })
+    fireEvent.click(modal.getByRole('button', { name: 'Create' }))
 
     await waitFor(() => {
       expect(mocks.saveNow).toHaveBeenCalledTimes(1)
@@ -801,6 +931,135 @@ describe('ScenarioTree flow persistence', () => {
     })
   })
 
+  it('creates a blank scenario after closing an incomplete template without clearing the name', async () => {
+    mocks.createScenario.mockResolvedValue({ id: 'blank', name: 'Blank' })
+    render(<ScenarioTree />, { wrapper: OverlayProvider })
+    fireEvent.click(screen.getByRole('button', { name: 'New Scenario' }))
+    const modal = within(await screen.findByRole('dialog', { name: 'Create Scenario' }))
+    fireEvent.change(modal.getByLabelText('Scenario name'), { target: { value: 'Blank' } })
+    const templates = modal.getByRole('button', { name: 'Use template' })
+    fireEvent.click(templates)
+    await chooseOption(modal.getByLabelText('Scenario type'), 'IVR handoff')
+    expect(modal.getByLabelText('PBX host')).toBeInvalid()
+    fireEvent.click(templates)
+    expect(modal.queryByLabelText('Scenario type')).toBeNull()
+    expect(modal.queryByLabelText('PBX host')).toBeNull()
+    fireEvent.click(modal.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(mocks.createScenario).toHaveBeenCalledWith('Blank'))
+    expect(mocks.createScenarioFromTemplate).not.toHaveBeenCalled()
+  })
+
+  it('creates an incoming handset listener without carrying over PBX or inactive WSS settings', async () => {
+    mocks.createScenarioFromTemplate.mockResolvedValue('incoming')
+    render(<ScenarioTree />, { wrapper: OverlayProvider })
+    fireEvent.click(screen.getByRole('button', { name: 'New Scenario' }))
+    const modal = within(await screen.findByRole('dialog', { name: 'Create Scenario' }))
+    const change = (label: string, value: string) => fireEvent.change(modal.getByLabelText(label), { target: { value } })
+    change('Scenario name', 'Receive a call')
+    fireEvent.click(modal.getByRole('button', { name: 'Use template' }))
+    const template = modal.getByLabelText('Scenario type')
+    await chooseOption(template, 'IVR handoff')
+    change('PBX host', 'lab.example.test')
+    change('Auth password (optional)', 'not-for-a-listener')
+    await chooseOption(template, 'Answer registered handset')
+    expect(modal.getByText('ws://127.0.0.1:8080/sip')).toBeVisible()
+    expect(modal.getByText(/30 seconds/)).toBeVisible()
+    expect(modal.queryByLabelText('PBX host')).toBeNull()
+    await chooseOption(modal.getByLabelText('Transport'), 'WSS')
+    expect(modal.getByText('wss://127.0.0.1:8443/sip')).toBeVisible()
+    change('Listener certificate path (required)', '/cert.pem')
+    change('Listener private key path (required)', '/key.pem')
+    change('Local port', '9080')
+    await chooseOption(modal.getByLabelText('Transport'), 'WS')
+    expect(modal.queryByLabelText(/private key/)).toBeNull()
+    change('WebSocket path', '/sip?token=secret')
+    expect(modal.getByLabelText('WebSocket path')).toBeInvalid()
+    change('WebSocket path', '/test/sip')
+    expect(modal.getByText('ws://127.0.0.1:9080/test/sip')).toBeVisible()
+    change('Handset number', 'sip:202@test')
+    fireEvent.click(modal.getByRole('button', { name: 'Create' }))
+    expect(modal.getByLabelText('Handset number')).toBeInvalid()
+    expect(mocks.createScenarioFromTemplate).not.toHaveBeenCalled()
+    change('Handset number', '0202')
+    change('My number', '0101')
+    fireEvent.click(modal.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(mocks.createScenarioFromTemplate).toHaveBeenCalledWith({
+      kind: 'ws-incoming', name: 'Receive a call', extension: '0101', wsPeerDn: '0202', wsWebRTC: false,
+      transport: 'WS', localPort: 9080, wsPath: '/test/sip',
+    }))
+  })
+
+  it('creates a Korean outgoing browser handset scenario with only the WSS listener key pair', async () => {
+    mocks.locale = 'ko'
+    mocks.createScenarioFromTemplate.mockResolvedValue('outgoing')
+    render(<ScenarioTree />, { wrapper: OverlayProvider })
+    fireEvent.click(screen.getByRole('button', { name: '새 시나리오' }))
+    const modal = within(await screen.findByRole('dialog', { name: '시나리오 생성' }))
+    const change = (label: string, value: string) => fireEvent.change(modal.getByLabelText(label), { target: { value } })
+    expect(modal.queryByLabelText('시나리오 유형')).toBeNull()
+    fireEvent.click(modal.getByRole('button', { name: '템플릿 사용' }))
+    const template = modal.getByLabelText('시나리오 유형')
+    await chooseOption(template, '단말 등록 후 전화 받기')
+    expect(modal.getByText(/등록한 단말에서 내 번호로 전화하세요/)).toBeVisible()
+    await chooseOption(template, '단말 등록 후 전화 걸기')
+    change('시나리오 이름', '브라우저 발신')
+    await chooseOption(modal.getByLabelText('전송 방식'), 'WSS')
+    expect(modal.getByText(/30초/)).toBeVisible()
+    expect(modal.getByText('wss://127.0.0.1:8443/sip')).toBeVisible()
+    expect(modal.queryByLabelText(/CA 인증서|SDES/)).toBeNull()
+    change('수신용 인증서 경로 (필수)', ' /cert.pem ')
+    expect(modal.getByLabelText('수신용 개인 키 경로 (필수)')).toBeInvalid()
+    change('수신용 개인 키 경로 (필수)', '-----BEGIN PRIVATE KEY-----')
+    expect(modal.getByLabelText('수신용 개인 키 경로 (필수)')).toBeInvalid()
+    change('수신용 개인 키 경로 (필수)', ' /key.pem ')
+    fireEvent.click(modal.getByRole('checkbox', { name: /브라우저 SDP/ }))
+    fireEvent.click(modal.getByRole('button', { name: '생성' }))
+    await waitFor(() => expect(mocks.createScenarioFromTemplate).toHaveBeenCalledWith({
+      kind: 'ws-outgoing', name: '브라우저 발신', extension: '100', wsPeerDn: '200', wsWebRTC: true,
+      transport: 'WSS', localPort: 8443, wsPath: '/sip', tlsCertFile: '/cert.pem', tlsKeyFile: '/key.pem',
+    }))
+  })
+
+  it('creates a WSS load template with a remote path, PEM references and secure media', async () => {
+    mocks.createScenarioFromTemplate.mockResolvedValue('wss-load')
+    render(<ScenarioTree />, { wrapper: OverlayProvider })
+    fireEvent.click(screen.getByRole('button', { name: 'New Scenario' }))
+    const modal = within(await screen.findByRole('dialog', { name: 'Create Scenario' }))
+    const change = (label: string, value: string) => fireEvent.change(modal.getByLabelText(label), { target: { value } })
+    fireEvent.click(modal.getByRole('button', { name: 'Use template' }))
+    await chooseOption(modal.getByLabelText('Scenario type'), 'Trunk load')
+    change('Call duration (seconds)', '15')
+    fireEvent.click(modal.getByRole('switch', { name: 'Measure inbound RTP' }))
+    const audio = modal.getByRole('button', { name: /Loop audio during calls/ })
+    fireEvent.click(audio)
+    await chooseOption(modal.getByRole('combobox', { name: /Audio source/i }), /Korean greeting/i)
+    fireEvent.click(audio)
+    const transport = modal.getByLabelText('Transport')
+    await chooseOption(transport, 'WS')
+    expect(modal.getByLabelText('PBX port')).toHaveValue(80)
+    await chooseOption(transport, 'WSS')
+    expect(modal.getByLabelText('PBX port')).toHaveValue(443)
+    change('PBX port', '8089')
+    await chooseOption(transport, 'WS')
+    expect(modal.getByLabelText('PBX port')).toHaveValue(8089)
+    await chooseOption(transport, 'WSS')
+    change('WebSocket path', '/ws?token=secret')
+    expect(modal.getByLabelText('WebSocket path')).toBeInvalid()
+    change('WebSocket path', '/gateway/ws')
+    change('Scenario name', 'Lab WSS')
+    change('PBX host', 'pbx.example.test')
+    change('Caller number', '100')
+    change('Target number', '200')
+    change('Listener certificate path (required)', '/cert.pem')
+    change('Listener private key path (required)', '/key.pem')
+    fireEvent.click(modal.getByLabelText('Require SRTP (SDES)'))
+    fireEvent.click(modal.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(mocks.createScenarioFromTemplate).toHaveBeenCalledWith(expect.objectContaining({
+      transport: 'wss', pbxPort: 8089, wsPath: '/gateway/ws', tlsCertFile: '/cert.pem', tlsKeyFile: '/key.pem', srtp: true,
+      callDurationSeconds: 15, measureRtp: true, builtinAudio: 'hello-ko',
+    })))
+  })
+
   it('creates an IVR handoff with the entered settings only after saving the current scenario', async () => {
     mocks.isDirty = true
     const { promise: pendingSave, resolve: completeSave } = Promise.withResolvers<void>()
@@ -812,17 +1071,18 @@ describe('ScenarioTree flow persistence', () => {
     await screen.findByText('Scenario 2')
     fireEvent.click(screen.getByRole('button', { name: 'New Scenario' }))
     const modal = within(await screen.findByRole('dialog', { name: 'Create Scenario' }))
-    fireEvent.change(modal.getByLabelText('Scenario type'), { target: { value: 'ivr-handoff' } })
+    fireEvent.click(modal.getByRole('button', { name: 'Use template' }))
+    await chooseOption(modal.getByLabelText('Scenario type'), 'IVR handoff')
+    await chooseOption(modal.getByLabelText('Transport'), 'TCP')
+    await chooseOption(modal.getByLabelText('DTMF mode'), 'SIP INFO')
     const fields = {
       'Scenario name': ' Lab IVR ',
       'PBX host': 'lab-pbx.example.test',
       'PBX port': '5070',
-      'Transport': 'tcp',
       'IVR target number': '300',
       'Caller number': '200',
       'Extension': '340',
       'DTMF digit': '4',
-      'DTMF mode': 'sip-info',
       'Auth ID (optional)': 'lab-account',
       'Auth password (optional)': ' lab password ',
     }
@@ -871,8 +1131,9 @@ describe('ScenarioTree flow persistence', () => {
     await screen.findByText('Scenario 2')
     fireEvent.click(screen.getByRole('button', { name: 'New Scenario' }))
     const modal = within(await screen.findByRole('dialog', { name: 'Create Scenario' }))
-    expect(modal.queryByRole('option', { name: template })).toBeInTheDocument()
-    fireEvent.change(modal.getByLabelText('Scenario type'), { target: { value: kind } })
+    fireEvent.click(modal.getByRole('button', { name: 'Use template' }))
+    await chooseOption(modal.getByLabelText('Scenario type'), template)
+    await chooseOption(modal.getByLabelText('Transport'), 'TCP')
 
     expect(modal.getByLabelText('Primary extension')).toBeInvalid()
     expect(modal.getByLabelText('Backup extension')).toBeInvalid()
@@ -882,7 +1143,6 @@ describe('ScenarioTree flow persistence', () => {
       'Scenario name': ' Lab failover ',
       'PBX host': 'lab-pbx.example.test',
       'PBX port': '5070',
-      'Transport': 'tcp',
       'Target number': '300',
       'Caller number': '200',
       'Primary extension': '310',
@@ -926,19 +1186,142 @@ describe('ScenarioTree flow persistence', () => {
     }))
   })
 
-  it('renders the new scenario button as an icon-only action', async () => {
+  it('opens the filtered list row without starting a call or fetching previews', async () => {
+    render(<ScenarioTree library />)
+    await screen.findByRole('button', { name: 'Scenario 1' })
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Scenario 2' } })
+    expect(screen.queryByRole('button', { name: 'Scenario 1' })).not.toBeInTheDocument()
+    const row = screen.getByRole('button', { name: 'Scenario 2' })
+    expect(within(row).getByLabelText(/^Updated Apr /)).toHaveAttribute('datetime', '2026-04-09T10:00:00Z')
+    expect(mocks.loadScenario).not.toHaveBeenCalled()
+    fireEvent.click(row)
+    const preview = await screen.findByRole('complementary', { name: 'Scenario preview' })
+    expect(await within(preview).findByText('Add a starting endpoint to this flow.')).toBeVisible()
+    expect(mocks.navigate).not.toHaveBeenCalled()
+    expect(mocks.startScenario).not.toHaveBeenCalled()
+    fireEvent.doubleClick(row)
+
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({
+      to: '/flow/$id',
+      params: { id: 'scenario-2' },
+      search: { name: 'Scenario 2' },
+    }))
+  })
+
+  it('keeps selection and keyboard navigation on the filtered rows and ignores late preview data', async () => {
+    mocks.currentScenarioId = ''
+    const old = Promise.withResolvers<{id: string; flow_data: string}>()
+    mocks.loadScenario.mockImplementation((id: string) => id === 'scenario-1' ? old.promise : Promise.resolve({
+      id, flow_data: JSON.stringify({nodes: [{id:'phone',type:'phone',data:{dn:'4000'}},{id:'call',type:'command',data:{command:'MakeCall',number:'5000'}}],edges:[{source:'phone',target:'call'}]}),
+    }))
+    render(<ScenarioTree library />)
+    const first = await screen.findByRole('button', {name:'Scenario 1'})
+    const second = screen.getByRole('button', {name:'Scenario 2'})
+    expect(screen.queryByText(/↑ ↓ Move/)).toBeNull()
+    expect(first).toHaveAttribute('aria-keyshortcuts', expect.stringContaining('Space'))
+    first.focus()
+    fireEvent.keyDown(first, {key:' '})
+    expect(first).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.keyDown(first, {key:'ArrowDown'})
+    expect(second).toHaveFocus()
+    await screen.findByText('5000')
+    await act(async () => old.resolve({id:'scenario-1',flow_data:'{}'}))
+    expect(screen.getByText('5000')).toBeVisible()
+    fireEvent.keyDown(second, {key:' '})
+    expect(screen.queryByRole('complementary')).toBeNull()
+    fireEvent.keyDown(second, {key:'ArrowUp'})
+    fireEvent.keyDown(first, {key:'Escape'})
+    expect(first).toHaveFocus()
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(mocks.navigate).not.toHaveBeenCalled()
+    expect(mocks.saveScenario).not.toHaveBeenCalled()
+    expect(mocks.startScenario).not.toHaveBeenCalled()
+  })
+
+  it('opens run bindings without saving or sending an unbound receiver template', async () => {
+    mocks.currentScenarioId = ''
+    mocks.loadScenario.mockResolvedValue({
+      id: 'scenario-2', name: 'Scenario 2',
+      flow_data: JSON.stringify({
+        nodes: [
+          { id: 'agents', type: 'phonePool', data: { template: true, poolRole: 'uas', label: 'Agents' } },
+          { id: 'wait', type: 'event', data: { event: 'Incoming' } },
+          { id: 'reject', type: 'command', data: { command: 'Reject' } },
+        ],
+        edges: [{source: 'agents', target: 'wait'}, {source: 'wait', target: 'reject'}],
+      }),
+    })
     render(<ScenarioTree />)
+    await screen.findAllByText('Scenario 2')
+    fireEvent.click(screen.getAllByTitle('Run scenario')[1])
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({to:'/flow/soak',search:{scenarioId:'scenario-2'}}))
+    expect(mocks.startScenario).not.toHaveBeenCalled()
+    expect(mocks.saveScenario).not.toHaveBeenCalled()
+  })
 
-    const createButton = await screen.findByRole('button', { name: 'New Scenario' })
-    const sortButton = screen.getByRole('button', { name: 'Sort scenarios' })
+  it('opens SIP test setup from preview without sending traffic', async () => {
+    mocks.currentScenarioId = ''
+    render(<ScenarioTree library />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Scenario 2' }))
+    const panel = screen.getByRole('complementary', { name:'Scenario preview' })
+    fireEvent.click(within(panel).getByRole('button', { name:'SIP tests' }))
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({to:'/flow/$id',params:{id:'scenario-2'},search:{name:'Scenario 2',testWorkspace:true}}))
+    expect(mocks.startScenario).not.toHaveBeenCalled()
+  })
 
-    expect(createButton.className).toContain('h-8')
-    expect(createButton.className).toContain('w-8')
-    expect(createButton.className).toContain('border-transparent')
-    expect(createButton.className).toContain('hover:bg-card')
-    expect(createButton).not.toHaveTextContent('New Scenario')
-    expect(sortButton.className).toContain('h-8')
-    expect(sortButton.className).toContain('w-8')
+  it('filters the list by name without hiding other saved scenarios from a suite', async () => {
+    render(<ScenarioTree library />)
+
+    const search = screen.getByRole('searchbox', { name: 'Search scenarios' })
+    await screen.findByRole('button', { name: 'Scenario 1' })
+    fireEvent.change(search, { target: { value: 'not here' } })
+    expect(screen.getByText('No matching scenarios.')).toBeVisible()
+    fireEvent.change(search, { target: { value: '  sCENARIO 2  ' } })
+    expect(screen.queryByRole('button', { name: 'Scenario 1' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Scenario 2' })).toBeVisible()
+
+    const dialog = await openTestSuite()
+    expect(dialog.getByRole('checkbox', { name: 'Scenario 1' })).toBeVisible()
+    expect(dialog.getByRole('checkbox', { name: 'Scenario 2' })).toBeVisible()
+  })
+
+  it('filters favorites by ID across tab changes without confusing duplicate names or running a scenario', async () => {
+    mocks.currentScenarioId = ''
+    mocks.listRecentTestRuns.mockResolvedValue([])
+    mocks.listBuiltInChecks.mockResolvedValue(starterCatalog)
+    mocks.listScenarios.mockResolvedValue([starterAudio, { id: 'lab', name: starterAudio.name }])
+    const { rerender } = render(<FlowEmptyShell />)
+    await screen.findByRole('button', { name: 'Starter checks' })
+    fireEvent.click(screen.getByRole('button', { name: 'My scenarios' }))
+    const star = screen.getByRole('button', { name: 'Favorite: Starter Call Audio' })
+    fireEvent.click(star)
+    fireEvent.click(screen.getByRole('button', { name: 'Examples' }))
+    expect(screen.getByRole('button', { name: 'Favorite: Starter Call Audio' })).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(screen.getByRole('button', { name: 'Favorites' }))
+    const search = screen.getByRole('searchbox', { name: 'Search scenarios' })
+    fireEvent.change(search, { target: { value: 'audio' } })
+    rerender(<FlowEmptyShell view="results" />)
+    rerender(<FlowEmptyShell />)
+    expect(screen.getByRole('searchbox')).toHaveValue('audio')
+    const selected = screen.getByRole('button', { name: 'Favorite: Starter Call Audio' })
+    expect(selected).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(selected)
+    expect(screen.queryByRole('button', { name: 'Starter Call Audio' })).not.toBeInTheDocument()
+    expect(mocks.navigate).not.toHaveBeenCalled()
+    expect(mocks.startScenario).not.toHaveBeenCalled()
+  })
+
+  it('links only the newest recent test for each scenario and never counts a stop as failure', async () => {
+    mocks.currentScenarioId = ''
+    mocks.listRecentTestRuns.mockResolvedValue([
+      { id: 7, scenarioId: 'scenario-2', scenarioName: 'Scenario 2', finishedAt: 700, execution: 'stopped', passed: false },
+      { id: 5, scenarioId: 'scenario-2', scenarioName: 'Scenario 2', finishedAt: 500, execution: 'completed', passed: false },
+    ])
+    render(<FlowEmptyShell />)
+    const card = (await screen.findByRole('button', { name: 'Scenario 2' })).closest('li')!
+    expect(await within(card).findByRole('link', { name: /#7/ })).toHaveTextContent(/Stopped/i)
+    expect(within(card).queryByRole('link', { name: /#5/ })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('listitem').filter((item) => item.querySelector('a'))).toHaveLength(1)
   })
 
   it('uses Korean copy for primary scenario actions when Korean locale is selected', async () => {
@@ -1017,14 +1400,21 @@ describe('ScenarioTree flow persistence', () => {
     expect(getScenarioNames()).toEqual(['Charlie', 'Alpha', 'Bravo'])
   })
 
-  it('renders the selected scenario name with stronger font weight', async () => {
+  it('distinguishes the open scenario from a running one and prevents starting a second run', async () => {
+    mocks.executionStatus = 'running'
+    mocks.activeExecutionScenarioId = 'scenario-2'
+
     render(<ScenarioTree />)
 
-    const activeScenario = await screen.findByText('Scenario 1')
-    const inactiveScenario = screen.getByText('Scenario 2')
-
-    expect(activeScenario.className).toContain('font-semibold')
-    expect(inactiveScenario.className).not.toContain('font-semibold')
+    const current = await screen.findByRole('button', { name: 'Scenario 1', current: true })
+    const running = screen.getByRole('button', { name: 'Scenario 2', current: false })
+    expect(current).toHaveAccessibleDescription('saved')
+    expect(running).toHaveAccessibleDescription(/Running.*saved/)
+    expect(within(current).getByText('saved')).not.toBeVisible()
+    expect(within(running).getByText('Running')).toBeVisible()
+    expect(within(current).queryByText('Running')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Run scenario: Scenario 1' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Stop scenario: Scenario 2' })).toBeEnabled()
   })
 
   it.each(['empty', 'local-dtmf'] as const)('does not create a %s scenario when saving the current one fails', async (kind) => {
@@ -1049,7 +1439,8 @@ describe('ScenarioTree flow persistence', () => {
     render(<ScenarioTree />)
 
     await screen.findAllByText('Scenario 2')
-    fireEvent.click(screen.getAllByTitle('Delete')[0])
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'More actions: Scenario 1' }), { button: 0 })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
 
     await waitFor(() => {
       expect(mocks.showConfirmModal).toHaveBeenCalled()
@@ -1063,7 +1454,8 @@ describe('ScenarioTree flow persistence', () => {
     render(<ScenarioTree />)
 
     await screen.findAllByText('Scenario 2')
-    fireEvent.click(screen.getAllByTitle('Delete')[0])
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'More actions: Scenario 1' }), { button: 0 })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
 
     await waitFor(() => {
       expect(mocks.deleteScenario).toHaveBeenCalledWith('scenario-1')
@@ -1071,7 +1463,7 @@ describe('ScenarioTree flow persistence', () => {
     })
   })
 
-  it('refreshes the dashboard rows and totals after sidebar rename and delete', async () => {
+  it('refreshes the dashboard rows and totals after scenario rename and delete', async () => {
     mocks.currentScenarioId = ''
     let scenarios = [{ id: 'lab', name: 'Lab PBX', created_at: '2026-04-09T09:00:00Z', updated_at: '2026-04-09T09:00:00Z' }]
     mocks.listScenarios.mockImplementation(async () => scenarios)
@@ -1087,19 +1479,26 @@ describe('ScenarioTree flow persistence', () => {
     mocks.deleteScenario.mockImplementation(async (id: string) => {
       scenarios = scenarios.filter((scenario) => scenario.id !== id)
     })
-    render(<FlowEmptyShell />)
-
+    const { rerender } = render(<FlowEmptyShell view="results" />)
     const table = await screen.findByRole('table', { name: 'Recent SIP tests' })
     expect(within(table).getByRole('link', { name: 'Lab PBX' })).toBeVisible()
-    const sidebar = screen.getByRole('complementary', { name: 'Scenario' })
-    fireEvent.click(await within(sidebar).findByTitle('Rename'))
+    rerender(<FlowEmptyShell />)
+    fireEvent.pointerDown(await screen.findByRole('button', { name: 'More actions: Lab PBX' }), { button: 0 })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Rename' }))
+    await screen.findByRole('button', { name: 'Lab PBX renamed' })
+    rerender(<FlowEmptyShell view="results" />)
     expect(await screen.findByRole('link', { name: 'Lab PBX renamed' })).toBeVisible()
     expect(screen.queryByRole('link', { name: 'Lab PBX' })).not.toBeInTheDocument()
 
-    fireEvent.click(await within(sidebar).findByTitle('Delete'))
+    rerender(<FlowEmptyShell />)
+    fireEvent.pointerDown(await screen.findByRole('button', { name: 'More actions: Lab PBX renamed' }), { button: 0 })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+    await waitFor(() => expect(mocks.deleteScenario).toHaveBeenCalledWith('lab'))
+    rerender(<FlowEmptyShell view="results" />)
     expect(await screen.findByText('No saved tests yet.')).toBeVisible()
     expect(screen.queryByRole('link', { name: 'Lab PBX renamed' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Failed runs\s*0/ })).toBeDisabled()
+    expect(mocks.navigate).not.toHaveBeenCalled()
   })
 
   it('saves the current scenario before switching to another one', async () => {
@@ -1107,8 +1506,10 @@ describe('ScenarioTree flow persistence', () => {
 
     render(<ScenarioTree />)
 
-    await screen.findAllByText('Scenario 2')
-    fireEvent.click(screen.getAllByText('Scenario 2')[0])
+    const scenario = await screen.findByRole('button', { name: 'Scenario 2' })
+    scenario.focus()
+    expect(scenario).toHaveFocus()
+    fireEvent.click(scenario)
 
     await waitFor(() => {
       expect(mocks.saveNow).toHaveBeenCalledTimes(1)
@@ -1141,8 +1542,7 @@ describe('ScenarioTree flow persistence', () => {
 
     render(<ScenarioTree />)
 
-    await screen.findAllByText('Scenario 2')
-    fireEvent.click(screen.getAllByTitle('Run scenario')[1])
+    fireEvent.click(await screen.findByRole('button', { name: 'Run scenario: Scenario 2' }))
 
     await waitFor(() => {
       expect(mocks.saveNow).toHaveBeenCalledTimes(1)
@@ -1328,8 +1728,7 @@ describe('ScenarioTree flow persistence', () => {
 
     render(<ScenarioTree />)
 
-    await screen.findAllByText('Scenario 2')
-    fireEvent.click(screen.getAllByTitle('Stop scenario')[0])
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop scenario: Scenario 2' }))
 
     await waitFor(() => {
       expect(mocks.stopScenario).toHaveBeenCalled()
@@ -1353,7 +1752,7 @@ describe('ScenarioTree flow persistence', () => {
 
     expect(screen.getAllByTitle('Current scenario')).toHaveLength(1)
     expect(screen.getByText('Scenario 1').closest('[aria-current="true"]')).toBeInTheDocument()
-    expect(screen.getByTitle('Save status: unsaved changes')).toBeInTheDocument()
-    expect(screen.getByTitle('Save status: saving')).toBeInTheDocument()
+    expect(screen.getByTitle('Save status: unsaved changes')).toBeVisible()
+    expect(screen.getByTitle('Save status: saving')).toBeVisible()
   })
 })

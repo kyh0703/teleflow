@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { formatMessage } from '@/lib/i18n/messages';
@@ -53,14 +54,14 @@ export function ValuesFileSection({ data, onUpdate }: ValuesFileSectionProps) {
       <h4 id={titleId} className="text-base font-semibold text-foreground">{copy.title}</h4>
       <p className="text-xs text-muted-foreground">{copy.description}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <Label htmlFor={inputId} className="inline-flex h-8 cursor-pointer items-center rounded-md border border-border px-3 text-sm font-medium hover:bg-accent focus-within:ring-2 focus-within:ring-ring">
+        <Label htmlFor={inputId} className="h-8 cursor-pointer rounded-md border bg-card px-3 hover:bg-accent focus-within:ring-2 focus-within:ring-ring">
           {data.valuesCsv ? copy.replace : copy.load}
+          <Input id={inputId} type="file" accept=".csv,text/csv" className="sr-only"
+            onChange={(event) => {
+              void load(event.target.files?.[0]);
+              event.target.value = '';
+            }} />
         </Label>
-        <input id={inputId} type="file" accept=".csv,text/csv" aria-label={copy.load} className="sr-only"
-          onChange={(event) => {
-            void load(event.target.files?.[0]);
-            event.target.value = '';
-          }} />
         {data.valuesCsv && (
           <Button type="button" variant="ghost" size="sm"
             onClick={() => {

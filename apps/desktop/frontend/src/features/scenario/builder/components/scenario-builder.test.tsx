@@ -1,4 +1,6 @@
-import { render } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
+import type { Node } from '@xyflow/react'
+import { getTranslations } from '@/lib/i18n/messages'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   FLOW_WORKSPACE_SIDEBAR_MAX_WIDTH,
@@ -9,11 +11,12 @@ import { ScenarioBuilder } from './scenario-builder'
 
 const mocks = vi.hoisted(() => ({
   selectedNodeId: null as string | null,
-  nodes: [] as any[],
-  saveNow: vi.fn(),
-  leftPanel: 'scenario' as 'scenario' | 'palette' | 'closed',
-  startListening: vi.fn(),
-  stopListening: vi.fn(),
+  nodes: [] as Node[],
+  running: null as string | null,
+  updateNodeData: vi.fn(),
+  setSelectedNode: vi.fn(),
+  onNodesChange: vi.fn(),
+  leftPanel: 'scenario' as 'scenario' | 'closed',
 }))
 
 vi.mock('@xyflow/react', () => ({
@@ -58,12 +61,13 @@ vi.mock('./canvas', () => ({
   Canvas: () => <div>Canvas</div>,
 }))
 
-vi.mock('./node-palette', () => ({
-  NodePalette: () => <div>Node Palette</div>,
+vi.mock('@/lib/i18n/provider', () => ({
+  useI18n: () => ({ locale: 'en', messages: getTranslations('en') }),
 }))
 
-vi.mock('./properties-panel', () => ({
-  PropertiesPanel: () => <div>Properties Panel</div>,
+vi.mock('@/features/execution/store/execution-store', () => ({
+  useExecutionActiveScenarioId: () => mocks.running,
+  useExecutionStatus: () => mocks.running ? 'running' : 'idle',
 }))
 
 vi.mock('@/features/scenario/components/scenario-tree', () => ({
@@ -92,16 +96,12 @@ vi.mock('@/layouts/store/workspace-panel-store', () => ({
 }))
 
 vi.mock('../store/flow-editor-context', () => ({
-  useFlowEditorActions: () => ({ saveNow: mocks.saveNow }),
+  useFlowEditorActions: () => mocks,
+  useFlowEditorLoadedScenarioId: () => 'scenario-1',
+  useFlowEditorValidationErrors: () => [],
+  useFlowEditorEdges: () => [],
   useFlowEditorNodes: () => mocks.nodes,
   useFlowEditorSelectedNodeId: () => mocks.selectedNodeId,
-}))
-
-vi.mock('@/features/execution/store/execution-store', () => ({
-  useExecutionActions: () => ({
-    startListening: mocks.startListening,
-    stopListening: mocks.stopListening,
-  }),
 }))
 
 describe('ScenarioBuilder properties panel', () => {
@@ -109,87 +109,76 @@ describe('ScenarioBuilder properties panel', () => {
     mocks.selectedNodeId = null
     mocks.nodes = []
     mocks.leftPanel = 'scenario'
-    mocks.saveNow.mockReset()
-    mocks.startListening.mockReset()
-    mocks.stopListening.mockReset()
+    mocks.running = null
+    vi.clearAllMocks()
   })
 
   it('hides the properties panel when no node is selected', () => {
-    const { queryByText, queryByTestId, queryAllByTestId } = render(<ScenarioBuilder />)
-
-    expect(queryByText('Properties Panel')).not.toBeInTheDocument()
-    expect(queryByTestId('panel-properties')).not.toBeInTheDocument()
-    expect(queryAllByTestId('resize-handle')).toHaveLength(1)
+    render(<ScenarioBuilder />)
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(screen.queryAllByTestId('resize-handle')).toHaveLength(1)
   })
 
-  it('renders the properties panel when a node is selected', () => {
+  it('keeps the resizable phone inspector available alongside the canvas', () => {
     mocks.selectedNodeId = 'node-1'
-    mocks.nodes = [
-      {
-        id: 'node-1',
-        type: 'sipInstance',
-        position: { x: 0, y: 0 },
-        data: { label: '4300', register: true, color: '#3b82f6' },
-      },
-    ]
-
-    const { getByText, getByTestId, queryAllByTestId } = render(<ScenarioBuilder />)
-
-    expect(getByText('Properties Panel')).toBeInTheDocument()
-    expect(getByTestId('panel-properties')).toBeInTheDocument()
-    expect(queryAllByTestId('resize-handle')).toHaveLength(2)
+    mocks.nodes = [{
+      id: 'node-1', type: 'sipInstance', position: { x: 0, y: 0 },
+      data: { label: '4300', register: true },
+    }]
+    render(<ScenarioBuilder />)
+    expect(screen.getByLabelText('DN')).toHaveValue('4300')
+    expect(screen.getAllByTestId('resize-handle')).toHaveLength(2)
   })
 
-  it('hides the properties panel for context-only command nodes', () => {
-    mocks.selectedNodeId = 'cmd-1'
-    mocks.nodes = [
-      {
-        id: 'cmd-1',
-        type: 'command',
-        position: { x: 0, y: 0 },
-        data: { label: 'Answer', command: 'Answer' },
-      },
-    ]
+  it('hides the inspector only for a run of the loaded scenario', () => {
+    mocks.selectedNodeId = 'answer'
+    mocks.nodes = [{
+      id: 'answer', type: 'command', position: { x: 0, y: 0 },
+      data: { label: 'Answer', command: 'Answer', answerTrigger: 'notify-talk' },
+    }]
+    mocks.running = 'scenario-2'
+    const { rerender } = render(<ScenarioBuilder />)
+    expect(screen.getByLabelText('Answer when')).toHaveTextContent(/NOTIFY Event: talk/)
 
-    const { queryByText, queryByTestId, queryAllByTestId } = render(<ScenarioBuilder />)
+    mocks.running = 'scenario-1'
+    rerender(<ScenarioBuilder />)
+    expect(screen.queryByLabelText('Answer when')).toBeNull()
+    expect(screen.queryByTestId('panel-properties')).toBeNull()
+    expect(screen.queryAllByTestId('resize-handle')).toHaveLength(1)
 
-    expect(queryByText('Properties Panel')).not.toBeInTheDocument()
-    expect(queryByTestId('panel-properties')).not.toBeInTheDocument()
-    expect(queryAllByTestId('resize-handle')).toHaveLength(1)
+    mocks.running = null
+    rerender(<ScenarioBuilder />)
+    expect(screen.getByLabelText('Answer when')).toHaveTextContent(/NOTIFY Event: talk/)
   })
 
-  it.each([
-    { label: 'Incoming', event: 'Incoming', data: { number: '4300' } },
-    { label: 'Connected', event: 'Connected', data: {} },
-    { label: 'Timeout', event: 'Timeout', data: { timeout: 5000 } },
-    { label: 'Held', event: 'Held', data: {} },
-  ])('hides the properties panel for %s event nodes', ({ label, event, data }) => {
-    mocks.selectedNodeId = 'evt-1'
+  it('edits only the selected event, and closes both the panel and its selection', () => {
+    mocks.selectedNodeId = 'first'
     mocks.nodes = [
-      {
-        id: 'evt-1',
-        type: 'event',
-        position: { x: 0, y: 0 },
-        data: { label, event, ...data },
-      },
+      { id: 'first', type: 'event', position: { x: 0, y: 0 }, data: { event: 'Incoming', number: '4300' } },
+      { id: 'second', type: 'event', position: { x: 240, y: 0 }, data: { event: 'Timeout', timeout: 5000 }, selected: true },
     ]
-
-    const { queryByText, queryByTestId, queryAllByTestId } = render(<ScenarioBuilder />)
-
-    expect(queryByText('Properties Panel')).not.toBeInTheDocument()
-    expect(queryByTestId('panel-properties')).not.toBeInTheDocument()
-    expect(queryAllByTestId('resize-handle')).toHaveLength(1)
+    const { rerender } = render(<ScenarioBuilder />)
+    expect(screen.getByLabelText('Incoming caller number')).toHaveValue('4300')
+    mocks.selectedNodeId = 'second'
+    rerender(<ScenarioBuilder />)
+    expect(screen.queryByLabelText('Incoming caller number')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Timeout delay'), { target: { value: '250' } })
+    expect(mocks.updateNodeData).toHaveBeenCalledExactlyOnceWith('second', { timeout: 250 })
+    fireEvent.click(screen.getByRole('button', { name: 'Close properties' }))
+    expect(mocks.setSelectedNode).toHaveBeenCalledWith(null)
+    expect(mocks.onNodesChange).toHaveBeenCalledWith([{ id: 'second', type: 'select', selected: false }])
   })
 
-  it('removes the left sidebar layout when the workspace panel is closed', () => {
+  it('gives the canvas both sidebars back when a selected node is removed and the workspace panel closes', () => {
     mocks.leftPanel = 'closed'
+    mocks.selectedNodeId = 'removed'
+    render(<ScenarioBuilder />)
 
-    const { queryByText, queryByTestId, queryAllByTestId } = render(<ScenarioBuilder />)
-
-    expect(queryByText('Scenario Tree')).not.toBeInTheDocument()
-    expect(queryByText('Node Palette')).not.toBeInTheDocument()
-    expect(queryByTestId('panel-sidebar')).not.toBeInTheDocument()
-    expect(queryAllByTestId('resize-handle')).toHaveLength(0)
+    expect(screen.queryByText('Scenario Tree')).not.toBeInTheDocument()
+    expect(screen.getByText('Canvas')).toBeInTheDocument()
+    expect(screen.queryByTestId('panel-sidebar')).toBeNull()
+    expect(screen.queryByTestId('panel-properties')).toBeNull()
+    expect(screen.queryAllByTestId('resize-handle')).toHaveLength(0)
   })
 
   it('uses the shared flow sidebar width bounds when the workspace panel is open', () => {
@@ -198,15 +187,5 @@ describe('ScenarioBuilder properties panel', () => {
     expect(getByTestId('panel-sidebar')).toHaveAttribute('data-default-size', FLOW_WORKSPACE_SIDEBAR_WIDTH)
     expect(getByTestId('panel-sidebar')).toHaveAttribute('data-min-size', FLOW_WORKSPACE_SIDEBAR_MIN_WIDTH)
     expect(getByTestId('panel-sidebar')).toHaveAttribute('data-max-size', FLOW_WORKSPACE_SIDEBAR_MAX_WIDTH)
-  })
-
-  it('starts and stops execution event listening at the builder boundary', () => {
-    const { unmount } = render(<ScenarioBuilder />)
-
-    expect(mocks.startListening).toHaveBeenCalledTimes(1)
-
-    unmount()
-
-    expect(mocks.stopListening).toHaveBeenCalledTimes(1)
   })
 })

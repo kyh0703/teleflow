@@ -1,7 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { type Edge, type Node, useReactFlow } from '@xyflow/react';
 import { useFlowEditorActions } from '../store/flow-editor-context';
-import { buildFlowEdgeID, createFlowNodeID } from '../lib/flow-ids';
+import { cloneSelection } from '../lib/editor-graph';
 import { useNodes } from './use-nodes';
 
 const PASTE_OFFSET = 40;
@@ -46,34 +46,6 @@ function cloneEdge(edge: Edge): Edge {
   delete nextEdge.selected;
 
   return nextEdge;
-}
-
-function selectNode(node: Node): Node {
-  return {
-    ...node,
-    selected: true,
-  };
-}
-
-function selectEdge(edge: Edge): Edge {
-  return {
-    ...edge,
-    selected: true,
-  };
-}
-
-function getReferencePosition(nodes: Node[]) {
-  if (nodes.length === 0) {
-    return { x: 0, y: 0 };
-  }
-
-  return nodes.reduce(
-    (acc, node) => ({
-      x: Math.min(acc.x, node.position.x),
-      y: Math.min(acc.y, node.position.y),
-    }),
-    { x: Number.POSITIVE_INFINITY, y: Number.POSITIVE_INFINITY }
-  );
 }
 
 export function useCopyPaste() {
@@ -126,44 +98,10 @@ export function useCopyPaste() {
 
     snapshot.pasteCount += 1;
 
-    const idMap = new Map<string, string>();
-    const reference = getReferencePosition(snapshot.nodes);
     const offset = snapshot.pasteCount * PASTE_OFFSET;
-
-    const nextNodes = snapshot.nodes.map((node) => {
-      const nextId = createFlowNodeID();
-      idMap.set(node.id, nextId);
-
-      return {
-        ...selectNode(cloneNode(node)),
-        id: nextId,
-        position: {
-          x: node.position.x - reference.x + reference.x + offset,
-          y: node.position.y - reference.y + reference.y + offset,
-        },
-      };
-    });
-
-    const nextEdges = snapshot.edges.reduce<Edge[]>((acc, edge) => {
-        const source = idMap.get(edge.source);
-        const target = idMap.get(edge.target);
-
-        if (!source || !target) {
-          return acc;
-        }
-
-        acc.push({
-          ...selectEdge(cloneEdge(edge)),
-          id: buildFlowEdgeID(source, target),
-          source,
-          target,
-        });
-
-        return acc;
-      }, []);
-
-    addElements(nextNodes, nextEdges);
-    setSelectedNode(nextNodes.length === 1 ? nextNodes[0].id : null);
+    const {nodes,edges}=cloneSelection(snapshot.nodes,snapshot.edges,offset,offset);
+    addElements(nodes, edges);
+    setSelectedNode(nodes.length === 1 ? nodes[0].id : null);
   }, [addElements, setSelectedNode]);
 
   return {

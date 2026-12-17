@@ -1,21 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  commandHasPropertiesNumberField,
-  commandHasPropertiesPanel,
   getCanonicalCommandName,
   getCommandDisplayNumber,
   getResponseCodeLabel,
   getResponseCodeSuggestions,
   getSipInstanceNumberSuggestions,
-  isContextOnlyCommand,
-  isNumberFirstCommand,
   isRejectCommand,
   normalizeCommandNumberUpdate,
-  nodeHasPropertiesPanel,
   parseResponseCodeInput,
-  usesInlineEventEditor,
-  usesInlineCommandEditor,
 } from './command-number';
 
 describe('command-number', () => {
@@ -81,33 +74,11 @@ describe('command-number', () => {
     ).toEqual(['4300', '4301', '4300_1']);
   });
 
-  it('recognizes number-first, context-only, and inline-editor commands', () => {
-    expect(isNumberFirstCommand('MakeCall')).toBe(true);
-    expect(isNumberFirstCommand('BlindTransfer')).toBe(true);
-    expect(isNumberFirstCommand('Answer')).toBe(false);
-    expect(isContextOnlyCommand('Answer')).toBe(true);
-    expect(isContextOnlyCommand('Release')).toBe(true);
-    expect(isContextOnlyCommand('Reject')).toBe(false);
-    expect(isContextOnlyCommand('PlayAudio')).toBe(false);
+  it('treats saved Respond nodes as Reject without changing other commands', () => {
     expect(isRejectCommand('Reject')).toBe(true);
     expect(isRejectCommand('Respond')).toBe(true);
     expect(getCanonicalCommandName('Respond')).toBe('Reject');
-    expect(usesInlineCommandEditor('MakeCall')).toBe(true);
-    expect(usesInlineCommandEditor('BlindTransfer')).toBe(true);
-    expect(usesInlineCommandEditor('SendDTMF')).toBe(true);
-    expect(usesInlineCommandEditor('Ringing')).toBe(false);
-    expect(usesInlineCommandEditor('Reject')).toBe(true);
-    expect(usesInlineCommandEditor('Respond')).toBe(true);
-    expect(usesInlineEventEditor('Timeout')).toBe(true);
-    expect(usesInlineEventEditor('Incoming')).toBe(true);
-    expect(commandHasPropertiesPanel('MakeCall')).toBe(false);
-    expect(commandHasPropertiesPanel('BlindTransfer')).toBe(false);
-    expect(commandHasPropertiesPanel('SendDTMF')).toBe(false);
-    expect(commandHasPropertiesPanel('Ringing')).toBe(false);
-    expect(commandHasPropertiesPanel('Reject')).toBe(false);
-    expect(commandHasPropertiesPanel('Respond')).toBe(false);
-    expect(commandHasPropertiesNumberField('MakeCall')).toBe(false);
-    expect(commandHasPropertiesNumberField('BlindTransfer')).toBe(false);
+    expect(getCanonicalCommandName('Answer')).toBe('Answer');
   });
 
   it('formats and parses reject response code suggestions', () => {
@@ -117,79 +88,5 @@ describe('command-number', () => {
     expect(parseResponseCodeInput('480')).toBe(480);
     expect(parseResponseCodeInput('480 Temporarily unavailable')).toBe(480);
     expect(parseResponseCodeInput('48')).toBeUndefined();
-  });
-
-  it('hides the properties panel for inline-editor and Ringing nodes', () => {
-    expect(
-      nodeHasPropertiesPanel({
-        id: 'makecall',
-        type: 'command',
-        position: { x: 0, y: 0 },
-        data: { label: 'MakeCall', command: 'MakeCall' },
-      } as any)
-    ).toBe(false);
-
-    expect(
-      nodeHasPropertiesPanel({
-        id: 'transfer',
-        type: 'command',
-        position: { x: 0, y: 0 },
-        data: { label: 'BlindTransfer', command: 'BlindTransfer' },
-      } as any)
-    ).toBe(false);
-
-    expect(
-      nodeHasPropertiesPanel({
-        id: 'dtmf',
-        type: 'command',
-        position: { x: 0, y: 0 },
-        data: { label: 'SendDTMF', command: 'SendDTMF' },
-      } as any)
-    ).toBe(false);
-
-    expect(
-      nodeHasPropertiesPanel({
-        id: 'reject',
-        type: 'command',
-        position: { x: 0, y: 0 },
-        data: { label: 'Reject', command: 'Reject' },
-      } as any)
-    ).toBe(false);
-
-    expect(
-      nodeHasPropertiesPanel({
-        id: 'ringing',
-        type: 'command',
-        position: { x: 0, y: 0 },
-        data: { label: 'Ringing', command: 'Ringing' },
-      } as any)
-    ).toBe(false);
-
-    expect(
-      nodeHasPropertiesPanel({
-        id: 'incoming',
-        type: 'event',
-        position: { x: 0, y: 0 },
-        data: { label: 'Incoming', event: 'Incoming' },
-      } as any)
-    ).toBe(false);
-
-    expect(
-      nodeHasPropertiesPanel({
-        id: 'timeout',
-        type: 'event',
-        position: { x: 0, y: 0 },
-        data: { label: 'Timeout', event: 'Timeout' },
-      } as any)
-    ).toBe(false);
-
-    expect(
-      nodeHasPropertiesPanel({
-        id: 'held',
-        type: 'event',
-        position: { x: 0, y: 0 },
-        data: { label: 'Held', event: 'Held' },
-      } as any)
-    ).toBe(false);
   });
 });

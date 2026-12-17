@@ -2,9 +2,10 @@ import { useEffect, type ReactNode } from 'react';
 import { FlowEditorProvider } from '@/features/scenario/builder/store/flow-editor-context';
 import { useScenarioIsDirty } from '@/features/scenario/store/scenario-store';
 import { RunLogWorkspace } from '@/features/logs/components/run-log-workspace';
-import { AppSidebar } from './app-sidebar';
 import { FlowConsolePanel } from './flow-console-panel';
-import { useWorkspaceConsoleOpen } from './store/workspace-panel-store';
+import { useWorkspaceConsoleOpen, useWorkspacePanelActions } from './store/workspace-panel-store';
+import { useLocation } from '@tanstack/react-router';
+import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
 
 interface FlowLayoutProps {
   children: ReactNode;
@@ -13,6 +14,12 @@ interface FlowLayoutProps {
 export function FlowLayout({ children }: FlowLayoutProps) {
   const isDirty = useScenarioIsDirty();
   const isConsoleOpen = useWorkspaceConsoleOpen();
+  const { isFlowScenarioRoute } = useCurrentFlowScenario();
+  const { setConsoleOpen } = useWorkspacePanelActions();
+  const { pathname } = useLocation();
+  const allowConsole = isFlowScenarioRoute || pathname === '/flow/monitor';
+
+  useEffect(() => () => setConsoleOpen(false), [pathname, setConsoleOpen]);
 
   useEffect(() => {
     if (!isDirty) {
@@ -33,14 +40,9 @@ export function FlowLayout({ children }: FlowLayoutProps) {
 
   return (
     <FlowEditorProvider>
-      <div className="flex h-full w-full bg-background text-foreground">
-        <AppSidebar />
-        <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
-          <RunLogWorkspace>
-            <FlowConsolePanel open={isConsoleOpen}>{children}</FlowConsolePanel>
-          </RunLogWorkspace>
-        </main>
-      </div>
+      <RunLogWorkspace>
+        <FlowConsolePanel open={allowConsole && isConsoleOpen}>{children}</FlowConsolePanel>
+      </RunLogWorkspace>
     </FlowEditorProvider>
   );
 }

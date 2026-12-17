@@ -1,5 +1,7 @@
 import type { Node } from '@xyflow/react';
 import type { PbxNatSettings, PbxSecuritySettings } from '@/features/settings/pbx-profile';
+import type { PbxRedundancySettings } from '@/features/settings/pbx-redundancy';
+import type { TerminalOptions } from '@/features/phone/terminal-options';
 
 // Node categories constant
 export const NODE_CATEGORIES = {
@@ -13,8 +15,7 @@ export const NODE_CATEGORIES = {
   EVENT: 'event',
 } as const;
 
-// Command types (MVP Phase 2 + inbound ringing + v1.2 Hold/Retrieve/BlindTransfer + v1.3 MuteTransfer UI)
-export const COMMAND_TYPES = ['MakeCall', 'Answer', 'Ringing', 'Reject', 'Release', 'PlayAudio', 'SendDTMF', 'Hold', 'Retrieve', 'BlindTransfer', 'MuteTransfer'] as const;
+export const COMMAND_TYPES = ['MakeCall', 'Answer', 'Ringing', 'Reject', 'Release', 'Cancel', 'PlayAudio', 'SendDTMF', 'Hold', 'Retrieve', 'BlindTransfer', 'MuteTransfer', 'ReferCall', 'AcceptRefer', 'UpdateWANIP'] as const;
 
 // Event types (backend-supported set)
 export const EVENT_TYPES = [
@@ -27,6 +28,7 @@ export const EVENT_TYPES = [
   'Retrieved',
   'Transferred',
   'DtmfReceived',
+  'ReInviteReceived',
 ] as const;
 
 export const INCOMING_MATCH_MODES = ['any_caller', 'caller_number'] as const;
@@ -48,13 +50,22 @@ export const AVAILABLE_CODECS = ['PCMU', 'PCMA'] as const;
 // Default codec selection (all codecs enabled, PCMU first)
 export const DEFAULT_CODECS: string[] = ['PCMU', 'PCMA'];
 export const DEFAULT_CALL_ID = 'call-1';
-export const PLAY_AUDIO_PLAYBACK_MODES = ['loop', 'input_timeout'] as const;
+export const MAX_CANCEL_TIMEOUT_MS = 60000;
+export const PLAY_AUDIO_PLAYBACK_MODES = ['once', 'loop', 'until_bye'] as const;
+export const MAX_PLAY_AUDIO_TIMEOUT_MS = 86400000;
+export const BUILTIN_AUDIO = [
+  { id: 'hello-ko', text: '안녕하세요. 음성 테스트입니다.' },
+  { id: 'count-ko', text: '하나, 둘, 셋, 넷, 다섯' },
+  { id: 'hello-en', text: 'Hello. This is a voice test.' },
+] as const;
+export type BuiltinAudio = (typeof BUILTIN_AUDIO)[number]['id'];
 export const PHONE_NODE_TITLE = 'Phone';
 export const TRUNK_NODE_TITLE = 'Trunk';
 export const PHONE_POOL_TITLE = 'Phone Pool';
 export const TRUNK_POOL_TITLE = 'Trunk Pool';
 export const START_NODE_TITLE = PHONE_NODE_TITLE;
 export const START_POOL_TITLE = PHONE_POOL_TITLE;
+export const UPDATE_WAN_IP_TITLE = 'Update WAN IP';
 export const START_SOURCE_TITLE = 'Phone or Trunk';
 export const LEGACY_SIP_DEVICE_TITLE = 'SIP DEVICE';
 export const LEGACY_START_TITLE = 'Start';
@@ -75,6 +86,10 @@ export const START_SOURCE_NODE_TYPES = [
   NODE_CATEGORIES.START_POOL,
 ] as const;
 
+export function getBuiltinAudio(value: unknown) {
+  return BUILTIN_AUDIO.find(({ id }) => id === value);
+}
+
 export function normalizeStartSourceNodeType(type: string | undefined): string {
   switch (type) {
     case NODE_CATEGORIES.SIP_INSTANCE:
@@ -88,6 +103,10 @@ export function normalizeStartSourceNodeType(type: string | undefined): string {
 
 export function isStartSourceNodeType(type: string | undefined): boolean {
   return START_SOURCE_NODE_TYPES.includes(type as (typeof START_SOURCE_NODE_TYPES)[number]);
+}
+
+export function isWebSocketServer(data: Record<string, unknown>): boolean {
+  return Object.hasOwn(data, 'wsPeerDn');
 }
 
 export function isPhoneNodeType(type: string | undefined): boolean {
@@ -128,13 +147,17 @@ interface PbxStartNodeData extends PbxSecuritySettings, PbxNatSettings {
   pbxHost?: string;
   pbxPort?: string;
   pbxTransport?: string;
+  wsPath?: string;
   registerIntervalSeconds?: number;
 }
 
 // Start Node (persisted as legacy `sipInstance`)
-export interface SipInstanceNodeData extends Record<string, unknown>, PbxStartNodeData {
+export interface SipInstanceNodeData extends Record<string, unknown>, PbxStartNodeData, PbxRedundancySettings, TerminalOptions {
+  additionalPbxId?: string;
   label: string;
   dn?: string;
+  wsPeerDn?: string;
+  wsWebRTC?: boolean;
   ani?: string;
   register: boolean;
   registerAuth?: boolean;
@@ -149,15 +172,51 @@ export interface SipInstanceNodeData extends Record<string, unknown>, PbxStartNo
 
 export type SipInstanceNode = Node<SipInstanceNodeData, 'phone' | 'trunk' | 'sipInstance'>;
 
+export interface PoolLoadStage {
+  seconds: number;
+  cps: number;
+  concurrent: number;
+}
+
+export interface PoolLoadPlan {
+  stages?: PoolLoadStage[];
+  repeat?: boolean;
+  durationSeconds?: number;
+  minAsr?: number;
+  maxPddMs?: number;
+  maxLossPercent?: number;
+  maxFailures?: number;
+  minSamples?: number;
+}
+
+export type PoolRole = 'uac' | 'uas';
+
+export function isPoolRole(value: unknown): value is PoolRole {
+  return value === 'uac' || value === 'uas';
+}
+
+export function getPoolRole(type: string | undefined, data: Record<string, unknown>): PoolRole | undefined {
+  return type === NODE_CATEGORIES.PHONE_POOL && isPoolRole(data.poolRole) ? data.poolRole : undefined;
+}
+
+export function isRoleTemplate(type: string | undefined, data: Record<string, unknown>): boolean {
+  return data.template === true && getPoolRole(type, data) !== undefined;
+}
+
 export interface StartPoolNodeData extends Record<string, unknown>, PbxStartNodeData {
   label: string;
+  poolRole?: PoolRole;
+  template?: boolean;
+  startPaused?: boolean;
   startDn?: string;
   endDn?: string;
   ani?: string;
-  register: boolean;
+  register?: boolean;
   cps?: number | string;
   maxCall?: number | string;
   concurrencyCall?: number | string;
+  loadPlan?: PoolLoadPlan;
+  continueOnCallFailure?: boolean;
   useCustomLocalEndpoint?: boolean;
   localIp?: string;
   localPort?: string;
@@ -172,19 +231,31 @@ export type StartPoolNode = Node<StartPoolNodeData, 'phonePool' | 'trunkPool' | 
 
 export type DtmfMode = 'rtp' | 'inband' | 'sip-info';
 
+export interface SipHeader {
+  name: string;
+  value: string;
+  enabled?: boolean;
+}
+
 // Command Node
 export interface CommandNodeData extends Record<string, unknown> {
   label: string;
   command: (typeof COMMAND_TYPES)[number];
+  sipHeaders?: SipHeader[];
   callId?: string;
   number?: string; // for MakeCall / BlindTransfer: number-first target identifier
+  referRecipient?: string;
   targetUri?: string; // for MakeCall
   timeout?: number; // milliseconds
   answerTrigger?: '' | 'immediate' | 'notify-talk' | 'auto-answer-header';
   responseCode?: number; // for Reject: SIP failure response code to send for pending inbound dialogs
   measureRtp?: boolean;
-  filePath?: string; // for PlayAudio / Ringing: WAV or raw PCM file absolute path
-  playbackMode?: (typeof PLAY_AUDIO_PLAYBACK_MODES)[number]; // for PlayAudio playback intent
+  warnRtp?: boolean;
+  recordAudio?: boolean;
+  autoRecoverRtp?: boolean;
+  filePath?: string;
+  builtinAudio?: BuiltinAudio;
+  playbackMode?: (typeof PLAY_AUDIO_PLAYBACK_MODES)[number] | 'input_timeout';
   digits?: string; // for SendDTMF: DTMF digit string (e.g. "1234*#")
   dtmfMode?: DtmfMode;
   intervalMs?: number; // for SendDTMF: interval between digits in milliseconds (default 100)
@@ -192,6 +263,7 @@ export interface CommandNodeData extends Record<string, unknown> {
   targetHost?: string; // for BlindTransfer: target SIP host:port
   primaryCallId?: string; // for MuteTransfer: primary dialog call ID
   consultCallId?: string; // for MuteTransfer: consult dialog call ID
+  wanIp?: string;
 }
 
 export type CommandNode = Node<CommandNodeData, 'command'>;
@@ -205,6 +277,10 @@ export interface EventNodeData extends Record<string, unknown> {
   afterDtmfNodeId?: string;
   afterSignalNodeId?: string;
   minSignalDelayMs?: number;
+  expectedRejectCode?: number;
+  requireCancel?: boolean;
+  waitForPeerHangup?: boolean;
+  requireRinging?: boolean;
   matchMode?: IncomingMatchMode; // for Incoming: any caller or specific caller number
   callId?: string;
   timeout?: number; // for Timeout event

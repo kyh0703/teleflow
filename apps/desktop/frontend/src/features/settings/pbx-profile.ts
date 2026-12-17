@@ -1,6 +1,7 @@
 import type { PbxInstanceSettings } from './store/app-settings-store';
 
-export const SIP_TRANSPORTS = ['UDP', 'TCP', 'TLS'] as const;
+export const SIP_TRANSPORTS = ['UDP', 'TCP', 'TLS', 'WS', 'WSS'] as const;
+export const REGISTRATION_POLICIES = ['single', 'standby', 'dual', 'active-active'] as const;
 export const PBX_PEM_PATH_FIELDS = ['tlsCertFile', 'tlsKeyFile', 'tlsCaFile'] as const;
 
 export interface PbxSecuritySettings {
@@ -75,12 +76,58 @@ export function getPbxNatSettings(settings: Partial<Record<keyof PbxNatSettings,
   };
 }
 
-export function getPbxPort(port: string | undefined, transport: string | undefined): string {
-  return port?.trim() || (transport?.trim().toUpperCase() === 'TLS' ? '5061' : '5060');
+export function isWebSocketTransport(transport: string): boolean {
+  const protocol = transport.trim().toUpperCase();
+  return protocol === 'WS' || protocol === 'WSS';
+}
+
+export function isSecureSipTransport(transport: string): boolean {
+  return transport === 'TLS' || transport === 'WSS';
+}
+
+export function isValidWebSocketPath(path: string): boolean {
+  return path === '' || (
+    path.length <= 1024 && /^\/[a-zA-Z0-9._~/-]*$/.test(path) &&
+    !path.includes('//') && !/\/\.{1,2}(?:\/|$)/.test(path)
+  );
+}
+
+export function getPbxWebSocketPath(path: string | undefined, transport: string): string | undefined {
+  return isWebSocketTransport(transport) ? path || '/' : undefined;
+}
+
+function defaultPbxPort(transport: string | undefined): string {
+  switch (transport?.trim().toUpperCase()) {
+    case 'TLS': return '5061';
+    case 'WS': return '80';
+    case 'WSS': return '443';
+    default: return '5060';
+  }
+}
+
+export function getPbxPort(port: string | undefined, transport: string | undefined, previousTransport?: string): string {
+  const value = port?.trim();
+  if (value && (!previousTransport || value !== defaultPbxPort(previousTransport))) return value;
+  return defaultPbxPort(transport);
+}
+
+export function isValidPbxAddress(value: string): boolean {
+  if (/^[\d.]+$/.test(value)) return parsePbxNatIp(value) !== undefined;
+  const name = value.endsWith('.') ? value.slice(0, -1) : value;
+  return name.length <= 253 && name.split('.').every((label) =>
+    /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(label)
+  );
 }
 
 export function isPbxPemPath(path: string): boolean {
   return !/[\r\n]/.test(path) && !path.includes('\0') && !path.includes('-----BEGIN ');
+}
+
+export function getPbxPemPathIssue(field: (typeof PBX_PEM_PATH_FIELDS)[number], value: unknown) {
+  if (value !== undefined && typeof value !== 'string') return 'filePathInvalid';
+  const path = value?.trim();
+  if (!path) return field === 'tlsCaFile' ? undefined : 'filePathRequired';
+  if (!isPbxPemPath(path) || path.includes('://') || /[/\\]$/.test(path)) return 'filePathInvalid';
 }
 
 export function normalizePbxPemPath(value: unknown): string | undefined {
@@ -95,7 +142,7 @@ export function normalizePbxPemPath(value: unknown): string | undefined {
 export function getPbxSecuritySettings(
   transport: PbxInstanceSettings['transport'], settings: PbxSecuritySettings
 ): PbxSecuritySettings {
-  const isTls = transport === 'TLS';
+  const isTls = isSecureSipTransport(transport);
   return {
     tlsServerName: isTls ? settings.tlsServerName?.trim() || undefined : undefined,
     tlsCaFile: isTls ? normalizePbxPemPath(settings.tlsCaFile) : undefined,
@@ -105,8 +152,8 @@ export function getPbxSecuritySettings(
   };
 }
 
-export function getPbxProfileLabel({ name, host, port, transport }: PbxInstanceSettings): string {
+export function getPbxProfileLabel({ name, host, port, transport, wsPath }: PbxInstanceSettings): string {
   if (name.trim()) return name;
-  if (host.trim()) return `${host}:${getPbxPort(port, transport)}`;
+  if (host.trim()) return `${host}:${getPbxPort(port, transport)}${getPbxWebSocketPath(wsPath, transport) ?? ''}`;
   return 'Unnamed SIP';
 }

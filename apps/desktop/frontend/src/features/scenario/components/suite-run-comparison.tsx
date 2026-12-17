@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { SelectField, SelectOption } from '@/components/ui/select';
 import { useI18n } from '@/lib/i18n/provider';
 import type { SuiteRunSnapshot, SuiteScenarioSnapshot } from './suite-storage';
 import { saveComparisonReport } from './suite-comparison-report';
@@ -55,7 +56,7 @@ export function SuiteRunComparison({ runs, name }: { runs: readonly SuiteRunSnap
       setExportState('error');
     }
   }
-  const select = 'h-8 w-full rounded-md border border-input bg-background px-2 text-sm focus-visible:ring-2 focus-visible:ring-ring';
+  const select = 'h-8 min-w-0 bg-background px-2 font-normal';
 
   function cell(entry: { item: SuiteScenarioSnapshot; index: number } | undefined, changed: boolean) {
     if (!entry) return <span aria-label={copy.notInRun}>—</span>;
@@ -88,24 +89,26 @@ export function SuiteRunComparison({ runs, name }: { runs: readonly SuiteRunSnap
       {exportState === 'saved' && <p role="status" className="text-xs text-muted-foreground">{test.reportSaved}</p>}
       {exportState === 'error' && <p role="alert" className="text-xs text-destructive">{copy.suiteReportFailed}</p>}
       <div className="grid gap-2 sm:grid-cols-2">
-        <label className="grid gap-1 text-xs font-medium">
+        <label className="grid min-w-0 gap-1 text-xs font-medium">
           {test.baselineRun}
-          <select className={select} value={baseline?.id ?? ''} disabled={runs.length < 2 || exportState === 'saving'} onChange={(event) => {
-            setBaselineId(event.target.value);
-            setExportState(undefined);
-          }}>
-            {!baseline && <option value="">{runs.length > 1 ? copy.chooseSuiteBaseline : '—'}</option>}
-            {options.map((option) => option.id !== current.id && <option key={option.id} value={option.id}>{option.label}</option>)}
-          </select>
+          <SelectField className={select} aria-label={test.baselineRun} value={baseline?.id ?? ''}
+            disabled={runs.length < 2 || exportState === 'saving'} onValueChange={(id) => {
+              setBaselineId(id);
+              setExportState(undefined);
+            }}>
+            {!baseline && <SelectOption value="">{runs.length > 1 ? copy.chooseSuiteBaseline : '—'}</SelectOption>}
+            {options.map((option) => option.id !== current.id && <SelectOption key={option.id} value={option.id}>{option.label}</SelectOption>)}
+          </SelectField>
         </label>
-        <label className="grid gap-1 text-xs font-medium">
+        <label className="grid min-w-0 gap-1 text-xs font-medium">
           {test.currentRun}
-          <select className={select} value={current.id} disabled={exportState === 'saving'} onChange={(event) => {
-            selectCurrentRun(event.target.value);
-            setExportState(undefined);
-          }}>
-            {options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-          </select>
+          <SelectField className={select} aria-label={test.currentRun} value={current.id}
+            disabled={exportState === 'saving'} onValueChange={(id) => {
+              selectCurrentRun(id);
+              setExportState(undefined);
+            }}>
+            {options.map((option) => <SelectOption key={option.id} value={option.id}>{option.label}</SelectOption>)}
+          </SelectField>
         </label>
       </div>
       {runs.length === 1 && <p className="text-xs text-muted-foreground">{copy.needAnotherRun}</p>}

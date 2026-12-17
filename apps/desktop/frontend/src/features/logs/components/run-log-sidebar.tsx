@@ -1,27 +1,38 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Download, Pin, Trash2 } from 'lucide-react';
+import { Activity, ArrowLeft, ArrowLeftRight, CircleX, Download, ListTree, PhoneCall, Pin, Search, Trash2, X } from 'lucide-react';
+import { redactSip } from '@/features/execution/lib/redact-sip';
+import { emptyFilters, LogFilterBar, SavedEvents } from './run-log-events';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Disclosure } from '@/components/ui/disclosure';
+import { Input } from '@/components/ui/input';
+import { SelectField, SelectOption } from '@/components/ui/select';
 import { showConfirmModal } from '@/components/modal/confirm-modal';
 import { SipTimeline } from '@/features/execution/components/execution-timeline';
+import { RecordingShelf, type RecordingArchive } from '@/features/execution/components/recording-shelf';
+import { focusSipSearch } from '@/features/execution/components/raw-sip-message-panel';
+import { failureFindings, type TestVerdict } from '@/features/execution/components/failure-findings';
 import { useI18n } from '@/lib/i18n/provider';
 import { cn } from '@/lib/utils';
-import { logApi, type EventFilter, type Run } from '../api';
+import { logApi, type EventFilter, type Run, type RunDetail } from '../api';
 import { useRunEvents, useRunLogs } from '../hooks/use-run-logs';
-import { StoredRawMessage } from './stored-raw-message';
 import { useRunLogStore } from '../store/run-log-store';
-import { RunLogCalls } from './run-log-calls';
+import { IncidentExport } from './incident-export';
+import { RunLogCalls, type CallView } from './run-log-calls';
 import { RunLogMetrics } from './run-log-metrics';
 import { RunLogSearch } from './run-log-search';
 import { RunLogCompareAction, RunLogComparison } from './run-log-comparison';
-import { toActionLog } from './stored-sip';
+import { storedTrace, useStoredRawMessage } from './stored-sip';
 
-const control = 'h-8 min-w-0 rounded-md border border-input bg-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+const control = 'h-8 bg-card px-2 text-xs text-foreground shadow-none md:text-xs';
 const outcomes = ['running', 'completed', 'failed', 'stopped'] as const;
 const tones: Record<string, string> = {
-  running: 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
-  completed: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-  failed: 'bg-destructive/10 text-destructive', stopped: 'bg-muted text-muted-foreground',
+  running: 'bg-accent text-[var(--accent-text)]',
+  completed: 'bg-[var(--flow-success-bg)] text-[var(--flow-success-text)]',
+  failed: 'bg-[var(--flow-failure-bg)] text-destructive',
+  stopped: 'bg-muted text-muted-foreground',
 };
 
 function duration(run: Run) {
@@ -38,14 +49,15 @@ function RunMetadata({ run }: { run: Run }) {
   const kind = ({ run: copy.run, test: copy.test, suite: copy.suite, cli: copy.cli })[run.kind] || run.kind;
   const outcome = ({ running: copy.running, completed: copy.completed, failed: copy.failed, stopped: copy.stopped })[run.outcome] || run.outcome;
   const dropped = run.dropped + (run.droppedProtected ?? 0);
-  return <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
-    <span className="rounded bg-muted px-1.5 py-0.5">{kind}</span>
-    <span className={cn('rounded px-1.5 py-0.5 font-medium', tones[run.outcome])}>{outcome}</span>
-    <time dateTime={new Date(run.startedAt).toISOString()}>{new Date(run.startedAt).toLocaleString(locale)}</time>
+  const started = new Date(run.startedAt);
+  return <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground tabular-nums @min-[52rem]/logs:grid @min-[52rem]/logs:grid-cols-[6rem_5rem_12rem_5rem_7rem_auto] @min-[52rem]/logs:justify-items-start @min-[52rem]/logs:text-xs">
+    <span className={cn('rounded-md px-1.5 py-0.5 font-semibold', tones[run.outcome])}>{outcome}</span>
+    <span className="font-medium">{kind}</span>
+    <time dateTime={started.toISOString()}>{started.toLocaleString(locale)}</time>
     <span title={copy.duration}>{duration(run)}</span>
     <span>{copy.events.replace('{count}', String(run.eventCount))}</span>
-    {dropped > 0 && <span className="font-medium text-amber-700 dark:text-amber-300">{copy.dropped.replace('{count}', String(dropped))}</span>}
-  </div>;
+    {dropped > 0 && <span className="font-medium text-[var(--flow-event-ink)]">{copy.dropped.replace('{count}', String(dropped))}</span>}
+  </span>;
 }
 
 export function RunLogSidebar({ scenarioId }: { scenarioId?: string | null }) {
@@ -53,7 +65,14 @@ export function RunLogSidebar({ scenarioId }: { scenarioId?: string | null }) {
   const copy = messages.runLogs;
   const [outcome, setOutcome] = useState('');
   const [currentOnly, setCurrentOnly] = useState(false);
-  const data = useRunLogs({ ...(outcome ? { outcome } : {}), ...(currentOnly && scenarioId ? { scenarioId } : {}) });
+  const [pinnedOnly, setPinnedOnly] = useState(false);
+  const scope = currentOnly && scenarioId ? scenarioId : undefined;
+  const filtered = outcome || pinnedOnly || scope;
+  const data = useRunLogs({
+    ...(outcome ? { outcome } : {}),
+    ...(scope ? { scenarioId: scope } : {}),
+    ...(pinnedOnly ? { pinnedOnly } : {}),
+  });
   const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState(false);
   const request = useRunLogStore((state) => state.request);
@@ -71,7 +90,7 @@ export function RunLogSidebar({ scenarioId }: { scenarioId?: string | null }) {
         if (!active) return;
         if (!run) { setActionError(copy.notFound); return; }
         setNavigation((current) => ({ sipCallId: request.sipCallId, version: current.version + 1 }));
-        await select(run, false);
+        await select(run, !request.runId);
       } catch (cause) {
         if (active) setActionError(/not found/i.test(String(cause)) ? copy.notFound : errorText(String(cause), copy.storageUnavailable));
       }
@@ -86,6 +105,7 @@ export function RunLogSidebar({ scenarioId }: { scenarioId?: string | null }) {
     try {
       await logApi.setPinned(run.id, !run.pinned);
       data.update({ ...run, pinned: !run.pinned });
+      if (pinnedOnly && run.pinned) await data.load();
     } catch (cause) { setActionError(String(cause)); }
     finally { setBusy(false); }
   }
@@ -110,109 +130,225 @@ export function RunLogSidebar({ scenarioId }: { scenarioId?: string | null }) {
     finally { setBusy(false); }
   }
 
-  return <section aria-label={copy.title} className="flex h-full min-h-0 min-w-0 flex-col bg-card text-foreground">
-    {(data.error || actionError) && <div role="alert" className="shrink-0 border-b border-border p-3 text-xs text-destructive">{errorText(data.error || actionError, copy.storageUnavailable)}<Button size="sm" variant="ghost" onClick={() => { setActionError(''); void data.load(); }}>{copy.retry}</Button></div>}
+  return <section aria-label={copy.title} className="@container/logs flex h-full min-h-0 min-w-0 flex-col text-foreground">
+    {(data.error || actionError) && <div role="alert" className="max-h-32 shrink-0 overflow-auto border-b border-border p-3 text-xs wrap-anywhere text-destructive">{redactSip(errorText(data.error || actionError, copy.storageUnavailable))}<Button size="sm" variant="ghost" onClick={() => { setActionError(''); void data.load(); }}>{copy.retry}</Button></div>}
     {data.selected ? <>
-      <div className="shrink-0 space-y-2 border-b border-border p-3">
-        <div className="flex flex-wrap items-center gap-1">
-          <Button size="icon-sm" variant="ghost" aria-label={copy.back} onClick={data.clearSelection}><ArrowLeft className="size-4" /></Button>
-          <h2 className="min-w-0 flex-1 truncate text-sm font-semibold" title={data.selected.scenarioName}>{data.selected.scenarioName || data.selected.id}</h2>
+      <div className="shrink-0 space-y-1.5 border-b border-border bg-card px-3 py-2">
+        <div className="-mx-1.5 flex flex-wrap items-center gap-0.5">
+          <Button size="icon-sm" variant="ghost" aria-label={copy.back} title={copy.back} onClick={data.clearSelection}><ArrowLeft /></Button>
+          <h2 className="operator-section-title min-w-0 flex-1 truncate" title={data.selected.scenarioName || data.selected.id}>{data.selected.scenarioName || data.selected.id}</h2>
           <RunLogCompareAction key={data.selected.id} run={data.selected} />
-          <Button size="icon-sm" variant="ghost" disabled={busy} aria-label={data.selected.pinned ? copy.unpinSelected : copy.pinSelected} aria-pressed={data.selected.pinned} onClick={() => void pin(data.selected!)}><Pin className={cn('size-4', data.selected.pinned && 'fill-current')} /></Button>
+          <Button size="icon-sm" variant="ghost" disabled={busy} title={data.selected.pinned ? copy.unpinSelected : copy.pinSelected} aria-label={data.selected.pinned ? copy.unpinSelected : copy.pinSelected} aria-pressed={data.selected.pinned} onClick={() => void pin(data.selected!)}><Pin className={cn('size-4', data.selected.pinned && 'fill-current text-[var(--accent-text)]')} /></Button>
           <Button size="icon-sm" variant="ghost" disabled={busy} aria-label={copy.export} title={copy.export} onClick={() => void exportRun(data.selected!)}><Download className="size-4" /></Button>
-          <Button size="icon-sm" variant="ghost" disabled={busy} aria-label={copy.delete} title={copy.delete} onClick={() => void deleteRun(data.selected!)}><Trash2 className="size-4" /></Button>
+          <Button size="icon-sm" variant="ghost" className="text-muted-foreground hover:text-destructive" disabled={busy} aria-label={copy.delete} title={copy.delete} onClick={() => void deleteRun(data.selected!)}><Trash2 /></Button>
         </div>
         <RunMetadata run={data.selected} />
-        {data.selected.error && <p className="break-words text-xs text-destructive">{data.selected.error}</p>}
+        {data.selected.error && <p className="max-h-24 overflow-y-auto rounded-lg bg-destructive/5 p-2 text-xs leading-5 wrap-anywhere text-destructive">{redactSip(data.selected.error)}</p>}
       </div>
       <RunLogDetail key={`${data.selected.id}:${navigation.version}`} run={data.selected} initialSipCallId={navigation.sipCallId} />
-    </> : <>
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border p-3">
-        <h2 className="w-full text-xs font-semibold">{copy.runs}</h2>
-        <select className={control} aria-label={copy.outcome} value={outcome} onChange={(event) => setOutcome(event.target.value)}>
-          <option value="">{copy.all}</option>{outcomes.map((value) => <option key={value} value={value}>{copy[value]}</option>)}
-        </select>
-        <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={currentOnly} disabled={!scenarioId} onChange={(event) => setCurrentOnly(event.target.checked)} />{copy.currentScenario}</label>
+    </> : <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 bg-card/80 px-3 pt-2.5">
+      <h2 className="operator-section-title">{copy.runs}</h2>
+      {scenarioId && <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
+        <Checkbox className="size-3.5 cursor-pointer" checked={currentOnly} onCheckedChange={setCurrentOnly} />{copy.currentScenario}
+      </label>}
+    </div>}
+    <RunLogSearch active={!data.selected} scenarioId={scope}>
+      {!data.selected && <>
+      <div className="flex shrink-0 items-center gap-1.5 border-b border-border bg-muted/50 px-3 py-2">
+        <SelectField className={cn(control, 'max-w-64 flex-1')} aria-label={copy.outcome} value={outcome} onValueChange={setOutcome}>
+          <SelectOption value="">{copy.outcome}: {copy.all}</SelectOption>
+          {outcomes.map(value => <SelectOption key={value} value={value}>{copy[value]}</SelectOption>)}
+        </SelectField>
+        <Button variant="outline" size="sm" aria-label={copy.failedOnly} title={copy.failedOnly} aria-pressed={outcome === 'failed'}
+          className="gap-1 text-xs aria-pressed:border-destructive/30 aria-pressed:bg-[var(--flow-failure-bg)] aria-pressed:text-destructive"
+          onClick={() => setOutcome(outcome === 'failed' ? '' : 'failed')}>
+          <CircleX aria-hidden="true" className="size-3.5 text-destructive" />{copy.failed}
+        </Button>
+        <Button variant="outline" size="sm" aria-label={copy.pinnedOnly} title={copy.pinnedOnly} aria-pressed={pinnedOnly}
+          className="gap-1 text-xs aria-pressed:border-primary/30 aria-pressed:bg-accent aria-pressed:text-[var(--accent-text)]"
+          onClick={() => setPinnedOnly(!pinnedOnly)}>
+          <Pin aria-hidden="true" className="size-3.5" />{copy.pinned}
+        </Button>
+        {filtered && <Button size="icon-sm" variant="ghost" title={copy.resetFilters} aria-label={copy.resetFilters}
+          onClick={() => { setOutcome(''); setPinnedOnly(false); setCurrentOnly(false); }}><X /></Button>}
       </div>
-      <div className="min-h-0 flex-1 overflow-auto">
-        <RunLogSearch />
+      <div className="min-h-0 flex-1 overflow-auto bg-card">
         {data.loading && <p role="status" className="p-4 text-xs text-muted-foreground">{copy.loading}</p>}
-        {!data.loading && !data.error && !data.runs.length && <p className="p-6 text-center text-sm text-muted-foreground">{copy.emptyRuns}</p>}
-        {data.runs.map((run) => <div key={run.id} className="flex items-start border-b border-border/70 hover:bg-muted/40">
-          <button className="min-w-0 flex-1 space-y-2 p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" onClick={() => { setNavigation((current) => ({ version: current.version + 1 })); void data.select(run); }}>
-            <span className="block truncate text-sm font-medium">{run.scenarioName || run.id}</span><RunMetadata run={run} />
-          </button>
-          <Button className="mr-2 mt-2" size="icon-sm" variant="ghost" disabled={busy} aria-label={`${run.pinned ? copy.unpin : copy.pin} ${run.id}`} aria-pressed={run.pinned} onClick={() => void pin(run)}><Pin className={cn('size-3.5', run.pinned && 'fill-current')} /></Button>
+        {!data.loading && !data.error && !data.runs.length && (
+          <p role="status" className="px-4 py-8 text-center text-xs text-muted-foreground">{filtered ? copy.filteredEmpty : copy.emptyRuns}</p>
+        )}
+        {data.runs.map(run => <div key={run.id} className={cn('flex items-start border-b border-l-2 border-b-border/70 hover:bg-muted/60', run.outcome === 'failed' ? 'border-l-destructive bg-destructive/[0.025]' : 'border-l-transparent')}>
+          <Button type="button" variant="ghost" size="custom" className="grid min-w-0 flex-1 cursor-pointer grid-cols-1 justify-stretch gap-1.5 rounded-none px-3 py-2.5 text-left font-normal whitespace-normal focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring @min-[52rem]/logs:grid-cols-[minmax(0,1fr)_minmax(39rem,55%)] @min-[52rem]/logs:py-3" onClick={() => { setNavigation(current => ({ version: current.version + 1 })); void data.select(run); }}>
+            <span className="flex min-w-0 items-center gap-2 text-[13px] font-semibold">
+              <span className="truncate" title={run.scenarioName || run.id}>{run.scenarioName || run.id}</span>
+              {run.testRunId ? <span className="shrink-0 font-mono text-[11px] font-normal text-muted-foreground">#{run.testRunId}</span> : null}
+            </span>
+            <RunMetadata run={run} />
+            {run.error && <span className="col-span-full line-clamp-2 text-xs leading-5 wrap-anywhere text-destructive">{redactSip(run.error)}</span>}
+          </Button>
+          <Button className="mr-1.5 self-center text-muted-foreground aria-pressed:text-[var(--accent-text)]" size="icon-sm" variant="ghost" disabled={busy} title={run.pinned ? copy.unpin : copy.pin} aria-label={`${run.pinned ? copy.unpin : copy.pin} ${run.id}`} aria-pressed={run.pinned} onClick={() => void pin(run)}><Pin className={cn('size-3.5', run.pinned && 'fill-current')} /></Button>
         </div>)}
         {!!data.next && <div className="p-3"><Button className="w-full" size="sm" variant="outline" disabled={data.loading} onClick={() => void data.load(data.next)}>{copy.moreRuns}</Button></div>}
       </div>
-    </>}
+      </>}
+    </RunLogSearch>
     <RunLogComparison />
   </section>;
 }
 
 
-function RunLogDetail({ run, initialSipCallId }: { run: Run; initialSipCallId?: string }) {
-  const { messages, locale } = useI18n();
+const inspectorTabs = [
+  { key: 'calls', icon: PhoneCall },
+  { key: 'logs', icon: ListTree },
+  { key: 'sip', icon: ArrowLeftRight },
+  { key: 'metrics', icon: Activity },
+] as const;
+
+type InspectorTab = (typeof inspectorTabs)[number]['key'];
+
+function FailureSummary({ verdict, showCall }: { verdict: TestVerdict; showCall: (id: string) => void }) {
+  const { messages } = useI18n();
+  const copy = messages.failureDiagnosis;
+  const findings = useMemo(() => failureFindings(verdict, messages), [verdict, messages]);
+  if (!findings.length) return null;
+  return (
+    <section aria-label={copy.title} className="max-h-40 shrink-0 overflow-y-auto border-b border-destructive/15 bg-destructive/5 text-xs">
+      {findings.map(({ expected, observed, advice, callId, instance }, index) => (
+        <div key={index} className="flex items-start gap-2 border-b border-destructive/10 px-3 py-2 last:border-0">
+          <Disclosure className="min-w-0 flex-1 leading-5 wrap-anywhere" triggerClassName="text-xs leading-5 font-semibold text-destructive" title={
+            <span className="min-w-0">
+              {copy.title}
+              {instance && <span className="ml-2 font-normal text-muted-foreground">{instance}</span>}
+              <span className="flex flex-wrap gap-x-3 font-normal text-foreground">
+                {expected && <span>{copy.expected} <code>{expected}</code></span>}
+                <span>{copy.observed} <code className="font-semibold">{observed}</code></span>
+              </span>
+            </span>
+          }>
+            <p className="mt-1">{copy.advice[advice].cause}</p>
+            <p className="text-muted-foreground">{copy.advice[advice].next}</p>
+          </Disclosure>
+          {callId && <Button size="xs" variant="outline" onClick={() => showCall(callId)}><ArrowLeftRight aria-hidden="true" />{messages.scenarioTest.sipTrace}</Button>}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function RunLogDetail({ run, initialSipCallId }: { run: RunDetail; initialSipCallId?: string }) {
+  const { messages } = useI18n();
   const copy = messages.runLogs;
-  const [tab, setTab] = useState<'calls' | 'logs' | 'sip' | 'metrics'>(initialSipCallId ? 'sip' : 'calls');
-  const [level, setLevel] = useState('');
-  const [source, setSource] = useState('');
-  const [instance, setInstance] = useState('');
-  const [callId, setCallId] = useState('');
-  const [text, setText] = useState('');
+  const [tab, setTab] = useState<InspectorTab>(initialSipCallId ? 'sip' : 'calls');
+  const [callsVisited, setCallsVisited] = useState(!initialSipCallId);
+  const [filters, setFilters] = useState(emptyFilters);
+  const { level, source, instance, callId, text } = filters;
   const [sipCallId, setSipCallId] = useState(initialSipCallId ?? '');
-  const filter: EventFilter = tab === 'sip' ? { ...(sipCallId ? { sipCallId } : {}) } : {
-    ...(level ? { levels: [level] } : {}), ...(source ? { sources: [source] } : {}),
+  const [view, setView] = useState<CallView>();
+  const [listen, setListen] = useState<{ id: string; seconds: number }>();
+  const [removed, setRemoved] = useState<string[]>([]);
+  const recordings = useMemo(() => removed.length ? run.recordings?.filter(item => !removed.includes(item.id)) : run.recordings, [run.recordings, removed]);
+  const [recordingId, setRecordingId] = useState('');
+  async function deleteRecording(id: string) {
+    if (!await showConfirmModal(copy.deleteRecordingConfirm)) return;
+    try {
+      await logApi.deleteRecording(run.id, id);
+      setRemoved(current => [...current, id]);
+    } catch (cause) {
+      toast.error(String(cause));
+    }
+  }
+  function selectRecording(id: string) {
+    setListen(undefined);
+    setRecordingId(id);
+  }
+  const archive = recordings?.length ? { archiveRunId: run.id, recordings, recordingId, onSelect: selectRecording, onDelete: deleteRecording } : undefined;
+  const filter: EventFilter = tab === 'sip' ? { sipOnly: true, includeAudio: true, ...(sipCallId ? { sipCallId } : {}) } : {
+    ...(level ? { levels: level === 'issues' ? ['error', 'warning', 'warn'] : level === 'warning' ? ['warning', 'warn'] : [level] } : {}),
+    ...(source ? { sources: [source] } : {}),
     ...(instance ? { instanceIds: [instance] } : {}), ...(callId ? { sipCallId: callId } : {}), ...(text ? { text } : {}),
   };
-  const data = useRunEvents(run, filter, tab === 'logs' || tab === 'sip');
-  const trace = useMemo(() => data.events.filter((event) => event.sipMessage).map(toActionLog), [data.events]);
+  function showCall(id: string, target?: CallView) {
+    setView(target);
+    setSipCallId(id);
+    selectTab('sip');
+    document.getElementById('run-log-tab-sip')?.focus();
+  }
+  function selectTab(value: InspectorTab) {
+    if (value === 'calls') setCallsVisited(true);
+    if (value !== 'calls') setListen(undefined);
+    if (value !== 'sip') setView(undefined);
+    setTab(value);
+  }
+  function filterSip(id: string) {
+    setView(undefined);
+    setSipCallId(id);
+  }
 
-  return <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-    <div role="tablist" aria-label={copy.title} className="flex shrink-0 gap-1 border-b border-border px-3 py-2">
-      {(['calls', 'logs', 'sip', 'metrics'] as const).map((value) => <button key={value} id={`run-log-tab-${value}`} role="tab" aria-selected={tab === value} aria-controls="run-log-content" tabIndex={tab === value ? 0 : -1} className={cn('rounded-md px-3 py-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', tab === value ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted')} onClick={() => setTab(value)} onKeyDown={(event) => {
-        if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
-          event.preventDefault();
-          const tabs = ['calls', 'logs', 'sip', 'metrics'] as const;
-          const next = tabs[event.key === 'Home' ? 0 : event.key === 'End' ? 3 : (tabs.indexOf(value) + (event.key === 'ArrowRight' ? 1 : 3)) % 4];
-          setTab(next);
-          document.getElementById(`run-log-tab-${next}`)?.focus();
-        }
-      }}>{copy[value]}</button>)}
+  return <Tabs value={tab} onValueChange={value => {
+    const item = inspectorTabs.find(entry => entry.key === value);
+    if (item) selectTab(item.key);
+  }} className="min-w-0 flex-1 bg-card">
+    {run.failure && (tab === 'logs' || tab === 'calls') && <FailureSummary verdict={run.failure} showCall={showCall} />}
+    <div className="operator-bar flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1">
+      <TabsList activateOnFocus aria-label={copy.title} className="grid min-w-0 flex-1 basis-64 grid-cols-4 gap-0.5 rounded-none bg-transparent p-0">
+        {inspectorTabs.map(({ key, icon: Icon }) => (
+          <TabsTrigger key={key} value={key}
+            className="h-8 gap-1.5 rounded-md px-1 text-xs hover:bg-muted/50 focus-visible:-outline-offset-2 aria-selected:bg-accent aria-selected:font-semibold aria-selected:shadow-none">
+            <Icon aria-hidden="true" className="size-3.5 shrink-0 @max-[23rem]/logs:hidden" />{copy[key]}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {run.outcome !== 'running' && <IncidentExport runId={run.id} recordings={recordings} />}
     </div>
-    <div id="run-log-content" role="tabpanel" aria-labelledby={`run-log-tab-${tab}`} className="flex min-h-0 flex-1 flex-col">
-      {tab === 'metrics' ? <RunLogMetrics run={run} /> : tab === 'calls' ? <RunLogCalls run={run} onShowCall={(id) => { setSipCallId(id); setTab('sip'); }} /> : <>
-      {tab === 'logs' ? <div className="grid shrink-0 grid-cols-2 gap-2 border-b border-border p-3">
-        <select className={control} aria-label={copy.level} value={level} onChange={(event) => setLevel(event.target.value)}><option value="">{copy.level}: {copy.all}</option>{['debug', 'info', 'warning', 'error'].map((value) => <option key={value}>{value}</option>)}</select>
-        <select className={control} aria-label={copy.source} value={source} onChange={(event) => setSource(event.target.value)}><option value="">{copy.source}: {copy.all}</option>{['action', 'engine', 'backend', 'library', 'sip'].map((value) => <option key={value}>{value}</option>)}</select>
-        <input className={control} aria-label={copy.instance} placeholder={copy.instance} value={instance} onChange={(event) => setInstance(event.target.value)} />
-        <input className={control} aria-label={copy.callId} placeholder={copy.callId} value={callId} onChange={(event) => setCallId(event.target.value)} />
-        <input className={cn(control, 'col-span-2')} type="search" aria-label={copy.search} placeholder={copy.search} value={text} onChange={(event) => setText(event.target.value)} />
-      </div> : <div className="shrink-0 border-b border-border p-3"><input className={cn(control, 'w-full')} aria-label={copy.sipCallId} placeholder={copy.sipCallId} value={sipCallId} onChange={(event) => setSipCallId(event.target.value)} /></div>}
-      {data.error && <div role="alert" className="p-3 text-xs text-destructive">{errorText(data.error, copy.storageUnavailable)}<Button size="sm" variant="ghost" onClick={data.retry}>{copy.retry}</Button></div>}
-      {data.loading && <p role="status" className="p-3 text-xs text-muted-foreground">{copy.loading}</p>}
-      {tab === 'logs' ? <div className="min-h-0 flex-1 overflow-auto">
-        {!data.loading && !data.error && !data.events.length && <p className="p-6 text-center text-xs text-muted-foreground">{copy.emptyEvents}</p>}
-        {!!data.events.length && <table className="w-full border-collapse text-left text-[11px]">
-          <thead className="sticky top-0 z-10 bg-muted text-muted-foreground"><tr>{[copy.time, copy.level, copy.source, copy.instance, copy.callId, copy.message].map((heading) => <th key={heading} className="whitespace-nowrap px-2 py-2 font-medium">{heading}</th>)}</tr></thead>
-          <tbody>{data.events.map((event) => {
-            const sipId = String(event.sipMessage?.callId || event.callId || '');
-            return <tr key={event.sequence} className="border-b border-border/60 align-top hover:bg-muted/30">
-              <td className="whitespace-nowrap px-2 py-2 font-mono text-muted-foreground">{new Date(event.timestamp).toLocaleTimeString(locale, { hour12: false })}.{String(event.timestamp % 1000).padStart(3, '0')}</td>
-              <td className={cn('px-2 py-2', event.level === 'error' ? 'text-destructive' : 'text-muted-foreground')}>{event.level}</td><td className="px-2 py-2">{event.source}</td>
-              <td className="px-2 py-2" title={event.instanceId}>{event.instanceLabel || event.instanceId || '—'}</td>
-              <td className="px-2 py-2">{sipId ? <button className="max-w-28 truncate text-primary underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring" title={sipId} onClick={() => { setSipCallId(sipId); setTab('sip'); }}>{sipId}</button> : '—'}</td>
-              <td className="min-w-48 whitespace-pre-wrap break-words px-2 py-2 font-mono">{event.message}</td>
-            </tr>;
-          })}</tbody>
-        </table>}
-      </div> : <SipTimeline key={`${run.id}:${sipCallId}:${data.events[0]?.sequence ?? 0}`} callMessages={[]} sipMessages={trace} query={sipCallId} compact emptyMessage={copy.emptySip} noMatchingCalls={copy.emptySip} renderRawMessage={(row) => row ? <StoredRawMessage key={row.id} runId={run.id} row={row} events={data.events} /> : null} />}
-      {(data.hasPrevious || !!data.next) && <div className="flex shrink-0 justify-between gap-2 border-t border-border p-2">
-        <Button size="sm" variant="outline" disabled={!data.hasPrevious || data.loading} onClick={data.loadPrevious}>{copy.previous}</Button>
-        <Button size="sm" variant="outline" disabled={!data.next || data.loading} onClick={data.loadMore}>{copy.moreEvents}</Button>
+    <TabsContent value="calls" keepMounted={callsVisited} className="flex flex-1 flex-col hidden:hidden" onKeyDown={focusSipSearch}>
+        <RunLogCalls run={run} onShowCall={showCall} archive={archive} onListen={id => {
+          setRecordingId(id);
+          setListen({ id, seconds: 0 });
+        }} />
+      {tab === 'calls' && archive && <RecordingShelf {...archive} cue={listen} onShowCall={showCall} />}
+    </TabsContent>
+    <TabsContent value="metrics" className="flex flex-1 flex-col"><RunLogMetrics run={run} /></TabsContent>
+    <TabsContent value="logs" className="flex flex-1 flex-col" onKeyDown={focusSipSearch}>
+      <LogFilterBar filters={filters} update={setFilters} />
+      <RunEventPage run={run} filter={filter} view={view} archive={archive} showCall={showCall} />
+    </TabsContent>
+    <TabsContent value="sip" className="flex flex-1 flex-col" onKeyDown={focusSipSearch}>
+          <div className="flex shrink-0 items-center gap-1.5 border-b border-border bg-muted/40 px-3 py-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute top-2 left-2.5 size-4 text-muted-foreground" aria-hidden="true" />
+              <Input type="search" spellCheck={false} autoComplete="off" className={cn(control, 'pl-8 font-mono [&::-webkit-search-cancel-button]:hidden')} aria-label={copy.sipCallId} placeholder={copy.sipCallId} value={sipCallId} onChange={event => filterSip(event.target.value)} />
+            </div>
+            {sipCallId && <Button size="icon-sm" variant="ghost" aria-label={copy.resetFilters} title={copy.resetFilters} onClick={() => filterSip('')}><X /></Button>}
+          </div>
+      <RunEventPage run={run} filter={filter} view={view} archive={archive} showCall={showCall} />
+    </TabsContent>
+  </Tabs>;
+}
+
+function RunEventPage({ run, filter, view, archive, showCall }: {
+  run: Run;
+  filter: EventFilter;
+  view?: CallView;
+  archive?: RecordingArchive;
+  showCall: (id: string) => void;
+}) {
+  const { messages: { runLogs: copy } } = useI18n();
+  const data = useRunEvents(run, filter);
+  const trace = useMemo(() => filter.sipOnly ? storedTrace(data.events) : undefined, [filter.sipOnly, data.events]);
+  const loadRawMessage = useStoredRawMessage(run.id);
+  return <>
+    {data.error && <div role="alert" className="p-3 text-xs wrap-anywhere text-destructive">{redactSip(errorText(data.error, copy.storageUnavailable))}<Button size="sm" variant="ghost" onClick={data.retry}>{copy.retry}</Button></div>}
+    {data.loading && <p role="status" className="p-3 text-xs text-muted-foreground">{copy.loading}</p>}
+    {!data.loading && trace && (!data.error || data.events.length > 0) ? <SipTimeline key={`${filter.sipCallId}:${data.events[0]?.sequence ?? 0}`} callMessages={[]} {...trace} query={filter.sipCallId} compact
+      logRunId={run.id} running={run.outcome === 'running'} initialQuality={view === 'rtp'} initialResponseCode={typeof view === 'object' ? view.responseCode : undefined}
+      archive={archive} emptyMessage={copy.emptySip} noMatchingCalls={copy.emptySip} loadRawMessage={loadRawMessage} />
+      : !filter.sipOnly && <div className="min-h-0 flex-1 overflow-auto">
+        {!data.loading && !data.error && !data.events.length && <p role="status" className="p-6 text-center text-xs text-muted-foreground">{copy.emptyEvents}</p>}
+        {!!data.events.length && <SavedEvents events={data.events} showCall={showCall} />}
       </div>}
-      </>}
-    </div>
-  </div>;
+    {(data.hasPrevious || !!data.next) && <div className="flex shrink-0 justify-between gap-2 border-t border-border p-2">
+      <Button size="sm" variant="outline" disabled={!data.hasPrevious || data.loading} onClick={data.loadPrevious}>{copy.previous}</Button>
+      <Button size="sm" variant="outline" disabled={!data.next || data.loading} onClick={data.loadMore}>{copy.moreEvents}</Button>
+    </div>}
+  </>;
 }

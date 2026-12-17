@@ -4,11 +4,12 @@ interface CurrentFlowScenario {
   scenarioId: string | null;
   scenarioName: string | null;
   testRunId?: number;
+  testWorkspace?: string;
   isFlowRoot: boolean;
   isFlowScenarioRoute: boolean;
 }
 
-const STATIC_FLOW_ROUTES = new Set(['notices']);
+const STATIC_FLOW_ROUTES = new Set(['notices', 'dashboard', 'monitor', 'phone', 'sdp', 'pcap', 'soak']);
 
 export function useCurrentFlowScenario(): CurrentFlowScenario {
   const location = useLocation();
@@ -28,9 +29,11 @@ export function useCurrentFlowScenario(): CurrentFlowScenario {
 
   const searchParams = new URLSearchParams(searchStr);
   const testRunId = Number(searchParams.get('testRun'));
+  const testWorkspace = searchParams.get('testWorkspace');
 
   return {
     scenarioId,
+    ...(testWorkspace && /^(true|[1-9]\d*)$/.test(testWorkspace) ? { testWorkspace } : {}),
     scenarioName: searchParams.get('name'),
     ...(Number.isSafeInteger(testRunId) && testRunId > 0 && testRunId < Number.MAX_SAFE_INTEGER ? { testRunId } : {}),
     isFlowRoot: pathname === '/flow' || pathname === '/flow/',

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useScenarioStore } from '@/features/scenario/store/scenario-store';
 import type { PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
 import { useFlowEditorController } from './use-flow-editor-controller';
+import { buildBranchEdge } from '../lib/flow-connection';
 
 const routeState = vi.hoisted(() => ({
   scenarioId: 'scenario-1' as string | null,
@@ -76,6 +77,61 @@ describe('useFlowEditorController dirty tracking', () => {
     }));
   });
 
+  it('keeps a reattached UAC dial step free of execution settings through save and reopen', async () => {
+    settingsState.pbxInstances = [{ id: 'pbx', host: 'switch.test', port: '5060', transport: 'UDP', name: 'PBX', registerInterval: '300' }];
+    const { result } = renderHook(() => useFlowEditorController());
+    await waitFor(() => expect(result.current.loadedScenarioId).toBe('scenario-1'));
+    const root = { poolRole: 'uac', template: true, label: 'Agents', color: '#123456', codecs: ['PCMA'], editorNote: 'Queue' };
+    const dial = { command: 'MakeCall', label: 'Dial', timeout: 4500, sipHeaders: [{ name: 'X-Group', value: 'A' }] };
+    act(() => result.current.actions.loadFromJSON(JSON.stringify({
+      nodes: [
+        { id: 'pool', type: 'phonePool', data: { ...root, localPort: '5080', registerAuth: true, authPassword: 'old' } },
+        { id: 'skip', type: 'event', data: { event: 'Timeout', disabled: true, timeout: 1000 } },
+        { id: 'dial', type: 'command', data: { ...dial, number: '8000', targetUri: 'sip:8000@old.test' } },
+        { id: 'end', type: 'command', data: { command: 'Cancel' } },
+      ],
+      edges: [{ source: 'skip', target: 'dial' }, { source: 'dial', target: 'end' }],
+    })));
+    expect(result.current.nodes[0].data).toEqual(root);
+    expect(result.current.nodes[2].data.number).toBe('8000');
+    act(() => result.current.actions.onConnect({ source: 'pool', target: 'skip', sourceHandle: null, targetHandle: null }));
+    expect(result.current.nodes[2].data).toEqual(dial);
+    act(() => result.current.actions.updateNodeData('dial', { timeout: 6000, number: '8100' }));
+    const connection = result.current.edges.find(edge => edge.source === 'pool')!;
+    act(() => result.current.actions.removeEdge(connection.id));
+    expect(result.current.nodes[2].data).toEqual({ ...dial, timeout: 6000 });
+    act(() => result.current.actions.undo());
+    await act(() => result.current.actions.saveNow({ force: true }));
+    const saved = bindingMocks.saveScenario.mock.calls.at(-1)?.[1];
+    expect(JSON.parse(saved).nodes[0].data).toEqual(root);
+    expect(JSON.parse(saved).nodes[2].data).toEqual({ ...dial, timeout: 6000 });
+    act(() => result.current.actions.loadFromJSON(saved));
+    expect(result.current.nodes[2].data).toEqual({ ...dial, timeout: 6000 });
+  });
+
+  it('keeps handset edits, the fixed listener and the linked dial target together across saves', async () => {
+    settingsState.pbxInstances = [{ id: 'pbx', host: 'external.test', port: '5060', transport: 'UDP', name: 'PBX', registerInterval: '300' }];
+    const { result } = renderHook(() => useFlowEditorController());
+    await waitFor(() => expect(result.current.loadedScenarioId).toBe('scenario-1'));
+    const phone = {
+      register: false, dn: '100', wsPeerDn: '200', wsWebRTC: true, pbxTransport: 'WS', wsPath: '/sip',
+      useCustomLocalEndpoint: true, localIp: '127.0.0.1', localPort: '8080',
+    };
+    act(() => result.current.actions.loadFromJSON(JSON.stringify({
+      nodes: [{ id: 'p', type: 'phone', data: phone }, { id: 'd', type: 'command', data: { command: 'MakeCall', number: '200' } }],
+      edges: [{ id: 'pd', source: 'p', target: 'd' }],
+    })));
+    act(() => result.current.actions.updateNodeData('p', { wsPeerDn: '', localPort: '' }));
+    act(() => result.current.actions.loadFromJSON(result.current.actions.toFlowJSON()));
+    expect(result.current.nodes[0].data).toEqual({ ...phone, wsPeerDn: '', localPort: '' });
+    act(() => result.current.actions.updateNodeData('p', { wsPeerDn: '301', localPort: '8081' }));
+    await act(() => result.current.actions.saveNow({ force: true }));
+    const saved = bindingMocks.saveScenario.mock.calls.at(-1)?.[1];
+    act(() => result.current.actions.loadFromJSON(saved));
+    expect(result.current.nodes[0].data).toEqual({ ...phone, wsPeerDn: '301', localPort: '8081' });
+    expect(result.current.nodes[1].data.number).toBe('301');
+  });
+
   it('keeps a loaded scenario saved when React Flow reports measured node dimensions', async () => {
     const { result } = renderHook(() => useFlowEditorController());
 
@@ -95,6 +151,42 @@ describe('useFlowEditorController dirty tracking', () => {
 
     expect(useScenarioStore.getState().dirtyByScenarioId['scenario-1']).toBe(false);
     expect(useScenarioStore.getState().saveStatusByScenarioId['scenario-1']).toBe('saved');
+  });
+
+  it('undoes a linked insertion in one step even after measuring the new card', async () => {
+    const { result } = renderHook(() => useFlowEditorController());
+    await waitFor(() => expect(result.current.nodes[0]?.id).toBe('node-1'));
+    const before = result.current.actions.toFlowJSON();
+    const next = {
+      id: 'end', type: 'command', selected: true, position: { x: 300, y: 0 },
+      data: { label: 'Release', command: 'Release' },
+    };
+    const branch = buildBranchEdge({ source: 'node-1', target: 'end' });
+    act(() => result.current.actions.addElements([next], [branch]));
+    act(() => result.current.actions.onNodesChange([
+      { type: 'dimensions', id: 'end', dimensions: { width: 240, height: 50 } },
+      { type: 'position', id: 'end', position: { x: 360, y: 30 } },
+    ]));
+    expect(result.current.selectedNodeId).toBe('end');
+    expect(result.current.edges).toEqual([branch]);
+    act(() => result.current.actions.undo());
+    expect(result.current.actions.toFlowJSON()).toBe(before);
+    expect(result.current.canUndo).toBe(false);
+
+    act(() => result.current.actions.addNode(next));
+    act(() => result.current.actions.onConnect({ source: 'node-1', target: 'end', sourceHandle: 'source', targetHandle: 'target' }));
+    expect(result.current.edges).toEqual([branch]);
+  });
+
+  it('restores a lane move and its links as a single undo step',async()=>{
+    const {result}=renderHook(()=>useFlowEditorController());
+    await waitFor(()=>expect(result.current.nodes[0]?.id).toBe('node-1'));
+    const before=result.current.actions.toFlowJSON();
+    const moved=result.current.nodes.map(node=>({...node,position:{x:420,y:190}}));
+    act(()=>result.current.actions.commitGraph(moved,result.current.edges));
+    expect(result.current.nodes[0].position.x).toBe(420);
+    act(()=>result.current.actions.undo());
+    expect(result.current.actions.toFlowJSON()).toBe(before);
   });
 
   it('marks the scenario modified for persistent node changes', async () => {

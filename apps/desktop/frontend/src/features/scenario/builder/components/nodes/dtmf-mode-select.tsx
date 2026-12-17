@@ -1,27 +1,25 @@
+import { SelectField, SelectOption } from '@/components/ui/select';
+import { useI18n } from '@/lib/i18n/provider';
 import type { DtmfMode } from '../../types/scenario';
-
-const modes = {
-  rtp: 'RTP telephone-event',
-  inband: 'In-band audio (G.711)',
-  'sip-info': 'SIP INFO',
-} satisfies Record<DtmfMode, string>;
+import { nodeSelectClass } from './node-fields';
 
 export function DtmfModeSelect({ label, value = 'rtp', onChange }: {
   label: string;
   value?: DtmfMode;
   onChange: (value: DtmfMode) => void;
 }) {
+  const { messages: { scenarioTree: { createModal } } } = useI18n();
   return (
-    <label className="grid gap-2">
-      <span className="text-[11px] font-medium uppercase text-muted-foreground">Transport</span>
-      <select
+    <label className="grid grid-cols-1 gap-1.5">
+      <span className="text-sm font-medium">{createModal.fields.transport}</span>
+      <SelectField
+        className={nodeSelectClass}
         aria-label={label}
         value={value}
-        onChange={(event) => onChange(event.target.value as DtmfMode)}
-        className="nodrag nopan h-9 w-full rounded-md border border-border bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring dark:bg-[#2a2a2d]"
+        onValueChange={(mode) => onChange(mode as DtmfMode)}
       >
-        {Object.entries(modes).map(([mode, title]) => <option key={mode} value={mode}>{title}</option>)}
-      </select>
+        {Object.entries(createModal.dtmfModes).map(([mode, title]) => <SelectOption key={mode} value={mode}>{title}</SelectOption>)}
+      </SelectField>
     </label>
   );
 }

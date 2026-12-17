@@ -1,15 +1,42 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, AudioLines, ChevronRight, CircleAlert, FileText, MessagesSquare, Play, Search, X } from 'lucide-react';
+import type { RecordingArchive } from '@/features/execution/components/recording-shelf';
+import { formatMessage } from '@/lib/i18n/messages';
+import { redactSip } from '@/features/execution/lib/redact-sip';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { SelectField, SelectOption } from '@/components/ui/select';
 import { useI18n } from '@/lib/i18n/provider';
 import { cn } from '@/lib/utils';
 import { logApi, type Call, type Run } from '../api';
 
-const control = 'h-8 min-w-0 rounded-md border border-input bg-background px-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+const control = 'h-8 bg-card px-2 text-xs text-foreground shadow-none md:text-xs';
 const results = ['failed', 'passed', 'incomplete'] as const;
 
-export function RunLogCalls({ run, onShowCall }: { run: Run; onShowCall: (id: string) => void }) {
-  const { messages } = useI18n();
-  const copy = messages.runLogs;
+export type CallView = 'rtp' | { responseCode: number };
+
+interface CallListProps {
+  run: Run;
+  onShowCall: (id: string, view?: CallView) => void;
+  archive?: RecordingArchive;
+  onListen: (id: string) => void;
+}
+
+export function RunLogCalls({ run, onShowCall, archive, onListen }: CallListProps) {
+  const { locale, messages } = useI18n();
+  const { runLogs: copy, consoleInspector: inspector } = messages;
+  const recordings = archive?.recordings;
+  const recordingId = archive?.recordingId;
+  const playable = useMemo(() => {
+    if (!recordings) return;
+    const byCall = new Map<string, string>();
+    for (const recording of recordings) {
+      if (recording.url && (recording.id === recordingId || !byCall.has(recording.sipCallId))) {
+        byCall.set(recording.sipCallId, recording.id);
+      }
+    }
+    return byCall;
+  }, [recordings, recordingId]);
   const [result, setResult] = useState('');
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
@@ -21,7 +48,7 @@ export function RunLogCalls({ run, onShowCall }: { run: Run; onShowCall: (id: st
   const generation = useRef(0);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setQuery(search), 250);
+    const timer = window.setTimeout(() => setQuery(search.trim()), 250);
     return () => window.clearTimeout(timer);
   }, [search]);
 
@@ -49,28 +76,76 @@ export function RunLogCalls({ run, onShowCall }: { run: Run; onShowCall: (id: st
   }, [load, run.outcome]);
 
   return <>
-    <div className="flex shrink-0 flex-wrap gap-2 border-b border-border p-3">
-      <select className={control} aria-label={copy.callResult} value={result} onChange={(event) => setResult(event.target.value)}>
-        <option value="">{copy.all}</option>{results.map((value) => <option key={value} value={value}>{copy[value]}</option>)}
-      </select>
-      <input type="search" className={cn(control, 'flex-1')} aria-label={copy.callSearch} placeholder={copy.callSearch} value={search} onChange={(event) => setSearch(event.target.value)} />
+    <div className="flex shrink-0 items-center gap-1.5 border-b border-border bg-muted/40 px-3 py-2">
+      <div className="relative min-w-0 flex-1">
+        <Search className="pointer-events-none absolute top-2 left-2.5 size-4 text-muted-foreground" aria-hidden="true" />
+        <Input type="search" className={cn(control, 'pl-8')} aria-label={copy.callSearch} placeholder={copy.callSearch} spellCheck={false} autoComplete="off" value={search} onChange={event => setSearch(event.target.value)} />
+      </div>
+      <SelectField className={cn(control, 'w-auto max-w-[40%]')} aria-label={copy.callResult} value={result} onValueChange={setResult}>
+        <SelectOption value="">{copy.callResult}: {copy.all}</SelectOption>
+        {results.map(value => <SelectOption key={value} value={value}>{copy[value]}</SelectOption>)}
+      </SelectField>
+      {(result || search) && <Button size="icon-sm" variant="ghost" aria-label={copy.resetFilters} title={copy.resetFilters} onClick={() => { setResult(''); setSearch(''); setQuery(''); }}><X /></Button>}
     </div>
-    {error && <div role="alert" className="p-3 text-xs text-destructive">{error.includes('run log storage unavailable') ? copy.storageUnavailable : error}<Button size="sm" variant="ghost" onClick={() => void load()}>{copy.retry}</Button></div>}
+    {error && <div role="alert" className="p-3 text-xs wrap-anywhere text-destructive">{error.includes('run log storage unavailable') ? copy.storageUnavailable : redactSip(error)}<Button size="sm" variant="ghost" onClick={() => void load(next)}>{copy.retry}</Button></div>}
     {loading && <p role="status" className="p-3 text-xs text-muted-foreground">{copy.loading}</p>}
     {pending && <p role="status" className="p-3 text-xs text-muted-foreground">{copy.callsPending}</p>}
     <div className="min-h-0 flex-1 overflow-auto">
-      {!loading && !pending && !error && !calls.length && <p className="p-6 text-center text-xs text-muted-foreground">{copy.emptyCalls}</p>}
-      {!!calls.length && <table className="w-full border-collapse text-left text-[11px]">
-        <thead className="sticky top-0 bg-muted text-muted-foreground"><tr>{[copy.callResult, copy.callId, copy.endpoints, copy.finalCode, copy.reason, copy.messageCount, copy.problemCount].map((heading) => <th key={heading} className="whitespace-nowrap px-2 py-2 font-medium">{heading}</th>)}</tr></thead>
-        <tbody>{calls.map((call) => <tr key={call.sipCallId} className="cursor-pointer border-b border-border/60 align-top hover:bg-muted/40" onClick={() => onShowCall(call.sipCallId)}>
-          <td className="px-2 py-2"><span className={cn('rounded px-1.5 py-0.5 font-medium', call.result === 'failed' ? 'bg-destructive/10 text-destructive' : call.result === 'passed' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'bg-amber-500/10 text-amber-700 dark:text-amber-300')}>{copy[call.result as typeof results[number]] ?? call.result}</span></td>
-          <td className="px-2 py-2"><button className="max-w-48 truncate font-mono text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring" title={call.sipCallId} onClick={(event) => { event.stopPropagation(); onShowCall(call.sipCallId); }}>{call.sipCallId}</button></td>
-          <td className="whitespace-nowrap px-2 py-2">{call.fromUser || '—'} → {call.toUser || '—'}</td>
-          <td className="px-2 py-2 tabular-nums">{call.finalCode || '—'}</td>
-          <td className="min-w-32 break-words px-2 py-2">{call.reason || '—'}</td>
-          <td className="px-2 py-2 tabular-nums">{call.messages}</td><td className="px-2 py-2 tabular-nums">{call.problems}</td>
-        </tr>)}</tbody>
-      </table>}
+      {!loading && !pending && !error && !calls.length && <p role="status" className="px-4 py-8 text-center text-xs text-muted-foreground">{copy.emptyCalls}</p>}
+      {!!calls.length && (
+        <ul className="divide-y divide-border/70">
+          {calls.map((call) => {
+            const failed = call.result === 'failed';
+            const label = copy[call.result as typeof results[number]] ?? call.result;
+            const infoId = `call-${encodeURIComponent(call.sipCallId)}`;
+            const track = playable?.get(call.sipCallId);
+            const callId = redactSip(call.sipCallId);
+            const code = call.finalCode;
+            return (
+              <li key={call.sipCallId} className={cn('min-w-0 border-l-2 border-transparent hover:bg-muted/50', failed && 'border-l-destructive bg-destructive/[0.025]')}>
+                <Button type="button" variant="ghost" size="custom" aria-label={callId} aria-describedby={infoId} title={formatMessage(inspector.timelineLink, { callId })} onClick={() => onShowCall(call.sipCallId)}
+                  className="group grid w-full min-w-0 cursor-pointer justify-stretch gap-1 rounded-none px-3 pt-2.5 pb-1 text-left font-normal whitespace-normal focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+                  <span id={infoId} className="flex min-w-0 flex-col gap-1.5">
+                    <span className="flex min-w-0 flex-wrap items-center gap-2">
+                      <span className={cn('rounded-md px-1.5 py-0.5 text-[11px] font-semibold',
+                        failed ? 'bg-[var(--flow-failure-bg)] text-destructive' : call.result === 'passed'
+                          ? 'bg-[var(--flow-success-bg)] text-[var(--flow-success-text)]' : 'bg-muted text-muted-foreground')}>{label}</span>
+                      <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px] font-semibold tabular-nums">
+                        <span className="truncate" title={call.fromUser}>{call.fromUser || '—'}</span>
+                        <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                        <span className="truncate" title={call.toUser}>{call.toUser || '—'}</span>
+                      </span>
+                      {call.finalCode ? <span className={cn('font-mono text-xs font-semibold', failed && 'text-destructive')}>SIP {call.finalCode}</span> : null}
+                      <ChevronRight aria-hidden="true" className="size-3.5 text-muted-foreground group-hover:text-primary" />
+                    </span>
+                    {call.reason && <span className={cn('text-xs leading-5 wrap-anywhere', failed && 'text-destructive')}>{redactSip(call.reason)}</span>}
+                  </span>
+                  <span className="truncate font-mono text-[11px] text-[var(--accent-text)] group-hover:underline" title={callId}>{callId}</span>
+                </Button>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 pb-2 text-[11px] text-muted-foreground tabular-nums">
+                  <span className="inline-flex items-center gap-1" title={copy.messageCount}><MessagesSquare aria-hidden="true" className="size-3" /><span className="sr-only">{copy.messageCount}</span>{call.messages}</span>
+                  {call.problems > 0 && <span className="inline-flex items-center gap-1 text-destructive"><CircleAlert aria-hidden="true" className="size-3" />{copy.problemsFound.replace('{count}', String(call.problems))}</span>}
+                  {call.lastAt >= call.firstAt && <span>{((call.lastAt - call.firstAt) / 1000).toFixed(2)} s</span>}
+                  <div className="ml-auto flex items-center gap-1">
+                    {failed && !!code && <Button type="button" variant="secondary" size="xs" className="text-[var(--accent-text)]" title={`${inspector.openRaw} · SIP ${code}`}
+                      aria-haspopup="dialog" aria-label={`${inspector.openRaw} · SIP ${code} · ${callId}`} onClick={() => onShowCall(call.sipCallId, { responseCode: code })}>
+                      <FileText aria-hidden="true" />{locale === 'ko' ? '원문' : 'Raw'}
+                    </Button>}
+                    {track && <Button type="button" variant="outline" size="xs" className="text-foreground" title={inspector.rtp.listen}
+                      aria-label={`${inspector.rtp.listen} · ${callId}`} onClick={() => onListen(track)}>
+                      <Play aria-hidden="true" />{locale === 'ko' ? '녹취' : 'Listen'}
+                    </Button>}
+                    <Button type="button" variant="outline" size="xs" className="text-foreground" aria-label={formatMessage(inspector.rtp.open, { id: callId })} title={inspector.rtp.title}
+                      onClick={() => onShowCall(call.sipCallId, 'rtp')}>
+                      <AudioLines aria-hidden="true" />RTP
+                    </Button>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
     {!!next && <div className="shrink-0 border-t border-border p-2"><Button size="sm" variant="outline" className="w-full" disabled={loading} onClick={() => void load(next)}>{copy.moreCalls}</Button></div>}
   </>;

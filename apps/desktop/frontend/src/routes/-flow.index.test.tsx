@@ -11,7 +11,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../../bindings/teleflow/apps/desktop/app', () => ({ ListRecentTestRuns: mocks.listRecentRuns }))
 vi.mock('@/features/scenario/components/scenario-tree', () => ({ ScenarioTree: () => <div>Scenario Tree</div> }))
-vi.mock('@tanstack/react-router', () => ({
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...await original<typeof import('@tanstack/react-router')>(),
   createFileRoute: () => (config: unknown) => config,
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
 }))
@@ -36,8 +37,7 @@ describe('Test dashboard', () => {
       { id: 2, scenarioId: 'ivr', scenarioName: 'IVR timeout', finishedAt, execution: 'completed', passed: false, asr: 0, p95: null, mos: null },
       { id: 1, scenarioId: 'pbx', scenarioName: 'PBX check', finishedAt, execution: 'completed', passed: true, asr: 100, p95: 14, mos: null },
     ])
-    render(<FlowEmptyShell />)
-
+    render(<FlowEmptyShell view="results" />)
     const table = await screen.findByRole('table', { name: 'Recent SIP tests' })
     const missed = within(table).getByRole('row', { name: /IVR timeout/ })
     expect(within(missed).getByText('0%')).toBeVisible()
@@ -50,9 +50,8 @@ describe('Test dashboard', () => {
 
   it('offers a configured next step in Korean when no run has been saved', async () => {
     mocks.locale = 'ko'
-    render(<FlowEmptyShell />)
-
-    expect(screen.getByRole('heading', { name: '테스트 대시보드' })).toBeVisible()
+    render(<FlowEmptyShell view="results" />)
+    expect(screen.getByRole('heading', { name: '최근 SIP 테스트' })).toBeVisible()
     expect(await screen.findByText('아직 저장된 테스트가 없습니다.')).toBeVisible()
     expect(screen.getByRole('link', { name: 'PBX 설정' })).toHaveAttribute('href', '/settings/sip')
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
@@ -60,8 +59,7 @@ describe('Test dashboard', () => {
 
   it('distinguishes a load failure from an empty history and can retry', async () => {
     mocks.listRecentRuns.mockRejectedValueOnce(new Error('db unavailable'))
-    render(<FlowEmptyShell />)
-
+    render(<FlowEmptyShell view="results" />)
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load recent tests.')
     expect(screen.queryByText('No saved tests yet.')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))

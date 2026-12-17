@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Events } from '@wailsio/runtime';
-import { logApi, type EventFilter, type LogEvent, type Run, type RunFilter } from '../api';
+import { logApi, type EventFilter, type LogEvent, type Run, type RunDetail, type RunFilter } from '../api';
 import { useRunLogStore } from '../store/run-log-store';
 
 export function useRunLogs(filter: RunFilter) {
   const [runs, setRuns] = useState<Run[]>([]);
-  const [selected, setSelected] = useState<Run | null>(null);
+  const [selected, setSelected] = useState<RunDetail | null>(null);
   const [next, setNext] = useState(0);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);

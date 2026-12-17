@@ -1,0 +1,26 @@
+{
+  "nodes": [
+    {
+      "id": "phone",
+      "type": "phone",
+      "position": { "x": 80, "y": 120 },
+      "data": {
+        "label": "4300",
+        "dn": "4300",
+        "register": true,
+        "color": "#3b82f6",
+        "pbxHost": "pbx.example.test",
+        "pbxPort": "5060",
+        "pbxTransport": "UDP",
+        "natSipIp": "192.0.2.10"
+      }
+    },
+    {
+      "id": "update-wan",
+      "type": "command",
+      "position": { "x": 410, "y": 120 },
+      "data": { "label": "Update WAN IP", "command": "UpdateWANIP", "wanIp": "192.0.2.20" }
+    }
+  ],
+  "edges": [{ "id": "phone-to-update", "source": "phone", "target": "update-wan" }]
+}

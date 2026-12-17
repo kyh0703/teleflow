@@ -4,6 +4,27 @@ import { I18nProvider } from '@/lib/i18n/provider';
 import { CallCheck } from '../../../../bindings/teleflow/internal/app/execution/sipcheck/models';
 import { CallCheckResults, ScenarioTestRuleHint } from './scenario-test-rules';
 
+it('shows received audio quality by call and opens the silent call in the SIP ladder', () => {
+  const check = CallCheck.createFrom({
+    rule: 'CALL TX INVITE -> RX INVITE=200 -> TX ACK -> RX AUDIO',
+    passed: false, calls: 2, passedCalls: 1, failures: [],
+    audio: [
+      { callId: 'clear-call', instance: 'Caller A', audio: { status: 'audible', windows: 1, audioPackets: 7, nonSilentPackets: 5 } },
+      { callId: 'silent-call', instance: 'Caller B', audio: { status: 'silent', windows: 1, audioPackets: 8, nonSilentPackets: 0 } },
+    ],
+  });
+  const opened: string[] = [];
+  render(<I18nProvider><CallCheckResults checks={[check]} stopped={false} ladder={{
+    callIds: new Set(['silent-call']), onShowCall: (id) => opened.push(id),
+  }} /></I18nProvider>);
+  const list = within(screen.getByRole('list', { name: 'Receive audio samples' }));
+  expect(list.getByText(/Audible.*5 non-silent \/ 7 audio packets/).closest('li')).toHaveTextContent('clear-call');
+  const silent = list.getByText(/Silent.*0 non-silent \/ 8 audio packets/).closest('li')!;
+  expect(silent).toHaveTextContent('Caller B');
+  fireEvent.click(within(silent).getByRole('button', { name: 'silent-call' }));
+  expect(opened).toEqual(['silent-call']);
+});
+
 it('opens the rendered inbound leg in the ladder while retaining the unrecorded outbound ID', () => {
   const check = CallCheck.createFrom({
     rule: 'LINK "Caller A" -> "Receiver B" BY TOKEN TO 4002 <= 1500ms',

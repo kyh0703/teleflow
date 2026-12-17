@@ -8,7 +8,16 @@ const mocks = vi.hoisted(() => ({
   isConsoleOpen: false,
   consolePanelSize: 33,
   setConsolePanelSize: vi.fn(),
-  setBottomTab: vi.fn(),
+  setConsoleOpen: vi.fn(),
+}))
+
+vi.mock('@tanstack/react-router', () => ({
+  useLocation: () => ({ pathname: '/flow' }),
+  useNavigate: () => vi.fn(),
+}))
+
+vi.mock('@/features/scenario/hooks/use-current-flow-scenario', () => ({
+  useCurrentFlowScenario: () => ({ scenarioId: 'test', scenarioName: null, isFlowScenarioRoute: true }),
 }))
 
 vi.mock('@/features/scenario/builder/store/flow-editor-context', () => ({
@@ -17,6 +26,7 @@ vi.mock('@/features/scenario/builder/store/flow-editor-context', () => ({
 
 vi.mock('@/features/scenario/store/scenario-store', () => ({
   useScenarioIsDirty: () => mocks.isDirty,
+  useScenarioSaveStatus: () => mocks.isDirty ? 'modified' : 'saved',
 }))
 
 vi.mock('@/components/ui/resizable', () => ({
@@ -28,10 +38,10 @@ vi.mock('@/components/ui/resizable', () => ({
 vi.mock('./store/workspace-panel-store', () => ({
   useWorkspaceConsoleOpen: () => mocks.isConsoleOpen,
   useWorkspaceConsolePanelSize: () => mocks.consolePanelSize,
-  useWorkspaceConsoleTab: () => 'log',
+  useWorkspaceSipFlow: () => null,
   useWorkspacePanelActions: () => ({
     setConsolePanelSize: mocks.setConsolePanelSize,
-    setBottomTab: mocks.setBottomTab,
+    setConsoleOpen: mocks.setConsoleOpen,
   }),
 }))
 
@@ -69,7 +79,6 @@ describe('FlowLayout beforeunload guard', () => {
     mocks.isConsoleOpen = false
     mocks.consolePanelSize = 33
     mocks.setConsolePanelSize.mockReset()
-    mocks.setBottomTab.mockReset()
   })
 
   it('prevents browser unload when there are unsaved changes', () => {
@@ -95,8 +104,8 @@ describe('FlowLayout beforeunload guard', () => {
 
     expect(getByText('Content')).toBeTruthy()
     expect(getByText('Execution Log')).toBeTruthy()
-    expect(getByText('Log')).toBeTruthy()
-    expect(getByText('Timeline')).toBeTruthy()
+    expect(getByText('Execution logs')).toBeTruthy()
+    expect(getByText('SIP ladder')).toBeTruthy()
   })
 
   it('keeps workspace input when opening and closing the execution console', () => {

@@ -1,29 +1,26 @@
 import { Link, createFileRoute } from '@tanstack/react-router';
-import { Activity, ArrowUpRight, Bell, CircleCheck, CirclePause, CircleX, RefreshCw, Settings2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { RefreshCw, Settings2 } from 'lucide-react';
+import { RecentTests, verdictOf, verdictTiles } from '@/features/dashboard/recent-tests';
+import { useEffect, useMemo, useState } from 'react';
+import { formatMessage } from '@/lib/i18n/messages';
 import { Button } from '@/components/ui/button';
 import { ScenarioTree } from '@/features/scenario/components/scenario-tree';
+import { RunLogSidebar } from '@/features/logs/components/run-log-sidebar';
 import { useI18n } from '@/lib/i18n/provider';
 import { cn } from '@/lib/utils';
-import { FLOW_WORKSPACE_SIDEBAR_WIDTH } from '@/layouts/flow-workspace-layout';
 import { useWorkspacePanelActions } from '@/layouts/store/workspace-panel-store';
 import { ListRecentTestRuns } from '../../bindings/teleflow/apps/desktop/app';
 import type { RecentRun } from '../../bindings/teleflow/internal/app/execution/testhistory/models';
 
-const verdictTiles = [
-  { key: 'passed', icon: CircleCheck, tone: 'text-emerald-700 dark:text-emerald-300', surface: 'bg-emerald-600/10 dark:bg-emerald-400/10' },
-  { key: 'failed', icon: CircleX, tone: 'text-destructive', surface: 'bg-destructive/10' },
-  { key: 'stopped', icon: CirclePause, tone: 'text-muted-foreground', surface: 'bg-muted' },
-] as const;
+const tabStyle = 'h-8 gap-2 text-[13px]';
 
 type Verdict = (typeof verdictTiles)[number]['key'];
 type DashboardData = { status: 'loading' | 'error' } | { status: 'ready'; runs: RecentRun[] };
 
-function verdictOf(run: RecentRun): Verdict {
-  return run.execution === 'stopped' ? 'stopped' : run.passed ? 'passed' : 'failed';
-}
+type LibraryView = 'scenarios' | 'results' | 'logs';
 
-export function FlowEmptyShell() {
+export function FlowEmptyShell({ view = 'scenarios', onView }: { view?: LibraryView; onView?: (view: LibraryView) => void } = {}) {
   const { resetForFlowRoot } = useWorkspacePanelActions();
   const { locale, messages } = useI18n();
   const copy = messages.flowHome;
@@ -48,59 +45,92 @@ export function FlowEmptyShell() {
   }, [reload]);
 
   const runs = data.status === 'ready' ? data.runs : undefined;
-  const counts = { passed: 0, failed: 0, stopped: 0 };
-  for (const run of runs ?? []) counts[verdictOf(run)]++;
+  const { counts, latest } = useMemo(() => {
+    const counts = { passed: 0, failed: 0, stopped: 0 };
+    const latest = new Map<string, RecentRun>();
+    for (const run of runs ?? []) {
+      counts[verdictOf(run)]++;
+      if (!latest.has(run.scenarioId)) latest.set(run.scenarioId, run);
+    }
+    return { counts, latest };
+  }, [runs]);
   const visibleRuns = filter === 'all' ? runs : runs?.filter((run) => verdictOf(run) === filter);
   const statuses = messages.scenarioTest;
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   const date = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  const reading = (value: number | null | undefined, unit = '') => value == null ? '—' : `${number.format(value)}${unit}`;
+
+  function recentLink(id: string, detailed = false) {
+    const run = latest.get(id);
+    if (!run) return null;
+    const status = verdictOf(run);
+    const { icon: Icon, tone } = verdictTiles.find(({ key }) => key === status)!;
+    const label = formatMessage(copy.latest, {
+      name: run.scenarioName, verdict: statuses[status], id: run.id, date: date.format(run.finishedAt),
+    });
+    return (
+      <Link to="/flow/$id" params={{ id }} search={{ name: run.scenarioName, testRun: run.id }}
+        title={label} aria-label={label}
+        className={cn('inline-flex min-h-6 items-center gap-1.5 rounded-full border bg-card px-2 text-xs font-medium tabular-nums underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring', tone)}>
+        <Icon aria-hidden="true" className="size-3.5" />
+        {statuses[status]} #{run.id}
+        {detailed && <span className="text-muted-foreground">{date.format(run.finishedAt)}{run.asr != null ? ` · ASR ${number.format(run.asr)}%` : ''}</span>}
+      </Link>
+    );
+  }
 
   return (
-    <div className="flex h-full min-h-0 bg-background">
-      <aside aria-label={copy.scenario} className="w-[min(27vw,var(--scenario-sidebar-width))] shrink-0 border-r border-border"
-        style={{ '--scenario-sidebar-width': FLOW_WORKSPACE_SIDEBAR_WIDTH } as React.CSSProperties}>
-        <ScenarioTree onScenarioChanged={refresh} />
-      </aside>
-      <section aria-labelledby="dashboard-title" className="@container/dashboard min-h-0 min-w-0 flex-1 overflow-auto bg-muted/35">
-        <div className="mx-auto grid max-w-6xl gap-5 px-4 py-6 @min-[45rem]/dashboard:px-8 @min-[45rem]/dashboard:py-8">
-          <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
-            <div>
-              <p className="mb-2 flex items-center gap-2 text-xs font-semibold tracking-wider text-[var(--accent-text)] uppercase">
-                <Activity aria-hidden="true" className="size-4" /> TELEFLOW / {copy.workspace}
-              </p>
-              <h1 id="dashboard-title" className="text-2xl font-semibold tracking-tight @min-[45rem]/dashboard:text-3xl">{copy.dashboardTitle}</h1>
-              <p className="mt-1.5 text-sm text-muted-foreground">{copy.dashboardDescription}</p>
-            </div>
-            <div className="flex gap-1.5">
-              <Link to="/flow/notices" className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
-                <Bell aria-hidden="true" className="size-3.5" /> {copy.noticesTitle}
-              </Link>
-              <Link to="/settings/sip" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium hover:bg-muted">
-                <Settings2 aria-hidden="true" className="size-3.5" /> {copy.pbxSettings}
-              </Link>
-            </div>
-          </header>
-
-          <div className="grid grid-cols-1 gap-2.5 @min-[31rem]/dashboard:grid-cols-3" aria-label={copy.summaryLabel}>
-            {verdictTiles.map(({ key, icon: Icon, tone, surface }) => (
-              <button key={key} type="button" aria-pressed={filter === key} disabled={!runs?.length}
-                onClick={() => setFilter((current) => current === key ? 'all' : key)}
-                className={cn('flex min-w-0 items-center gap-3 rounded-lg border bg-card px-3 py-2.5 text-left transition-colors @min-[31rem]/dashboard:px-4 @min-[31rem]/dashboard:py-4',
-                  filter === key ? 'border-primary/55 ring-1 ring-primary/20' : 'border-border enabled:hover:bg-muted/50')}>
-                <span className={cn('grid size-9 shrink-0 place-items-center rounded-md', surface, tone)}><Icon aria-hidden="true" className="size-4.5" /></span>
-                <span className="min-w-0">
-                  <span className="block text-xs text-muted-foreground">{copy[key]}</span>
-                  <span className="block text-xl leading-tight font-semibold tabular-nums">{runs ? number.format(counts[key]) : '—'}</span>
+    <Tabs value={view} onValueChange={(value) => onView?.(value === 'results' ? 'results' : 'logs')}
+      className="scenario-surface @container/dashboard flex h-full min-h-0 flex-col">
+      <div className="mx-auto w-full max-w-[1440px] shrink-0 px-4 @min-[45rem]/dashboard:px-7">
+        <header className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-4 pb-2">
+          <h1 className="text-xl font-semibold tracking-tight">{view === 'scenarios' ? copy.scenarios : messages.runLogs.title}</h1>
+          {view !== 'scenarios' && <TabsList aria-label={messages.runLogs.title} className="border bg-muted/70">
+            <TabsTrigger value="logs" className={tabStyle}>{messages.runLogs.runs}</TabsTrigger>
+            <TabsTrigger value="results" aria-label={copy.dashboardTitle} className={tabStyle}>
+              {copy.dashboardTitle}
+              {counts.failed > 0 && (
+                <span className="text-xs font-medium text-destructive tabular-nums">
+                  {formatMessage(copy.failures, { count: counts.failed })}
                 </span>
-              </button>
+              )}
+            </TabsTrigger>
+          </TabsList>}
+          {view === 'scenarios' && <Button asChild size="sm" variant="ghost" className="ml-auto">
+            <Link to="/settings/sip"><Settings2 aria-hidden />{copy.pbxSettings}</Link>
+          </Button>}
+        </header>
+      </div>
+      <div hidden={view !== 'scenarios'} className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto h-full min-h-[31rem] max-w-[1440px] px-4 pt-2 pb-4 @min-[45rem]/dashboard:px-7">
+          <ScenarioTree
+            welcome={runs !== undefined && !counts.passed}
+            onScenarioChanged={refresh}
+            library
+            renderRecent={(scenario, detailed) => recentLink(scenario.id, detailed)}
+          />
+        </div>
+      </div>
+      <TabsContent value="logs" className="flex-1 px-4 pt-2 pb-4 @min-[45rem]/dashboard:px-7">
+        <div className="operator-panel mx-auto h-full max-w-[1384px] overflow-hidden"><RunLogSidebar /></div>
+      </TabsContent>
+      <TabsContent value="results" className="flex-1 overflow-y-auto">
+        <div className="operator-panel mx-auto mt-2 max-w-[1384px] px-4 pb-4">
+          <div className="flex flex-wrap items-center gap-1 border-b border-border py-3" role="group" aria-label={copy.summaryLabel}>
+            {verdictTiles.map(({ key, icon: Icon, tone }) => (
+              <Button variant="ghost" size="custom" key={key} type="button" aria-pressed={filter === key} disabled={!runs?.length}
+                onClick={() => setFilter((current) => current === key ? 'all' : key)}
+                className="inline-flex h-8 items-center gap-2 rounded-sm px-2.5 text-[13px] enabled:cursor-pointer enabled:hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60 aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-[var(--accent-text)]">
+                <Icon aria-hidden="true" className={cn('size-4', tone)} />
+                {copy[key]}
+                <span className="font-semibold tabular-nums">{runs ? number.format(counts[key]) : '—'}</span>
+              </Button>
             ))}
           </div>
 
-          <section aria-labelledby="recent-tests-title" aria-busy={data.status === 'loading'} className="min-w-0 overflow-hidden rounded-lg border border-border bg-card">
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5">
+          <section aria-labelledby="recent-tests-title" aria-busy={data.status === 'loading'}>
+            <div className="flex flex-wrap items-center justify-between gap-2 py-4">
               <div>
-                <h2 id="recent-tests-title" className="text-sm font-semibold">{copy.recentTests}</h2>
+                <h2 id="recent-tests-title" className="text-base font-semibold">{copy.recentTests}</h2>
                 <p className="mt-0.5 text-xs text-muted-foreground">{copy.recentScope}</p>
               </div>
               <div className="flex items-center gap-1">
@@ -110,57 +140,41 @@ export function FlowEmptyShell() {
               </div>
             </div>
             {data.status === 'error' ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border py-4">
                 <p role="alert" className="text-sm text-destructive">{copy.loadError}</p>
                 <Button type="button" size="sm" variant="outline" onClick={refresh}>{statuses.historyRetry}</Button>
               </div>
             ) : data.status === 'loading' ? (
-              <p role="status" className="border-t border-border p-4 text-sm text-muted-foreground">{statuses.historyLoading}</p>
+              <p role="status" className="border-t border-border py-4 text-sm text-muted-foreground">{statuses.historyLoading}</p>
             ) : !visibleRuns?.length ? (
-              <div className="flex items-start gap-3 border-t border-border p-5">
-                <Activity aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
-                <div>
-                  <p className="text-sm font-medium">{filter === 'all' ? copy.emptyTitle : copy.emptyFilter}</p>
-                  {filter === 'all' && <p className="mt-1 text-sm text-muted-foreground">{copy.emptyHint}</p>}
-                </div>
+              <div className="border-t border-border py-4 text-sm">
+                <p>{filter === 'all' ? copy.emptyTitle : copy.emptyFilter}</p>
+                {filter === 'all' && <>
+                  <p className="mt-1 text-muted-foreground">{copy.emptyHint}</p>
+                  <Button asChild variant="outline" size="sm" className="mt-3">
+                    <Link to="/settings/sip"><Settings2 aria-hidden />{copy.pbxSettings}</Link>
+                  </Button>
+                </>}
               </div>
             ) : (
-              <div className="overflow-x-auto border-t border-border">
-                <table aria-labelledby="recent-tests-title" className="w-full min-w-[22rem] text-left text-sm tabular-nums">
-                  <thead className="bg-muted/50 text-xs text-muted-foreground [&_th]:px-4 [&_th]:py-2">
-                    <tr><th scope="col">{copy.scenario}</th><th scope="col">{copy.verdict}</th>
-                      <th scope="col" className="hidden @min-[38rem]/dashboard:table-cell">ASR</th><th scope="col">p95</th>
-                      <th scope="col" className="hidden @min-[44rem]/dashboard:table-cell" title={statuses.mos}>{copy.mos}</th></tr>
-                  </thead>
-                  <tbody className="divide-y divide-border [&_td]:px-4 [&_td]:py-2.5">
-                    {visibleRuns.map((run) => {
-                      const status = verdictOf(run);
-                      const tile = verdictTiles.find(({ key }) => key === status)!;
-                      return (
-                        <tr key={run.id} className="hover:bg-muted/25">
-                          <th scope="row" className="min-w-0 px-4 py-2.5 font-medium">
-                            <Link to="/flow/$id" params={{ id: run.scenarioId }} search={{ name: run.scenarioName, testRun: run.id }}
-                              className="group inline-flex max-w-full items-center gap-1 text-foreground hover:text-[var(--accent-text)]">
-                              <span className="break-words">{run.scenarioName}</span><ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground group-hover:text-current" />
-                            </Link>
-                            <div className="mt-0.5 text-xs font-normal text-muted-foreground">#{run.id} · <time dateTime={new Date(run.finishedAt).toISOString()}>{date.format(run.finishedAt)}</time></div>
-                          </th>
-                          <td><span className={cn('rounded-md px-2 py-0.5 text-xs font-semibold whitespace-nowrap', tile.tone, tile.surface)}>{statuses[status]}</span></td>
-                          <td className="hidden whitespace-nowrap @min-[38rem]/dashboard:table-cell">{reading(run.asr, '%')}</td>
-                          <td className="whitespace-nowrap">{reading(run.p95, ' ms')}</td>
-                          <td className="hidden @min-[44rem]/dashboard:table-cell">{reading(run.mos)}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <RecentTests runs={visibleRuns} labelledBy="recent-tests-title" />
             )}
           </section>
         </div>
-      </section>
-    </div>
+      </TabsContent>
+    </Tabs>
   );
 }
 
-export const Route = createFileRoute('/flow/')({ component: FlowEmptyShell });
+function ScenarioLibrary() {
+  const { view } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  return <FlowEmptyShell view={view ?? 'scenarios'} onView={(next) => {
+    void navigate({ search: next === 'scenarios' ? {} : { view: next } });
+  }} />;
+}
+
+export const Route = createFileRoute('/flow/')({
+  validateSearch: (search): { view?: 'results' | 'logs' } => search.view === 'results' || search.view === 'logs' ? { view: search.view } : {},
+  component: ScenarioLibrary,
+});

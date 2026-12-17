@@ -32,104 +32,116 @@ function createDragEvent() {
   }
 }
 
-describe('NodePalette drag and drop', () => {
+function expectDrag(label: string, payload: string) {
+  const item = screen.getByText(label)
+  expect(item.closest('[draggable="true"]')).not.toBeNull()
+
+  const drag = createDragEvent()
+  fireEvent.dragStart(item, drag)
+
+  expect(drag.dataTransfer.getData('application/reactflow')).toBe(payload)
+  expect(drag.dataTransfer.effectAllowed).toBe('move')
+}
+
+describe('NodePalette', () => {
   beforeEach(() => {
     mocks.locale = 'en'
   })
 
-  it('uses the React Flow dataTransfer payload without requiring a provider', () => {
-    render(<NodePalette />)
+  it('shows only the selected category and keeps start nodes out of commands', () => {
+    render(<NodePalette onAdd={vi.fn()} />)
 
-    const item = screen.getByText('MakeCall').closest('[draggable="true"]')
-    expect(item).not.toBeNull()
+    const instances = screen.getByRole('tabpanel', { name: 'Instances' })
+    expect(within(instances).queryByText('MakeCall')).not.toBeInTheDocument()
+    expectDrag('Phone', 'phone')
+    expectDrag('Trunk', 'trunk')
+    expectDrag('Phone Pool', 'phonePool')
+    expectDrag('Trunk Pool', 'trunkPool')
 
-    const dragEvent = createDragEvent()
-    fireEvent.dragStart(item as Element, dragEvent)
+    fireEvent.click(screen.getByRole('tab', { name: 'Commands' }))
 
-    expect(dragEvent.dataTransfer.getData('application/reactflow')).toBe('command-MakeCall')
-    expect(dragEvent.dataTransfer.effectAllowed).toBe('move')
+    const commands = screen.getByRole('tabpanel', { name: 'Commands' })
+    expect(screen.queryByRole('tabpanel', { name: 'Instances' })).not.toBeInTheDocument()
+    expect(within(commands).queryByText('Phone Pool')).not.toBeInTheDocument()
+    expect(within(commands).queryByText('Trunk Pool')).not.toBeInTheDocument()
+    expectDrag('MakeCall', 'command-MakeCall')
+    expectDrag('Ringing', 'command-Ringing')
+    expectDrag('Release', 'command-Release')
+    expectDrag('Cancel', 'command-Cancel')
+    expectDrag('Reject', 'command-Reject')
+    expectDrag('REFER remote dial', 'command-ReferCall')
+    expectDrag('Accept REFER and dial', 'command-AcceptRefer')
+    expectDrag('Update WAN IP', 'command-UpdateWANIP')
   })
 
-  it('keeps instance start items separate from commands while preserving source payloads', () => {
-    render(<NodePalette />)
-
-    const instanceItems = screen.getByRole('group', { name: 'Instances items' })
-    const commandItems = screen.getByRole('group', { name: 'Commands items' })
-
-    expect(within(instanceItems).getByText('Phone')).toBeInTheDocument()
-    expect(within(instanceItems).getByText('Trunk')).toBeInTheDocument()
-    expect(within(instanceItems).getByText('Phone Pool')).toBeInTheDocument()
-    expect(within(instanceItems).getByText('Trunk Pool')).toBeInTheDocument()
-    expect(within(commandItems).queryByText('Phone Pool')).not.toBeInTheDocument()
-    expect(within(commandItems).queryByText('Trunk Pool')).not.toBeInTheDocument()
-
-    const startItem = within(instanceItems).getByText('Phone').closest('[draggable="true"]')
-    expect(startItem).not.toBeNull()
-
-    const startDragEvent = createDragEvent()
-    fireEvent.dragStart(startItem as Element, startDragEvent)
-
-    expect(startDragEvent.dataTransfer.getData('application/reactflow')).toBe('phone')
-    expect(startDragEvent.dataTransfer.effectAllowed).toBe('move')
-
-    const trunkItem = within(instanceItems).getByText('Trunk').closest('[draggable="true"]')
-    expect(trunkItem).not.toBeNull()
-
-    const trunkDragEvent = createDragEvent()
-    fireEvent.dragStart(trunkItem as Element, trunkDragEvent)
-
-    expect(trunkDragEvent.dataTransfer.getData('application/reactflow')).toBe('trunk')
-    expect(trunkDragEvent.dataTransfer.effectAllowed).toBe('move')
-
-    const numberPoolItem = within(instanceItems).getByText('Phone Pool').closest('[draggable="true"]')
-    expect(numberPoolItem).not.toBeNull()
-
-    const numberPoolDragEvent = createDragEvent()
-    fireEvent.dragStart(numberPoolItem as Element, numberPoolDragEvent)
-
-    expect(numberPoolDragEvent.dataTransfer.getData('application/reactflow')).toBe('phonePool')
-    expect(numberPoolDragEvent.dataTransfer.effectAllowed).toBe('move')
-
-    const trunkPoolItem = within(instanceItems).getByText('Trunk Pool').closest('[draggable="true"]')
-    expect(trunkPoolItem).not.toBeNull()
-
-    const trunkPoolDragEvent = createDragEvent()
-    fireEvent.dragStart(trunkPoolItem as Element, trunkPoolDragEvent)
-
-    expect(trunkPoolDragEvent.dataTransfer.getData('application/reactflow')).toBe('trunkPool')
-    expect(trunkPoolDragEvent.dataTransfer.effectAllowed).toBe('move')
+  it('offers Cancel on a pending call and starts a new call rather than media after cancellation', () => {
+    const onAdd = vi.fn()
+    const source = { id: 'alerted', type: 'event', data: { event: 'Alerted' }, position: { x: 0, y: 0 } }
+    const { rerender } = render(<NodePalette onAdd={onAdd} source={source} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(onAdd).toHaveBeenCalledExactlyOnceWith('command-Cancel')
+    rerender(<NodePalette onAdd={onAdd} source={{ ...source, type: 'command', data: { command: 'Cancel' } }} />)
+    expect(screen.getByRole('button', { name: 'MakeCall' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Release' })).not.toBeInTheDocument()
   })
 
-  it('uses refreshed command contrast classes for the command palette', () => {
-    render(<NodePalette />)
-
-    expect(screen.getByRole('button', { name: 'Commands' })).toHaveClass('text-[var(--accent-text)]')
-    expect(screen.getByText('MakeCall').closest('[draggable="true"]')).toHaveClass(
-      'border-border',
-      'bg-card',
-      'text-foreground'
-    )
+  it('does not suggest another hangup after playing until peer BYE', () => {
+    const source = { id: 'media', type: 'command', data: { command: 'PlayAudio', playbackMode: 'until_bye' }, position: { x: 0, y: 0 } }
+    const onAdd = vi.fn()
+    const { rerender } = render(<NodePalette onAdd={onAdd} source={source} />)
+    expect(screen.getByRole('button', { name: 'MakeCall' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Release' })).toBeNull()
+    rerender(<NodePalette onAdd={onAdd} source={{ ...source, data: { command: 'PlayAudio', playbackMode: 'loop' } }} />)
+    expect(screen.getByRole('button', { name: 'Release' })).toBeVisible()
   })
 
-  it('shows the Alerted event in the event palette', () => {
-    render(<NodePalette />)
+  it('lets keyboard users switch from commands to draggable events', async () => {
+    render(<NodePalette onAdd={vi.fn()} />)
+    const commands = screen.getByRole('tab', { name: 'Commands' })
+    fireEvent.click(commands)
+    fireEvent.keyDown(commands, { key: 'ArrowRight' })
 
-    expect(screen.getByText('Alerted')).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Events', selected: true })).toHaveFocus()
+    expect(screen.queryByRole('tabpanel', { name: 'Commands' })).not.toBeInTheDocument()
+    expectDrag('Alerted', 'event-Alerted')
+    expectDrag('DtmfReceived', 'event-DtmfReceived')
+    expectDrag('ReInviteReceived', 'event-ReInviteReceived')
   })
 
-  it('shows the Ringing command in the command palette', () => {
-    render(<NodePalette />)
-
-    expect(screen.getByText('Ringing')).toBeInTheDocument()
+  it('finds commands across categories and distinguishes clicking from dragging', () => {
+    const onAdd = vi.fn()
+    render(<NodePalette onAdd={onAdd} />)
+    const search = screen.getByRole('searchbox')
+    fireEvent.change(search, { target: { value: 'refer' } })
+    expect(screen.queryByRole('button', { name: 'Phone' })).not.toBeInTheDocument()
+    expectDrag('Accept REFER and dial', 'command-AcceptRefer')
+    expect(onAdd).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Accept REFER and dial' }))
+    expect(onAdd).toHaveBeenCalledExactlyOnceWith('command-AcceptRefer')
   })
 
-  it('uses Korean section labels while preserving domain item labels', () => {
+  it('does not insert a stale result when the search has no matches', () => {
+    const onAdd = vi.fn()
+    render(<NodePalette onAdd={onAdd} />)
+    const search = screen.getByRole('searchbox')
+    fireEvent.change(search, { target: { value: 'Timeout' } })
+    fireEvent.change(search, { target: { value: 'nothing matched' } })
+    fireEvent.keyDown(search, { key: 'Enter' })
+    expect(onAdd).not.toHaveBeenCalled()
+    expect(screen.getByRole('status')).toBeVisible()
+    fireEvent.change(search, { target: { value: 'timeout' } })
+    fireEvent.keyDown(search, { key: 'Enter' })
+    expect(onAdd).toHaveBeenCalledExactlyOnceWith('event-Timeout')
+  })
+
+  it('uses localized category controls without translating SIP component labels', () => {
     mocks.locale = 'ko'
+    render(<NodePalette onAdd={vi.fn()} />)
 
-    render(<NodePalette />)
-
-    expect(screen.getByRole('group', { name: '인스턴스 items' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '명령' })).toBeInTheDocument()
-    expect(screen.getByText('MakeCall')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: '인스턴스', selected: true })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: '명령' }))
+    expectDrag('MakeCall', 'command-MakeCall')
+    fireEvent.click(screen.getByRole('tab', { name: '이벤트' }))
+    expectDrag('Alerted', 'event-Alerted')
   })
 })

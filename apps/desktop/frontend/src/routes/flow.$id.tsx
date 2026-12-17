@@ -27,7 +27,7 @@ export function FlowScenarioPendingShell() {
     <div className="flex h-full min-h-0 bg-background">
       <aside
         data-testid="flow-sidebar-pending-shell"
-        className="flex shrink-0 flex-col border-r border-border bg-[#f5f5f7] dark:bg-[#1d1d1f]"
+        className="flex shrink-0 flex-col border-r border-border bg-card"
         style={{ width: FLOW_WORKSPACE_SIDEBAR_WIDTH }}
       >
         <FlowScenarioSidebarPending />
@@ -45,7 +45,9 @@ export function FlowScenarioPendingShell() {
 }
 
 export const Route = createFileRoute('/flow/$id')({
-  validateSearch: (search: Record<string, unknown>): { name?: string; testRun?: number } => ({
+  validateSearch: (search: Record<string, unknown>): { name?: string; testRun?: number; testWorkspace?: boolean | number } => ({
+    ...(search.testWorkspace === true || typeof search.testWorkspace === 'number' && Number.isSafeInteger(search.testWorkspace) && search.testWorkspace > 0
+      ? { testWorkspace: search.testWorkspace } : {}),
     name: typeof search.name === 'string' ? search.name : undefined,
     ...(typeof search.testRun === 'number' && Number.isSafeInteger(search.testRun) && search.testRun > 0 && search.testRun < Number.MAX_SAFE_INTEGER
       ? { testRun: search.testRun } : {}),

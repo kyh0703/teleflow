@@ -26,6 +26,10 @@ export function useOptionalFlowEditorContext() {
   return useContext(FlowEditorContext);
 }
 
+export function useFlowEditorLoadedScenarioId() {
+  return useFlowEditorContext().loadedScenarioId;
+}
+
 export function useFlowEditorNodes() {
   return useFlowEditorContext().nodes;
 }

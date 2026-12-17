@@ -40,6 +40,15 @@ export class Request {
     "pbxHost"?: string;
     "pbxPort"?: number;
     "transport"?: string;
+    "wsPath"?: string;
+    "localPort"?: number;
+    "wsPeerDn"?: string;
+    "wsWebRTC"?: boolean;
+    "tlsServerName"?: string;
+    "tlsCaFile"?: string;
+    "tlsCertFile"?: string;
+    "tlsKeyFile"?: string;
+    "srtp"?: boolean;
     "targetNumber"?: string;
     "extension"?: string;
     "callerNumber"?: string;
@@ -55,9 +64,32 @@ export class Request {
     "concurrency"?: number;
     "totalCalls"?: number;
     "audioPath"?: string;
+    "builtinAudio"?: string;
+    "recordAudio"?: boolean;
     "sessionExpires"?: number;
     "sessionMinSE"?: number;
     "skipSessionRefresh"?: boolean;
+    "pbxInstanceId"?: string;
+    "registerIntervalSeconds"?: number;
+    "callDurationSeconds"?: number | null;
+    "waitForPeerHangup"?: boolean;
+    "measureRtp"?: boolean | null;
+    "warnRtp"?: boolean | null;
+    "natBindIp"?: string;
+    "natSipIp"?: string;
+    "natSipPort"?: string;
+    "natMediaIp"?: string;
+    "natSymmetricRtp"?: boolean;
+    "registrationPolicy"?: string;
+    "secondaryHost"?: string;
+    "secondaryPort"?: number;
+    "secondaryRegisterIntervalSeconds"?: number;
+    "manualFailback"?: boolean;
+    "monitorEnabled"?: boolean;
+    "monitorIntervalSeconds"?: number;
+    "monitorFailureLimit"?: number;
+    "sessionRefreshMethod"?: string;
+    "sessionRefreshIntervalSeconds"?: number;
 
     /** Creates a new Request instance. */
     constructor($$source: Partial<Request> = {}) {
@@ -80,5 +112,49 @@ export class Request {
     }
 }
 
+export class SoakRequest {
+    "mode": string;
+    "durationSeconds": number;
+    "phone"?: Request | null;
+    "delayMs": number;
+    "jitterMs": number;
+    "lossPercent": number;
+
+    /** Creates a new SoakRequest instance. */
+    constructor($$source: Partial<SoakRequest> = {}) {
+        if (!("mode" in $$source)) {
+            this["mode"] = "";
+        }
+        if (!("durationSeconds" in $$source)) {
+            this["durationSeconds"] = 0;
+        }
+        if (!("delayMs" in $$source)) {
+            this["delayMs"] = 0;
+        }
+        if (!("jitterMs" in $$source)) {
+            this["jitterMs"] = 0;
+        }
+        if (!("lossPercent" in $$source)) {
+            this["lossPercent"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SoakRequest instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SoakRequest {
+        const $$createField2_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("phone" in $$parsedSource) {
+            $$parsedSource["phone"] = $$createField2_0($$parsedSource["phone"]);
+        }
+        return new SoakRequest($$parsedSource as Partial<SoakRequest>);
+    }
+}
+
 // Private type creation functions
 const $$createType0 = $Create.Array($Create.Any);
+const $$createType1 = Request.createFrom;
+const $$createType2 = $Create.Nullable($$createType1);

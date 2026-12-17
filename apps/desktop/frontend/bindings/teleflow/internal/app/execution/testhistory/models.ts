@@ -9,6 +9,120 @@ import { Create as $Create } from "@wailsio/runtime";
 // @ts-ignore: Unused imports
 import * as sipcheck$0 from "../sipcheck/models.js";
 
+export class Dashboard {
+    "from": number;
+    "to": number;
+    "passed": number;
+    "failed": number;
+    "stopped": number;
+    "attempted": number;
+    "answered": number;
+    "sipProblems": number;
+    "worstP95": number | null;
+    "lowestMos": number | null;
+    "buckets": DashboardBucket[];
+    "recent": RecentRun[];
+    "failures": RecentRun[];
+
+    /** Creates a new Dashboard instance. */
+    constructor($$source: Partial<Dashboard> = {}) {
+        if (!("from" in $$source)) {
+            this["from"] = 0;
+        }
+        if (!("to" in $$source)) {
+            this["to"] = 0;
+        }
+        if (!("passed" in $$source)) {
+            this["passed"] = 0;
+        }
+        if (!("failed" in $$source)) {
+            this["failed"] = 0;
+        }
+        if (!("stopped" in $$source)) {
+            this["stopped"] = 0;
+        }
+        if (!("attempted" in $$source)) {
+            this["attempted"] = 0;
+        }
+        if (!("answered" in $$source)) {
+            this["answered"] = 0;
+        }
+        if (!("sipProblems" in $$source)) {
+            this["sipProblems"] = 0;
+        }
+        if (!("worstP95" in $$source)) {
+            this["worstP95"] = null;
+        }
+        if (!("lowestMos" in $$source)) {
+            this["lowestMos"] = null;
+        }
+        if (!("buckets" in $$source)) {
+            this["buckets"] = [];
+        }
+        if (!("recent" in $$source)) {
+            this["recent"] = [];
+        }
+        if (!("failures" in $$source)) {
+            this["failures"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Dashboard instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Dashboard {
+        const $$createField10_0 = $$createType1;
+        const $$createField11_0 = $$createType3;
+        const $$createField12_0 = $$createType3;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("buckets" in $$parsedSource) {
+            $$parsedSource["buckets"] = $$createField10_0($$parsedSource["buckets"]);
+        }
+        if ("recent" in $$parsedSource) {
+            $$parsedSource["recent"] = $$createField11_0($$parsedSource["recent"]);
+        }
+        if ("failures" in $$parsedSource) {
+            $$parsedSource["failures"] = $$createField12_0($$parsedSource["failures"]);
+        }
+        return new Dashboard($$parsedSource as Partial<Dashboard>);
+    }
+}
+
+export class DashboardBucket {
+    "start": number;
+    "passed": number;
+    "failed": number;
+    "stopped": number;
+
+    /** Creates a new DashboardBucket instance. */
+    constructor($$source: Partial<DashboardBucket> = {}) {
+        if (!("start" in $$source)) {
+            this["start"] = 0;
+        }
+        if (!("passed" in $$source)) {
+            this["passed"] = 0;
+        }
+        if (!("failed" in $$source)) {
+            this["failed"] = 0;
+        }
+        if (!("stopped" in $$source)) {
+            this["stopped"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DashboardBucket instance from a string or object.
+     */
+    static createFrom($$source: any = {}): DashboardBucket {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new DashboardBucket($$parsedSource as Partial<DashboardBucket>);
+    }
+}
+
 export class Outcome {
     "result": sipcheck$0.Result;
     "testRunId"?: number;
@@ -31,7 +145,7 @@ export class Outcome {
      * Creates a new Outcome instance from a string or object.
      */
     static createFrom($$source: any = {}): Outcome {
-        const $$createField0_0 = $$createType0;
+        const $$createField0_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("result" in $$parsedSource) {
             $$parsedSource["result"] = $$createField0_0($$parsedSource["result"]);
@@ -64,8 +178,8 @@ export class Page {
      * Creates a new Page instance from a string or object.
      */
     static createFrom($$source: any = {}): Page {
-        const $$createField0_0 = $$createType2;
-        const $$createField2_0 = $$createType3;
+        const $$createField0_0 = $$createType6;
+        const $$createField2_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("runs" in $$parsedSource) {
             $$parsedSource["runs"] = $$createField0_0($$parsedSource["runs"]);
@@ -202,7 +316,7 @@ export class Run {
      * Creates a new Run instance from a string or object.
      */
     static createFrom($$source: any = {}): Run {
-        const $$createField5_0 = $$createType4;
+        const $$createField5_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("verdict" in $$parsedSource) {
             $$parsedSource["verdict"] = $$createField5_0($$parsedSource["verdict"]);
@@ -246,11 +360,11 @@ export class Verdict {
      * Creates a new Verdict instance from a string or object.
      */
     static createFrom($$source: any = {}): Verdict {
-        const $$createField3_0 = $$createType5;
-        const $$createField4_0 = $$createType7;
-        const $$createField5_0 = $$createType9;
-        const $$createField6_0 = $$createType11;
-        const $$createField7_0 = $$createType13;
+        const $$createField3_0 = $$createType9;
+        const $$createField4_0 = $$createType11;
+        const $$createField5_0 = $$createType13;
+        const $$createField6_0 = $$createType15;
+        const $$createField7_0 = $$createType17;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("metrics" in $$parsedSource) {
             $$parsedSource["metrics"] = $$createField3_0($$parsedSource["metrics"]);
@@ -272,17 +386,21 @@ export class Verdict {
 }
 
 // Private type creation functions
-const $$createType0 = sipcheck$0.Result.createFrom;
-const $$createType1 = Run.createFrom;
-const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = $Create.Nullable($$createType1);
-const $$createType4 = Verdict.createFrom;
-const $$createType5 = sipcheck$0.Metrics.createFrom;
-const $$createType6 = sipcheck$0.Check.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = sipcheck$0.GateCheck.createFrom;
-const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = sipcheck$0.CallCheck.createFrom;
+const $$createType0 = DashboardBucket.createFrom;
+const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = RecentRun.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = sipcheck$0.Result.createFrom;
+const $$createType5 = Run.createFrom;
+const $$createType6 = $Create.Array($$createType5);
+const $$createType7 = $Create.Nullable($$createType5);
+const $$createType8 = Verdict.createFrom;
+const $$createType9 = sipcheck$0.Metrics.createFrom;
+const $$createType10 = sipcheck$0.Check.createFrom;
 const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = ProtocolProblem.createFrom;
+const $$createType12 = sipcheck$0.GateCheck.createFrom;
 const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = sipcheck$0.CallCheck.createFrom;
+const $$createType15 = $Create.Array($$createType14);
+const $$createType16 = ProtocolProblem.createFrom;
+const $$createType17 = $Create.Array($$createType16);

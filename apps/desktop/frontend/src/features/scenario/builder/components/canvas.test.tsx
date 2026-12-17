@@ -1,20 +1,31 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
+import { Position, type Edge, type FinalConnectionState, type Node, type OnConnectEnd } from '@xyflow/react';
+import type * as ReactRouter from '@tanstack/react-router';
 import type * as WailsRuntime from '@wailsio/runtime';
 import type * as DesktopApp from '../../../../../bindings/teleflow/apps/desktop/app';
 
 import { Canvas } from './canvas';
+import { createPoolStarter } from '../lib/pool-starter';
+import { validateScenario } from '../lib/validation';
 import { useExecutionStore } from '@/features/execution/store/execution-store';
 
 const state = {
   nodes: [] as any[],
   edges: [] as any[],
   scenarioId: 'scenario-1',
+  loadedScenarioId: 'scenario-1' as string | null,
   executionStatus: 'idle',
   activeExecutionScenarioId: null as string | null,
   nodeStates: {} as Record<string, { nodeId: string; status: string; startedAt?: number; completedAt?: number }>,
   syncEdgeAnimations: vi.fn(),
+  addElements: vi.fn(),
+  commitGraph: vi.fn(),
+  onNodesChange: vi.fn(),
+  connectionEnd: null as FinalConnectionState | null,
   saveNow: vi.fn(),
+  navigate: vi.fn(),
   validateAndNotify: vi.fn(),
   startScenario: vi.fn(),
   listBuiltInChecks: vi.fn(),
@@ -36,6 +47,11 @@ vi.mock('../../../../../bindings/teleflow/apps/desktop/app', async (importOrigin
   ListBuiltInChecks: () => state.listBuiltInChecks(),
 }));
 
+vi.mock('@tanstack/react-router', async (importOriginal) => ({
+  ...await importOriginal<typeof ReactRouter>(),
+  useRouter: () => ({ navigate: state.navigate }),
+}));
+
 vi.mock('@xyflow/react/dist/base.css', () => ({}));
 
 vi.mock('@xyflow/react', () => ({
@@ -43,6 +59,10 @@ vi.mock('@xyflow/react', () => ({
     children,
     nodesDraggable,
     nodesConnectable,
+    onConnectEnd,
+    onDrop,
+    edges,
+    onEdgeDoubleClick,
     connectOnClick,
     connectionLineStyle,
     connectionLineType,
@@ -52,6 +72,10 @@ vi.mock('@xyflow/react', () => ({
     children: React.ReactNode;
     nodesDraggable?: boolean;
     nodesConnectable?: boolean;
+    onConnectEnd?: OnConnectEnd;
+    onDrop?: React.DragEventHandler<HTMLDivElement>;
+    edges: Edge[];
+    onEdgeDoubleClick?: (event: React.MouseEvent, edge: Edge) => void;
     connectOnClick?: boolean;
     connectionLineStyle?: { stroke?: string; strokeWidth?: number };
     connectionLineType?: string;
@@ -60,6 +84,11 @@ vi.mock('@xyflow/react', () => ({
   }) => (
     <div
       data-testid="react-flow"
+      className="react-flow__pane"
+      onDrop={onDrop}
+      onMouseUp={(event) => {
+        if (state.connectionEnd) onConnectEnd?.(event.nativeEvent, state.connectionEnd);
+      }}
       data-nodes-draggable={String(nodesDraggable)}
       data-nodes-connectable={String(nodesConnectable)}
       data-connect-on-click={String(connectOnClick)}
@@ -69,59 +98,29 @@ vi.mock('@xyflow/react', () => ({
       data-has-connection-line-component={String(Boolean(connectionLineComponent))}
       data-default-marker-color={defaultEdgeOptions?.markerEnd?.color}
     >
+      {edges.map(edge => edge.id && (
+        <div key={edge.id} data-testid={edge.id} className="react-flow__edge" data-id={edge.id}
+          onDoubleClick={event => onEdgeDoubleClick?.(event, edge)} />
+      ))}
       {children}
     </div>
   ),
   Background: () => <div />,
+  Position: { Right: 'right', Left: 'left' },
+  NodeToolbar: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  ViewportPortal: ({children}:{children: React.ReactNode}) => <>{children}</>,
+  useStore: (select: (store: object) => unknown) => select({ transform:[0,0,1],width:1280,height:800,minZoom:0.1,maxZoom:2, nodesConnectable: true, connection: { inProgress: false } }),
   Controls: () => <div />,
-  MiniMap: ({
-    bgColor,
-    maskColor,
-    maskStrokeColor,
-    nodeColor,
-    nodeStrokeColor,
-    nodeBorderRadius,
-    pannable,
-    zoomable,
-  }: {
-    bgColor?: string;
-    maskColor?: string;
-    maskStrokeColor?: string;
-    nodeColor?: string | ((node: { type?: string }) => string);
-    nodeStrokeColor?: string | ((node: { type?: string }) => string);
-    nodeBorderRadius?: number;
-    pannable?: boolean;
-    zoomable?: boolean;
-  }) => (
-    <div
-      data-testid="minimap"
-      data-bg-color={bgColor}
-      data-mask-color={maskColor}
-      data-mask-stroke-color={maskStrokeColor}
-      data-node-color-sip={typeof nodeColor === 'function' ? nodeColor({ type: 'sipInstance' }) : nodeColor}
-      data-node-color-command={typeof nodeColor === 'function' ? nodeColor({ type: 'command' }) : nodeColor}
-      data-node-color-event={typeof nodeColor === 'function' ? nodeColor({ type: 'event' }) : nodeColor}
-      data-node-color-default={typeof nodeColor === 'function' ? nodeColor({}) : nodeColor}
-      data-node-stroke-color-sip={
-        typeof nodeStrokeColor === 'function' ? nodeStrokeColor({ type: 'sipInstance' }) : nodeStrokeColor
-      }
-      data-node-stroke-color-command={
-        typeof nodeStrokeColor === 'function' ? nodeStrokeColor({ type: 'command' }) : nodeStrokeColor
-      }
-      data-node-stroke-color-event={
-        typeof nodeStrokeColor === 'function' ? nodeStrokeColor({ type: 'event' }) : nodeStrokeColor
-      }
-      data-node-stroke-color-default={typeof nodeStrokeColor === 'function' ? nodeStrokeColor({}) : nodeStrokeColor}
-      data-node-border-radius={String(nodeBorderRadius)}
-      data-pannable={String(Boolean(pannable))}
-      data-zoomable={String(Boolean(zoomable))}
-    />
+  MiniMap: ({ pannable, zoomable }: { pannable: boolean; zoomable: boolean }) => (
+    <div data-testid="minimap" data-pannable={pannable} data-zoomable={zoomable} />
   ),
-  BackgroundVariant: { Dots: 'dots' },
-  ConnectionLineType: { Bezier: 'bezier' },
+  ConnectionLineType: { SmoothStep: 'smoothstep' },
   MarkerType: { ArrowClosed: 'arrowclosed' },
+  useNodesInitialized: () => false,
   useReactFlow: () => ({
     screenToFlowPosition: ({ x, y }: { x: number; y: number }) => ({ x, y }),
+    getZoom: () => 1,
+    setCenter: vi.fn(),
   }),
 }));
 
@@ -171,18 +170,22 @@ vi.mock('@/layouts/store/workspace-panel-store', () => ({
 }));
 
 vi.mock('../store/flow-editor-context', () => ({
-  useFlowEditorNodes: () => state.nodes,
+  useFlowEditorLoadedScenarioId: () => state.loadedScenarioId,
+  useFlowEditorNodes: () => state.nodes.map((node,index)=>({position:{x:index*256,y:0},...node})),
   useFlowEditorEdges: () => state.edges,
+  useFlowEditorSelectedNodeId: () => state.nodes.find((node) => node.selected)?.id ?? null,
   useFlowEditorHorizontalLine: () => undefined,
   useFlowEditorVerticalLine: () => undefined,
   useFlowEditorCanUndo: () => false,
   useFlowEditorCanRedo: () => false,
   useFlowEditorActions: () => ({
     saveNow: state.saveNow,
-    onNodesChange: vi.fn(),
+    onNodesChange: state.onNodesChange,
     onEdgesChange: vi.fn(),
+    commitGraph: state.commitGraph,
     onConnect: vi.fn(),
     addNode: vi.fn(),
+    addElements: state.addElements,
     setSelectedNode: vi.fn(),
     setDirty: vi.fn(),
     undo: vi.fn(),
@@ -237,20 +240,12 @@ vi.mock('../hooks/use-select', () => ({
   }),
 }));
 
-const themeState = {
-  resolvedTheme: 'light' as 'light' | 'dark',
-};
-
-vi.mock('next-themes', () => ({
-  useTheme: () => ({
-    resolvedTheme: themeState.resolvedTheme,
-  }),
-}));
-
 vi.mock('sonner', () => ({
   toast: {
     error: vi.fn(),
     success: vi.fn(),
+    info: vi.fn(),
+    warning: vi.fn(),
   },
 }));
 
@@ -266,13 +261,36 @@ vi.mock('@/lib/i18n/provider', async () => {
   };
 });
 
+function connectionEnd(source: Node, target?: Node): FinalConnectionState {
+  const internal = (node: Node) => ({
+    ...node,
+    measured: { width: 228, height: 90 },
+    internals: { positionAbsolute: node.position, z: 0, userNode: node },
+  });
+  const point = target?.position ?? { x: 710, y: 340 };
+  return {
+    from: source.position,
+    fromNode: internal(source),
+    fromPosition: Position.Right,
+    fromHandle: { nodeId: source.id, type: 'source', id: 'source', position: Position.Right, x: 228, y: 45, width: 12, height: 12 },
+    to: point,
+    pointer: point,
+    toNode: target ? internal(target) : null,
+    toHandle: target ? { nodeId: target.id, type: 'target', id: 'target', position: Position.Left, x: 0, y: 45, width: 12, height: 12 } : null,
+    toPosition: target ? Position.Left : null,
+    isValid: target ? true : null,
+  };
+}
+
 describe('Canvas default interaction', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useExecutionStore.getState().actions.reset();
     state.nodes = [];
     state.edges = [];
+    state.connectionEnd = null;
     state.scenarioId = 'scenario-1';
+    state.loadedScenarioId = 'scenario-1';
     state.executionStatus = 'idle';
     state.activeExecutionScenarioId = null;
     state.nodeStates = {};
@@ -289,10 +307,10 @@ describe('Canvas default interaction', () => {
     state.showExecutionTimeline.mockReset();
     state.resetExecution.mockReset();
     state.syncEngineRunningState.mockReset();
-    themeState.resolvedTheme = 'light';
   });
 
   it('keeps dragging and connecting enabled together', () => {
+    state.nodes = [{ id: 'start', type: 'phone', data: { dn: '1001' } }];
     render(<Canvas />);
 
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-draggable', 'true');
@@ -300,44 +318,334 @@ describe('Canvas default interaction', () => {
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connect-on-click', 'false');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connection-line-stroke', '#0071e3');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connection-line-stroke-width', '1.5');
-    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connection-line-type', 'bezier');
+    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-connection-line-type', 'smoothstep');
     expect(screen.getByTestId('react-flow')).toHaveAttribute('data-has-connection-line-component', 'false');
-    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-default-marker-color', '#0071e3');
     expect(screen.getByTestId('canvas-toolbar')).toBeInTheDocument();
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-bg-color', 'transparent');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-mask-color', 'rgba(255, 255, 255, 0.18)');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-sip', '#ffffff');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-command', '#ededf2');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-event', '#f5f5f7');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-default', '#d2d2d7');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-sip', '#d2d2d7');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-command', '#c7c7cc');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-event', '#d2d2d7');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-default', '#6e6e73');
-    expect(screen.getByTestId('minimap')).not.toHaveAttribute('data-node-color-sip', '#dbeafe');
-    expect(screen.getByTestId('minimap')).not.toHaveAttribute('data-node-color-command', '#ede9fe');
-    expect(screen.getByTestId('minimap')).not.toHaveAttribute('data-node-color-event', '#dcfce7');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-border-radius', '12');
+    expect(screen.queryByTestId('minimap')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show minimap' }));
     expect(screen.getByTestId('minimap')).toHaveAttribute('data-pannable', 'true');
     expect(screen.getByTestId('minimap')).toHaveAttribute('data-zoomable', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide minimap' }));
+    expect(screen.queryByTestId('minimap')).not.toBeInTheDocument();
   });
 
-  it('uses subdued minimap colors in dark mode', () => {
-    themeState.resolvedTheme = 'dark';
+  it.each([
+    ['Phone', 'phone', true],
+    ['Trunk', 'trunk', false],
+  ])('starts an empty flow with a selected %s using its registration behavior', (label, type, register) => {
+    render(<Canvas />);
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    expect(state.addElements).toHaveBeenCalledExactlyOnceWith([
+      expect.objectContaining({ type, selected: true, data: expect.objectContaining({ register }) }),
+    ], []);
+  });
 
+  it('adds an outbound starter and drops an independent inbound lane without linking the two', () => {
+    const { rerender } = render(<Canvas />);
+    fireEvent.click(screen.getByRole('button', { name: /UAC/ }));
+    const [caller, calls] = state.addElements.mock.calls[0] as [Node[], Edge[]];
+    expect(caller[0]).toMatchObject({ type: 'phonePool', selected: true });
+    expect(caller[1].data).toEqual({ command: 'MakeCall', label: 'MakeCall', timeout: expect.any(Number) });
+    expect(caller.map(n => n.data.event ?? n.data.command).slice(1)).toEqual(['MakeCall', 'Connected', 'PlayAudio', 'Release']);
+    state.nodes = caller;
+    state.edges = calls;
+    rerender(<Canvas />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add node' }));
+    const payload = new Map<string, string>();
+    const dataTransfer = {
+      get types() { return [...payload.keys()]; },
+      setData: (key: string, value: string) => payload.set(key, value),
+      getData: (key: string) => payload.get(key),
+    };
+    fireEvent.dragStart(screen.getByRole('button', { name: /UAS/ }), { dataTransfer });
+    fireEvent(screen.getByTestId('react-flow'), Object.assign(
+      new MouseEvent('drop', { bubbles: true, clientX: 100, clientY: 340 }), { dataTransfer },
+    ));
+    const [receiver, incoming] = state.addElements.mock.calls[1] as [Node[], Edge[]];
+    expect(receiver[0]).toMatchObject({ type: 'phonePool', selected: true, position: { x: 100, y: 340 } });
+    expect(receiver.map(n => n.data.event ?? n.data.command).slice(1)).toEqual(['Incoming', 'Answer', 'PlayAudio']);
+    expect(receiver.at(-1)?.data).toMatchObject({ playbackMode: 'until_bye', builtinAudio: expect.any(String), measureRtp: true });
+    for (const [nodes, edges, poolRole] of [[caller, calls, 'uac'], [receiver, incoming, 'uas']] as const) {
+      expect(nodes[0].data).toEqual({ template: true, poolRole, label: expect.any(String), color: expect.any(String) });
+      expect(edges.map(({ source, target }) => [source, target])).toEqual(nodes.slice(1).map((n, i) => [nodes[i].id, n.id]));
+      expect(nodes.slice(1).every(n => !n.selected && n.draggable !== false)).toBe(true);
+    }
+    expect(validateScenario([...caller, ...receiver], [...calls, ...incoming], { pbxInstances: [] })).toEqual([]);
+  });
+
+  it('makes room for a second role on a crowded drop without changing the existing lane', () => {
+    const { nodes } = createPoolStarter('uac', { x: 0, y: 80 }, [], 'en');
+    nodes[2].data.editorPinned = true;
+    const peer = createPoolStarter('uas', { x: -300, y: 100 }, nodes, 'en');
+    expect(peer.nodes[0].position.x).toBe(-300);
+    expect(peer.nodes[0].position.y).toBeGreaterThan(80 + 92 + 84);
+    expect(nodes.every(node => node.position.y === 80)).toBe(true);
+    expect(peer.nodes.every(node => node.position.y === peer.nodes[0].position.y)).toBe(true);
+  });
+
+  it('spaces stacked cards when loaded, leaving manually positioned nodes and the pinned anchor where they were', () => {
+    state.nodes = [
+      { id: 'source', type: 'phone', data: { editorPinned: true }, position: { x: 70, y: 30 } },
+      { id: 'dial', type: 'command', data: { command: 'MakeCall' }, position: { x: 70, y: 30 } },
+      { id: 'end', type: 'command', data: { command: 'Release' }, position: { x: 850, y: 72 } },
+    ];
+    state.edges = [{ source: 'source', target: 'dial' }, { source: 'dial', target: 'end' }];
+    const { rerender } = render(<Canvas />);
+    expect(state.onNodesChange).toHaveBeenCalledExactlyOnceWith([
+      { id: 'dial', type: 'position', position: { x: expect.any(Number), y: 30 } },
+    ]);
+    expect(state.onNodesChange.mock.calls[0][0][0].position.x).toBeGreaterThan(70 + 184);
+    rerender(<Canvas />);
+    expect(state.onNodesChange).toHaveBeenCalledOnce();
+  });
+
+  it.each(['palette drop', 'double click'])('inserts from a %s directly on a recovery edge as one undoable edit', gesture => {
+    state.nodes = [
+      { id: 'call', type: 'command', data: { command: 'MakeCall' } },
+      { id: 'end', type: 'command', data: { command: 'Release' } },
+    ];
+    state.edges = [{ id: 'recover', source: 'call', target: 'end', sourceHandle: 'failure', data: { branchType: 'failure' } }];
+    render(<Canvas />);
+    const edge = screen.getByTestId('recover');
+    if (gesture === 'palette drop') {
+      fireEvent.drop(edge, { dataTransfer: { types: ['application/reactflow'], getData: () => 'event-Timeout' } });
+    } else {
+      fireEvent.doubleClick(edge, { clientX: 400, clientY: 160 });
+      const picker = screen.getByRole('dialog', { name: 'Insert between steps' });
+      expect(picker).toHaveTextContent(/MakeCall.*Release/);
+      const search = within(picker).getByRole('searchbox');
+      fireEvent.change(search, { target: { value: 'timeout' } });
+      fireEvent.keyDown(search, { key: 'Enter' });
+    }
+    expect(state.commitGraph).toHaveBeenCalledOnce();
+    const [nodes, edges, selected] = state.commitGraph.mock.calls[0] as [Node[], Edge[], string];
+    expect(nodes.find(node => node.id === selected)).toMatchObject({ selected: true, data: { event: 'Timeout' } });
+    expect(edges).toMatchObject([
+      { source: 'call', target: selected, sourceHandle: 'failure' },
+      { source: selected, target: 'end', data: { branchType: 'success' } },
+    ]);
+  });
+
+  it('can add a recovery step below a connected success route without replacing it', () => {
+    const source = { id: 'dial', type: 'command', data: { command: 'MakeCall' }, position: { x: 0, y: 0 }, selected: true };
+    state.nodes = [source, { id: 'wait', type: 'event', data: { event: 'Connected' } }];
+    state.edges = [{ id: 'out', source: 'dial', target: 'wait' }];
+    render(<Canvas />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add failure step' }));
+    const picker = screen.getByRole('dialog', { name: 'Add failure step' });
+    fireEvent.click(within(picker).getByRole('button', { name: 'Cancel' }));
+    const [[step], [edge]] = state.addElements.mock.calls[0] as [Node[], Edge[]];
+    expect(step.position.y).toBeGreaterThan(92);
+    expect(edge).toMatchObject({ source: 'dial', target: step.id, sourceHandle: 'failure', data: { branchType: 'failure' } });
+  });
+
+  it('keeps the custom Phone Pool empty and available alongside the role starters', () => {
+    render(<Canvas />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add node' }));
+    fireEvent.click(screen.getByRole('button', { name: /Custom/ }));
+    const [nodes, edges] = state.addElements.mock.calls[0] as [Node[], Edge[]];
+    expect(nodes).toMatchObject([{ type: 'phonePool', selected: true }]);
+    expect(nodes[0].data).not.toHaveProperty('poolRole');
+    expect(nodes[0].data).not.toHaveProperty('startPaused');
+    expect(edges).toEqual([]);
+  });
+
+  it.each([
+    ['Run', 'uac'],
+    ['SIP tests', 'uas'],
+  ] as const)('opens the performance desk from %s only after the %s template is saved', async (button, role) => {
+    const { nodes, edges } = createPoolStarter(role, undefined, [], 'en');
+    state.nodes = nodes;
+    state.edges = edges;
+    const { promise, resolve: finishSave } = Promise.withResolvers<void>();
+    state.saveNow.mockReturnValueOnce(promise);
+    render(<Canvas />);
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    expect(state.saveNow).toHaveBeenCalledExactlyOnceWith({ force: true });
+    expect(state.navigate).not.toHaveBeenCalled();
+    await act(async () => { finishSave(); });
+    await waitFor(() => expect(state.navigate).toHaveBeenCalledExactlyOnceWith({
+      to: '/flow/soak', search: { scenarioId: 'scenario-1' },
+    }));
+    expect(state.startScenario).not.toHaveBeenCalled();
+    expect(state.runScenarioTest).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Start schedule' })).toBeNull();
+  });
+
+  it('keeps the template in the editor if saving before SIP tests fails', async () => {
+    const { nodes, edges } = createPoolStarter('uac', undefined, [], 'en');
+    state.nodes = nodes;
+    state.edges = edges;
+    state.saveNow.mockRejectedValueOnce(new Error('disk full'));
+    render(<Canvas />);
+    fireEvent.click(screen.getByRole('button', { name: 'SIP tests' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('disk full')));
+    expect(state.navigate).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Add node' })).toBeEnabled();
+  });
+
+  it('can run an inbound-only trial without scheduling or setting an outbound load', async () => {
+    state.nodes = [
+      { id: 'receiver', type: 'phonePool', data: { poolRole: 'uas', register: true, startDn: '5000', endDn: '5010' } },
+      { id: 'in', type: 'event', data: { event: 'Incoming' } },
+      { id: 'answer', type: 'command', data: { command: 'Answer' } },
+      { id: 'bye', type: 'event', data: { event: 'Disconnected', waitForPeerHangup: true } },
+    ];
+    state.edges = [
+      { source: 'receiver', target: 'in' }, { source: 'in', target: 'answer' }, { source: 'answer', target: 'bye' },
+    ];
+    render(<Canvas />);
+    fireEvent.click(screen.getByRole('button', { name: 'SIP tests' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Run test' })).toBeEnabled());
+    expect(screen.queryByRole('region', { name: 'Load profile' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start schedule' })).toBeNull();
+  });
+
+  it('does not offer a blank-flow start while switching scenarios or editing an existing flow', () => {
+    state.loadedScenarioId = 'previous';
+    const { rerender } = render(<Canvas />);
+    expect(screen.queryByRole('button', { name: 'Phone' })).not.toBeInTheDocument();
+    state.loadedScenarioId = state.scenarioId;
+    state.nodes = [{ id: 'start', type: 'trunk', data: { register: false } }];
+    rerender(<Canvas />);
+    expect(screen.queryByRole('button', { name: 'Phone' })).not.toBeInTheDocument();
+  });
+
+  it('opens components on demand, dismisses with Escape and restores keyboard focus', () => {
     render(<Canvas />);
 
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-bg-color', 'transparent');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-mask-color', 'rgba(0, 0, 0, 0.42)');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-mask-stroke-color', 'rgba(255, 255, 255, 0.22)');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-sip', '#3a3a3c');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-command', '#424245');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-event', '#303033');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-color-default', '#3a3a3c');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-sip', '#86868b');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-command', '#a1a1a6');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-event', '#6e6e73');
-    expect(screen.getByTestId('minimap')).toHaveAttribute('data-node-stroke-color-default', '#86868b');
+    const toggle = screen.getByRole('button', { name: 'Add node' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(screen.getByRole('searchbox')).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' });
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(toggle).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'SIP tests' })).toBeEnabled();
+  });
+
+  it('adds a selected timeout with its SIP defaults and closes the picker', () => {
+    render(<Canvas />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add node' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Events' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Timeout' }));
+
+    expect(state.addElements).toHaveBeenCalledTimes(1);
+    const [[inserted]] = state.addElements.mock.calls[0];
+    expect(inserted).toMatchObject({ selected: true, type: 'event', data: { event: 'Timeout', timeout: 10000 } });
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+  });
+
+  it('links an incoming call to the selected phone with a single edit and the usual event timeout', () => {
+    state.nodes = [{
+      id: 'phone', type: 'phone', selected: true, position: { x: 30, y: 60 },
+      measured: { width: 270, height: 120 }, data: { dn: '1001' },
+    }];
+    render(<Canvas />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add next component' }));
+    const picker = screen.getByRole('dialog', { name: 'Add next component' });
+    expect(within(picker).getByRole('button', { name: 'MakeCall' })).toHaveFocus();
+    fireEvent.click(within(picker).getByRole('button', { name: 'Incoming' }));
+
+    expect(state.addElements).toHaveBeenCalledTimes(1);
+    const [[node], edges] = state.addElements.mock.calls[0];
+    expect(node).toMatchObject({ selected: true, type: 'event', data: { event: 'Incoming', timeout: 10000 } });
+    expect(node.position.x).toBeGreaterThan(300);
+    expect(edges).toEqual([expect.objectContaining({
+      source: 'phone', target: node.id, id: `phone-${node.id}`, sourceHandle: 'source', targetHandle: 'target',
+      type: 'branch', data: { branchType: 'success' },
+    })]);
+    expect(picker).not.toBeInTheDocument();
+  });
+
+  it('offers answers on an empty-pane drop, without proposing a second start or losing the source in search', () => {
+    const source = { id: 'incoming', type: 'event', data: { event: 'INCOMING' }, position: { x: 30, y: 10 } };
+    state.nodes = [source];
+    state.connectionEnd = connectionEnd(source);
+    render(<Canvas />);
+    fireEvent.mouseUp(screen.getByTestId('react-flow'), { clientX: 710, clientY: 340 });
+    expect(screen.getByRole('button', { name: 'Answer' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Ringing' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'MakeCall' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'All commands and events' }));
+    expect(screen.queryByRole('tab', { name: 'Instances' })).not.toBeInTheDocument();
+    const search = screen.getByRole('searchbox');
+    expect(search).toHaveFocus();
+    fireEvent.change(search, { target: { value: 'trunk' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(state.addElements).not.toHaveBeenCalled();
+    fireEvent.change(search, { target: { value: 'timeout' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+
+    const [[node], [edge]] = state.addElements.mock.calls[0];
+    expect(node).toMatchObject({ type: 'event', position: { x: 710 }, data: { event: 'Timeout', timeout: 10000 } });
+    expect(edge).toMatchObject({ source: 'incoming', target: node.id });
+  });
+
+  it('leaves the graph untouched when cancelling or when the output becomes occupied', () => {
+    state.nodes = [{ id: 'call', type: 'command', selected: true, data: { command: 'MakeCall' }, position: { x: 0, y: 0 } }];
+    const { rerender } = render(<Canvas />);
+    const next = screen.getByRole('button', { name: 'Add next component' });
+    fireEvent.click(next);
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Connected' }), { key: 'Escape' });
+    expect(next).toHaveFocus();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    fireEvent.click(next);
+    fireEvent.pointerDown(screen.getByTestId('react-flow'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.click(next);
+    state.edges = [{ source: 'call', target: 'connected' }];
+    rerender(<Canvas />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(next).not.toBeInTheDocument();
+    expect(state.addElements).not.toHaveBeenCalled();
+  });
+
+  it('ignores existing targets, non-pane releases and drags from used outputs', () => {
+    const source = { id: 'phone', type: 'phone', position: { x: 0, y: 0 }, data: {} };
+    const target = { id: 'answer', type: 'command', position: { x: 400, y: 0 }, data: { command: 'Answer' } };
+    state.nodes = [source, target];
+    const end = connectionEnd(source);
+    const { rerender } = render(<Canvas />);
+    const pane = screen.getByTestId('react-flow');
+    state.connectionEnd = connectionEnd(source, target);
+    fireEvent.mouseUp(pane);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    state.connectionEnd = { ...state.connectionEnd, isValid: false };
+    fireEvent.mouseUp(pane);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    state.connectionEnd = end;
+    fireEvent.click(screen.getByRole('button', { name: 'Show minimap' }));
+    fireEvent.mouseUp(screen.getByTestId('minimap'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    state.edges = [{ source: 'phone', target: 'answer' }];
+    rerender(<Canvas />);
+    fireEvent.mouseUp(pane);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(state.addElements).not.toHaveBeenCalled();
+  });
+
+  it('lets an operator inspect the read-only live graph and return to SIP tests without starting another run', async () => {
+    state.nodes = [
+      { id: 'phone', type: 'phone', data: { dn: '100' } },
+      { id: 'dial', type: 'command', data: { command: 'MakeCall' } },
+    ];
+    state.edges = [{ id: 'line', source: 'phone', target: 'dial' }];
+    const { rerender } = render(<Canvas />);
+    fireEvent.click(screen.getByRole('button', { name: 'SIP tests' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Run test' })).toBeEnabled());
+    state.executionStatus = 'running';
+    state.activeExecutionScenarioId = state.scenarioId;
+    rerender(<Canvas />);
+    fireEvent.click(screen.getByRole('button', { name: 'View live flow' }));
+    expect(screen.getByTestId('react-flow')).toBeVisible();
+    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-draggable', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'SIP tests' }));
+    expect(screen.getByRole('button', { name: 'Run test' })).toBeDisabled();
+    expect(state.runScenarioTest).not.toHaveBeenCalled();
   });
 
   it('syncs a continuous edge animation while a connected node is running', () => {
@@ -384,14 +692,44 @@ describe('Canvas default interaction', () => {
     await waitFor(() => {
       expect(state.saveNow).toHaveBeenCalledTimes(1);
       expect(state.saveNow).toHaveBeenCalledWith({ force: true });
-      expect(state.showExecutionTimeline).toHaveBeenCalledTimes(1);
+      expect(state.showExecutionTimeline).not.toHaveBeenCalled();
       expect(state.resetExecution).toHaveBeenCalledWith({ clearInspection: false });
       expect(state.startScenario).toHaveBeenCalledWith('scenario-1');
     });
   });
 
+  it('checks the received INVITE, locally sent answer and received ACK on an inbound-only scenario', async () => {
+    state.nodes = [
+      { id: 'phone', type: 'phone', data: { dn: '100', wsPeerDn: '200', register: false } },
+      { id: 'arrive', type: 'event', data: { event: 'Incoming' } },
+      { id: 'answer', type: 'command', data: { command: 'Answer' } },
+      { id: 'end', type: 'command', data: { command: 'Release' } },
+    ];
+    render(<Canvas />);
+    fireEvent.click(screen.getByRole('button', { name: 'SIP tests' }));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Expected SIP responses' }))
+      .toHaveValue('CALL RX INVITE -> TX INVITE=200 -> RX ACK'));
+  });
+
+  it.each([
+    { commands: ['MakeCall', 'Cancel'], expected: 'CANCEL=200\nINVITE=487' },
+    { commands: ['Cancel', 'Answer'], expected: 'INVITE=200' },
+    { commands: ['Release', 'Cancel'], expected: 'INVITE=200' },
+    { commands: ['Ringing'], expected: 'INVITE=200' },
+  ])('chooses SIP checks for $commands without mistaking a receiver wait for an outbound CANCEL', async ({ commands, expected }) => {
+    state.nodes = [
+      ...commands.map((command) => ({ id: command, type: 'command', data: { command } })),
+      { id: 'receiver', type: 'event', data: { event: 'Disconnected', requireCancel: true } },
+    ];
+    render(<Canvas />);
+    fireEvent.click(screen.getByRole('button', { name: 'SIP tests' }));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Expected SIP responses' })).toHaveValue(expected));
+    expect(state.runScenarioTest).not.toHaveBeenCalled();
+  });
+
   it('prefills a starter scenario’s SIP test rules without running the test', async () => {
     state.scenarioId = 'builtin-check-prack';
+    state.loadedScenarioId = state.scenarioId;
     state.listBuiltInChecks.mockResolvedValue([
       { scenarioId: 'builtin-check-call-audio', expectations: ['INVITE=200'] },
       { scenarioId: 'builtin-check-prack', expectations: ['PRACK RX INVITE=180 ON caller', 'PRACK TX INVITE=180 ON receiver'] },
@@ -439,8 +777,8 @@ describe('Canvas default interaction', () => {
     render(<Canvas />);
 
     fireEvent.click(screen.getByRole('button', { name: 'SIP tests' }));
-    expect(screen.getByText('Capacity pool')).toBeVisible();
-    expect(screen.getByText('12', { exact: true })).toBeVisible();
+    expect(within(screen.getByRole('region', { name: 'Load profile' })).getByText('Capacity pool')).toBeVisible();
+    expect(screen.getByDisplayValue('12')).toBeVisible();
     fireEvent.change(screen.getByRole('textbox', { name: 'Expected SIP responses' }), { target: { value: `INVITE=200\nREGISTER=200\n${rule}` } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Metric thresholds (optional)' }), { target: { value: 'asr>=99' } });
     const run = screen.getByRole('button', { name: 'Run test' });
@@ -537,7 +875,13 @@ describe('Canvas default interaction', () => {
     expect(await screen.findByRole('region', { name: 'SIP and SDP checks' })).toHaveTextContent('No SIP or SDP problems found in 6 checked messages.');
   });
 
-  it('updates the live pool chart before the test returns and ignores other runs', async () => {
+  it('updates the live pool chart before the test returns and ignores other runs', async ({ onTestFinished }) => {
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    onTestFinished(() => { vi.unstubAllGlobals(); });
     state.nodes = [{ id: 'pool', type: 'trunkPool', data: { label: 'QA pool', cps: 8, maxCall: 20, concurrencyCall: 6 } }];
     state.edges = [{ id: 'link', source: 'pool', target: 'call' }];
     const { promise, resolve: complete } = Promise.withResolvers<{ result: { passed: boolean; execution: string }; historyError: string }>();
@@ -635,9 +979,29 @@ describe('Canvas default interaction', () => {
       expect(state.saveNow).toHaveBeenCalledTimes(1);
       expect(state.saveNow).toHaveBeenCalledWith({ force: true });
     });
-    expect(state.showExecutionTimeline).toHaveBeenCalledTimes(1);
+    expect(state.showExecutionTimeline).not.toHaveBeenCalled();
     expect(state.resetExecution).toHaveBeenCalledWith({ clearInspection: false });
     expect(state.startScenario).toHaveBeenCalledWith('scenario-1');
+  });
+
+  it('adds a searched step where the operator double clicks',()=>{
+    render(<Canvas/>);
+    fireEvent.doubleClick(screen.getByTestId('react-flow'),{clientX:410,clientY:220});
+    fireEvent.change(screen.getByRole('searchbox'),{target:{value:'PlayAudio'}});
+    fireEvent.keyDown(screen.getByRole('searchbox'),{key:'Enter'});
+    expect(state.addElements.mock.calls[0][0][0]).toMatchObject({position:{x:410,y:220},data:{command:'PlayAudio',builtinAudio:'hello-ko'}});
+  });
+
+  it('locks editing during execution while keeping access to the SIP ladder',()=>{
+    state.executionStatus='running';
+    state.activeExecutionScenarioId=state.scenarioId;
+    state.nodes=[{id:'caller',type:'phone',data:{dn:'4000'}}];
+    render(<Canvas/>);
+    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-draggable','false');
+    expect(screen.getByTestId('react-flow')).toHaveAttribute('data-nodes-connectable','false');
+    expect(screen.queryByRole('button',{name:'Add node'})).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'SIP ladder'}));
+    expect(state.showExecutionTimeline).toHaveBeenCalledOnce();
   });
 
   it('clears the running state immediately after stopping execution', async () => {

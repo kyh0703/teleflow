@@ -1,17 +1,20 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AppSidebar } from './app-sidebar'
+import { AppSidebar as Navigation } from './app-sidebar'
+
+function AppSidebar() {
+  return <Navigation />
+}
 
 const mocks = vi.hoisted(() => ({
   pathname: '/flow/scenario-1',
   toggleConsole: vi.fn(),
   toggleLeftPanel: vi.fn(),
-  setLeftPanel: vi.fn(),
   navigate: vi.fn(),
   toastError: vi.fn(),
   isDirty: false,
   saveNow: vi.fn<(...args: any[]) => Promise<void>>(),
-  leftPanel: 'scenario' as 'scenario' | 'palette' | 'closed',
+  leftPanel: 'scenario' as 'scenario' | 'closed',
   locale: 'en' as 'en' | 'ko',
 }))
 
@@ -22,13 +25,13 @@ vi.mock('@tanstack/react-router', () => ({
 
 vi.mock('./store/workspace-panel-store', () => ({
   useWorkspaceConsoleOpen: () => false,
+  useNavigationCollapsed: () => false,
   useWorkspaceLeftPanel: () => mocks.leftPanel,
   useWorkspaceLastOpenedScenarioId: () => 'scenario-1',
   useWorkspaceLastOpenedScenarioName: () => 'Scenario 1',
   useWorkspacePanelActions: () => ({
     toggleConsole: mocks.toggleConsole,
     toggleLeftPanel: mocks.toggleLeftPanel,
-    setLeftPanel: mocks.setLeftPanel,
   }),
 }))
 
@@ -96,7 +99,6 @@ describe('AppSidebar flow persistence guard', () => {
     mocks.locale = 'en'
     mocks.toggleConsole.mockReset()
     mocks.toggleLeftPanel.mockReset()
-    mocks.setLeftPanel.mockReset()
     mocks.navigate.mockReset()
     mocks.toastError.mockReset()
   })
@@ -113,12 +115,12 @@ describe('AppSidebar flow persistence guard', () => {
     })
   })
 
-  it('blocks route navigation when saving the current scenario fails', async () => {
+  it.each(['Settings', 'Dashboard', 'Softphone', 'Run logs', 'Live monitor', 'Performance testing', 'PCAP analysis', 'SDP tools', 'Scenarios'])('blocks navigation to %s when saving the current scenario fails', async (item) => {
     mocks.isDirty = true
     mocks.saveNow.mockRejectedValue(new Error('save failed'))
 
     render(<AppSidebar />)
-    fireEvent.click(screen.getByLabelText('Settings'))
+    fireEvent.click(screen.getByLabelText(item))
 
     await waitFor(() => {
       expect(mocks.saveNow).toHaveBeenCalledTimes(1)
@@ -126,7 +128,13 @@ describe('AppSidebar flow persistence guard', () => {
     expect(mocks.navigate).not.toHaveBeenCalled()
   })
 
-  it('saves the current scenario before navigating to the flow root from the logo', async () => {
+  it('opens the unified log workspace without toggling a side panel', async () => {
+    render(<AppSidebar />)
+    fireEvent.click(screen.getByRole('button', { name: 'Run logs' }))
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: '/flow', search: { view: 'logs' } }))
+  })
+
+  it('saves the current scenario before opening the dashboard from the logo', async () => {
     mocks.isDirty = true
 
     render(<AppSidebar />)
@@ -134,7 +142,7 @@ describe('AppSidebar flow persistence guard', () => {
 
     await waitFor(() => {
       expect(mocks.saveNow).toHaveBeenCalledTimes(1)
-      expect(mocks.navigate).toHaveBeenCalledWith({ to: '/flow' })
+      expect(mocks.navigate).toHaveBeenCalledWith({ to: '/flow/dashboard' })
     })
   })
 
@@ -154,7 +162,7 @@ describe('AppSidebar flow persistence guard', () => {
     mocks.pathname = '/flow/scenario-1'
 
     render(<AppSidebar />)
-    fireEvent.click(screen.getByLabelText('Tree'))
+    fireEvent.click(screen.getByLabelText('Scenario list'))
 
     await waitFor(() => {
       expect(mocks.toggleLeftPanel).toHaveBeenCalledWith('scenario')
@@ -166,10 +174,9 @@ describe('AppSidebar flow persistence guard', () => {
     mocks.pathname = '/flow'
 
     render(<AppSidebar />)
-    fireEvent.click(screen.getByLabelText('Tree'))
+    fireEvent.click(screen.getByLabelText('Resume editing: Scenario 1'))
 
     await waitFor(() => {
-      expect(mocks.setLeftPanel).toHaveBeenCalledWith('scenario')
       expect(mocks.navigate).toHaveBeenCalledWith({
         to: '/flow/$id',
         params: { id: 'scenario-1' },

@@ -1,3 +1,15 @@
+import { workspace } from '@/features/dashboard/workspace-messages';
+import { pcapImport } from '@/features/pcap/pcap-import-messages';
+import { monitor } from '@/features/monitor/monitor-messages';
+import { sdpTools } from '@/features/tools/sdp-tools-messages';
+import { consoleInspector } from '@/features/execution/components/console-inspector-messages';
+import { failureDiagnosis } from '@/features/execution/components/failure-diagnosis-messages';
+import { audioSource } from '@/features/scenario/builder/lib/audio-source-messages';
+import { nextNodeMessages } from '@/features/scenario/builder/lib/next-node-messages';
+import { pendingCall } from '@/features/scenario/builder/lib/pending-call-messages';
+import { poolRoleMessages } from '@/features/scenario/builder/lib/pool-role-messages';
+import { sipHeaders } from '@/features/scenario/builder/lib/sip-header-messages';
+import { pbxConnectionEn, pbxConnectionKo } from '@/features/settings/pbx-connection-messages';
 import type { AppLocale } from './types';
 
 export type PbxSettingsModalCopy = {
@@ -12,7 +24,8 @@ export type PbxSettingsModalCopy = {
   addressPlaceholder: string;
   addressValidationMessage: string;
   security: Record<
-    'title' | 'fileHint' | 'certFileLabel' | 'keyFileLabel' | 'caFileLabel' | 'caFileHint' |
+    'title' | 'fileHint' | 'chooseFileLabel' | 'filePickerError' |
+    'certFileLabel' | 'keyFileLabel' | 'caFileLabel' | 'caFileHint' |
     'serverNameLabel' | 'serverNameHint' | 'filePathRequired' | 'filePathInvalid' |
     'srtpLabel' | 'srtpHint' | 'srtpRequiresTls',
     string
@@ -25,7 +38,9 @@ export type PbxSettingsModalCopy = {
   >;
 };
 
-type ScenarioCreateKind = 'empty' | 'local-dtmf' | 'local-transfer' | 'local-hold-resume' | 'local-prack' | 'local-session-timer' | 'ivr-handoff' | 'busy-failover' | 'no-answer-failover' | 'trunk-load';
+type ScenarioCreateKind =
+  | 'empty' | 'local-dtmf' | 'local-transfer' | 'local-hold-resume' | 'local-prack' | 'local-session-timer'
+  | 'ws-incoming' | 'ws-outgoing' | 'ivr-handoff' | 'busy-failover' | 'no-answer-failover' | 'trunk-load';
 
 export type ScenarioCreateModalCopy = {
   title: string;
@@ -47,22 +62,46 @@ export type ScenarioCreateModalCopy = {
 
 export const translations = {
   en: {
-    settingsLayout: {
-      title: 'Settings',
-      tabs: {
-        general: 'General',
-        sip: 'SIP',
-      },
-      titles: {
-        general: 'General',
-        sip: 'SIP Settings',
-      },
-      emptySelection: 'Select a settings category on the left.',
+    workspace: workspace.en,
+    pcapImport: pcapImport.en,
+    monitor: monitor.en,
+    sdpTools: sdpTools.en,
+    consoleInspector: consoleInspector.en,
+    pbxConnection: pbxConnectionEn,
+    audioSource: audioSource.en,
+    poolRole: poolRoleMessages.en,
+    nextNode: nextNodeMessages.en,
+    pendingCall: pendingCall.en,
+    sipHeaders: sipHeaders.en,
+    failureDiagnosis: failureDiagnosis.en,
+    firstCall: {
+      title: 'Your first SIP call',
+      guide: 'First call guide',
+      intro: 'Two local endpoints test SIP and audio in both directions. No PBX or microphone required.',
+      ready: 'Local example ready',
+      signal: 'SIP call setup',
+      audio: 'Two-way audio',
+      audioHint: 'Each endpoint must receive an audible test tone.',
+      audioCounts: 'Non-silent packets received: caller {caller} · receiver {receiver}',
+      run: 'Run local test',
+      running: 'Testing the call between two local endpoints…',
+      busy: 'Wait for the current scenario to finish.',
+      passed: 'Call and two-way audio verified',
+      failed: 'The local call did not pass',
+      signalFailed: 'Check that the caller dials 200 and the receiver answers. Open the result to inspect the SIP exchange.',
+      audioFailed: 'Check audio playback and inbound RTP measurement on both endpoints. Open the result for details.',
+      couldNotRun: 'Could not start the test. Check that the example still uses local loopback peers and its test audio file is available.',
+      stopped: 'Local test stopped',
+      retry: 'Try again',
+      stopFailed: 'Could not stop the local test. Try stopping it again.',
+      notSaved: 'This result was not saved. Check available disk space and retry.',
+      open: 'View result #{id}',
+      next: 'Check your PBX',
+      exportError: 'Could not save the report. Choose another folder and try again.',
     },
     settingsGeneral: {
-      sectionTitle: 'General Settings',
       themeTitle: 'Default theme',
-      themeDescription: 'Choose the default theme used across the app.',
+      themeDescription: 'Changes apply immediately and are saved on this device.',
       themeLabel: 'Default theme',
       languageTitle: 'Language',
       languageDescription: 'Choose the default language used across the app.',
@@ -98,13 +137,15 @@ export const translations = {
     settingsSip: {
       sectionTitle: 'PBX Settings',
       addButton: 'Add',
-      pendingTitle: 'Loading SIP settings...',
-      pendingDescription: 'Preparing the SIP settings screen.',
+      pendingTitle: 'Loading PBX settings...',
+      pendingDescription: 'Loading saved PBX profiles.',
       addressPlaceholder: 'pbx.example.com',
       addressValidationMessage: 'Enter a valid IPv4 address or DNS name.',
       security: {
         title: 'TLS settings',
-        fileHint: 'Enter paths to PEM files on this computer.',
+        fileHint: 'Choose local PEM files or enter their paths. Only the paths are saved.',
+        chooseFileLabel: 'Browse',
+        filePickerError: 'Could not open the file picker. Enter the path manually.',
         certFileLabel: 'Listener certificate path (required)',
         keyFileLabel: 'Listener private key path (required)',
         caFileLabel: 'Trusted CA path (optional)',
@@ -115,7 +156,7 @@ export const translations = {
         filePathInvalid: 'Enter a file path, not PEM contents.',
         srtpLabel: 'Require SRTP (SDES)',
         srtpHint: 'Calls must negotiate encrypted media when enabled.',
-        srtpRequiresTls: 'SRTP requires TLS transport.',
+        srtpRequiresTls: 'SRTP requires TLS or WSS.',
       },
       nat: {
         title: 'NAT settings (optional)',
@@ -156,12 +197,11 @@ export const translations = {
     },
     flowHome: {
       noticesTitle: 'Notices',
-      noticesSubtitle: 'Notices and release updates',
-      noticesFullTitle: 'All notices',
-      backToFlow: 'Flow',
       workspace: 'SIP workspace',
-      dashboardTitle: 'Test dashboard',
-      dashboardDescription: 'Spot regressions and open the exact run that needs attention.',
+      scenarios: 'Scenarios',
+      dashboardTitle: 'Test results',
+      latest: 'View {name} · {verdict} #{id} · {date}',
+      failures: '{count} failed',
       summaryLabel: 'Recent run verdicts',
       passed: 'Passed runs',
       failed: 'Failed runs',
@@ -176,56 +216,82 @@ export const translations = {
       showAll: 'Show all results',
       loadError: 'Could not load recent tests.',
       emptyTitle: 'No saved tests yet.',
-      emptyHint: 'Create or select a scenario on the left, then run a SIP test to start collecting results.',
+      emptyHint: 'Create or open a scenario and run a SIP test to start collecting results.',
       emptyFilter: 'No recent tests match this verdict.',
       noticeItems: [
         {
-          category: 'Notice',
-          date: 'Coming soon',
-          title: 'External notice feed',
-          summary: 'Latest operational notices will appear here when the feed is connected.',
-        },
-        {
           category: 'Update',
-          date: 'Coming soon',
-          title: 'Release notes',
-          summary: 'New version announcements and changes will be available from the home workspace.',
+          date: '2026-12-16',
+          title: 'Test results and SIP traces are now in Run logs',
+          summary: 'Select a saved run to inspect calls, registration and audio. Open Test results for verdicts and quality metrics.',
         },
         {
-          category: 'Notice',
-          date: 'Coming soon',
-          title: 'All notices',
-          summary: 'A full notices page for notices and updates is being prepared.',
-        },
-        {
-          category: 'Update',
-          date: 'Coming soon',
-          title: 'Workspace improvements',
-          summary: 'Changes that affect scenario workflows will be surfaced in this area.',
+          category: 'Softphone',
+          date: '2026-12-16',
+          title: 'Register a single extension from the dialer',
+          summary: 'Save a server in PBX settings, then select it in Softphone. Send audio includes three built-in voices.',
         },
       ],
     },
     scenarioTree: {
       createLabel: 'New Scenario',
+      updatedAt: 'Updated {date}',
+      search: 'Search scenarios',
+      noMatches: 'No matching scenarios.',
+      examples: {
+        'builtin-check-call-audio': 'Answer a local call and verify audible RTP in both directions.',
+        'builtin-check-dtmf-rtp': 'Exchange 1 and # as RTP telephone events.',
+        'builtin-check-dtmf-inband': 'Send keypad tones inside the audio and check the reply.',
+        'builtin-check-dtmf-info': 'Exchange digits in SIP INFO and check the 200 OK.',
+        'builtin-check-prack': 'Confirm reliable 180 Ringing with PRACK on both legs.',
+        'builtin-check-hold-resume': 'Place a call on hold, resume and check audio recovery within 1.5 s.',
+        'builtin-check-transfer': 'Transfer the call to 300 and verify media on the new leg.',
+        'builtin-check-direct-call': '100 → 200 · Answer immediately, then the caller hangs up.',
+        'builtin-check-ringing': '100 → 200 · Ring for 500 ms, answer, then the receiver hangs up.',
+      },
+      filter: 'Filter scenarios',
+      scopes: { all: 'All', favorites: 'Favorites', mine: 'My scenarios', examples: 'Examples' },
+      favorite: 'Favorite: {name}',
+      emptyFavorites: 'Star a scenario to add it to Favorites.',
+      resetFilters: 'Clear filters',
       suite: {
         title: 'Test suite',
-        description: 'Run saved scenarios one at a time in the order you add them.',
+        description: 'Run or export enabled scenarios in the order you add them.',
+        settings: 'Settings',
+        runLog: 'Run log',
+        emptyLog: 'Run the suite to see progress and results here.',
+        statusColumn: 'Status',
+        logsColumn: 'Logs',
         starterChecks: 'Starter checks',
         useStarterChecks: 'Use starter checks',
         starterHint: 'Starter checks use local peers only. Use a regular suite to test an external PBX.',
         savedScenarios: 'Saved scenarios',
         runOrder: 'Run order',
         addHint: 'Choose scenarios to add to the suite.',
+        membershipHint: 'Unchecking removes a scenario. To skip it and keep its rules, turn off its switch.',
+        ruleHelp: 'SIP rule examples',
+        localOnly: 'Local only',
+        enableScenario: 'Enable {name}',
+        enableAll: 'Enable all',
+        disableAll: 'Disable all',
+        autoExpectations: 'Auto: INVITE=200 or, for cancellation, CANCEL=200 and INVITE=487',
+        enabledCount: '{enabled} of {total} enabled',
+        noneEnabled: 'Enable at least one scenario to run or export this suite.',
         results: 'Suite results',
         remove: 'Remove {name}',
         run: 'Run suite',
         stop: 'Stop suite',
-        edit: 'Edit suite',
         close: 'Close',
-        engineBusy: 'Wait for the current scenario to finish before running the suite.',
-        missingChecks: 'Each scenario needs an expected response or a metric threshold.',
-        saveFailed: 'The suite did not start because the current scenario could not be saved.',
-        stalePbx: '{name}: the saved PBX connection, security, or NAT settings no longer match the linked profile. Open the scenario, check its SIP profile, and save it before running the suite.',
+        engineBusy: 'Wait for the current scenario to finish before running or exporting the suite.',
+        missingChecks: 'Each enabled scenario needs an expected response or a metric threshold.',
+        saveFailed: 'The current scenario could not be saved.',
+        stalePbx: '{name}: the saved PBX connection, security, or NAT settings no longer match the linked profile. Open the scenario, check its SIP profile, and save it before trying again.',
+        exportCI: 'Export CI suite',
+        exporting: 'Exporting CI suite…',
+        exportFailed: 'Could not export the CI suite: {error}',
+        exportSaved: 'Saved suite.json and the scenario bundles to {path}',
+        exportCommand: 'Run from this folder:',
+        exportOutput: 'The CLI creates results/ with suite-result.xml (JUnit), suite-result.json and a sip-result.html report for each case.',
         runFailed: 'Could not run the suite: {error}',
         stopFailed: 'Could not stop the suite: {error}',
         savedSuites: 'Saved suites',
@@ -238,7 +304,7 @@ export const translations = {
         loadSuitesFailed: 'Could not load saved suites from this device.',
         storeSuiteFailed: 'Could not save the suite on this device.',
         unavailableScenario: 'Scenario unavailable',
-        removeUnavailable: 'Remove unavailable scenarios before saving or running this suite.',
+        removeUnavailable: 'Disable or remove unavailable scenarios to continue.',
         runAgain: 'Run again',
         compareRuns: 'Compare runs',
         suiteComparison: 'Suite comparison',
@@ -300,6 +366,8 @@ export const translations = {
           'local-hold-resume': 'Local hold and resume',
           'local-prack': 'Local PRACK',
           'local-session-timer': 'Local session timer',
+          'ws-incoming': 'Answer registered handset',
+          'ws-outgoing': 'Call registered handset',
           'ivr-handoff': 'IVR handoff',
           'busy-failover': 'Busy failover',
           'no-answer-failover': 'No-answer failover',
@@ -308,10 +376,12 @@ export const translations = {
         help: {
           empty: 'Start with an empty canvas.',
           'local-dtmf': 'Check DTMF between local endpoints. No PBX needed.',
-          'local-transfer': 'Uses three local endpoints without a PBX. Provide at least one second of non-silent WAV or PCM. In SIP Test, use TRANSFER transferor VIA peer TO target NUMBER 300.',
-          'local-hold-resume': 'Uses two local endpoints without a PBX. Provide at least one second of non-silent WAV or PCM. In SIP Test, enter LINK caller -> receiver BY TOKEN TO 200 RESUME-AUDIO <= 1500ms.',
+          'local-transfer': 'Uses three local endpoints without a PBX. Provide at least one second of non-silent MP3, WAV or PCM audio. In SIP Test, use TRANSFER transferor VIA peer TO target NUMBER 300.',
+          'local-hold-resume': 'Uses two local endpoints without a PBX. Provide at least one second of non-silent MP3, WAV or PCM audio. In SIP Test, enter LINK caller -> receiver BY TOKEN TO 200 RESUME-AUDIO <= 1500ms.',
           'local-prack': 'Checks reliable 180 Ringing on local endpoints without a PBX. In SIP Test, enter PRACK RX INVITE=180 ON caller and PRACK TX INVITE=180 ON receiver on separate lines.',
           'local-session-timer': 'Uses real SIP timers of at least 90 seconds. Enter SESSION TX INVITE ON caller in SIP Test. Raise the receiver minimum above the caller proposal and add RETRY422 to check renegotiation. If you skip refreshes, use SESSION RX INVITE ON receiver EXPIRES.',
+          'ws-incoming': 'After registration, dial your number from the handset. TeleFlow answers the call and hangs up after one second.',
+          'ws-outgoing': 'TeleFlow calls the handset as soon as it registers and hangs up one second after you answer.',
           'ivr-handoff': 'Use a dedicated test extension and route on a lab PBX. After sending the digit, the test checks that a real inbound call reaches the extension.',
           'busy-failover': 'Configure your lab PBX to route the target number to the primary extension and redirect busy calls to the backup extension. The primary returns SIP 486 Busy Here; the test requires the redirected call to reach the backup.',
           'no-answer-failover': 'Configure your lab PBX to route the target number to the primary extension and redirect unanswered calls to the backup extension. The primary sends SIP 180 Ringing without answering. The backup must receive the redirected call after at least the minimum ring time.',
@@ -326,7 +396,7 @@ export const translations = {
           ivrTargetNumber: 'IVR target number',
           targetNumber: 'Target number',
           callerNumber: 'Caller number',
-          audioPath: 'Test audio file path (WAV or PCM)',
+          audioPath: 'Test audio file path (MP3, WAV or PCM)',
           sessionExpires: 'Caller session interval (seconds)',
           sessionMinSE: 'Receiver minimum interval (seconds)',
           skipSessionRefresh: 'Skip periodic refresh to test expiration',
@@ -375,6 +445,9 @@ export const translations = {
       },
     },
     nodePalette: {
+      search: 'Search components',
+      close: 'Close components',
+      empty: 'No matching components.',
       sections: {
         instances: 'Instances',
         commands: 'Commands',
@@ -382,6 +455,9 @@ export const translations = {
       },
     },
     canvasToolbar: {
+      save: 'Save', run: 'Run', stop: 'Stop',
+      title: 'Scenario controls',
+      add: 'Add node',
       saveLabel: 'Save scenario',
       runLabel: 'Run current scenario',
       stopLabel: 'Stop current scenario',
@@ -392,18 +468,48 @@ export const translations = {
         saved: 'saved',
       },
     },
-    flowConsole: {
-      tabs: {
-        log: 'Log',
-        timeline: 'Timeline',
-      },
+    liveCapture: {
+      title: 'Live SIP/RTP capture', start: 'Start capture', stop: 'Stop capture',
+      idle: 'Ready', connecting: 'Connecting…', running: 'Capturing', stopping: 'Stopping…',
+      total: '{count} packets', omitted: '{count} rows omitted',
+      omittedHint: 'Older SIP messages and ignored rows, not network packet loss.',
+      server: 'Remote server', host: 'SSH host', port: 'SSH port', user: 'SSH user', interface: 'Interface',
+      access: 'Use an authorized server in known_hosts, an SSH key or agent, and an account allowed to capture with tshark. No password or sudo prompts.',
+      scope: 'Capture filters', address: 'Target IP', sipPort: 'SIP port', duration: 'Duration (s)', rtpStart: 'RTP start', rtpEnd: 'RTP end',
+      privacy: 'TeleFlow keeps only SIP/SDP metadata (UDP/TCP, not TLS) and RTP statistics in local memory. Remote tshark may write raw packets to temporary files. Check for leftovers after an abnormal exit.',
+      limits: 'Shows the latest 500 SIP messages and the first 256 RTP streams.',
+      closeHint: 'Closing this window stops capture.', restored: 'Reconnected to the active capture.',
+      invalidHost: 'Enter an SSH host name, alias or IP address.', invalidUser: 'Enter an SSH user name without the host.',
+      invalidInterface: 'Enter an interface name such as eth0 or lo.', invalidAddress: 'Enter one IPv4 or IPv6 address without a prefix or zone.',
+      invalidPort: 'Enter a port from 1 to 65535.', invalidRange: 'RTP start must not exceed RTP end.',
+      overlap: 'Choose a SIP port outside the RTP range.', invalidDuration: 'Enter a duration from 10 to 600 seconds.',
+      sip: 'SIP sequence', rtp: 'RTP streams', filter: 'Filter by Call-ID', exact: 'Exact', clearFilter: 'Clear filter',
+      emptySip: 'No SIP messages captured.', noMatch: 'No messages match this Call-ID.', emptyRtp: 'No RTP streams captured.',
+      noLinkedRtp: 'No linked RTP streams match this Call-ID. Clear the filter to see all streams.',
+      unlinked: 'Unlinked', ambiguous: 'Ambiguous', loss: 'Loss', jitter: 'Jitter',
+      qualityHint: 'Loss and jitter include all payload types for each direction and SSRC.',
+      diagnostics: 'Call diagnostics', diagnosticsHint: 'Observations at this capture point, not confirmed causes.',
+      expectedAck: 'Expected ACK', observedRtp: 'Observed RTP',
+      missingAck: 'Missing ACK', missingAckEvidence: 'INVITE {code} · CSeq {cseq} · No ACK seen for {elapsedMs} ms',
+      missingAckCheck: 'Check the ACK route and Contact header.',
+      oneWayRtp: 'One-way RTP', oneWayEvidence: '{packets} packets in {elapsedMs} ms with none in reverse.',
+      oneWayCheck: 'Check NAT, firewall, hold, VAD and one-sided capture.',
+      highLoss: 'High RTP loss', highLossEvidence: 'SSRC {ssrc} · {lost} of {expected} packets missing ({loss})',
+      highLossCheck: 'Compare network loss with capture drops.',
+      source: 'Source', destination: 'Destination', endpoint: 'Endpoint',
+      packets: 'Packets', bytes: 'Frame bytes', lastSequence: 'Last sequence', lastAt: 'Last seen',
     },
     runLogs: {
       title: 'Run logs', close: 'Close run logs', runs: 'Saved runs', back: 'Back to runs',
+      failedOnly: 'Failed runs only', pinnedOnly: 'Pinned runs only', issuesOnly: 'Warnings and errors',
+      filters: 'More filters', resetFilters: 'Clear filters', filteredEmpty: 'No runs match these filters.',
+      pinned: 'Pinned', problemsFound: '{count} problems', noMessage: 'No message recorded',
       metrics: 'Metrics', emptyMetrics: 'No stored metrics for this run.', poolLoad: 'Pool load',
       rtpLoss: 'RTP loss (%)', rtpJitter: 'RTP jitter (ms)', rtpMos: 'RTP MOS',
       latest: 'Latest', overall: 'Overall', minimumMos: 'Minimum MOS', receivedPackets: 'Received packets', lostPackets: 'Lost packets',
-      allCallSearch: 'Search calls in all runs', callSearchHint: 'Enter at least 2 characters (Call-ID or number).', loadMore: 'Load more',
+      allCallSearch: 'Search calls in all runs', allCallPlaceholder: 'Number, IP, port or Call-ID',
+      callSearchHint: 'Enter at least 2 characters to find calls and REGISTER messages. You can also enter IP:port.',
+      emptyCallSearch: 'No matching calls or registrations.', loadMore: 'Load more',
       compare: 'Compare', compareLadders: 'Compare SIP ladders', baseRun: 'Base run', otherRun: 'Other run',
       changedOnly: 'Changed only', changed: 'Changed', comparisonCount: '{changed} / {total} changed',
       comparisonTruncated: 'Only the first matching call pairs are shown.', stepsTruncated: 'This call has more SIP steps than shown. The full ladder was compared; the list shows the first steps and the first difference.', missingCall: 'No matching call in this run',
@@ -418,7 +524,7 @@ export const translations = {
       logs: 'Logs', sip: 'SIP', level: 'Level', source: 'Source', instance: 'Instance',
       callId: 'Call-ID', sipCallId: 'SIP Call-ID', search: 'Search logs', time: 'Time', message: 'Message',
       export: 'Export run', exported: 'Run exported to {path}', delete: 'Delete run',
-      deleteConfirm: 'Delete this run and all its saved logs? This cannot be undone.',
+      deleteConfirm: 'Delete this run, its logs and its recordings? This cannot be undone.',
       pin: 'Pin run', unpin: 'Unpin run', pinSelected: 'Pin selected run', unpinSelected: 'Unpin selected run',
       copy: 'Copy raw SIP message', copied: 'Raw SIP message copied', rawUnavailable: 'Raw SIP unavailable',
       storageUnavailable: 'Run logs are unavailable because the log database could not be opened. Tests still run, but their logs are not saved. Restart TeleFlow after fixing or removing logs.db.',
@@ -431,7 +537,11 @@ export const translations = {
       usage: 'Storage usage', runCount: '{count} runs', pinnedCount: '{count} pinned',
       retentionDays: 'Retention days', maxSizeGB: 'Maximum size (GB)', storeRaw: 'Store raw SIP',
       saveRetention: 'Save retention', retentionSaved: 'Retention saved',
-      clearAll: 'Delete all run logs', clearConfirm: 'Delete all saved run logs, including pinned runs? Running runs are kept. This cannot be undone.',
+      clearAll: 'Delete all run logs', clearConfirm: 'Delete saved logs and recordings, including pinned runs? Active runs are kept. This cannot be undone.',
+      recordings: 'Call recordings', recordingDays: 'Recording retention (days)',
+      recordingRetentionHint: '0 keeps audio until its run is deleted. A shorter limit also expires recordings of pinned runs. Saving applies immediately.',
+      deleteRecording: 'Delete recording', deleteRecordingConfirm: 'Delete this WAV? SIP messages and other recordings will be kept.',
+      noRecording: 'The recording file is missing or unavailable.',
     },
     scenarioTest: {
       title: 'SIP tests',
@@ -442,6 +552,8 @@ export const translations = {
       syntax: 'Enter one rule per line. A response rule such as REGISTER=200 must match at least once during the run.',
       callSyntax: 'CALL checks steps in order on each SIP leg that starts with the specified INVITE direction: TX (sent) or RX (received). A <= limit is measured from the previous step.',
       earlyMediaSyntax: 'The 183 must advertise active PCMU audio. EARLY-RTP checks for a packet before answer; use EARLY-AUDIO=PCMU to require a non-silent G.711 sample.',
+      callAudioSyntax: 'RX AUDIO needs at least 3 non-silent G.711 packets in one receive window after the initial answer and ACK. Enable Measure inbound RTP on Play Audio or Timeout. Use LINK … AUDIO to check both receiving endpoints.',
+      callAudioSamples: 'Receive audio samples',
       prackSyntax: 'PRACK checks an INVITE provisional response at the selected endpoint: RX means received, TX means sent. ON can select an instance label or node ID. The optional <= limit runs from the provisional response to the final PRACK response.',
       prackSetup: 'Adding a PRACK rule enables 100rel for initial INVITEs in this test run. The check verifies the same early dialog, a matching RAck for the INVITE transaction, and a 2xx response to that PRACK. In Ringing, leave the early-media file unset for 180 or select a file for 183.',
       sessionSyntax: 'SESSION checks session timer negotiation and, by default, one refresh by UPDATE or re-INVITE. TX and RX refer to the initial INVITE direction. Use ON to select an instance label or node ID. Set REFRESH UPDATE or REFRESH INVITE and CYCLES 1–16 as needed, or use EXPIRES to check for a BYE after a missed refresh.',
@@ -475,12 +587,23 @@ export const translations = {
       editPool: 'These rates come from the connected pool nodes on the canvas.',
       liveLoad: 'Live load',
       waitingForPool: 'Waiting for the pool to start.',
+      liveLimits: 'Live limits',
+      concurrentLimit: 'Concurrent calls',
+      applyLoad: 'Apply load',
+      loadApplied: 'Load applied',
+      applyingLoad: 'Applying…',
+      runOnly: 'This run only. Saved settings stay unchanged.',
+      drainLoad: 'Active calls will finish. New calls wait for a free slot.',
+      loadRange: 'Enter whole numbers: CPS 1–{rate}, concurrent calls 1–{slots}.',
       measuredCps: 'Measured CPS',
       targetCps: 'Target CPS',
       activeSlots: 'Active pool slots',
       peakSlots: 'Peak',
       failedRuns: 'Failed pool runs',
       totalStarted: 'Started',
+      plannedPoolRuns: 'Planned',
+      finalPoolOutcomes: 'Final pool outcomes',
+      poolOutcomes: { succeeded: 'Succeeded', failed: 'Failed', timedOut: 'Timed out', canceled: 'Canceled', notStarted: 'Not started' },
       samplingLoad: 'One sample per second from each running pool. CPS counts started pool runs.',
       finalLoad: 'Final samples',
       testView: 'Setup',
@@ -493,6 +616,9 @@ export const translations = {
       noMatchingCalls: 'No retained calls match this Call-ID.',
       exportReport: 'Save HTML report',
       reportSaved: 'HTML report saved.',
+      exportCIBundle: 'Export CI bundle',
+      ciBundleSaved: 'CI bundle saved.',
+      ciBundleHint: 'SIP authentication passwords, private keys, and local files are not included. Review the JSON for sensitive test data such as IVR PINs entered as DTMF before committing it.',
       historyTitle: 'History',
       historyLoading: 'Loading saved runs…',
       historyEmpty: 'No saved runs yet. Run a test to start a history.',
@@ -749,10 +875,16 @@ export const translations = {
       protocolKindsDropped: '{count} more kinds not listed',
     },
     flowEditor: {
+      chooseStart: 'Choose the first endpoint',
+      phoneStart: 'Register an extension',
+      trunkStart: 'Connect without registering',
+      poolStart: 'UAC and UAS run independently. The PBX routes calls, so no link between pools is needed.',
       noScenarioSelected: 'No scenario selected. Create or select a scenario first.',
       createOrSelectScenarioFirst: 'Create or select a scenario first',
       saveSuccess: 'Scenario saved successfully',
       unableToSaveBeforeLeave: 'Unable to save the current scenario before leaving the editor.',
+      continueOnCallFailure: 'Continue after call failure',
+      continueOnCallFailureHint: 'Keep launching planned pool runs after a call fails instead of stopping the scenario. SIP checks and thresholds still apply.',
       errors: {
         saveFailed: 'Failed to save scenario: {error}',
         stopFailed: 'Failed to stop scenario: {error}',
@@ -775,7 +907,6 @@ export const translations = {
     },
     appSidebar: {
       home: 'TeleFlow Home',
-      tree: 'Tree',
       components: 'Components',
       console: 'Console',
       settings: 'Settings',
@@ -796,6 +927,21 @@ export const translations = {
       tooLarge: 'The file is larger than 1 MB.',
       invalid: 'Cannot use this file: {reason}',
     },
+    webSocketServer: {
+      title: 'WebSocket server',
+      myNumber: 'My number',
+      peerNumber: 'Handset number',
+      localPort: 'Local port',
+      url: 'Handset URL',
+      registrationHint: 'After you start the scenario, register one handset on this computer within 30 seconds. No authentication is required.',
+      registrationWindow: 'Register within 30 s',
+      browser: 'Browser SDP (WebRTC)',
+      mediaHint: 'Use a direct PCMU connection for a browser. Leave off for a SIP handset using RTP.',
+      pemHint: 'Enter local PEM file paths. The handset must trust the certificate for 127.0.0.1.',
+      waiting: 'Waiting for handset',
+      registered: 'Handset registered',
+      failed: 'Registration failed',
+    },
     sipInstanceProperties: {
       basicInfoTitle: 'DN Settings',
       registerAuthLabel: 'Use authentication',
@@ -806,28 +952,52 @@ export const translations = {
       localPortLabel: 'Port',
       connectionTitle: 'PBX Settings',
       sipSettingsLabel: 'PBX Settings',
-      sipSettingsPlaceholder: 'Select SIP settings...',
-      noSipInstanceHint: 'Add SIP settings first in Settings to connect this SIP.',
+      sipSettingsPlaceholder: 'Select a PBX...',
+      noSipInstanceHint: 'Add a server in PBX settings first.',
       codecsTitle: 'Codec Priority',
     },
   },
   ko: {
-    settingsLayout: {
-      title: '설정',
-      tabs: {
-        general: 'General',
-        sip: 'SIP',
-      },
-      titles: {
-        general: 'General',
-        sip: 'SIP 설정',
-      },
-      emptySelection: '왼쪽에서 설정 카테고리를 선택해 주세요.',
+    workspace: workspace.ko,
+    pcapImport: pcapImport.ko,
+    monitor: monitor.ko,
+    sdpTools: sdpTools.ko,
+    consoleInspector: consoleInspector.ko,
+    pbxConnection: pbxConnectionKo,
+    audioSource: audioSource.ko,
+    poolRole: poolRoleMessages.ko,
+    nextNode: nextNodeMessages.ko,
+    pendingCall: pendingCall.ko,
+    sipHeaders: sipHeaders.ko,
+    failureDiagnosis: failureDiagnosis.ko,
+    firstCall: {
+      title: '첫 SIP 통화 테스트',
+      guide: '첫 통화 가이드',
+      intro: 'PBX나 마이크 없이 이 기기의 두 단말로 SIP 연결과 양방향 음성을 확인합니다.',
+      ready: '로컬 예제 준비 완료',
+      signal: 'SIP 통화 연결',
+      audio: '양방향 음성',
+      audioHint: '두 단말 모두 테스트 음을 수신해야 통과합니다.',
+      audioCounts: '무음이 아닌 수신 패킷: 발신 측 {caller}개 · 수신 측 {receiver}개',
+      run: '로컬 테스트 실행',
+      running: '두 단말의 통화 연결과 음성을 확인하는 중입니다.',
+      busy: '실행 중인 시나리오가 끝난 뒤 시작하세요.',
+      passed: '통화 연결과 양방향 음성을 확인했습니다',
+      failed: '로컬 통화 테스트를 통과하지 못했습니다',
+      signalFailed: '발신 단말이 200번으로 걸고 수신 단말이 응답하는지 확인하세요. 결과에서 SIP 메시지를 볼 수 있습니다.',
+      audioFailed: '양쪽 단말의 음원 재생과 수신 RTP 측정 설정을 확인하세요. 결과에서 통화별 판정을 볼 수 있습니다.',
+      couldNotRun: '테스트를 시작하지 못했습니다. 예제가 기기 내부의 단말끼리 연결되어 있는지, 테스트 음원 파일이 있는지 확인하세요.',
+      stopped: '로컬 테스트를 중지했습니다',
+      retry: '다시 시도',
+      stopFailed: '테스트를 중지하지 못했습니다. 다시 중지해 주세요.',
+      notSaved: '결과를 저장하지 못했습니다. 디스크 여유 공간을 확인하고 다시 시도하세요.',
+      open: '결과 #{id} 보기',
+      next: '내 PBX 연결 확인',
+      exportError: '보고서를 저장하지 못했습니다. 다른 폴더를 선택하고 다시 시도하세요.',
     },
     settingsGeneral: {
-      sectionTitle: '기본 설정',
       themeTitle: '기본 테마',
-      themeDescription: '앱 전체에서 사용할 기본 테마를 선택합니다.',
+      themeDescription: '선택한 테마는 바로 적용되며 이 기기에 저장됩니다.',
       themeLabel: '기본 테마',
       languageTitle: '언어',
       languageDescription: '앱 전체에서 사용할 기본 언어를 선택합니다.',
@@ -863,13 +1033,15 @@ export const translations = {
     settingsSip: {
       sectionTitle: 'PBX 설정',
       addButton: '추가',
-      pendingTitle: 'SIP 설정을 불러오는 중...',
-      pendingDescription: 'SIP 설정 화면을 준비하고 있습니다.',
+      pendingTitle: 'PBX 설정을 불러오는 중...',
+      pendingDescription: '저장된 PBX 목록을 불러오고 있습니다.',
       addressPlaceholder: 'pbx.example.com',
       addressValidationMessage: '유효한 IPv4 주소 또는 DNS 이름을 입력해 주세요.',
       security: {
         title: 'TLS 설정',
-        fileHint: '이 컴퓨터에 있는 PEM 파일의 경로를 입력해 주세요.',
+        fileHint: '이 컴퓨터에서 PEM 파일을 선택하거나 경로를 입력하세요. 경로만 저장합니다.',
+        chooseFileLabel: '찾아보기',
+        filePickerError: '파일 선택 창을 열지 못했습니다. 경로를 직접 입력하세요.',
         certFileLabel: '수신용 인증서 경로 (필수)',
         keyFileLabel: '수신용 개인 키 경로 (필수)',
         caFileLabel: '신뢰할 CA 인증서 경로 (선택)',
@@ -880,7 +1052,7 @@ export const translations = {
         filePathInvalid: 'PEM 파일 내용 대신 파일 경로를 입력해 주세요.',
         srtpLabel: 'SRTP(SDES) 사용 필수',
         srtpHint: '켜면 미디어 암호화를 지원하는 통화만 연결됩니다.',
-        srtpRequiresTls: 'SRTP를 사용하려면 전송 방식을 TLS로 설정해 주세요.',
+        srtpRequiresTls: 'SRTP를 사용하려면 전송 방식을 TLS 또는 WSS로 설정해 주세요.',
       },
       nat: {
         title: 'NAT 설정 (선택)',
@@ -921,18 +1093,17 @@ export const translations = {
     },
     flowHome: {
       noticesTitle: '공지사항',
-      noticesSubtitle: '공지 및 릴리즈 소식',
-      noticesFullTitle: '공지사항 전체보기',
-      backToFlow: '플로우',
       workspace: 'SIP 작업공간',
-      dashboardTitle: '테스트 대시보드',
-      dashboardDescription: '최근 테스트의 변화를 살펴보고 확인이 필요한 결과를 바로 엽니다.',
+      scenarios: '시나리오',
+      dashboardTitle: '테스트 결과',
+      latest: '{name} · {verdict} #{id} · {date} 결과 보기',
+      failures: '실패 {count}건',
       summaryLabel: '최근 테스트 판정 요약',
       passed: '통과한 테스트',
       failed: '실패한 테스트',
       stopped: '중지한 테스트',
       recentTests: '최근 SIP 테스트',
-      recentScope: '모든 시나리오에서 저장된 최신 테스트 최대 12건',
+      recentScope: '전체 시나리오의 최근 테스트 12건까지 표시합니다.',
       scenario: '시나리오',
       verdict: '판정',
       mos: '추정 MOS',
@@ -941,56 +1112,82 @@ export const translations = {
       showAll: '전체 결과 보기',
       loadError: '최근 테스트를 불러오지 못했습니다.',
       emptyTitle: '아직 저장된 테스트가 없습니다.',
-      emptyHint: '왼쪽에서 시나리오를 만들거나 선택한 뒤 SIP 테스트를 실행하세요.',
+      emptyHint: '시나리오를 만들거나 열고 SIP 테스트를 실행하세요.',
       emptyFilter: '선택한 판정과 일치하는 최근 테스트가 없습니다.',
       noticeItems: [
         {
-          category: '공지',
-          date: '준비 중',
-          title: '외부 공지 피드',
-          summary: '운영 공지가 연결되면 최신 안내가 이 위치에 표시됩니다.',
-        },
-        {
           category: '업데이트',
-          date: '준비 중',
-          title: '릴리즈 노트',
-          summary: '새 버전 안내와 변경 사항을 홈에서 바로 확인할 수 있습니다.',
+          date: '2026-12-16',
+          title: '실행 로그에서 테스트 결과와 SIP 흐름을 함께 확인하세요',
+          summary: '저장된 실행을 선택하면 통화, 등록, 녹취를 볼 수 있습니다. 테스트 결과 탭에서 판정과 통화 품질을 비교하세요.',
         },
         {
-          category: '공지',
-          date: '준비 중',
-          title: '공지사항 전체보기',
-          summary: '공지와 업데이트를 한 화면에서 확인하는 전체보기 페이지가 준비됩니다.',
-        },
-        {
-          category: '업데이트',
-          date: '준비 중',
-          title: '워크스페이스 개선',
-          summary: '시나리오 작업 흐름에 영향을 주는 변경 사항을 이 영역에서 안내합니다.',
+          category: '소프트폰',
+          date: '2026-12-16',
+          title: '다이얼 화면에서 바로 내선을 등록할 수 있습니다',
+          summary: 'PBX 설정에 서버를 저장한 뒤 소프트폰에서 선택하세요. 통화 중 음원 송출에서 파일 없이 기본 음성 세 가지를 사용할 수 있습니다.',
         },
       ],
     },
     scenarioTree: {
       createLabel: '새 시나리오',
+      updatedAt: '수정일 {date}',
+      search: '시나리오 검색',
+      noMatches: '검색 결과가 없습니다.',
+      examples: {
+        'builtin-check-call-audio': '통화를 연결하고 양쪽에서 무음이 아닌 RTP 음성을 확인합니다.',
+        'builtin-check-dtmf-rtp': 'RTP 전화 이벤트로 숫자 1을 보내고 # 응답을 확인합니다.',
+        'builtin-check-dtmf-inband': '음성에 실은 키패드 신호를 양쪽에서 감지합니다.',
+        'builtin-check-dtmf-info': 'SIP INFO로 키패드 신호를 주고받고 200 OK를 확인합니다.',
+        'builtin-check-prack': '180 Ringing 수신 후 PRACK을 양쪽에서 확인합니다.',
+        'builtin-check-hold-resume': '보류 해제 후 1.5초 안에 음성이 복구되는지 확인합니다.',
+        'builtin-check-transfer': '300번으로 통화를 넘긴 뒤 새 통화의 음성을 확인합니다.',
+        'builtin-check-direct-call': '100 → 200 · 즉시 응답 후 발신 측이 통화를 종료합니다.',
+        'builtin-check-ringing': '100 → 200 · 0.5초간 벨을 울리고 응답한 뒤 수신 측이 종료합니다.',
+      },
+      filter: '시나리오 필터',
+      scopes: { all: '전체', favorites: '즐겨찾기', mine: '내 시나리오', examples: '기본 예제' },
+      favorite: '즐겨찾기: {name}',
+      emptyFavorites: '시나리오의 별을 눌러 즐겨찾기에 추가하세요.',
+      resetFilters: '필터 초기화',
       suite: {
         title: '테스트 스위트',
-        description: '저장된 시나리오를 추가한 순서대로 하나씩 실행합니다.',
+        description: '켜 둔 시나리오만 추가한 순서대로 실행하거나 내보냅니다.',
+        settings: '설정',
+        runLog: '실행 로그',
+        emptyLog: '스위트를 실행하면 진행 상황과 결과가 여기에 표시됩니다.',
+        statusColumn: '상태',
+        logsColumn: '로그',
         starterChecks: '기본 SIP 점검',
         useStarterChecks: '기본 SIP 점검 불러오기',
         starterHint: '기본 SIP 점검은 이 기기의 단말끼리만 실행합니다. 외부 PBX는 일반 스위트에서 테스트하세요.',
         savedScenarios: '저장된 시나리오',
         runOrder: '실행 순서',
         addHint: '스위트에 추가할 시나리오를 선택하세요.',
+        membershipHint: '체크를 해제하면 시나리오가 빠집니다. 판정 조건을 남겨 두고 건너뛰려면 스위치를 끄세요.',
+        ruleHelp: 'SIP 판정 조건 예시',
+        localOnly: '로컬 전용',
+        enableScenario: '{name} 실행 여부',
+        enableAll: '모두 켜기',
+        disableAll: '모두 끄기',
+        autoExpectations: '자동: INVITE=200 / 발신 취소 시 CANCEL=200과 INVITE=487',
+        enabledCount: '전체 {total}개 중 {enabled}개 켜짐',
+        noneEnabled: '실행하거나 내보내려면 시나리오를 하나 이상 켜세요.',
         results: '스위트 결과',
         remove: '{name} 빼기',
         run: '스위트 실행',
         stop: '스위트 중지',
-        edit: '스위트 편집',
         close: '닫기',
-        engineBusy: '현재 시나리오가 끝나면 스위트를 실행할 수 있습니다.',
-        missingChecks: '시나리오마다 기대하는 SIP 응답이나 지표 기준을 하나 이상 입력하세요.',
-        saveFailed: '현재 시나리오를 저장하지 못해 스위트를 시작하지 않았습니다.',
-        stalePbx: '{name}: 저장된 PBX 연결, 보안 또는 NAT 설정이 연결된 프로필과 일치하지 않습니다. 시나리오를 열어 SIP 프로필을 확인하고 저장한 뒤 다시 실행하세요.',
+        engineBusy: '현재 시나리오가 끝나면 스위트를 실행하거나 내보낼 수 있습니다.',
+        missingChecks: '켜 둔 시나리오마다 기대하는 SIP 응답이나 지표 기준을 하나 이상 입력하세요.',
+        saveFailed: '현재 시나리오를 저장하지 못했습니다.',
+        stalePbx: '{name}: 저장된 PBX 연결, 보안 또는 NAT 설정이 연결된 프로필과 일치하지 않습니다. 시나리오를 열어 SIP 프로필을 확인하고 저장한 뒤 다시 시도하세요.',
+        exportCI: 'CI 스위트 내보내기',
+        exporting: 'CI 스위트 내보내는 중…',
+        exportFailed: 'CI 스위트를 내보내지 못했습니다: {error}',
+        exportSaved: 'suite.json과 시나리오별 번들을 저장했습니다: {path}',
+        exportCommand: '이 폴더에서 실행하세요:',
+        exportOutput: 'CLI가 results/ 폴더에 suite-result.xml(JUnit), suite-result.json과 각 케이스의 sip-result.html 보고서를 만듭니다.',
         runFailed: '스위트를 실행하지 못했습니다: {error}',
         stopFailed: '스위트를 중지하지 못했습니다: {error}',
         savedSuites: '저장된 테스트 묶음',
@@ -1003,7 +1200,7 @@ export const translations = {
         loadSuitesFailed: '이 기기의 저장된 테스트 묶음을 불러오지 못했습니다.',
         storeSuiteFailed: '이 기기에 테스트 묶음을 저장하지 못했습니다.',
         unavailableScenario: '사용할 수 없는 시나리오',
-        removeUnavailable: '저장하거나 실행하려면 사용할 수 없는 시나리오를 빼세요.',
+        removeUnavailable: '계속하려면 사용할 수 없는 시나리오를 끄거나 빼세요.',
         runAgain: '다시 실행',
         compareRuns: '실행 비교',
         suiteComparison: '묶음 실행 비교',
@@ -1065,6 +1262,8 @@ export const translations = {
           'local-hold-resume': '로컬 보류·복귀',
           'local-prack': '로컬 PRACK',
           'local-session-timer': '로컬 세션 갱신',
+          'ws-incoming': '단말 등록 후 전화 받기',
+          'ws-outgoing': '단말 등록 후 전화 걸기',
           'ivr-handoff': 'IVR 연결 확인',
           'busy-failover': '통화 중 우회',
           'no-answer-failover': '무응답 우회',
@@ -1073,10 +1272,12 @@ export const translations = {
         help: {
           empty: '빈 캔버스에서 시작합니다.',
           'local-dtmf': '로컬 단말 간 DTMF를 확인합니다. PBX가 필요하지 않습니다.',
-          'local-transfer': 'PBX 없이 로컬 단말 3개로 전환을 확인합니다. 무음이 아닌 1초 이상의 WAV 또는 PCM 파일을 지정하고, SIP 테스트에 TRANSFER transferor VIA peer TO target NUMBER 300을 입력하세요.',
-          'local-hold-resume': 'PBX 없이 보류·복귀와 오디오 회복을 확인합니다. 무음이 아닌 1초 이상의 WAV 또는 PCM 파일을 지정하고, SIP 테스트에 LINK caller -> receiver BY TOKEN TO 200 RESUME-AUDIO <= 1500ms를 입력하세요.',
+          'local-transfer': 'PBX 없이 로컬 단말 3개로 전환을 확인합니다. 무음이 아닌 1초 이상의 MP3, WAV 또는 PCM 파일을 지정하고, SIP 테스트에 TRANSFER transferor VIA peer TO target NUMBER 300을 입력하세요.',
+          'local-hold-resume': 'PBX 없이 보류·복귀와 오디오 회복을 확인합니다. 무음이 아닌 1초 이상의 MP3, WAV 또는 PCM 파일을 지정하고, SIP 테스트에 LINK caller -> receiver BY TOKEN TO 200 RESUME-AUDIO <= 1500ms를 입력하세요.',
           'local-prack': 'PBX 없이 신뢰성 있는 180 Ringing을 확인합니다. SIP 테스트에 PRACK RX INVITE=180 ON caller와 PRACK TX INVITE=180 ON receiver를 각각 한 줄에 입력하세요.',
           'local-session-timer': '최소 90초의 실제 SIP 타이머를 사용합니다. SIP 테스트에 SESSION TX INVITE ON caller를 입력하세요. 수신 측 최소 간격을 발신 제안보다 높이고 RETRY422를 붙이면 재협상도 검사합니다. 갱신을 생략할 경우 SESSION RX INVITE ON receiver EXPIRES를 사용하세요.',
+          'ws-incoming': '등록한 단말에서 내 번호로 전화하세요. TeleFlow가 전화를 받고 1초 뒤에 끊습니다.',
+          'ws-outgoing': '단말이 등록되면 TeleFlow가 바로 전화를 겁니다. 단말에서 전화를 받으면 1초 뒤에 끊습니다.',
           'ivr-handoff': '테스트용 PBX의 전용 내선과 라우트를 사용하세요. DTMF를 보낸 뒤 해당 내선에 실제 수신 전화가 도착하는지 확인합니다.',
           'busy-failover': '테스트용 PBX에서 대상 번호로 걸려 온 전화를 기본 내선으로 보내고, 통화 중이면 대체 내선으로 전환하도록 미리 설정하세요. 기본 내선은 SIP 486 Busy Here를 반환하며, PBX가 전환한 전화가 대체 내선에 도착해야 합니다.',
           'no-answer-failover': '테스트용 PBX에서 대상 번호로 걸려 온 전화를 기본 내선으로 보내고, 무응답이면 대체 내선으로 전환하도록 미리 설정하세요. 기본 내선은 SIP 180 Ringing을 보낸 뒤 전화를 받지 않습니다. 최소 벨 울림 시간이 지난 뒤 대체 내선에 전화가 도착해야 합니다.',
@@ -1091,7 +1292,7 @@ export const translations = {
           ivrTargetNumber: 'IVR 대상 번호',
           targetNumber: '대상 번호',
           callerNumber: '발신 번호',
-          audioPath: '테스트 음원 경로 (WAV 또는 PCM)',
+          audioPath: '테스트 음원 경로 (MP3, WAV 또는 PCM)',
           sessionExpires: '발신 측 세션 간격 (초)',
           sessionMinSE: '수신 측 최소 간격 (초)',
           skipSessionRefresh: '갱신을 생략하고 세션 만료 확인',
@@ -1140,6 +1341,9 @@ export const translations = {
       },
     },
     nodePalette: {
+      search: '컴포넌트 검색',
+      close: '컴포넌트 닫기',
+      empty: '일치하는 컴포넌트가 없습니다.',
       sections: {
         instances: '인스턴스',
         commands: '명령',
@@ -1147,6 +1351,9 @@ export const translations = {
       },
     },
     canvasToolbar: {
+      save: '저장', run: '실행', stop: '중지',
+      title: '시나리오 도구',
+      add: '노드 추가',
       saveLabel: '시나리오 저장',
       runLabel: '현재 시나리오 실행',
       stopLabel: '현재 시나리오 중지',
@@ -1157,18 +1364,48 @@ export const translations = {
         saved: '저장됨',
       },
     },
-    flowConsole: {
-      tabs: {
-        log: '로그',
-        timeline: '타임라인',
-      },
+    liveCapture: {
+      title: '실시간 SIP/RTP 캡처', start: '캡처 시작', stop: '캡처 중지',
+      idle: '준비', connecting: '연결 중…', running: '캡처 중', stopping: '중지 중…',
+      total: '패킷 {count}개', omitted: '제외된 항목 {count}건',
+      omittedHint: '표시 한도를 넘긴 이전 SIP 메시지나 무시한 항목입니다. 네트워크 패킷 손실이 아닙니다.',
+      server: '원격 서버', host: 'SSH 호스트', port: 'SSH 포트', user: 'SSH 사용자', interface: '인터페이스',
+      access: '허가받은 서버를 known_hosts에 등록하세요. SSH 키나 에이전트와 tshark 캡처 권한이 필요합니다. 비밀번호나 sudo 입력은 지원하지 않습니다.',
+      scope: '캡처 필터', address: '대상 IP', sipPort: 'SIP 포트', duration: '캡처 시간(초)', rtpStart: 'RTP 시작 포트', rtpEnd: 'RTP 끝 포트',
+      privacy: 'TeleFlow는 SIP/SDP 메타데이터(UDP/TCP, TLS 제외)와 RTP 통계만 로컬 메모리에 보관합니다. 원격 tshark는 패킷 원문을 임시 파일에 쓸 수 있습니다. 비정상 종료 후 남은 파일을 확인하세요.',
+      limits: '최근 SIP 메시지 500건과 처음 감지한 RTP 스트림 256개까지 표시합니다.',
+      closeHint: '이 창을 닫으면 캡처가 중지됩니다.', restored: '진행 중인 캡처에 다시 연결했습니다.',
+      invalidHost: 'SSH 호스트 이름, 별칭 또는 IP 주소를 입력하세요.', invalidUser: '호스트를 제외한 SSH 사용자 이름만 입력하세요.',
+      invalidInterface: 'eth0, lo 같은 인터페이스 이름을 입력하세요.', invalidAddress: '접두사나 영역 ID 없이 IPv4 또는 IPv6 주소 하나를 입력하세요.',
+      invalidPort: '포트는 1~65535 사이로 입력하세요.', invalidRange: 'RTP 시작 포트는 끝 포트보다 클 수 없습니다.',
+      overlap: 'SIP 포트는 RTP 범위 밖으로 지정하세요.', invalidDuration: '캡처 시간은 10~600초 사이로 입력하세요.',
+      sip: 'SIP 메시지 흐름', rtp: 'RTP 스트림', filter: 'Call-ID로 필터링', exact: '완전 일치', clearFilter: '필터 해제',
+      emptySip: '캡처된 SIP 메시지가 없습니다.', noMatch: '이 Call-ID와 일치하는 메시지가 없습니다.', emptyRtp: '캡처된 RTP 스트림이 없습니다.',
+      noLinkedRtp: '이 Call-ID에 연결된 RTP 스트림이 없습니다. 필터를 해제하면 전체 스트림을 볼 수 있습니다.',
+      unlinked: '미연결', ambiguous: '연결 불명확', loss: '손실률', jitter: '지터',
+      qualityHint: '손실률과 지터는 방향과 SSRC별로 모든 페이로드 유형을 포함해 계산합니다.',
+      diagnostics: '통화 진단', diagnosticsHint: '이 캡처 지점에서 관찰한 현상입니다. 원인은 별도로 확인하세요.',
+      expectedAck: '예상 ACK 방향', observedRtp: '관측된 RTP 방향',
+      missingAck: 'ACK 미감지', missingAckEvidence: 'INVITE {code} 응답(CSeq {cseq}) 후 {elapsedMs}ms 동안 ACK 미감지',
+      missingAckCheck: 'ACK 전송 경로와 Contact 헤더를 확인하세요.',
+      oneWayRtp: '단방향 RTP', oneWayEvidence: '{elapsedMs}ms 동안 한 방향에서만 패킷 {packets}개 관측',
+      oneWayCheck: 'NAT, 방화벽, 통화 보류, VAD, 단방향 캡처 여부를 확인하세요.',
+      highLoss: '높은 RTP 손실률', highLossEvidence: 'SSRC {ssrc} · 예상 패킷 {expected}개 중 {lost}개 누락({loss})',
+      highLossCheck: '네트워크 손실과 캡처 중 패킷 누락을 구분해 확인하세요.',
+      source: '출발지', destination: '목적지', endpoint: '엔드포인트',
+      packets: '패킷 수', bytes: '프레임 바이트', lastSequence: '마지막 시퀀스', lastAt: '마지막 감지',
     },
     runLogs: {
       title: '실행 로그', close: '실행 로그 닫기', runs: '저장된 실행', back: '실행 목록으로',
+      failedOnly: '실패만', pinnedOnly: '보관만', issuesOnly: '경고·오류만',
+      filters: '상세 필터', resetFilters: '필터 초기화', filteredEmpty: '조건에 맞는 실행이 없습니다.',
+      pinned: '보관됨', problemsFound: '문제 {count}건', noMessage: '기록된 메시지 없음',
       metrics: '지표', emptyMetrics: '저장된 지표가 없습니다.', poolLoad: '풀 부하',
       rtpLoss: 'RTP 손실률 (%)', rtpJitter: 'RTP 지터 (ms)', rtpMos: 'RTP MOS',
       latest: '최근', overall: '전체', minimumMos: '최소 MOS', receivedPackets: '수신 패킷', lostPackets: '손실 패킷',
-      allCallSearch: '모든 실행의 통화 검색', callSearchHint: 'Call-ID 또는 번호를 2자 이상 입력하세요.', loadMore: '더 보기',
+      allCallSearch: '모든 실행의 통화 검색', allCallPlaceholder: '번호, IP, 포트 또는 Call-ID',
+      callSearchHint: '2자 이상 입력하면 통화와 REGISTER 메시지를 찾습니다. IP:포트로도 검색할 수 있습니다.',
+      emptyCallSearch: '조건에 맞는 통화나 등록 기록이 없습니다.', loadMore: '더 보기',
       compare: '비교', compareLadders: 'SIP 래더 비교', baseRun: '기준 실행', otherRun: '비교 실행',
       changedOnly: '변경된 통화만', changed: '변경', comparisonCount: '{total}건 중 {changed}건 변경',
       comparisonTruncated: '조건에 맞는 통화 쌍 중 일부만 표시합니다.', stepsTruncated: '이 통화는 SIP 단계가 표시된 것보다 많습니다. 비교는 전체 래더로 했고, 목록에는 앞부분과 처음 달라진 단계까지만 보입니다.', missingCall: '이 실행에 일치하는 통화가 없습니다',
@@ -1183,7 +1420,7 @@ export const translations = {
       logs: '로그', sip: 'SIP', level: '레벨', source: '출처', instance: '인스턴스',
       callId: 'Call-ID', sipCallId: 'SIP Call-ID', search: '로그 검색', time: '시간', message: '메시지',
       export: '실행 내보내기', exported: '{path}에 실행을 내보냈습니다', delete: '실행 삭제',
-      deleteConfirm: '이 실행과 저장된 로그를 모두 삭제할까요? 되돌릴 수 없습니다.',
+      deleteConfirm: '이 실행의 로그와 녹취 파일을 모두 삭제할까요? 되돌릴 수 없습니다.',
       pin: '실행 보관', unpin: '실행 보관 해제', pinSelected: '선택한 실행 보관', unpinSelected: '선택한 실행 보관 해제',
       copy: 'SIP 원문 복사', copied: 'SIP 원문을 복사했습니다', rawUnavailable: 'SIP 원문이 없습니다',
       storageUnavailable: '로그 데이터베이스를 열 수 없어 실행 로그를 쓸 수 없습니다. 테스트는 실행되지만 로그는 저장되지 않습니다. logs.db를 고치거나 지운 뒤 TeleFlow를 다시 시작하세요.',
@@ -1196,7 +1433,11 @@ export const translations = {
       usage: '저장 공간 사용량', runCount: '실행 {count}건', pinnedCount: '보관 {count}건',
       retentionDays: '보존 기간(일)', maxSizeGB: '최대 크기(GB)', storeRaw: 'SIP 원문 저장',
       saveRetention: '보존 설정 저장', retentionSaved: '보존 설정을 저장했습니다',
-      clearAll: '모든 실행 로그 삭제', clearConfirm: '보관된 실행을 포함해 저장된 실행 로그를 모두 삭제할까요? 실행 중인 항목은 유지됩니다. 되돌릴 수 없습니다.',
+      clearAll: '모든 실행 로그 삭제', clearConfirm: '보관된 실행을 포함해 로그와 녹취 파일을 모두 삭제할까요? 실행 중인 항목은 유지됩니다. 되돌릴 수 없습니다.',
+      recordings: '통화 녹취', recordingDays: '녹취 보존 기간(일)',
+      recordingRetentionHint: '0이면 실행 로그와 함께 삭제합니다. 기간을 지정하면 보관 표시한 통화의 녹취도 만료됩니다. 저장 즉시 적용됩니다.',
+      deleteRecording: '녹취 삭제', deleteRecordingConfirm: '이 WAV 파일을 삭제할까요? SIP 메시지와 다른 녹취는 남습니다.',
+      noRecording: '녹취 파일이 없거나 열 수 없습니다.',
     },
     scenarioTest: {
       title: 'SIP 테스트',
@@ -1207,6 +1448,8 @@ export const translations = {
       syntax: '한 줄에 규칙을 하나씩 입력하세요. REGISTER=200 같은 응답 규칙은 실행 중 한 번 이상 충족해야 합니다.',
       callSyntax: 'CALL은 첫 INVITE의 방향(TX: 발신, RX: 수신)이 일치하는 SIP 레그마다 단계의 순서를 검증합니다. <= 뒤에 적은 시간은 직전 단계부터 측정합니다.',
       earlyMediaSyntax: '183 응답의 SDP에 활성 PCMU 오디오가 있어야 합니다. EARLY-RTP는 통화 연결 전 RTP 수신을, EARLY-AUDIO=PCMU는 무음이 아닌 G.711 샘플 수신을 확인합니다.',
+      callAudioSyntax: 'RX AUDIO는 최초 응답과 ACK 이후 한 수신 구간에서 비무음 G.711 패킷이 3개 이상이어야 통과합니다. 음원 재생 또는 타임아웃에 수신 RTP 측정을 켜세요. 양쪽 수신을 확인하려면 LINK … AUDIO를 쓰세요.',
+      callAudioSamples: '수신 오디오 표본',
       prackSyntax: 'PRACK의 RX와 TX는 선택한 인스턴스에서 본 INVITE 임시 응답의 방향입니다. RX는 수신, TX는 발신입니다. ON으로 인스턴스 이름이나 노드 ID를 지정할 수 있습니다. <=를 붙이면 임시 응답부터 PRACK 최종 응답까지의 시간을 제한합니다.',
       prackSetup: 'PRACK 규칙을 추가하면 이 테스트 실행의 최초 INVITE에서 100rel 지원이 켜집니다. 같은 초기 다이얼로그에서 PRACK의 RAck가 INVITE 트랜잭션과 일치하고 그 PRACK에 2xx 응답이 오는지 검증합니다. Ringing 단계에서 얼리 미디어 파일을 비워 두면 180, 파일을 지정하면 183을 보냅니다.',
       sessionSyntax: 'SESSION은 세션 타이머 협상과 갱신을 확인합니다. TX(발신)와 RX(수신)는 최초 INVITE의 방향입니다. ON으로 인스턴스 이름이나 노드 ID를 지정하세요. 기본값은 UPDATE 또는 re-INVITE 1회입니다. REFRESH UPDATE 또는 REFRESH INVITE로 방식을 선택하고 CYCLES로 1~16회를 지정할 수 있습니다. 대신 EXPIRES를 붙이면 갱신 없이 만료된 통화를 BYE로 종료하는지 확인합니다.',
@@ -1240,12 +1483,23 @@ export const translations = {
       editPool: '캔버스에 연결된 Pool 노드의 설정을 그대로 사용합니다.',
       liveLoad: '실시간 부하',
       waitingForPool: 'Pool이 시작되기를 기다리는 중입니다.',
+      liveLimits: '실시간 부하 조절',
+      concurrentLimit: '동시 통화 수',
+      applyLoad: '부하 적용',
+      loadApplied: '부하 적용 완료',
+      applyingLoad: '적용 중…',
+      runOnly: '이번 실행에만 적용합니다. 저장한 설정은 바뀌지 않습니다.',
+      drainLoad: '진행 중인 통화는 유지하고, 빈자리가 생기면 발신합니다.',
+      loadRange: '정수로 입력하세요. CPS 1~{rate}, 동시 통화 1~{slots}.',
       measuredCps: '실측 CPS',
       targetCps: '설정 CPS',
       activeSlots: '사용 중인 Pool 슬롯',
       peakSlots: '최대',
       failedRuns: '실패한 Pool 실행',
       totalStarted: '시작',
+      plannedPoolRuns: '계획',
+      finalPoolOutcomes: '최종 Pool 실행 결과',
+      poolOutcomes: { succeeded: '성공', failed: '실패', timedOut: '시간 초과', canceled: '취소', notStarted: '미시작' },
       samplingLoad: '실행 중인 Pool에서 1초마다 표본을 수집합니다. CPS는 초당 시작한 Pool 실행 수입니다.',
       finalLoad: '최종 표본',
       testView: '설정',
@@ -1258,6 +1512,9 @@ export const translations = {
       noMatchingCalls: '보관된 통화 중 일치하는 Call-ID가 없습니다.',
       exportReport: 'HTML 보고서 저장',
       reportSaved: 'HTML 보고서를 저장했습니다.',
+      exportCIBundle: 'CI 번들 내보내기',
+      ciBundleSaved: 'CI 번들을 저장했습니다.',
+      ciBundleHint: 'SIP 인증 비밀번호, 개인 키, 로컬 파일은 포함하지 않습니다. DTMF에 입력한 IVR PIN 등 민감한 테스트 값이 남을 수 있으니 커밋 전에 JSON을 확인하세요.',
       historyTitle: '이력',
       historyLoading: '저장된 테스트를 불러오는 중…',
       historyEmpty: '저장된 실행이 없습니다. 테스트를 실행하면 이력이 시작됩니다.',
@@ -1514,10 +1771,16 @@ export const translations = {
       protocolKindsDropped: '표시하지 않은 문제 종류 {count}개',
     },
     flowEditor: {
+      chooseStart: '첫 단말 선택',
+      phoneStart: '내선 번호를 등록해 연결',
+      trunkStart: '등록 없이 직접 연결',
+      poolStart: 'UAC와 UAS는 독립적으로 동작합니다. PBX가 통화를 연결하므로 풀 사이에 선을 그을 필요가 없습니다.',
       noScenarioSelected: '선택된 시나리오가 없습니다. 먼저 시나리오를 만들거나 선택해 주세요.',
       createOrSelectScenarioFirst: '먼저 시나리오를 만들거나 선택해 주세요',
       saveSuccess: '시나리오를 저장했습니다',
       unableToSaveBeforeLeave: '편집기를 나가기 전에 현재 시나리오를 저장할 수 없습니다.',
+      continueOnCallFailure: '통화 실패 후에도 계속 실행',
+      continueOnCallFailureHint: '통화가 실패해도 시나리오를 중단하지 않고 계획된 Pool 실행을 이어갑니다. SIP 검사와 지표 기준은 그대로 적용됩니다.',
       errors: {
         saveFailed: '시나리오 저장 실패: {error}',
         stopFailed: '시나리오 중지 실패: {error}',
@@ -1540,7 +1803,6 @@ export const translations = {
     },
     appSidebar: {
       home: 'TeleFlow 홈',
-      tree: '시나리오 목록',
       components: '컴포넌트',
       console: '콘솔',
       settings: '설정',
@@ -1561,6 +1823,21 @@ export const translations = {
       tooLarge: '파일이 1 MB를 넘습니다.',
       invalid: '이 파일은 사용할 수 없습니다: {reason}',
     },
+    webSocketServer: {
+      title: 'WebSocket 서버',
+      myNumber: '내 번호',
+      peerNumber: '상대 번호',
+      localPort: '로컬 포트',
+      url: '단말 접속 주소',
+      registrationHint: '시나리오 실행 후 30초 안에 이 컴퓨터에서 단말 한 대를 등록하세요. 별도 인증은 필요하지 않습니다.',
+      registrationWindow: '등록 제한 30초',
+      browser: '브라우저 SDP(WebRTC)',
+      mediaHint: '브라우저와 PCMU로 직접 통화합니다. 일반 RTP를 쓰는 SIP 단말이라면 끄세요.',
+      pemHint: '로컬 PEM 파일 경로를 입력하세요. 단말에서 127.0.0.1에 발급된 인증서를 신뢰해야 합니다.',
+      waiting: '단말 등록 대기 중',
+      registered: '단말 등록 완료',
+      failed: '단말 등록 실패',
+    },
     sipInstanceProperties: {
       basicInfoTitle: 'DN 설정',
       registerAuthLabel: '인증 사용',
@@ -1571,20 +1848,30 @@ export const translations = {
       localPortLabel: '포트',
       connectionTitle: 'PBX 설정',
       sipSettingsLabel: 'PBX 설정',
-      sipSettingsPlaceholder: 'SIP 설정을 선택해 주세요.',
-      noSipInstanceHint: 'Settings에서 SIP 설정을 먼저 추가한 뒤 이 SIP에 연결해 주세요.',
+      sipSettingsPlaceholder: 'PBX를 선택하세요.',
+      noSipInstanceHint: 'PBX 설정에서 서버를 먼저 추가하세요.',
       codecsTitle: '코덱 우선순위',
     },
   },
 } satisfies Record<AppLocale, {
-  settingsLayout: {
-    title: string;
-    tabs: Record<'general' | 'sip', string>;
-    titles: Record<'general' | 'sip', string>;
-    emptySelection: string;
-  };
+  workspace: (typeof workspace)[AppLocale];
+  pcapImport: (typeof pcapImport)[AppLocale];
+  monitor: (typeof monitor)[AppLocale];
+  sdpTools: (typeof sdpTools)[AppLocale];
+  consoleInspector: (typeof consoleInspector)[AppLocale];
+  pbxConnection: typeof pbxConnectionEn | typeof pbxConnectionKo;
+  audioSource: (typeof audioSource)[AppLocale];
+  poolRole: (typeof poolRoleMessages)[AppLocale];
+  nextNode: (typeof nextNodeMessages)[AppLocale];
+  pendingCall: (typeof pendingCall)[AppLocale];
+  sipHeaders: (typeof sipHeaders)[AppLocale];
+  failureDiagnosis: (typeof failureDiagnosis)[AppLocale];
+  firstCall: Record<
+    'title' | 'guide' | 'intro' | 'ready' | 'signal' | 'audio' | 'audioHint' | 'audioCounts' | 'run' |
+    'running' | 'busy' | 'passed' | 'failed' | 'signalFailed' | 'audioFailed' | 'couldNotRun' | 'stopped' |
+    'retry' | 'stopFailed' | 'notSaved' | 'open' | 'next' | 'exportError', string
+  >;
   settingsGeneral: {
-    sectionTitle: string;
     themeTitle: string;
     themeDescription: string;
     themeLabel: string;
@@ -1635,12 +1922,11 @@ export const translations = {
   };
   flowHome: {
     noticesTitle: string;
-    noticesSubtitle: string;
-    noticesFullTitle: string;
-    backToFlow: string;
     workspace: string;
+    scenarios: string;
     dashboardTitle: string;
-    dashboardDescription: string;
+    latest: string;
+    failures: string;
     summaryLabel: string;
     passed: string;
     failed: string;
@@ -1666,10 +1952,23 @@ export const translations = {
   };
   scenarioTree: {
     createLabel: string;
+    updatedAt: string;
+    search: string;
+    noMatches: string;
+    filter: string;
+    scopes: Record<'all' | 'favorites' | 'mine' | 'examples', string>;
+    examples: Record<string, string>;
+    favorite: string;
+    emptyFavorites: string;
+    resetFilters: string;
     suite: Record<
       'title' | 'description' | 'savedScenarios' | 'runOrder' | 'addHint' | 'results' | 'remove' | 'run' | 'stop' |
-      'starterChecks' | 'useStarterChecks' | 'starterHint' |
-      'edit' | 'close' | 'engineBusy' | 'missingChecks' | 'saveFailed' | 'stalePbx' | 'runFailed' | 'stopFailed' |
+      'settings' | 'runLog' | 'emptyLog' | 'statusColumn' | 'logsColumn' |
+      'starterChecks' | 'useStarterChecks' | 'starterHint' | 'localOnly' | 'membershipHint' | 'ruleHelp' |
+      'enableScenario' | 'enableAll' | 'disableAll' | 'enabledCount' | 'noneEnabled' |
+      'autoExpectations' |
+      'close' | 'engineBusy' | 'missingChecks' | 'saveFailed' | 'stalePbx' | 'runFailed' | 'stopFailed' |
+      'exportCI' | 'exporting' | 'exportFailed' | 'exportSaved' | 'exportCommand' | 'exportOutput' |
       'savedSuites' | 'newSuite' | 'suiteName' | 'saveSuite' | 'updateSuite' | 'suiteSaved' |
       'duplicateSuiteName' | 'loadSuitesFailed' | 'storeSuiteFailed' | 'unavailableScenario' | 'removeUnavailable' | 'runAgain' |
       'compareRuns' | 'suiteComparison' | 'backFromComparison' | 'scenarioColumn' | 'noSuiteRuns' | 'needAnotherRun' |
@@ -1698,21 +1997,37 @@ export const translations = {
     errors: Record<'createFailed' | 'loadFailed' | 'renameFailed' | 'deleteFailed' | 'runFailed' | 'stopFailed' | 'requiredFieldsMissing', string>;
   };
   nodePalette: {
+    search: string;
+    close: string;
+    empty: string;
     sections: Record<'instances' | 'commands' | 'events', string>;
   };
   canvasToolbar: {
+    title: string;
+    add: string;
+    save: string;
+    run: string;
+    stop: string;
     saveLabel: string;
     runLabel: string;
     stopLabel: string;
     saveTitle: string;
     saveStatuses: Record<'modified' | 'saving' | 'saved', string>;
   };
-  flowConsole: {
-    tabs: Record<'log' | 'timeline', string>;
-  };
+  liveCapture: Record<
+    'title' | 'start' | 'stop' | 'idle' | 'connecting' | 'running' | 'stopping' | 'total' | 'omitted' | 'omittedHint' |
+    'server' | 'host' | 'port' | 'user' | 'interface' | 'access' | 'scope' | 'address' | 'sipPort' | 'duration' | 'rtpStart' | 'rtpEnd' |
+    'privacy' | 'limits' | 'closeHint' | 'restored' | 'invalidHost' | 'invalidUser' | 'invalidInterface' | 'invalidAddress' |
+    'invalidPort' | 'invalidRange' | 'overlap' | 'invalidDuration' | 'sip' | 'rtp' | 'filter' | 'exact' | 'clearFilter' |
+    'emptySip' | 'noMatch' | 'emptyRtp' | 'noLinkedRtp' | 'unlinked' | 'ambiguous' | 'loss' | 'jitter' | 'qualityHint' |
+    'diagnostics' | 'diagnosticsHint' | 'expectedAck' | 'observedRtp' | 'missingAck' | 'missingAckEvidence' | 'missingAckCheck' |
+    'oneWayRtp' | 'oneWayEvidence' | 'oneWayCheck' | 'highLoss' | 'highLossEvidence' | 'highLossCheck' |
+    'source' | 'destination' | 'endpoint' | 'packets' | 'bytes' | 'lastSequence' | 'lastAt', string
+  >;
   runLogs: Record<
+    'failedOnly' | 'pinnedOnly' | 'issuesOnly' | 'filters' | 'resetFilters' | 'filteredEmpty' | 'pinned' | 'problemsFound' | 'noMessage' |
     'metrics' | 'emptyMetrics' | 'poolLoad' | 'rtpLoss' | 'rtpJitter' | 'rtpMos' | 'latest' | 'overall' | 'minimumMos' | 'receivedPackets' | 'lostPackets' |
-    'allCallSearch' | 'callSearchHint' | 'loadMore' | 'compare' | 'compareLadders' | 'baseRun' | 'otherRun' | 'changedOnly' | 'changed' | 'comparisonCount' |
+    'allCallSearch' | 'allCallPlaceholder' | 'callSearchHint' | 'emptyCallSearch' | 'loadMore' | 'compare' | 'compareLadders' | 'baseRun' | 'otherRun' | 'changedOnly' | 'changed' | 'comparisonCount' |
     'comparisonTruncated' | 'stepsTruncated' | 'missingCall' | 'noComparisonRuns' | 'emptyComparison' |
     'title' | 'close' | 'runs' | 'back' | 'outcome' | 'all' | 'currentScenario' |
     'running' | 'completed' | 'failed' | 'stopped' | 'run' | 'test' | 'suite' | 'cli' |
@@ -1724,12 +2039,14 @@ export const translations = {
     'calls' | 'callResult' | 'passed' | 'incomplete' | 'callSearch' | 'moreCalls' | 'emptyCalls' | 'callsPending' |
     'endpoints' | 'finalCode' | 'reason' | 'messageCount' | 'problemCount' | 'notFound' | 'openRun' | 'openCall' |
     'usage' | 'runCount' | 'pinnedCount' | 'retentionDays' | 'maxSizeGB' | 'storeRaw' |
+    'recordings' | 'recordingDays' | 'recordingRetentionHint' | 'deleteRecording' | 'deleteRecordingConfirm' | 'noRecording' |
     'saveRetention' | 'retentionSaved' | 'clearAll' | 'clearConfirm', string
   >;
   scenarioTest: Record<
     'title' | 'description' | 'expectations' | 'syntax' | 'run' | 'stop' | 'running' | 'result' |
     'loadingDefaults' | 'defaultsUnavailable' |
     'callSyntax' | 'earlyMediaSyntax' | 'callChecks' | 'callPassCount' | 'callInstance' | 'callExpected' | 'callObserved' | 'callElapsed' | 'callLimit' |
+    'callAudioSyntax' | 'callAudioSamples' |
     'prackSyntax' | 'prackSetup' | 'prackSamples' | 'prackProvisional' | 'prackExpectedProvisional' | 'prackResponse' | 'prackRetransmissions' |
     'sessionSyntax' | 'sessionRetrySetup' | 'sessionSetup' | 'sessionSamples' | 'sessionRefreshSamples' |
     'sessionInitialInvite' | 'sessionInitialExpires' | 'sessionInitialRefresher' | 'sessionLocalRefresher' | 'sessionPeerRefresher' |
@@ -1757,16 +2074,20 @@ export const translations = {
     'gates' | 'calls' | 'samples' | 'noSamples' | 'loadProfile' | 'pool' | 'concurrent' | 'total' |
     'noPool' | 'editPool' | 'signaling' | 'mediaQuality' | 'noMediaWindow' | 'noMediaPackets' |
     'packets' | 'loss' | 'jitter' | 'mos' | 'rtpCoverage' | 'liveLoad' | 'waitingForPool' |
+    'liveLimits' | 'concurrentLimit' | 'applyLoad' | 'loadApplied' | 'applyingLoad' | 'runOnly' | 'drainLoad' | 'loadRange' |
     'measuredCps' | 'targetCps' | 'activeSlots' | 'peakSlots' | 'failedRuns' | 'totalStarted' | 'samplingLoad' | 'finalLoad' |
+    'plannedPoolRuns' | 'finalPoolOutcomes' |
     'testView' | 'historyTitle' | 'historyLoading' | 'historyEmpty' | 'historyError' | 'historySaveError' | 'historyRetry' |
     'historyMissingRun' |
     'historyPinnedRun' | 'historyNoPin' | 'historyUsingPin' | 'historyNotUsingPin' | 'historyPinHint' |
     'historyPinAction' | 'historyUnpinAction' | 'historyPinError' |
     'monitor' | 'backToCanvas' | 'ready' | 'sipTrace' | 'callIdSearch' | 'noSipTrace' | 'noMatchingCalls' | 'exportReport' | 'reportSaved' |
     'baselineRun' | 'currentRun' | 'noBaseline' | 'olderRuns' | 'historyAttempts' | 'historyDuration' | 'historyChanged' |
-    'historyCompare' | 'historyMetric' | 'historyChange' | 'historyRules' | 'historySIPProblems',
+    'historyCompare' | 'historyMetric' | 'historyChange' | 'historyRules' | 'historySIPProblems' |
+    'exportCIBundle' | 'ciBundleSaved' | 'ciBundleHint',
     string
   > & {
+    poolOutcomes: Record<'succeeded' | 'failed' | 'timedOut' | 'canceled' | 'notStarted', string>;
     linkAudioStatus: Record<'audible' | 'silent' | 'no-rtp' | 'not-measured' | 'insufficient-audio' | 'unsupported-codec', string>;
     linkResumeStatus: Record<'not-held' | 'not-resumed' | 'ambiguous-dialog' | 'unmeasured' | 'audio-failed' | 'late' | 'recovered' | 'unavailable-timing', string>;
     natStatus: Record<
@@ -1794,10 +2115,16 @@ export const translations = {
     >;
   };
   flowEditor: {
+    chooseStart: string;
+    phoneStart: string;
+    trunkStart: string;
+    poolStart: string;
     noScenarioSelected: string;
     createOrSelectScenarioFirst: string;
     saveSuccess: string;
     unableToSaveBeforeLeave: string;
+    continueOnCallFailure: string;
+    continueOnCallFailureHint: string;
     errors: Record<'saveFailed' | 'stopFailed' | 'startFailed' | 'saveCurrentFailed', string>;
     validation: {
       cycleTitle: string;
@@ -1815,7 +2142,6 @@ export const translations = {
   };
   appSidebar: {
     home: string;
-    tree: string;
     components: string;
     console: string;
     settings: string;
@@ -1825,6 +2151,10 @@ export const translations = {
     'title' | 'description' | 'load' | 'replace' | 'remove' | 'summary' | 'placeholders' | 'preview' | 'hidden' |
     'eachRowOnce' | 'eachRowOnceHint' | 'tooLarge' | 'invalid',
     string
+  >;
+  webSocketServer: Record<
+    'title' | 'myNumber' | 'peerNumber' | 'localPort' | 'url' | 'registrationHint' | 'registrationWindow' |
+    'browser' | 'mediaHint' | 'pemHint' | 'waiting' | 'registered' | 'failed', string
   >;
   sipInstanceProperties: {
     basicInfoTitle: string;

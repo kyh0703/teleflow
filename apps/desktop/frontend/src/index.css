@@ -2,7 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:is(.dark *, .dracula *, .nord *, .tokyo-night *));
 
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);
@@ -45,116 +45,322 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
-:root {
+:root, span.light, .solarized-light, .dark, .dracula, .nord, .tokyo-night {
   --radius: 0.5rem;
   --scrollbar-size: 0.45rem;
-  --scrollbar-thumb: rgba(0, 0, 0, 0.22);
-  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.38);
+  --scrollbar-thumb: color-mix(in srgb, var(--foreground) 22%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--foreground) 38%, transparent);
   --scrollbar-track: transparent;
-  --background: #f5f5f7;
-  --foreground: #1d1d1f;
-  --card: #ffffff;
-  --card-foreground: #1d1d1f;
-  --popover: #ffffff;
-  --popover-foreground: #1d1d1f;
-  --primary: #0071e3;
-  --primary-foreground: #ffffff;
-  --accent-text: #0066cc;
-  --secondary: #ededf2;
-  --secondary-foreground: #1d1d1f;
-  --muted: #e8e8ed;
-  --muted-foreground: rgba(0, 0, 0, 0.56);
-  --accent: #eaf3ff;
-  --accent-foreground: #1d1d1f;
-  --destructive: #b42318;
-  --flow-success: #16a34a;
-  --flow-success-border: #22c55e;
-  --flow-success-bg: #ecfdf3;
-  --flow-success-text: #166534;
-  --flow-success-ring: rgba(34, 197, 94, 0.22);
-  --flow-active: #0f9f6e;
-  --flow-active-border: #10b981;
-  --flow-active-bg: #e9fbf3;
-  --flow-active-text: #065f46;
-  --flow-active-ring: rgba(16, 185, 129, 0.3);
-  --flow-active-glow: rgba(16, 185, 129, 0.42);
-  --flow-failure: #b42318;
-  --flow-failure-border: #f04438;
-  --flow-failure-bg: #fff1ee;
-  --flow-failure-text: #7a1f15;
-  --flow-failure-ring: rgba(240, 68, 56, 0.2);
-  --flow-failure-glow: rgba(240, 68, 56, 0.36);
-  --border: rgba(0, 0, 0, 0.1);
-  --input: rgba(0, 0, 0, 0.14);
-  --ring: #0071e3;
-  --chart-1: #0071e3;
-  --chart-2: #1d1d1f;
-  --chart-3: #6e6e73;
-  --chart-4: #d2d2d7;
-  --chart-5: #b42318;
-  --sidebar: #000000;
-  --sidebar-foreground: #ffffff;
-  --sidebar-primary: #0071e3;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: rgba(255, 255, 255, 0.14);
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: rgba(255, 255, 255, 0.12);
-  --sidebar-ring: #0071e3;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --secondary: color-mix(in srgb, var(--primary) 8%, var(--card));
+  --secondary-foreground: var(--foreground);
+  --muted: color-mix(in srgb, var(--primary) 6%, var(--card));
+  --accent: color-mix(in srgb, var(--primary) 12%, var(--card));
+  --accent-foreground: var(--foreground);
+  --border: color-mix(in srgb, var(--foreground) 14%, var(--card));
+  --input: color-mix(in srgb, var(--foreground) 22%, var(--card));
+  --ring: var(--primary);
+  --flow-edge: color-mix(in srgb, var(--primary) 27%, var(--muted-foreground));
+  --flow-active: var(--primary);
+  --flow-active-text: var(--accent-text);
+  --flow-active-bg: var(--accent);
+  --flow-active-border: color-mix(in srgb, var(--primary) 48%, var(--card));
+  --flow-active-ring: color-mix(in srgb, var(--primary) 16%, transparent);
+  --flow-failure: var(--destructive);
+  --flow-failure-text: var(--destructive);
+  --flow-failure-bg: color-mix(in srgb, var(--destructive) 8%, var(--card));
+  --flow-failure-border: color-mix(in srgb, var(--destructive) 70%, var(--card));
+  --flow-failure-ring: color-mix(in srgb, var(--destructive) 14%, transparent);
+  --flow-success-border: color-mix(in srgb, var(--flow-success) 75%, var(--card));
+  --flow-success-bg: color-mix(in srgb, var(--flow-success) 10%, var(--card));
+  --flow-success-ring: color-mix(in srgb, var(--flow-success) 12%, transparent);
+  --chart-1: var(--primary);
+  --chart-2: var(--foreground);
+  --chart-3: var(--muted-foreground);
+  --chart-4: var(--border);
+  --chart-5: var(--destructive);
+  --sidebar: #eaeaea;
+  --sidebar-foreground: #515051;
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: #d0d0d0;
+  --sidebar-accent-foreground: #1d1c1d;
+  --list-selected: #333133;
+  --list-selected-text: #fff;
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 }
 
-.dark {
-  --scrollbar-thumb: rgba(210, 210, 215, 0.28);
-  --scrollbar-thumb-hover: rgba(210, 210, 215, 0.44);
-  --background: #000000;
-  --foreground: #ffffff;
-  --card: #242426;
-  --card-foreground: #ffffff;
-  --popover: #272729;
-  --popover-foreground: #ffffff;
-  --primary: #0071e3;
-  --primary-foreground: #ffffff;
-  --accent-text: #2997ff;
-  --secondary: #2a2a2d;
-  --secondary-foreground: #ffffff;
-  --muted: #1d1d1f;
-  --muted-foreground: rgba(255, 255, 255, 0.68);
-  --accent: #262628;
-  --accent-foreground: #ffffff;
-  --destructive: #ff453a;
-  --flow-success: #4ade80;
-  --flow-success-border: #22c55e;
-  --flow-success-bg: rgba(34, 197, 94, 0.14);
-  --flow-success-text: #bbf7d0;
-  --flow-success-ring: rgba(34, 197, 94, 0.3);
-  --flow-active: #34d399;
-  --flow-active-border: #10b981;
-  --flow-active-bg: rgba(16, 185, 129, 0.16);
-  --flow-active-text: #a7f3d0;
-  --flow-active-ring: rgba(52, 211, 153, 0.36);
-  --flow-active-glow: rgba(52, 211, 153, 0.5);
-  --flow-failure: #ff8a7a;
-  --flow-failure-border: #ff6b5f;
-  --flow-failure-bg: rgba(255, 69, 58, 0.16);
-  --flow-failure-text: #ffd7d1;
-  --flow-failure-ring: rgba(255, 107, 95, 0.28);
-  --flow-failure-glow: rgba(255, 107, 95, 0.42);
-  --border: rgba(255, 255, 255, 0.14);
-  --input: rgba(255, 255, 255, 0.18);
-  --ring: #0071e3;
-  --chart-1: #2997ff;
-  --chart-2: #ffffff;
-  --chart-3: #a1a1a6;
-  --chart-4: #3a3a3c;
-  --chart-5: #ff453a;
-  --sidebar: #000000;
-  --sidebar-foreground: #ffffff;
-  --sidebar-primary: #0071e3;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: rgba(255, 255, 255, 0.14);
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: rgba(255, 255, 255, 0.12);
-  --sidebar-ring: #0071e3;
+:root, span.light, .solarized-light {
+  color-scheme: light;
+  --background: #fff;
+  --card: #fff;
+  --foreground: #172536;
+  --muted-foreground: #52667b;
+  --primary: #2260dd;
+  --primary-foreground: #fff;
+  --accent-text: #174fb8;
+  --destructive: #be3440;
+  --flow-success: #14936d;
+  --flow-success-text: #076749;
+  --flow-phone: #d8ebfc;
+  --flow-phone-ink: #125285;
+  --flow-command: #d2efe9;
+  --flow-command-ink: #076256;
+  --flow-event: #ffe1d2;
+  --flow-event-ink: #963e20;
 }
+
+.solarized-light {
+  --background: #fdf6e3;
+  --card: #fffbed;
+  --foreground: #073642;
+  --muted-foreground: #52696f;
+  --primary: #176ba5;
+  --accent-text: #10669c;
+  --flow-phone: #d1e7ee;
+  --flow-command: #d5eada;
+  --flow-event: #fce2be;
+}
+
+.dark, .nord, .dracula, .tokyo-night {
+  color-scheme: dark;
+  --sidebar: #1d1c21;
+  --sidebar-foreground: #dddce1;
+  --sidebar-accent: #44434b;
+  --sidebar-accent-foreground: #fff;
+  --list-selected: #e4e3e8;
+  --list-selected-text: #242329;
+  --background: #101826;
+  --card: #1c293d;
+  --foreground: #f2f7ff;
+  --muted-foreground: #b2c2d9;
+  --primary: #8ebcff;
+  --primary-foreground: #0e1a30;
+  --accent-text: var(--primary);
+  --destructive: #ff9e9f;
+  --flow-success: #66dcb6;
+  --flow-success-text: #91eacc;
+  --flow-phone-ink: #acd8ff;
+  --flow-command-ink: #98eadb;
+  --flow-event-ink: #ffbb9b;
+  --flow-phone: color-mix(in srgb, var(--flow-phone-ink) 18%, var(--card));
+  --flow-command: color-mix(in srgb, var(--flow-command-ink) 18%, var(--card));
+  --flow-event: color-mix(in srgb, var(--flow-event-ink) 18%, var(--card));
+}
+
+.dracula {
+  --background: #282a36;
+  --card: #353746;
+  --foreground: #f8f8f2;
+  --muted-foreground: #c1bfd7;
+  --primary: #bd93f9;
+  --primary-foreground: #231932;
+  --flow-phone-ink: #8be9fd;
+  --flow-command-ink: #50fa7b;
+  --flow-event-ink: #ffb2e1;
+}
+
+.nord {
+  --background: #2e3440;
+  --card: #3b4252;
+  --foreground: #eceff4;
+  --muted-foreground: #d1daea;
+  --primary: #88c0d0;
+  --primary-foreground: #202b38;
+  --flow-phone-ink: #adcefa;
+  --flow-command-ink: #b8e1bd;
+  --flow-event-ink: #ebcb8b;
+}
+
+.tokyo-night {
+  --background: #1a1b26;
+  --card: #24283b;
+  --foreground: #d5deff;
+  --muted-foreground: #abb8dd;
+  --primary: #7aa2f7;
+  --primary-foreground: #10132b;
+  --flow-phone-ink: #7dcfff;
+  --flow-command-ink: #9ece6a;
+  --flow-event-ink: #ffae84;
+}
+
+@layer components {
+  .operator-surface {
+    background-color: color-mix(in srgb, var(--primary) 2%, var(--background));
+  }
+
+  .operator-bar {
+    border-bottom: 1px solid var(--border);
+    background: var(--card);
+  }
+
+  .operator-panel {
+    min-width: 0;
+    border-radius: 14px;
+    border: 1px solid color-mix(in srgb, var(--foreground) 11%, var(--card));
+    background-color: var(--card);
+    color: var(--card-foreground);
+    box-shadow: 0 2px 5px rgb(0 0 0 / 3%);
+  }
+
+  .operator-section-title {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 600;
+  }
+
+  @supports (backdrop-filter: blur(1px)) {
+    @media not (prefers-reduced-transparency: reduce) {
+      .operator-bar {
+        background-color: color-mix(in srgb, var(--card) 88%, transparent);
+        backdrop-filter: blur(14px) saturate(120%);
+      }
+    }
+  }
+}
+
+.operator-shell {
+  padding: 5px 5px 5px 0;
+  background: var(--sidebar);
+}
+
+.operator-shell > main {
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 5%), -3px 0 10px rgb(0 0 0 / 6%);
+}
+
+.operator-rail nav {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--sidebar-foreground) 30%, transparent) transparent;
+}
+
+.operator-selection {
+  background: var(--list-selected);
+  color: var(--list-selected-text);
+}
+
+.operator-selection [data-scenario-row],
+.operator-selection [data-scenario-row] span,
+.operator-selection > button[aria-pressed],
+.operator-selection > div.text-muted-foreground {
+  color: inherit;
+}
+
+.operator-selection button:not([data-scenario-row]):hover {
+  background: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+}
+
+.operator-rail button[aria-current="page"] {
+  background-color: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+}
+
+@media (max-width: 760px), (max-height: 680px) {
+  .operator-shell {
+    padding: 0;
+  }
+
+  .operator-shell > main {
+    border-radius: 0;
+  }
+
+  .operator-rail nav {
+    gap: 2px;
+  }
+
+  .operator-rail nav button {
+    height: 36px;
+  }
+
+  .operator-rail .rail-caption {
+    height: 46px;
+    gap: 2px;
+  }
+}
+
+.scenario-surface, #xyflow {
+  background-color: color-mix(in srgb, var(--primary) 3%, var(--background));
+  background-image:
+    radial-gradient(ellipse at 8% 0%, color-mix(in srgb, var(--primary) 9%, transparent), transparent 58%),
+    radial-gradient(ellipse at 96% 90%, color-mix(in srgb, var(--flow-success) 7%, transparent), transparent 51%);
+}
+
+.scenario-miniature, #xyflow .react-flow__pane {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--foreground) 13%, transparent) .8px, transparent 1px);
+  background-size: 20px 20px;
+  background-position: center;
+}
+
+.scenario-miniature {
+  background-color: color-mix(in srgb, var(--primary) 4%, var(--card));
+  background-size: 15px 15px;
+}
+
+@media (min-height: 640px) {
+  .scenario-filters {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+}
+
+.scenario-glass, .flow-dock {
+  border: 1px solid color-mix(in srgb, var(--foreground) 13%, transparent);
+  background-color: var(--card);
+  box-shadow: inset 0 1px rgb(255 255 255 / 14%), 0 2px 4px rgb(0 0 0 / 4%), 0 9px 26px rgb(0 0 0 / 8%);
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  @media not (prefers-reduced-transparency: reduce) {
+    .scenario-glass, .flow-dock {
+      background-color: color-mix(in srgb, var(--card) 84%, transparent);
+      backdrop-filter: blur(18px) saturate(132%);
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  .scenario-glass, .flow-dock {
+    background-color: Canvas;
+    backdrop-filter: none;
+  }
+}
+
+#xyflow {
+  container-type: size;
+  --xy-background-color: transparent;
+  --xy-edge-stroke: var(--flow-edge);
+  --xy-selection-background-color: var(--flow-active-ring);
+  --xy-selection-border: 1px solid var(--primary);
+}
+
+.flow-dock {
+  border-radius: 14px;
+  overflow: hidden;
+}
+#xyflow .react-flow__viewport-portal {
+  pointer-events: none;
+}
+#xyflow .react-flow__node.dragging .flow-node {
+  box-shadow: 0 9px 24px rgb(0 0 0 / 14%);
+}
+
+.flow-node {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 4px 10px rgb(0 0 0 / 4%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 
 @layer base {
   @font-face {
@@ -222,6 +428,7 @@
 
   body {
     @apply bg-background text-foreground;
+    position: relative;
     margin: 0;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
       "NotoSansKRLocal", "Noto Sans KR", "Apple SD Gothic Neo", "Segoe UI", "Roboto",
@@ -232,13 +439,8 @@
     letter-spacing: 0;
   }
 
-  .dark body {
-    background-color: var(--background);
-    background-image: none;
-  }
-
   ::selection {
-    background: rgba(0, 113, 227, 0.18);
+    background: color-mix(in srgb, var(--primary) 22%, transparent);
     color: var(--foreground);
   }
 }
