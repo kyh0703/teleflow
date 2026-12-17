@@ -30,6 +30,8 @@ const (
 	ModeInactive string = "inactive"
 )
 
+const mediaConnectionField = "media:c"
+
 type SessionDescription map[string][]string
 
 func (sd SessionDescription) Values(key string) []string {
@@ -123,10 +125,16 @@ type ConnectionInformation struct {
 
 func (sd SessionDescription) ConnectionInformation() (ci ConnectionInformation, err error) {
 	v := sd.Value("c")
+	if media := sd.Values(mediaConnectionField); len(media) != 0 {
+		v = media[0]
+	}
 	if v == "" {
 		return ci, fmt.Errorf("Connection information does not exists")
 	}
 	fields := strings.Fields(v)
+	if len(fields) != 3 {
+		return ci, fmt.Errorf("invalid SDP connection information: expected network, address type and address")
+	}
 	ci.NetworkType = fields[0]
 	ci.AddressType = fields[1]
 	addr := strings.Split(fields[2], "/")
@@ -215,6 +223,7 @@ func Unmarshal(data []byte, sdptr *SessionDescription) error {
 	reader.Write(data)
 
 	sd := *sdptr
+	inMedia := false
 	for {
 		line, err := nextLine(reader)
 		if err != nil {
@@ -229,11 +238,16 @@ func Unmarshal(data []byte, sdptr *SessionDescription) error {
 		}
 
 		ind := strings.Index(line, "=")
-		if ind < 1 {
-			return fmt.Errorf("Not a type=value line found. line=%q", line)
+		if ind != 1 {
+			return fmt.Errorf("invalid SDP field name")
 		}
 		key := line[:ind]
 		value := line[ind+1:]
+		if key == "m" {
+			inMedia = true
+		} else if key == "c" && inMedia {
+			key = mediaConnectionField
+		}
 
 		sd[key] = append(sd[key], value)
 	}

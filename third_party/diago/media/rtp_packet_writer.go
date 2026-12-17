@@ -117,7 +117,6 @@ func (w *RTPPacketWriter) ClockEnable() {
 }
 
 // ResetTimestamp can mark new stream comming. If stream is continuous it will add timestamp difference
-// MUST Not be called during stream Write
 func (p *RTPPacketWriter) ResetTimestamp() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -150,22 +149,38 @@ func (p *RTPPacketWriter) DelayTimestamp(ofsset uint32) {
 // Write implements io.Writer and does payload RTP packetization
 // Media clock rate is determined
 // For more control or dynamic payload WriteSamples can be used
-// It is not thread safe and order of payload frames is required
 func (p *RTPPacketWriter) Write(b []byte) (int, error) {
-	p.mu.RLock()
+	return p.writeFrame(b, nil)
+}
+
+func (p *RTPPacketWriter) WriteEncodedFrame(encode func(Codec) ([]byte, error)) error {
+	_, err := p.writeFrame(nil, encode)
+	return err
+}
+
+func (p *RTPPacketWriter) writeFrame(b []byte, encode func(Codec) ([]byte, error)) (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if encode != nil {
+		var err error
+		b, err = encode(p.codec)
+		if err != nil {
+			return 0, err
+		}
+	}
 	n, err := p.writeSamplesUnsafe(p.writer, b, p.sampleRateTimestamp, p.nextTimestamp == p.initTimestamp, p.codec.PayloadType)
-	p.mu.RUnlock()
-	p.lastSampleTime = <-p.clockTicker.C
+	if p.clockTicker != nil {
+		p.lastSampleTime = <-p.clockTicker.C
+	}
 	return n, err
 }
 
 // WriteSamples allows to skip default packet rate.
 // This is useful if you need to write different payload but keeping same SSRC
 func (p *RTPPacketWriter) WriteSamples(payload []byte, sampleRateTimestamp uint32, marker bool, payloadType uint8) (int, error) {
-	p.mu.RLock()
-	n, err := p.writeSamplesUnsafe(p.writer, payload, sampleRateTimestamp, marker, payloadType)
-	p.mu.RUnlock()
-	return n, err
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.writeSamplesUnsafe(p.writer, payload, sampleRateTimestamp, marker, payloadType)
 }
 
 func (p *RTPPacketWriter) writeComfortNoise(payload []byte, timestampOffset uint32) (int, error) {
@@ -211,6 +226,12 @@ func (p *RTPPacketWriter) writeSamplesUnsafe(writer RTPWriter, payload []byte, s
 	// store header for reading. NOTE: in case pointers in header, do nil first
 	p.PacketHeader = pkt.Header
 	return len(pkt.Payload), err
+}
+
+func (w *RTPPacketWriter) Codec() Codec {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	return w.codec
 }
 
 func (w *RTPPacketWriter) Writer() RTPWriter {

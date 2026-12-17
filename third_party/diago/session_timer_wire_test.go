@@ -127,17 +127,25 @@ func TestSessionTimerRetriesDigestAndInDialog422OnWire(t *testing.T) {
 	if _, err := peer.WriteToUDP([]byte(res.String()), addr); err != nil {
 		t.Fatal(err)
 	}
-	sendSessionTimerResponse(t, peer, addr, retry, 200, []byte(sessionTimerPeerSDP), sip.NewHeader("Session-Expires", "150;refresher=uac"))
+	accepted := sendSessionTimerResponse(t, peer, addr, retry, 200, []byte(sessionTimerPeerSDP), sip.NewHeader("Session-Expires", "150;refresher=uac"))
 	ack, _ = readSessionTimerRequest(t, peer, sip.ACK)
 	if ack.CSeq().SeqNo != retry.CSeq().SeqNo || ack.To().Value() != retry.To().Value() || sessionTimerBranch(ack) == sessionTimerBranch(retry) {
 		t.Fatalf("wrong refresh 2xx ACK: %s", ack)
 	}
+	refreshAck := ack.String()
 	ack, _ = readSessionTimerRequest(t, peer, sip.ACK)
 	assertSessionTimerFailureACK(t, refresh, res, ack)
 	select {
 	case <-finished:
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
+	}
+	if _, err := peer.WriteToUDP([]byte(accepted.String()), addr); err != nil {
+		t.Fatal(err)
+	}
+	ack, _ = readSessionTimerRequest(t, peer, sip.ACK)
+	if ack.String() != refreshAck {
+		t.Fatal("timer refresh 2xx retransmission did not receive the same ACK")
 	}
 }
 

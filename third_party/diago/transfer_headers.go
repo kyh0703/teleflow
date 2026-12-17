@@ -260,6 +260,10 @@ func referNotifyStatus(req *sip.Request) (status int, id *uint32, terminated boo
 	return status, id, terminated, status >= 100 && status <= 699
 }
 
+func ReferNotifyStatus(req *sip.Request) (status int, id *uint32, terminated bool, valid bool) {
+	return referNotifyStatus(req)
+}
+
 func FinalReferNotify(req *sip.Request) (status int, id *uint32, ok bool) {
 	status, id, terminated, valid := referNotifyStatus(req)
 	return status, id, valid && terminated && status >= 200

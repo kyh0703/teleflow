@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"sync"
 	"time"
 
 	"github.com/emiago/diago/media"
@@ -39,8 +38,6 @@ type Bridge struct {
 	dialogs []*BridgeAudioMedia
 	// minDialogs is just helper flag when to start proxy
 	WaitDialogsNum int
-
-	wg sync.WaitGroup
 }
 
 // NewBridge creates bridge with default settings.

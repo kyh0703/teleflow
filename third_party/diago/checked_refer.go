@@ -28,22 +28,22 @@ type referTransactor interface {
 	TransactionRequest(context.Context, *sip.Request) (sip.ClientTransaction, error)
 }
 
-func (d *DialogClientSession) ReferAndWait(ctx context.Context, target sip.Uri) error {
+func (d *DialogClientSession) ReferAndWait(ctx context.Context, target sip.Uri, headers ...sip.Header) error {
 	if d.LoadState() != sip.DialogStateConfirmed {
 		return errors.New("can only send REFER on an answered dialog")
 	}
-	return d.referNotify.wait(ctx, d, d.RemoteContact().Address, target, d.InviteRequest.Contact().Address)
+	return d.referNotify.wait(ctx, d, d.RemoteContact().Address, target, d.LocalContact().Address, headers)
 }
 
-func (d *DialogServerSession) ReferAndWait(ctx context.Context, target sip.Uri) error {
+func (d *DialogServerSession) ReferAndWait(ctx context.Context, target sip.Uri, headers ...sip.Header) error {
 	if d.LoadState() != sip.DialogStateConfirmed {
 		return errors.New("can only send REFER on an answered dialog")
 	}
-	return d.referNotify.wait(ctx, d, d.RemoteContact().Address, target, d.InviteResponse.Contact().Address)
+	return d.referNotify.wait(ctx, d, d.RemoteContact().Address, target, d.LocalContact().Address, headers)
 }
 
-func (s *referNotifyState) wait(ctx context.Context, dialog referTransactor, recipient, target, referredBy sip.Uri) error {
-	req, err := newDialogReferRequest(dialog, recipient, target, referredBy)
+func (s *referNotifyState) wait(ctx context.Context, dialog referTransactor, recipient, target, referredBy sip.Uri, headers []sip.Header) error {
+	req, err := newDialogReferRequest(dialog, recipient, target, referredBy, headers...)
 	if err != nil {
 		return err
 	}

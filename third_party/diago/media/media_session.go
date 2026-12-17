@@ -126,6 +126,7 @@ func logRTCPWrite(m *MediaSession, p rtcp.Packet) {
 //       Object should be immutable, that is post session changes like codecs, remote addr would require Forking object with Fork call.
 
 type MediaSession struct {
+	PacketObserver PacketObserver
 	// SDP stuff
 	// TODO:
 	// 1. make this list of codecs as we need to match also sample rate and ptime
@@ -299,15 +300,38 @@ func (s *MediaSession) StartRTP(rw int8) error {
 // Fork is special call to be used in case when there is session update
 // It preserves connections and negotiated SDES contexts for media updates.
 func (s *MediaSession) Fork() *MediaSession {
+	return s.fork(s.ExternalIP, s.sdp)
+}
+
+func (s *MediaSession) ForkWithExternalIP(ip net.IP) (*MediaSession, error) {
+	fork := s.fork(ip, nil)
+	fork.mode = s.mode
+	before, after := s.ExternalIP, ip
+	if before == nil {
+		before = s.Laddr.IP
+	}
+	if after == nil {
+		after = s.Laddr.IP
+	}
+	if s.SecureRTP == 1 && s.remoteCtxSRTP != nil && !before.Equal(after) {
+		if err := fork.createLocalSDESSendContext(); err != nil {
+			return nil, err
+		}
+	}
+	return fork, nil
+}
+
+func (s *MediaSession) fork(externalIP net.IP, localSDP []byte) *MediaSession {
 	cp := MediaSession{
+		PacketObserver: s.PacketObserver,
 		Laddr:          s.Laddr, // TODO clone it although it is read only
-		ExternalIP:     slices.Clone(s.ExternalIP),
+		ExternalIP:     slices.Clone(externalIP),
 		rtpConn:        s.rtpConn,
 		rtcpConn:       s.rtcpConn,
 		Codecs:         slices.Clone(s.Codecs),
 		Mode:           s.Mode,
 		RTPNAT:         s.RTPNAT,
-		sdp:            slices.Clone(s.sdp),
+		sdp:            slices.Clone(localSDP),
 		sessionID:      s.sessionID,
 		sessionVersion: s.sessionVersion,
 		DTLSConf:       s.DTLSConf,
@@ -320,6 +344,25 @@ func (s *MediaSession) Fork() *MediaSession {
 		cp.srtpRemoteTag = s.srtpRemoteTag
 	}
 	return &cp
+}
+
+func (s *MediaSession) createLocalSDESSendContext() error {
+	profile := srtp.ProtectionProfile(s.SRTPAlg)
+	keysalt, keyLen, err := generateMasterKeySalt(profile)
+	if err != nil {
+		return err
+	}
+	ctx, err := srtp.CreateContext(keysalt[:keyLen], keysalt[keyLen:], profile)
+	if err != nil {
+		return fmt.Errorf("create SDES send context: %w", err)
+	}
+	s.localCtxSRTP = ctx
+	s.localSDES = sdesInline{
+		alg:    srtpProfileString(profile),
+		base64: base64.StdEncoding.EncodeToString(keysalt),
+		tag:    1,
+	}
+	return nil
 }
 
 func (s *MediaSession) Close() error {
@@ -377,32 +420,12 @@ func (s *MediaSession) LocalSDP(answered bool) []byte {
 		// or when the peer actually offered SRTP
 		if s.Raddr.IP == nil || s.remoteCtxSRTP != nil {
 			err := func() error {
-				if s.localCtxSRTP != nil {
-					localSDES = s.localSDES
-				} else {
-					// TODO detect algorithm
-					profile := srtp.ProtectionProfile(s.SRTPAlg)
-					keysalt, keyLen, err := generateMasterKeySalt(profile)
-					if err != nil {
+				if s.localCtxSRTP == nil {
+					if err := s.createLocalSDESSendContext(); err != nil {
 						return err
 					}
-					masterKey, masterSalt := keysalt[:keyLen], keysalt[keyLen:]
-
-					inline := base64.StdEncoding.EncodeToString(keysalt)
-					localSDES = sdesInline{
-						alg:    srtpProfileString(profile),
-						base64: inline,
-						tag:    1,
-					}
-
-					ctx, err := srtp.CreateContext(masterKey, masterSalt, profile)
-					if err != nil {
-						return fmt.Errorf("CreateContext failed: %v", err)
-					}
-
-					s.localCtxSRTP = ctx
-					s.localSDES = localSDES
 				}
+				localSDES = s.localSDES
 				if s.srtpRemoteTag > 0 {
 					// Match remote tag if exists
 					localSDES.tag = s.srtpRemoteTag
@@ -483,9 +506,28 @@ func (s *MediaSession) LocalSDP(answered bool) []byte {
 // NOTE: It must called ONCE or single thread while negotiation happening.
 // For multi negotiation Fork Must be called before
 func (s *MediaSession) RemoteSDP(sdpReceived []byte, offered bool) error {
+	return s.remoteSDP(sdpReceived, offered, false)
+}
+
+func (s *MediaSession) ApplyAddressChangeAnswer(sdpReceived []byte) error {
+	return s.remoteSDP(sdpReceived, true, true)
+}
+
+func (s *MediaSession) remoteSDP(sdpReceived []byte, offered, addressChange bool) error {
 	sd := sdp.SessionDescription{}
 	if err := sdp.Unmarshal(sdpReceived, &sd); err != nil {
 		return fmt.Errorf("fail to parse received SDP: %w", err)
+	}
+	if !offered && (len(sd.Values("v")) != 1 || sd.Value("v") != "0" || len(sd.Values("o")) != 1 || len(sd.Values("s")) != 1 || sd.Value("t") == "") {
+		return fmt.Errorf("invalid SDP offer session description")
+	}
+
+	ci, err := sd.ConnectionInformation()
+	if err != nil {
+		return err
+	}
+	if ci.NetworkType != "IN" || (ci.AddressType != "IP4" && ci.AddressType != "IP6") || ci.IP == nil {
+		return fmt.Errorf("unsupported SDP connection address")
 	}
 
 	si, err := sd.SessionInformation()
@@ -498,7 +540,7 @@ func (s *MediaSession) RemoteSDP(sdpReceived []byte, offered bool) error {
 	//    different entity.  In that case, the version number in the "o=" line
 	//    of the answer is unrelated to the version number in the o line of the
 	//    offer.
-	if s.sessionID != si.SessionID {
+	if !addressChange && s.sessionID != si.SessionID {
 		s.sessionID = si.SessionID
 		s.sessionVersion = si.SessionVersion + 1
 	}
@@ -509,6 +551,30 @@ func (s *MediaSession) RemoteSDP(sdpReceived []byte, offered bool) error {
 	md, err := sd.MediaDescription("audio")
 	if err != nil {
 		return err
+	}
+	if (!offered || addressChange) && (md.Port <= 0 || md.Port >= 65535) {
+		return fmt.Errorf("invalid or rejected audio port %d in SDP", md.Port)
+	}
+	localMode := s.Mode
+	remoteMode := sd.MediaDirection()
+	if addressChange {
+		if s.mode != "" {
+			localMode = s.mode
+		}
+		switch localMode {
+		case sdp.ModeSendonly:
+			if remoteMode != sdp.ModeRecvonly && remoteMode != sdp.ModeInactive {
+				return fmt.Errorf("invalid %s SDP answer to %s offer", remoteMode, localMode)
+			}
+		case sdp.ModeRecvonly:
+			if remoteMode != sdp.ModeSendonly && remoteMode != sdp.ModeInactive {
+				return fmt.Errorf("invalid %s SDP answer to %s offer", remoteMode, localMode)
+			}
+		case sdp.ModeInactive:
+			if remoteMode != sdp.ModeInactive {
+				return fmt.Errorf("invalid %s SDP answer to %s offer", remoteMode, localMode)
+			}
+		}
 	}
 
 	// Confirm it is supported profile
@@ -554,18 +620,9 @@ func (s *MediaSession) RemoteSDP(sdpReceived []byte, offered bool) error {
 		return fmt.Errorf("no supported codecs found")
 	}
 
-	ci, err := sd.ConnectionInformation()
-	if err != nil {
-		return err
-	}
-	if ci.NetworkType != "IN" || (ci.AddressType != "IP4" && ci.AddressType != "IP6") || ci.IP == nil {
-		return fmt.Errorf("unsupported SDP connection address")
-	}
 	remoteAddr := net.UDPAddr{IP: ci.IP, Port: md.Port}
-
 	// Check mode for media direction
-	mode := sd.MediaDirection()
-	s.mode = negotiateMediaDirection(mode, s.Mode)
+	s.mode = negotiateMediaDirection(remoteMode, localMode)
 
 	// Commit receive-key changes only after validating the offer.
 	remoteTag, remoteKey := 0, ""
@@ -904,6 +961,13 @@ func (m *MediaSession) ReadRTP(buf []byte, pkt *rtp.Packet) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	m.recordDatagram(m.rtpConn, from, buf[:n], false)
+
+	if m.mode == sdp.ModeInactive {
+		m.ReadRTPFromAddr = nil
+		pkt.Payload = nil
+		return 0, nil
+	}
 
 	if m.RTPNAT == RTPNATSymmetricGuarded {
 		return m.readGuardedRTP(buf, n, pkt, from)
@@ -990,6 +1054,9 @@ func (m *MediaSession) readRTPParsed() (rtp.Packet, error) {
 
 func (m *MediaSession) ReadRTPRaw(buf []byte) (int, error) {
 	n, from, err := m.rtpConn.ReadFrom(buf)
+	if err == nil {
+		m.recordDatagram(m.rtpConn, from, buf[:n], false)
+	}
 
 	if m.RTPNAT == 1 {
 		addr, _ := from.(*net.UDPAddr)
@@ -1060,6 +1127,9 @@ func (m *MediaSession) ReadRTCPRaw(buf []byte) (int, net.Addr, error) {
 		return 0, nil, fmt.Errorf("no connection present")
 	}
 	n, a, err := m.rtcpConn.ReadFrom(buf)
+	if err == nil {
+		m.recordDatagram(m.rtcpConn, a, buf[:n], false)
+	}
 	return n, a, err
 }
 
@@ -1068,22 +1138,34 @@ func (m *MediaSession) ReadRTCPRawDeadline(buf []byte, t time.Time) (int, error)
 		// just block
 		return 0, fmt.Errorf("no connection present")
 	}
-	n, _, err := m.rtcpConn.ReadFrom(buf)
+	n, _, err := m.ReadRTCPRaw(buf)
 
 	return n, err
 }
 
+func (m *MediaSession) DuplexRTP() bool {
+	return m.mode == sdp.ModeSendrecv
+}
+
+func (m *MediaSession) canSendRTP() bool {
+	return m.mode != sdp.ModeRecvonly && m.mode != sdp.ModeInactive
+}
+
 func (m *MediaSession) WriteRTP(p *rtp.Packet) error {
-	if m.mode == sdp.ModeRecvonly {
-		// We block here as we would violate our media direction
-		return nil
+	_, err := m.writeRTP(p)
+	return err
+}
+
+func (m *MediaSession) writeRTP(p *rtp.Packet) (*net.UDPAddr, error) {
+	if !m.canSendRTP() {
+		return nil, nil
 	}
 
 	writeBuf := m.getWriteBuf()
 
 	n, err := p.MarshalTo(writeBuf)
 	if err != nil {
-		return fmt.Errorf("failed to marshal to write RTP buf: %w", err)
+		return nil, fmt.Errorf("failed to marshal to write RTP buf: %w", err)
 	}
 	data := writeBuf[:n]
 	// data, err := p.Marshal()
@@ -1091,21 +1173,23 @@ func (m *MediaSession) WriteRTP(p *rtp.Packet) error {
 	if m.localCtxSRTP != nil {
 		data, err = m.localCtxSRTP.EncryptRTP(writeBuf, data, &p.Header)
 		if err != nil {
-			return fmt.Errorf("failed to encrypt written RTP: %w", err)
+			return nil, fmt.Errorf("failed to encrypt written RTP: %w", err)
 		}
 	}
 
-	n, err = m.WriteRTPRaw(data)
+	addr := m.rtpWriteAddr()
+	n, err = m.rtpConn.WriteTo(data, addr)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if n != len(data) {
-		return io.ErrShortWrite
+		return nil, io.ErrShortWrite
 	}
 
+	m.recordDatagram(m.rtpConn, addr, data, true)
 	logRTPWrite(m, p)
-	return nil
+	return addr, nil
 }
 
 func (m *MediaSession) getWriteBuf() []byte {
@@ -1116,15 +1200,21 @@ func (m *MediaSession) getWriteBuf() []byte {
 }
 
 func (m *MediaSession) WriteRTPRaw(data []byte) (n int, err error) {
-	addr := m.rtpRemoteAddr()
+	addr := m.rtpWriteAddr()
+	n, err = m.rtpConn.WriteTo(data, addr)
+	if err == nil {
+		m.recordDatagram(m.rtpConn, addr, data[:n], true)
+	}
+	return n, err
+}
+
+func (m *MediaSession) rtpWriteAddr() *net.UDPAddr {
 	if m.RTPNAT == 1 {
 		if a := m.learnedRTPFrom.Load(); a != nil {
-			addr = a
+			return a
 		}
 	}
-
-	n, err = m.rtpConn.WriteTo(data, addr)
-	return
+	return m.rtpRemoteAddr()
 }
 
 func (m *MediaSession) WriteRTCP(p rtcp.Packet) error {
@@ -1194,6 +1284,9 @@ func (m *MediaSession) WriteRTCPRaw(data []byte) (int, error) {
 	}
 
 	n, err := m.rtcpConn.WriteTo(data, addr)
+	if err == nil {
+		m.recordDatagram(m.rtcpConn, addr, data[:n], true)
+	}
 	return n, err
 }
 

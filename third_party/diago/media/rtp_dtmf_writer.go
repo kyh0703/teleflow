@@ -49,32 +49,49 @@ func (w *RTPDtmfWriter) WriteDTMF(dtmf rune) error {
 }
 
 func (w *RTPDtmfWriter) writeDTMF(dtmf rune) error {
-	// DTMF events are send directly to packet writer as they are different Codec
-	packetWriter := w.packetWriter
-
 	if w.codec.SampleRate != 8000 {
-		return fmt.Errorf("Only 8000Hz is supported")
+		return fmt.Errorf("only 8000Hz is supported")
 	}
 
-	evs := RTPDTMFEncode8000(dtmf)
-	ticker := time.NewTicker(w.codec.SampleDur)
-	defer ticker.Stop()
-	for i, e := range evs {
-		data := DTMFEncode(e)
-		marker := i == 0
+	p := w.packetWriter
+	p.mu.Lock()
+	defer p.mu.Unlock()
 
-		// https://datatracker.ietf.org/doc/html/rfc2833#section-3.6
-		// 		An audio source SHOULD start transmitting event packets as soon as it
-		//    recognizes an event and every 50 ms thereafter or the packet interval
-		//    for the audio codec used for this session
+	var closed <-chan struct{}
+	if session, ok := p.writer.(*RTPSession); ok {
+		if !session.Sess.canSendRTP() || session.Sess.Raddr.Port == 0 || session.Sess.Raddr.IP.IsUnspecified() {
+			return fmt.Errorf("RTP DTMF sending is disabled by the negotiated media")
+		}
+		if codec, ok := codecByPayloadType(session.Sess.CommonCodecs(), w.codec.PayloadType); !ok || !codec.Matches(w.codec) {
+			return fmt.Errorf("telephone-event/8000 payload is no longer negotiated")
+		}
+		closed = session.rtcpClosed
+	}
 
-		<-ticker.C
-		// We are simulating RTP clock rate
-		// timestamp should not be increased for dtmf
-		_, err := packetWriter.WriteSamples(data, 0, marker, w.codec.PayloadType)
-		if err != nil {
+	ticker := p.clockTicker
+	if ticker == nil {
+		ticker = time.NewTicker(w.codec.SampleDur)
+		defer ticker.Stop()
+	} else {
+		ticker.Reset(w.codec.SampleDur)
+		if p.codec.SampleDur != w.codec.SampleDur {
+			defer ticker.Reset(p.codec.SampleDur)
+		}
+	}
+	step := w.codec.SampleTimestamp()
+	var elapsed uint32
+	defer func() { p.nextTimestamp += elapsed }()
+	for i, event := range RTPDTMFEncode8000(dtmf) {
+		select {
+		case <-closed:
+			return fmt.Errorf("RTP session closed during DTMF")
+		default:
+		}
+		if _, err := p.writeSamplesUnsafe(p.writer, DTMFEncode(event), 0, i == 0, w.codec.PayloadType); err != nil {
 			return err
 		}
+		elapsed += step
+		p.lastSampleTime = <-ticker.C
 	}
 	return nil
 }

@@ -45,7 +45,7 @@ func TestFailedSessionUPDATEKeepsOriginalExpiry(t *testing.T) {
 				}
 				return failure
 			}}
-			if err := timer.handleUpdate(d, req, tx); !errors.Is(err, failure) {
+			if err := timer.handleUpdate(d, &dialogCallbacks{}, req, tx); !errors.Is(err, failure) {
 				t.Fatalf("UPDATE did not return its write failure: %v", err)
 			}
 			if len(ticks) != 1 {

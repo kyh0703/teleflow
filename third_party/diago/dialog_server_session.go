@@ -80,7 +80,8 @@ type ProgressMediaOptions struct {
 	Codecs []media.Codec
 
 	// RTPNAT exposes MediaSession property
-	RTPNAT int
+	RTPNAT  int
+	Headers []sip.Header
 }
 
 func (d *DialogServerSession) ProgressMedia(opts ProgressMediaOptions) (*DialogMedia, error) {
@@ -112,7 +113,7 @@ func (d *DialogServerSession) progressMedia(opts ProgressMediaOptions, respond f
 			return err
 		}
 
-		headers := []sip.Header{sip.NewHeader("Content-Type", "application/sdp")}
+		headers := sdpResponseHeaders(opts.Headers)
 		body := rtpSess.Sess.LocalSDP(true)
 		if err := respond(body, headers...); err != nil {
 			return err
@@ -139,7 +140,7 @@ func (d *DialogServerSession) ProgressMediaOptions(opt ProgressMediaOptions) err
 		return err
 	}
 
-	headers := []sip.Header{sip.NewHeader("Content-Type", "application/sdp")}
+	headers := sdpResponseHeaders(opt.Headers)
 	body := rtpSess.Sess.LocalSDP(true)
 	if err := d.DialogServerSession.Respond(183, "Session Progress", body, headers...); err != nil {
 		return err
@@ -160,9 +161,19 @@ func (d *DialogServerSession) RemoteContact() *sip.ContactHeader {
 	return d.remoteContact(d.InviteRequest.Contact())
 }
 
+func sdpResponseHeaders(extra []sip.Header) []sip.Header {
+	headers := make([]sip.Header, 1, 1+len(extra))
+	headers[0] = sip.NewHeader("Content-Type", "application/sdp")
+	return append(headers, extra...)
+}
+
 func (d *DialogServerSession) RespondSDP(body []byte) error {
+	return d.respondSDP(body, nil)
+}
+
+func (d *DialogServerSession) respondSDP(body []byte, extra []sip.Header) error {
 	agreement := d.sessionTimer.initialAgreement()
-	headers := append([]sip.Header{sip.NewHeader("Content-Type", "application/sdp")}, agreement.responseHeaders()...)
+	headers := append(sdpResponseHeaders(extra), agreement.responseHeaders()...)
 	at := time.Now()
 	if err := d.DialogServerSession.Respond(200, "OK", body, headers...); err != nil {
 		return err
@@ -189,7 +200,8 @@ type AnswerOptions struct {
 
 	// RTPNAT is media.MediaSession.RTPNAT
 	// Check media.RTPNAT... options
-	RTPNAT int
+	RTPNAT  int
+	Headers []sip.Header
 }
 
 // Answer creates media session and answers.
@@ -214,7 +226,7 @@ func (d *DialogServerSession) Answer(opt AnswerOptions) (*DialogMedia, error) {
 	})
 
 	rtpSess := media.NewRTPSession(med.mediaSession)
-	return med, d.answerSession(med, rtpSess)
+	return med, d.answerSession(med, rtpSess, opt.Headers)
 }
 
 // TODO Change answerOptions because codecs or RTPNAT makes no sense here
@@ -227,10 +239,7 @@ func (d *DialogServerSession) AnswerEarlyMedia(m *DialogMedia, opt AnswerOptions
 	m.onMediaUpdate = opt.OnMediaUpdate
 	m.mu.Unlock()
 
-	if err := d.RespondSDP(m.mediaSession.LocalSDP(true)); err != nil {
-		return err
-	}
-	return nil
+	return d.respondSDP(m.mediaSession.LocalSDP(true), opt.Headers)
 }
 
 func (d *DialogServerSession) updateMediaConf(codecs []media.Codec, rtpNAT int) {
@@ -244,7 +253,7 @@ func (d *DialogServerSession) updateMediaConf(codecs []media.Codec, rtpNAT int) 
 
 // answerSession. It allows answering with custom RTP Session.
 // NOTE: Not final API
-func (d *DialogServerSession) answerSession(med *DialogMedia, rtpSess *media.RTPSession) error {
+func (d *DialogServerSession) answerSession(med *DialogMedia, rtpSess *media.RTPSession, headers []sip.Header) error {
 	// TODO: Use setupRTPSession
 	sess := rtpSess.Sess
 	sdp := d.InviteRequest.Body()
@@ -263,7 +272,7 @@ func (d *DialogServerSession) answerSession(med *DialogMedia, rtpSess *media.RTP
 
 	// This will now block until ACK received with 64*T1 as max.
 	// How to let caller to cancel this?
-	if err := d.RespondSDP(sess.LocalSDP(true)); err != nil {
+	if err := d.respondSDP(sess.LocalSDP(true), headers); err != nil {
 		return err
 	}
 
@@ -273,7 +282,7 @@ func (d *DialogServerSession) answerSession(med *DialogMedia, rtpSess *media.RTP
 
 // AnswerLate does answer with Late offer.
 func (d *DialogServerSession) AnswerLate() (*DialogMedia, error) {
-	return d.answerLate(d.mediaConf, nil)
+	return d.answerLate(d.mediaConf, AnswerOptions{})
 }
 
 func (d *DialogServerSession) AnswerLateWithOptions(opt AnswerOptions) (*DialogMedia, error) {
@@ -283,11 +292,11 @@ func (d *DialogServerSession) AnswerLateWithOptions(opt AnswerOptions) (*DialogM
 
 	conf := d.mediaConf
 	conf.update(opt.Codecs, opt.RTPNAT)
-	return d.answerLate(conf, opt.OnMediaUpdate)
+	return d.answerLate(conf, opt)
 }
 
-func (d *DialogServerSession) answerLate(conf MediaConfig, onMediaUpdate func(*DialogMedia)) (*DialogMedia, error) {
-	m := &DialogMedia{onMediaUpdate: onMediaUpdate}
+func (d *DialogServerSession) answerLate(conf MediaConfig, opt AnswerOptions) (*DialogMedia, error) {
+	m := &DialogMedia{onMediaUpdate: opt.OnMediaUpdate}
 	if err := m.initMediaSessionFromConf(conf); err != nil {
 		return nil, err
 	}
@@ -302,7 +311,7 @@ func (d *DialogServerSession) answerLate(conf MediaConfig, onMediaUpdate func(*D
 
 	// This will now block until ACK received with 64*T1 as max.
 	// How to let caller to cancel this?
-	if err := d.RespondSDP(localSDP); err != nil {
+	if err := d.respondSDP(localSDP, opt.Headers); err != nil {
 		return nil, err
 	}
 	// Must be called after media and reader writer is setup
@@ -351,8 +360,16 @@ func (d *DialogServerSession) Hangup(ctx context.Context) error {
 }
 
 func (d *DialogServerSession) Bye(ctx context.Context) error {
+	return d.ByeWithHeaders(ctx)
+}
+
+func (d *DialogServerSession) ByeWithHeaders(ctx context.Context, headers ...sip.Header) error {
 	d.sessionTimer.stop()
-	return d.DialogServerSession.Bye(ctx)
+	bye := sip.NewRequest(sip.BYE, d.RemoteContact().Address)
+	for _, header := range headers {
+		bye.AppendHeader(header)
+	}
+	return d.DialogServerSession.WriteBye(ctx, bye)
 }
 
 func (d *DialogServerSession) ReInvite(ctx context.Context) error {
@@ -364,16 +381,14 @@ func (d *DialogServerSession) ReInvite(ctx context.Context) error {
 }
 
 func (d *DialogServerSession) timerLocalContact() *sip.ContactHeader {
-	return d.InviteResponse.Contact()
+	return d.LocalContact()
 }
 
 func (d *DialogServerSession) reInviteSDP(ctx context.Context, sdp []byte) ([]byte, error) {
-	// NOTE: we do not change original invite request
-	contact := d.RemoteContact()
-
-	req := sip.NewRequest(sip.INVITE, contact.Address)
-	req.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
-	req.SetBody(sdp)
+	req, err := newSDPReInviteRequest(d.RemoteContact(), d.LocalContact(), sdp)
+	if err != nil {
+		return nil, err
+	}
 
 	res, err := d.reInviteDo(ctx, req)
 	if err != nil {
@@ -385,7 +400,7 @@ func (d *DialogServerSession) reInviteSDP(ctx context.Context, sdp []byte) ([]by
 func (d *DialogServerSession) reInviteDo(ctx context.Context, req *sip.Request) (*sip.Response, error) {
 
 	for {
-		res, err := d.sessionTimer.send(d, ctx, req)
+		res, err := d.sessionTimer.send(d, ctx, req, d.ackReInvite)
 		if err != nil {
 			return nil, err
 		}
@@ -416,57 +431,19 @@ func (d *DialogServerSession) reInviteDo(ctx context.Context, req *sip.Request) 
 			}
 		}
 
-		contact := res.Contact()
-		// TODO: Is it regular that contact header is not present
-		if contact == nil {
-			contact = d.RemoteContact()
-			if contact == nil {
-				return res, fmt.Errorf("not sure where to send ack")
-			}
-		}
-
-		// Now do ACK on new Contact
-		if err := d.ack(ctx, contact.Address, nil); err != nil {
-			return res, err
-		}
-
 		return res, nil
 	}
 }
 
-func (d *DialogServerSession) ack(ctx context.Context, remoteTarget sip.Uri, body []byte) error {
-	// inviteRequest := d.InviteRequest
-	// recipient := &inviteRequest.Recipient
-	// if contact := d.InviteResponse.Contact(); contact != nil {
-	// 	recipient = &contact.Address
-	// }
-	ackRequest := sip.NewRequest(
-		sip.ACK,
-		remoteTarget,
-	)
-
-	if body != nil {
-		// This is delayed offer
-		ackRequest.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
-		ackRequest.SetBody(body)
+func (d *DialogServerSession) ackReInvite(ctx context.Context, res *sip.Response, tx sip.ClientTransaction) error {
+	contact := res.Contact()
+	if contact == nil {
+		contact = d.RemoteContact()
 	}
-
-	if err := d.DialogServerSession.WriteRequest(ackRequest); err != nil {
-		return err
+	if contact == nil {
+		return errors.New("re-INVITE: no remote Contact for ACK")
 	}
-
-	// if err := d.DialogServerSession.WriteAck(ctx, ackRequest); err != nil {
-	// 	return err
-	// }
-
-	// Now dialog is established and can be add into store
-	// if err := DialogsClientCache.DialogStore(ctx, d.ID, d); err != nil {
-	// 	return err
-	// }
-	// d.OnClose(func() error {
-	// 	return DialogsClientCache.DialogDelete(context.Background(), d.ID)
-	// })
-	return nil
+	return d.DialogServerSession.WriteReInviteAck(ctx, newReInviteAckRequest(contact.Address, res.CSeq().SeqNo), tx)
 }
 
 func (d *DialogServerSession) remoteContactUnsafe() *sip.ContactHeader {
@@ -497,7 +474,7 @@ func (d *DialogServerSession) ReferOptions(ctx context.Context, referTo sip.Uri,
 		d.onReferNotify = opts.OnNotify
 	}
 	d.dialogCallbacks.mu.Unlock()
-	return dialogRefer(ctx, d, cont.Address, referTo, d.InviteResponse.Contact().Address, opts.Headers...)
+	return dialogRefer(ctx, d, cont.Address, referTo, d.LocalContact().Address, opts.Headers...)
 }
 
 func (d *DialogServerSession) handleReferNotify(req *sip.Request, tx sip.ServerTransaction) {
@@ -522,6 +499,9 @@ func (d *DialogServerSession) handleRefer(dg *Diago, req *sip.Request, tx sip.Se
 }
 
 func (d *DialogServerSession) handleReInvite(req *sip.Request, tx sip.ServerTransaction) error {
+	if err := d.waitUpdateCommit(d.Context()); err != nil {
+		return err
+	}
 	// Check is current pending dialog
 	if state := d.LoadState(); state == sip.DialogStateEstablished {
 		// RFC 3261 §14.2 — UAS Behavior
@@ -561,7 +541,6 @@ func (d *DialogServerSession) handleReInvite(req *sip.Request, tx sip.ServerTran
 	mediaHanshaker := d.mediaHanshaker
 	d.dialogCallbacks.mu.Unlock()
 	if mediaHanshaker != nil {
-		d.setRemoteContact(req.Contact())
 		localSDP, unchanged, err := d.sessionTimer.answerSDP(d.Context(), mediaHanshaker, req.Body())
 		if err != nil {
 			d.dialogCallbacks.abortMedia()
@@ -571,7 +550,7 @@ func (d *DialogServerSession) handleReInvite(req *sip.Request, tx sip.ServerTran
 			)
 		}
 		res := sip.NewResponseFromRequest(req, sip.StatusOK, "OK", localSDP)
-		res.AppendHeader(d.InviteResponse.Contact())
+		res.AppendHeader(d.LocalContact())
 		res.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
 		for _, h := range agreement.responseHeaders() {
 			res.AppendHeader(h)
@@ -580,6 +559,7 @@ func (d *DialogServerSession) handleReInvite(req *sip.Request, tx sip.ServerTran
 			if err := d.respondReInvite(tx, res, !unchanged && len(req.Body()) != 0); err != nil {
 				return err
 			}
+			d.setRemoteContact(req.Contact())
 			d.sessionTimer.rememberSDP(localSDP, req.Body())
 			return nil
 		})
@@ -641,8 +621,9 @@ func (d *DialogServerSession) reInviteMode(
 	mediaHanshaker mediaHanshaker,
 	mode string,
 ) error {
+	var confirmed *sip.Response
 	d.mediaOffer.Lock()
-	defer d.mediaOffer.Unlock()
+	defer func() { d.finishLocalOffer(confirmed) }()
 	sdp, previousAnswer, err := d.sessionTimer.offerSDP(ctx, mediaHanshaker, mode)
 	if err != nil {
 		return err
@@ -653,21 +634,24 @@ func (d *DialogServerSession) reInviteMode(
 			d.dialogCallbacks.abortMedia()
 		}
 	}()
-	contact := d.RemoteContact()
-
-	req := sip.NewRequest(sip.INVITE, contact.Address)
-	req.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
-	req.SetBody(sdp)
+	req, err := newSDPReInviteRequest(d.RemoteContact(), d.LocalContact(), sdp)
+	if err != nil {
+		return err
+	}
 
 	res, err := d.reInviteDo(ctx, req)
 	if err != nil {
 		return err
 	}
 	d.setRemoteContact(res.Contact())
-	if err := sessionRefreshMedia(ctx, mediaHanshaker, previousAnswer, res.Body()); err != nil {
+	updated, err := sessionRefreshMedia(ctx, mediaHanshaker, previousAnswer, res.Body())
+	if err != nil {
 		return err
 	}
 	d.sessionTimer.rememberSDP(sdp, res.Body())
 	committed = true
+	if updated {
+		confirmed = res
+	}
 	return nil
 }

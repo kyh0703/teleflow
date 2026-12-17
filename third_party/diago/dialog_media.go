@@ -55,7 +55,10 @@ type DialogMedia struct {
 
 	// rtp session is created for usage with RTPPacketReader and RTPPacketWriter
 	// it adds RTCP layer and RTP monitoring before passing packets to MediaSession
-	rtpSession *media.RTPSession
+	rtpSession                *media.RTPSession
+	rtpDiagnostics            *media.RTPDiagnostics
+	rtpMeasurementContext     context.Context
+	invalidateRTPMeasurements context.CancelFunc
 	// Packet reader is default reader for RTP audio stream
 	// Use always AudioReader to get current Audio reader
 	// Use this only as read only
@@ -143,7 +146,7 @@ func (d *DialogMedia) initMediaSessionUnsafe(m *media.MediaSession, r *media.RTP
 
 func (d *DialogMedia) initRTPSessionUnsafe(m *media.MediaSession, rtpSess *media.RTPSession) {
 	d.mediaSession = m
-	d.rtpSession = rtpSess
+	d.setRTPSessionUnsafe(rtpSess)
 	d.RTPPacketReader = media.NewRTPPacketReaderSession(rtpSess)
 	d.RTPPacketWriter = media.NewRTPPacketWriterSession(rtpSess)
 }
@@ -166,14 +169,15 @@ func (d *DialogMedia) initMediaSessionFromConf(conf MediaConfig) error {
 	}
 
 	sess := &media.MediaSession{
-		Codecs:     slices.Clone(conf.Codecs),
-		Laddr:      net.UDPAddr{IP: bindIP, Port: 0},
-		ExternalIP: conf.externalIP,
-		Mode:       sdp.ModeSendrecv,
-		SecureRTP:  conf.secureRTP,
-		SRTPAlg:    conf.SecureRTPAlg,
-		RTPNAT:     conf.rtpNAT,
-		DTLSConf:   conf.dtlsConf,
+		Codecs:         slices.Clone(conf.Codecs),
+		PacketObserver: conf.PacketObserver,
+		Laddr:          net.UDPAddr{IP: bindIP, Port: 0},
+		ExternalIP:     conf.externalIP,
+		Mode:           sdp.ModeSendrecv,
+		SecureRTP:      conf.secureRTP,
+		SRTPAlg:        conf.SecureRTPAlg,
+		RTPNAT:         conf.rtpNAT,
+		DTLSConf:       conf.dtlsConf,
 	}
 
 	if err := sess.Init(); err != nil {
@@ -189,6 +193,44 @@ func (d *DialogMedia) RTPSession() *media.RTPSession {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.rtpSession
+}
+
+func (d *DialogMedia) WatchRTPSession() (*media.RTPSession, context.Context) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.rtpSession == nil {
+		return nil, nil
+	}
+	if d.rtpMeasurementContext == nil {
+		d.rtpMeasurementContext, d.invalidateRTPMeasurements = context.WithCancel(context.Background())
+	}
+	return d.rtpSession, d.rtpMeasurementContext
+}
+
+func (d *DialogMedia) WatchRTPDiagnostics() func() map[string]any {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.rtpDiagnostics == nil {
+		d.rtpDiagnostics = &media.RTPDiagnostics{}
+		if d.rtpSession != nil {
+			d.rtpSession.SetRTPDiagnostics(d.rtpDiagnostics)
+		}
+	}
+	return d.rtpDiagnostics.Snapshot
+}
+
+func (d *DialogMedia) setRTPSessionUnsafe(next *media.RTPSession) {
+	if d.rtpSession != next && d.invalidateRTPMeasurements != nil {
+		d.invalidateRTPMeasurements()
+		d.rtpMeasurementContext, d.invalidateRTPMeasurements = nil, nil
+	}
+	if d.rtpDiagnostics != nil {
+		if d.rtpSession != nil {
+			d.rtpSession.SetRTPDiagnostics(nil)
+		}
+		next.SetRTPDiagnostics(d.rtpDiagnostics)
+	}
+	d.rtpSession = next
 }
 
 func (d *DialogMedia) MediaSession() *media.MediaSession {
@@ -269,6 +311,9 @@ func (d *DialogMedia) checkEarlyMedia(remoteSDP []byte) error {
 	if err := d.mediaSession.RemoteSDP(remoteSDP, true); err != nil {
 		return fmt.Errorf("sdp update media remote SDP applying failed: %w", err)
 	}
+	if d.rtpDiagnostics != nil {
+		d.rtpSession.SetRTPDiagnostics(d.rtpDiagnostics)
+	}
 	return nil
 }
 
@@ -304,12 +349,10 @@ func (d *DialogMedia) replaceRTPSessionUnsafe(msess *media.MediaSession) error {
 		return errors.Join(err, rtpSess.Close())
 	}
 
-	// Make sure any current reader is not consuming old media session.
+	d.mediaSession = msess
+	d.setRTPSessionUnsafe(rtpSess)
 	d.RTPPacketReader.UpdateRTPSession(rtpSess)
 	d.RTPPacketWriter.UpdateRTPSession(rtpSess)
-
-	d.mediaSession = msess
-	d.rtpSession = rtpSess
 	return nil
 }
 
@@ -893,16 +936,17 @@ func (d *DialogMedia) dtmfCodec(receive bool) (media.Codec, error) {
 // AudioReaderDTMF is DTMF over RTP. It reads audio and provides hook for dtmf while listening for audio
 // Use Listen or OnDTMF after this call
 func (m *DialogMedia) AudioReaderDTMF() (*DTMFReader, error) {
-	ar, err := m.AudioReader()
-	if err != nil {
-		return nil, err
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed || m.RTPPacketReader == nil {
+		return nil, errNoRTPSession
 	}
 	codec, err := m.dtmfCodec(true)
 	if err != nil {
 		return nil, err
 	}
 	return &DTMFReader{
-		dtmfReader:  media.NewRTPDTMFReader(codec, m.RTPPacketReader, ar),
+		dtmfReader:  media.NewRTPDTMFReader(codec, m.RTPPacketReader, m.getAudioReader()),
 		rtpDeadline: m.mediaSession,
 	}, nil
 }
@@ -958,9 +1002,10 @@ type DTMFWriter struct {
 }
 
 func (m *DialogMedia) AudioWriterDTMF() (*DTMFWriter, error) {
-	aw, err := m.AudioWriter()
-	if err != nil {
-		return nil, err
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed || m.RTPPacketWriter == nil {
+		return nil, errNoRTPSession
 	}
 	codec, err := m.dtmfCodec(false)
 	if err != nil {
@@ -968,7 +1013,7 @@ func (m *DialogMedia) AudioWriterDTMF() (*DTMFWriter, error) {
 	}
 
 	return &DTMFWriter{
-		dtmfWriter: media.NewRTPDTMFWriter(codec, m.RTPPacketWriter, aw),
+		dtmfWriter: media.NewRTPDTMFWriter(codec, m.RTPPacketWriter, m.getAudioWriter()),
 	}, nil
 }
 

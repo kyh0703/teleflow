@@ -14,11 +14,15 @@ func WithRequestSendObserver(before func(*sip.Request) func()) DiagoOption {
 }
 
 func (dg *Diago) observeClientRequests(client *sipgo.Client) *sipgo.Client {
-	if dg.beforeRequestSend == nil {
+	return dg.beforeRequestSend.wrapClient(client)
+}
+
+func (before requestSendObserver) wrapClient(client *sipgo.Client) *sipgo.Client {
+	if before == nil {
 		return client
 	}
 	wrapped := *client
-	wrapped.TxRequester = observedSIPRequester{client, dg.beforeRequestSend}
+	wrapped.TxRequester = observedSIPRequester{client, before}
 	return &wrapped
 }
 

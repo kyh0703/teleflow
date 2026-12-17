@@ -736,28 +736,34 @@ func (m *MediaSessionWebrtc) StopRTP(rw int8, duration time.Duration) error {
 }
 
 func (m *MediaSessionWebrtc) ReadRTP(buf []byte, pkt *rtp.Packet) (int, error) {
+	n, _, err := m.readRTP(buf, pkt)
+	return n, err
+}
+
+func (m *MediaSessionWebrtc) readRTP(buf []byte, pkt *rtp.Packet) (int, []Codec, error) {
 	if len(buf) < RTPBufSize {
-		return 0, io.ErrShortBuffer
+		return 0, nil, io.ErrShortBuffer
 	}
 	if !m.ready || m.mux == nil || m.remoteCtxSRTP == nil {
-		return 0, fmt.Errorf("WebRTC media is not finalized")
+		return 0, nil, fmt.Errorf("WebRTC media is not finalized")
 	}
 	n, _, err := m.mux.rtp.ReadFrom(buf)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	decrypted, err := m.remoteCtxSRTP.DecryptRTP(buf, buf[:n], &pkt.Header)
 	if err != nil {
-		return n, fmt.Errorf("decrypt WebRTC SRTP: %w", err)
+		return n, nil, fmt.Errorf("decrypt WebRTC SRTP: %w", err)
 	}
 	n = len(decrypted)
 	if err = rtpUnmarshalPayload(decrypted, pkt); err != nil {
-		return n, fmt.Errorf("unmarshal WebRTC RTP: %w", err)
+		return n, nil, fmt.Errorf("unmarshal WebRTC RTP: %w", err)
 	}
-	if m.Mode == sdp.ModeSendonly || m.Mode == "inactive" {
-		return 0, nil
+	mode, codecs := m.rtpConfig()
+	if mode == sdp.ModeSendonly || mode == sdp.ModeInactive {
+		return 0, nil, nil
 	}
-	return n, nil
+	return n, codecs, nil
 }
 
 func (m *MediaSessionWebrtc) ReadRTPRaw(buf []byte) (int, error) {
@@ -768,11 +774,22 @@ func (m *MediaSessionWebrtc) ReadRTPRaw(buf []byte) (int, error) {
 	return n, err
 }
 
+func (m *MediaSessionWebrtc) rtpConfig() (string, []Codec) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.Mode, m.Codecs
+}
+
 func (m *MediaSessionWebrtc) WriteRTP(pkt *rtp.Packet) error {
+	mode, _ := m.rtpConfig()
+	return m.writeRTP(pkt, mode)
+}
+
+func (m *MediaSessionWebrtc) writeRTP(pkt *rtp.Packet, mode string) error {
 	if !m.ready || m.mux == nil || m.localCtxSRTP == nil {
 		return fmt.Errorf("WebRTC media is not finalized")
 	}
-	if m.Mode == sdp.ModeRecvonly || m.Mode == "inactive" {
+	if mode == sdp.ModeRecvonly || mode == sdp.ModeInactive {
 		return nil
 	}
 

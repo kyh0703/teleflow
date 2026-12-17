@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/emiago/diago/media/sdp"
@@ -46,16 +47,20 @@ var (
 
 type RTPSession struct {
 	// Keep pointers at top to reduce GC
-	Sess *MediaSession
+	Sess        *MediaSession
+	traffic     *rtpTraffic
+	diagnostics atomic.Pointer[RTPDiagnostics]
+	reading     atomic.Bool
 
 	rtcpMU sync.Mutex
 	// All below fields should not be updated without rtcpMu Lock
-	rtcpTicker *time.Ticker
-	rtcpClosed chan struct{}
-	monitorWG  sync.WaitGroup
-	monitorRun bool
-	readStats  RTPReadStats
-	writeStats RTPWriteStats
+	rtcpTicker  *time.Ticker
+	rtcpClosed  chan struct{}
+	monitorWG   sync.WaitGroup
+	monitorRun  bool
+	readStats   RTPReadStats
+	lastG711RTP time.Time
+	writeStats  RTPWriteStats
 
 	// Reading and Writing RTCP can be intercept. For global use DefaultOnReadRTCP, DefaultOnWriteRTCP
 	// Must be set before RTP is read or writen
@@ -77,6 +82,7 @@ type RTPReadStats struct {
 	LastSequenceNumber     uint16
 	payloadType            uint8
 	payloadTypeKnown       bool // checked against the current session's codecs
+	payloadKind            rtpPayloadKind
 	lastSeq                RTPExtendedSequenceNumber
 	// tracks first pkt seq in this interval to calculate loss of packets
 	IntervalFirstPktSeqNum uint16
@@ -137,10 +143,28 @@ type RTPWriteStats struct {
 	OctetCount   uint64
 }
 
-// RTP session creates new RTP reader/writer from session
+type rtpTraffic struct {
+	sent     atomic.Uint64
+	received atomic.Uint64
+	capture  atomic.Pointer[g711Capture]
+}
+
+func (s *RTPSession) RTPActivity() (sent, received uint64, active, enabled, ok bool) {
+	if s.traffic == nil || s.Sess.Raddr.Port == 0 {
+		return 0, 0, false, false, false
+	}
+	enabled = s.Sess.mode == sdp.ModeSendrecv || s.Sess.mode == sdp.ModeRecvonly
+	return s.traffic.sent.Load(), s.traffic.received.Load(), enabled && s.reading.Load(), enabled, true
+}
+
 func NewRTPSession(sess *MediaSession) *RTPSession {
+	return newRTPSession(sess, &rtpTraffic{})
+}
+
+func newRTPSession(sess *MediaSession, traffic *rtpTraffic) *RTPSession {
 	return &RTPSession{
 		Sess:        sess,
+		traffic:     traffic,
 		rtcpTicker:  time.NewTicker(5 * time.Second),
 		rtcpClosed:  make(chan struct{}),
 		onReadRTCP:  DefaultOnReadRTCP,
@@ -155,7 +179,7 @@ func (s *RTPSession) Fork(sess *MediaSession) *RTPSession {
 	s.rtcpMU.Lock()
 	defer s.rtcpMU.Unlock()
 
-	fork := NewRTPSession(sess)
+	fork := newRTPSession(sess, s.traffic)
 	fork.readStats = s.readStats
 	// Payload mappings may change even when the SSRC and payload type stay the same.
 	fork.readStats.payloadTypeKnown = false
@@ -255,6 +279,8 @@ func (s *RTPSession) startMonitor(goroutines int) error {
 // NOTE: For RTCP we may read some properties of media session. Do not run this until
 // full media session is negotiated. For updating media, media session forking must be done!
 func (s *RTPSession) ReadRTP(b []byte, readPkt *rtp.Packet) (n int, err error) {
+	s.reading.Store(true)
+	defer s.reading.Store(false)
 	sess := s.Sess
 	for {
 		n, err = sess.ReadRTP(b, readPkt)
@@ -282,14 +308,24 @@ func (s *RTPSession) ReadRTP(b []byte, readPkt *rtp.Packet) (n int, err error) {
 			continue
 		}
 
+		now := time.Now()
 		s.rtcpMU.Lock()
-		supported := s.updateReadStats(readPkt, n, time.Now())
+		supported := s.updateReadStats(readPkt, n, now)
+		kind, rate := s.readStats.payloadKind, s.readStats.SampleRate
 		s.rtcpMU.Unlock()
+		if diagnostics := s.diagnostics.Load(); diagnostics != nil && n > 0 && readPkt.Version == 2 {
+			diagnostics.receive(s, readPkt, kind, rate, supported, now)
+		}
 		if !supported {
 			DefaultLogger().Warn("Received RTP with unsupported payload_type. Skipping", "pt", readPkt.PayloadType)
 			continue
 		}
-
+		if n > 0 && readPkt.Version == 2 && s.traffic != nil {
+			s.traffic.received.Add(1)
+			if capture := s.traffic.capture.Load(); capture != nil {
+				capture.receive(sess, readPkt, now)
+			}
+		}
 		return n, nil
 	}
 }
@@ -303,12 +339,14 @@ func (s *RTPSession) updateReadStats(readPkt *rtp.Packet, n int, now time.Time) 
 	ssrcChanged := stats.SSRC != readPkt.SSRC
 
 	sampleRate := stats.SampleRate
+	kind := stats.payloadKind
 	if ssrcChanged || !stats.payloadTypeKnown || stats.payloadType != readPkt.PayloadType {
 		codec, supported := s.Sess.localCodecByPayloadType(readPkt.PayloadType)
 		if !supported {
 			return false
 		}
 		sampleRate = codec.SampleRate
+		kind = payloadKind(codec)
 	}
 
 	// For now we only track latest SSRC
@@ -360,6 +398,10 @@ func (s *RTPSession) updateReadStats(readPkt *rtp.Packet, n int, now time.Time) 
 
 	stats.payloadType = readPkt.PayloadType
 	stats.payloadTypeKnown = true
+	stats.payloadKind = kind
+	if kind == rtpPCMU || kind == rtpPCMA {
+		s.lastG711RTP = now
+	}
 
 	return true
 }
@@ -426,20 +468,20 @@ func (s *RTPSession) ReadRTPRaw(buf []byte) (int, error) {
 
 func (s *RTPSession) WriteRTP(pkt *rtp.Packet) error {
 	sess := s.Sess
-	if err := sess.WriteRTP(pkt); err != nil {
+	addr, err := sess.writeRTP(pkt)
+	if err != nil || addr == nil {
 		return err
 	}
 
 	s.rtcpMU.Lock()
 	defer s.rtcpMU.Unlock()
 	writeStats := &s.writeStats
-	// For now we only track latest SSRC
+	codecs := sess.CommonCodecs()
+	if len(codecs) == 0 {
+		codecs = sess.Codecs
+	}
+	codec, supported := codecByPayloadType(codecs, pkt.PayloadType)
 	if writeStats.SSRC != pkt.SSRC {
-		codecs := sess.CommonCodecs()
-		if len(codecs) == 0 {
-			codecs = sess.Codecs
-		}
-		codec, supported := codecByPayloadType(codecs, pkt.PayloadType)
 		if !supported {
 			return fmt.Errorf("unknown media codec used for payload type=%d", pkt.PayloadType)
 		}
@@ -454,6 +496,15 @@ func (s *RTPSession) WriteRTP(pkt *rtp.Packet) error {
 	writeStats.OctetCount += uint64(len(pkt.Payload))
 	writeStats.lastPacketTime = time.Now()
 	writeStats.lastPacketTimestamp = pkt.Timestamp
+	if supported && pkt.Version == 2 && s.traffic != nil {
+		s.traffic.sent.Add(1)
+		if diagnostics := s.diagnostics.Load(); diagnostics != nil && len(pkt.Payload) > 0 {
+			diagnostics.send(s, pkt, codec, addr, writeStats.lastPacketTime)
+		}
+		if capture := s.traffic.capture.Load(); capture != nil {
+			capture.enqueue(true, codec, pkt, writeStats.lastPacketTime)
+		}
+	}
 
 	return nil
 }
@@ -462,6 +513,12 @@ func (s *RTPSession) ReadStats() RTPReadStats {
 	s.rtcpMU.Lock()
 	defer s.rtcpMU.Unlock()
 	return s.readStats
+}
+
+func (s *RTPSession) LastG711RTP() time.Time {
+	s.rtcpMU.Lock()
+	defer s.rtcpMU.Unlock()
+	return s.lastG711RTP
 }
 
 func (s *RTPSession) WriteStats() RTPWriteStats {
@@ -595,8 +652,11 @@ func (s *RTPSession) readRTCP() error {
 }
 
 func (s *RTPSession) readRTCPPacket(pkt rtcp.Packet) {
-	s.rtcpMU.Lock()
 	now := time.Now()
+	if d := s.diagnostics.Load(); d != nil {
+		d.report(s, &d.rx, pkt, now)
+	}
+	s.rtcpMU.Lock()
 
 	// Add interceptor
 	onReadRTCP := s.onReadRTCP
@@ -695,7 +755,13 @@ func (s *RTPSession) writeRTCP(now time.Time) error {
 		s.rtcpMU.Unlock()
 	}
 
-	return sess.WriteRTCP(pkt)
+	if err := sess.WriteRTCP(pkt); err != nil {
+		return err
+	}
+	if d := s.diagnostics.Load(); d != nil {
+		d.report(s, &d.tx, pkt, time.Now())
+	}
+	return nil
 }
 
 func (s *RTPSession) parseReceiverReport(receiverReport *rtcp.ReceiverReport, now time.Time, ssrc uint32) {

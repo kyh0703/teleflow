@@ -113,19 +113,19 @@ func (p *AudioPlayback) stream(body io.Reader, playWriter io.Writer) (int64, err
 }
 
 func (p *AudioPlayback) streamPCM(body io.Reader, playWriter io.Writer) (int64, error) {
-	codec := p.codec
-	payloadSize := p.calcPlayoutSize()
+	return p.streamEncodedPCM(body, playWriter, p.calcPlayoutSize())
+}
+
+func (p *AudioPlayback) streamEncodedPCM(body io.Reader, playWriter io.Writer, payloadSize int) (int64, error) {
+	enc, err := p.pcmWriter(playWriter)
+	if err != nil {
+		return 0, fmt.Errorf("failed to create PCM encoder: %w", err)
+	}
 	buf := playBufPool.Get()
 	defer playBufPool.Put(buf)
 	payloadBuf := buf.([]byte)[:payloadSize] // 20 ms
 
-	enc := &audio.PCMEncoderWriter{}
-	if err := enc.Init(codec, playWriter); err != nil {
-		return 0, fmt.Errorf("failed to create PCM encoder: %w", err)
-	}
-
-	written, err := media.CopyWithBuf(body, enc, payloadBuf)
-	return written, err
+	return media.CopyWithBuf(body, enc, payloadBuf)
 }
 
 func (p *AudioPlayback) streamWav(body io.Reader, playWriter io.Writer) (int64, error) {
@@ -144,23 +144,45 @@ func (p *AudioPlayback) streamWav(body io.Reader, playWriter io.Writer) (int64, 
 		return 0, fmt.Errorf("wav file numchannels=%d does not match expected=%d", wavReader.NumChannels, codec.NumChannels)
 	}
 
-	// We need to read and packetize to 20 ms
-	// sampleDurMS := int(codec.SampleDur.Milliseconds())
-	// payloadSize := int(dec.BitsPerSample) / 8 * int(dec.NumChannels) * int(dec.SampleRate) / 1000 * sampleDurMS
-	payloadSize := p.codec.SamplesPCM(int(wavReader.BitsPerSample))
+	return p.streamEncodedPCM(wavReader, playWriter, codec.SamplesPCM(int(wavReader.BitsPerSample)))
+}
 
-	buf := playBufPool.Get()
-	defer playBufPool.Put(buf)
-	payloadBuf := buf.([]byte)[:payloadSize] // 20 ms
-
-	enc := &audio.PCMEncoderWriter{}
-	if err := enc.Init(codec, playWriter); err != nil {
-		return 0, fmt.Errorf("failed to create PCM encoder: %w", err)
+func (p *AudioPlayback) pcmWriter(out io.Writer) (io.Writer, error) {
+	if rtp, ok := out.(*media.RTPPacketWriter); ok {
+		writer := &playbackPCMWriter{rtp: rtp, codec: p.codec, payload: make([]byte, media.RTPBufSize)}
+		return writer, writer.encoder.Init(p.codec)
 	}
+	writer := &audio.PCMEncoderWriter{}
+	return writer, writer.Init(p.codec, out)
+}
 
-	written, err := media.CopyWithBuf(wavReader, enc, payloadBuf)
-	// written, err := wavCopy(dec, enc, payloadBuf)
-	return written, err
+type playbackPCMWriter struct {
+	rtp     *media.RTPPacketWriter
+	codec   media.Codec
+	encoder audio.PCMEncoder
+	payload []byte
+}
+
+func (w *playbackPCMWriter) Write(pcm []byte) (int, error) {
+	err := w.rtp.WriteEncodedFrame(func(codec media.Codec) ([]byte, error) {
+		if codec != w.codec {
+			if codec.SampleRate != w.codec.SampleRate || codec.NumChannels != w.codec.NumChannels || codec.SampleDur != w.codec.SampleDur {
+				return nil, fmt.Errorf("RTP codec change altered PCM frame format: %s -> %s", &w.codec, &codec)
+			}
+			if !codec.Matches(w.codec) || codec.FMTP != w.codec.FMTP {
+				if err := w.encoder.Init(codec); err != nil {
+					return nil, err
+				}
+			}
+			w.codec = codec
+		}
+		n, err := w.encoder.EncoderTo(w.payload, pcm)
+		return w.payload[:n], err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return len(pcm), nil
 }
 
 func (p *AudioPlayback) calcPlayoutSize() int {

@@ -114,8 +114,8 @@ type pendingReliableProvisional struct {
 	done chan struct{}
 }
 
-func (d *DialogServerSession) RingingReliable(ctx context.Context) error {
-	return d.respondReliable(ctx, sip.StatusRinging, "Ringing", nil)
+func (d *DialogServerSession) RingingReliable(ctx context.Context, headers ...sip.Header) error {
+	return d.respondReliable(ctx, sip.StatusRinging, "Ringing", nil, headers[:len(headers):len(headers)]...)
 }
 
 func (d *DialogServerSession) ProgressMediaReliable(ctx context.Context, opts ProgressMediaOptions) (*DialogMedia, error) {

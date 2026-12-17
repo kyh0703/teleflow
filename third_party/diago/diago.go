@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,15 +35,27 @@ type Diago struct {
 
 	log *slog.Logger
 
-	cache             DialogCachePool
-	serverMiddleware  func(next sipgo.RequestHandler) sipgo.RequestHandler
-	beforeRequestSend requestSendObserver
-	notifyHandler     func(*sip.Request, sip.ServerTransaction, DialogSession) (bool, error)
+	cache                      DialogCachePool
+	serverMiddleware           func(next sipgo.RequestHandler) sipgo.RequestHandler
+	beforeRequestSend          requestSendObserver
+	resolveDialogAdvertisement func() DialogAdvertisement
+	notifyHandler              func(*sip.Request, sip.ServerTransaction, DialogSession) (bool, error)
+	standaloneRefer            func(*sip.Request, sip.ServerTransaction) (bool, error)
 }
 
 // We can extend this WithClientOptions, WithServerOptions
 
 type DiagoOption func(dg *Diago)
+
+type DialogAdvertisement struct {
+	SIPHost string
+	MediaIP net.IP
+	Client  *sipgo.Client
+}
+
+func WithDialogAdvertisement(resolve func() DialogAdvertisement) DiagoOption {
+	return func(dg *Diago) { dg.resolveDialogAdvertisement = resolve }
+}
 
 func WithAuth(auth sipgo.DigestAuth) DiagoOption {
 	return func(dg *Diago) {
@@ -141,7 +152,8 @@ func WithTransport(t Transport) DiagoOption {
 }
 
 type MediaConfig struct {
-	Codecs []media.Codec
+	PacketObserver media.PacketObserver
+	Codecs         []media.Codec
 	// Currently supported Single. Check media.SRTP... constants
 	// Experimental
 	SecureRTPAlg uint16
@@ -199,6 +211,12 @@ func WithServerRequestMiddleware(f func(next sipgo.RequestHandler) sipgo.Request
 func WithNotifyHandler(handler func(*sip.Request, sip.ServerTransaction, DialogSession) (bool, error)) DiagoOption {
 	return func(dg *Diago) {
 		dg.notifyHandler = handler
+	}
+}
+
+func WithStandaloneReferHandler(handler func(*sip.Request, sip.ServerTransaction) (bool, error)) DiagoOption {
+	return func(dg *Diago) {
+		dg.standaloneRefer = handler
 	}
 }
 
@@ -289,11 +307,7 @@ func NewDiago(ua *sipgo.UserAgent, opts ...DiagoOption) *Diago {
 		tran, _ := dg.getTransport(req.Transport())
 
 		// Proceed as new call
-		dialogUA := sipgo.DialogUA{
-			Client:         dg.getClient(tran),
-			RewriteContact: tran.RewriteContact,
-		}
-		dg.contactHDRFromTransport(tran, &dialogUA.ContactHDR)
+		dialogUA, mediaConf, _ := dg.sipDialogConfig(tran)
 
 		dialog, err := dialogUA.ReadInvite(req, tx)
 		if err != nil {
@@ -303,14 +317,8 @@ func NewDiago(ua *sipgo.UserAgent, opts ...DiagoOption) *Diago {
 		// TODO authentication
 		dWrap := &DialogServerSession{
 			DialogServerSession: dialog,
-			// TODO we may actually just build media session with this conf here
-			mediaConf: MediaConfig{
-				Codecs:     dg.mediaConf.Codecs,
-				secureRTP:  tran.MediaSRTP,
-				bindIP:     tran.mediaBindIP,
-				externalIP: tran.MediaExternalIP,
-				dtlsConf:   tran.MediaDTLSConf,
-			},
+			dialogCallbacks:     dialogCallbacks{beforeRequestSend: dg.beforeRequestSend},
+			mediaConf:           mediaConf,
 		}
 
 		defer closeAndLog(dWrap, "closing dialog server returned error")
@@ -397,9 +405,9 @@ func NewDiago(ua *sipgo.UserAgent, opts ...DiagoOption) *Diago {
 			return handleNoDialog(req, tx, err)
 		}
 		if cd != nil {
-			return cd.sessionTimer.handleUpdate(cd, req, tx)
+			return cd.sessionTimer.handleUpdate(cd, &cd.dialogCallbacks, req, tx)
 		}
-		return sd.sessionTimer.handleUpdate(sd, req, tx)
+		return sd.sessionTimer.handleUpdate(sd, &sd.dialogCallbacks, req, tx)
 	}))
 
 	server.OnInfo(errHandler(func(req *sip.Request, tx sip.ServerTransaction) error {
@@ -437,14 +445,13 @@ func NewDiago(ua *sipgo.UserAgent, opts ...DiagoOption) *Diago {
 
 	}))
 
-	// TODO deal with OPTIONS more correctly
-	// For now leave it for keep alive
 	dg.server.OnOptions(errHandler(func(req *sip.Request, tx sip.ServerTransaction) error {
-		methods := dg.server.RegisteredMethods()
-		sd, cd, _ := dg.cache.MatchDialog(req)
-		if (sd == nil || !sd.sessionTimer.acceptsUpdate()) && (cd == nil || !cd.sessionTimer.acceptsUpdate()) {
-			methods = slices.DeleteFunc(methods, func(method string) bool { return method == string(sip.UPDATE) })
+		if to := req.To(); to != nil && to.Params.Has("tag") {
+			if _, _, err := dg.cache.MatchDialog(req); err != nil {
+				return handleNoDialog(req, tx, err)
+			}
 		}
+		methods := dg.server.RegisteredMethods()
 		res := sip.NewResponseFromRequest(req, sip.StatusOK, "OK", nil)
 		res.AppendHeader(sip.NewHeader("Allow", strings.Join(methods, ", ")))
 		res.AppendHeader(sip.NewHeader("Accept", "application/sdp"))
@@ -453,6 +460,13 @@ func NewDiago(ua *sipgo.UserAgent, opts ...DiagoOption) *Diago {
 	}))
 
 	dg.server.OnRefer(errHandler(func(req *sip.Request, tx sip.ServerTransaction) error {
+		if dg.standaloneRefer != nil {
+			if to := req.To(); to != nil && !to.Params.Has("tag") {
+				if handled, err := dg.standaloneRefer(req, tx); handled || err != nil {
+					return err
+				}
+			}
+		}
 		sd, cd, err := dg.cache.MatchDialog(req)
 		if err != nil {
 			return handleNoDialog(req, tx, err)
@@ -538,8 +552,7 @@ func (dg *Diago) serve(ctx context.Context, f ServeDialogFunc, readyCh func()) e
 		hostport := net.JoinHostPort(tran.BindHost, strconv.Itoa(tran.BindPort))
 
 		go func(i int, tran Transport) {
-			// Update transport
-			ctx := context.WithValue(ctx, sipgo.ListenReadyCtxKey, sipgo.ListenReadyFuncCtxValue(func(network, addr string) {
+			onReady := func(addr string) {
 				// This now fixes port for empheral binding
 				// Alternative to use is tp.GetListenPort but it squashes networks
 				_, port, _ := sip.ParseAddr(addr)
@@ -552,8 +565,15 @@ func (dg *Diago) serve(ctx context.Context, f ServeDialogFunc, readyCh func()) e
 				readyCh()
 
 				dg.log.Info("Listening on transport", "addr", addr, "protocol", tran.network)
-			}))
+			}
 
+			if tran.Transport == "udp" {
+				errCh <- dg.serveUDP(ctx, tran.network, hostport, onReady)
+				return
+			}
+			ctx := context.WithValue(ctx, sipgo.ListenReadyCtxKey, sipgo.ListenReadyFuncCtxValue(func(_, addr string) {
+				onReady(addr)
+			}))
 			if tran.TLSConf != nil || tran.Transport == "tls" || tran.Transport == "wss" {
 				errCh <- server.ListenAndServeTLS(ctx, tran.network, hostport, tran.TLSConf)
 				return
@@ -564,6 +584,35 @@ func (dg *Diago) serve(ctx context.Context, f ServeDialogFunc, readyCh func()) e
 
 	// Returns first error
 	return <-errCh
+}
+
+type udpReadyConn struct {
+	net.PacketConn
+	ready func()
+}
+
+func (c *udpReadyConn) ReadFrom(b []byte) (int, net.Addr, error) {
+	if c.ready != nil {
+		ready := c.ready
+		c.ready = nil
+		ready()
+	}
+	return c.PacketConn.ReadFrom(b)
+}
+
+func (dg *Diago) serveUDP(ctx context.Context, network, addr string, onReady func(string)) error {
+	var lc net.ListenConfig
+	conn, err := lc.ListenPacket(ctx, network, addr)
+	if err != nil {
+		return fmt.Errorf("listen UDP: %w", err)
+	}
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer func() {
+		if stop() {
+			_ = conn.Close()
+		}
+	}()
+	return dg.server.ServeUDP(&udpReadyConn{PacketConn: conn, ready: func() { onReady(conn.LocalAddr().String()) }})
 }
 
 // ServeBackground starts serving in background, but waits server listener to be started before returning
@@ -583,6 +632,8 @@ func (dg *Diago) ServeBackground(ctx context.Context, f ServeDialogFunc) error {
 		select {
 		case err := <-chErr:
 			return err
+		case <-ctx.Done():
+			return ctx.Err()
 		case <-readyCh:
 			dg.log.Info("Network ready")
 		}
@@ -689,8 +740,13 @@ func (dg *Diago) NewDialog(recipient sip.Uri, opts NewDialogOptions) (d *DialogC
 	transport := opts.Transport
 	if transport == "" && recipient.UriParams != nil {
 		if t, ok := recipient.UriParams.Get("transport"); t != "" && ok {
-			transport = t
-			recipient.UriParams.Remove("transport")
+			transport = sip.NetworkToLower(t)
+			if transport == "ws" && recipient.IsEncrypted() {
+				transport = "wss"
+			}
+			if transport != "ws" && transport != "wss" {
+				recipient.UriParams.Remove("transport")
+			}
 		}
 
 	}
@@ -703,18 +759,10 @@ func (dg *Diago) NewDialog(recipient sip.Uri, opts NewDialogOptions) (d *DialogC
 }
 
 func (dg *Diago) newSipDialog(recipient sip.Uri, tran *Transport, opts NewDialogOptions) (d *DialogClientSession, err error) {
-	transport := tran.Transport
-
-	// TODO: remove this alloc of UA each time
-	client := dg.getClient(tran)
-	dialogUA := sipgo.DialogUA{
-		Client:         client,
-		RewriteContact: tran.RewriteContact,
-	}
-	dg.contactHDRFromTransport(tran, &dialogUA.ContactHDR)
+	dialogUA, mediaConf, pinSIPAdvertisement := dg.sipDialogConfig(tran)
 
 	inviteReq := sip.NewRequest(sip.INVITE, recipient)
-	inviteReq.SetTransport(sip.NetworkToUpper(transport))
+	inviteReq.SetTransport(sip.NetworkToUpper(tran.Transport))
 
 	d = &DialogClientSession{
 		DialogClientSession: &sipgo.DialogClientSession{
@@ -723,16 +771,11 @@ func (dg *Diago) newSipDialog(recipient sip.Uri, tran *Transport, opts NewDialog
 				InviteRequest: inviteReq,
 			},
 		},
+		dialogCallbacks:     dialogCallbacks{beforeRequestSend: dg.beforeRequestSend},
+		mediaConfig:         mediaConf,
+		pinSIPAdvertisement: pinSIPAdvertisement,
 	}
 	d.Init()
-
-	d.mediaConfig = MediaConfig{
-		Codecs:     dg.mediaConf.Codecs,
-		secureRTP:  tran.MediaSRTP,
-		bindIP:     tran.mediaBindIP,
-		externalIP: tran.MediaExternalIP,
-		dtlsConf:   tran.MediaDTLSConf,
-	}
 
 	// This should be run on ACK
 	d.OnState(func(s sip.DialogState) {
@@ -755,6 +798,46 @@ func (dg *Diago) newSipDialog(recipient sip.Uri, tran *Transport, opts NewDialog
 		}
 	})
 	return d, nil
+}
+
+func (dg *Diago) sipDialogConfig(tran *Transport) (sipgo.DialogUA, MediaConfig, bool) {
+	dialogUA := sipgo.DialogUA{
+		Client:         dg.getClient(tran),
+		RewriteContact: tran.RewriteContact,
+	}
+	dg.contactHDRFromTransport(tran, &dialogUA.ContactHDR)
+	mediaConf := MediaConfig{
+		Codecs:         dg.mediaConf.Codecs,
+		PacketObserver: dg.mediaConf.PacketObserver,
+		secureRTP:      tran.MediaSRTP,
+		bindIP:         tran.mediaBindIP,
+		externalIP:     tran.MediaExternalIP,
+		dtlsConf:       tran.MediaDTLSConf,
+	}
+	if dg.resolveDialogAdvertisement == nil {
+		return dialogUA, mediaConf, tran.uriTransport() == "ws"
+	}
+	advertisement := dg.resolveDialogAdvertisement()
+	if advertisement.SIPHost != "" {
+		dialogUA.ContactHDR.Address.Host = advertisement.SIPHost
+		if sip.IsReliable(tran.Transport) {
+			dialogUA.ContactHDR.Address.UriParams.Add("transport", tran.uriTransport())
+		}
+	}
+	if advertisement.MediaIP != nil {
+		mediaConf.externalIP = advertisement.MediaIP
+	}
+	if advertisement.Client != nil {
+		dialogUA.Client = dg.observeClientRequests(advertisement.Client)
+	}
+	return dialogUA, mediaConf, true
+}
+
+func (tran *Transport) uriTransport() string {
+	if tran.Transport == "wss" {
+		return "ws"
+	}
+	return tran.Transport
 }
 
 func (dg *Diago) contactHDRFromTransport(tran *Transport, contact *sip.ContactHeader) {
@@ -780,8 +863,8 @@ func (dg *Diago) contactHDRFromTransport(tran *Transport, contact *sip.ContactHe
 	// Transport should be reflected in contact.
 	// Set this only if we are using same as bind host, as external network could be different
 	// Example TLS termination. External is TLS and this is TCP
-	if tran.ExternalHost == tran.BindHost {
-		contact.Address.UriParams.Add("transport", tran.Transport)
+	if tran.ExternalHost == tran.BindHost || tran.uriTransport() == "ws" {
+		contact.Address.UriParams.Add("transport", tran.uriTransport())
 	}
 }
 
@@ -837,7 +920,8 @@ func (dg *Diago) Register(ctx context.Context, recipient sip.Uri, opts RegisterO
 
 	// Unregister
 	defer func() {
-		ctx, _ := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
 		err := t.Unregister(ctx)
 		if err != nil {
 			dg.log.Error("Failed to unregister", "error", err)

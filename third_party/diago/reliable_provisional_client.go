@@ -5,8 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
-	"strconv"
 
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
@@ -89,6 +87,7 @@ func (d *DialogClientSession) onReliableResponse(ctx context.Context, med *Dialo
 					state.onMedia(med, res)
 				}
 			}
+			d.NoteInviteDialogCSeq(req)
 			return state.sendPRACK(ctx, d.UA.Client, fork, req)
 		}
 		if res.IsSuccess() && res.To() != nil {
@@ -125,8 +124,8 @@ func (s *reliableClientProvisional) preparePRACK(invite *sip.Request, res *sip.R
 		if contact == nil || contact.Address.Host == "" || contact.Address.Wildcard || len(res.GetHeaders("contact"))+len(res.GetHeaders("m")) != 1 {
 			return nil, nil, nil
 		}
-		routes, ok := reliableRouteSet(res)
-		if !ok {
+		routes, err := sip.ClientDialogRouteSet(res)
+		if err != nil {
 			return nil, nil, nil
 		}
 		fork = &reliableClientFork{contact: contact.Address, routes: routes}
@@ -145,23 +144,6 @@ func (s *reliableClientProvisional) preparePRACK(invite *sip.Request, res *sip.R
 	return fork, req, nil
 }
 
-func reliableRouteSet(res *sip.Response) ([]*sip.RouteHeader, bool) {
-	headers := res.GetHeaders("record-route")
-	if len(headers) == 0 {
-		return nil, true
-	}
-	routes := make([]*sip.RouteHeader, 0, len(headers))
-	for i := len(headers) - 1; i >= 0; i-- {
-		h := headers[i]
-		route := &sip.RouteHeader{}
-		if _, err := sip.ParseAddressValue(h.Value(), &route.Address, nil); err != nil || route.Address.Host == "" {
-			return nil, false
-		}
-		routes = append(routes, route)
-	}
-	return routes, true
-}
-
 func reliableDialogRequest(method sip.RequestMethod, invite *sip.Request, res *sip.Response, contact sip.Uri, routes []*sip.RouteHeader, seq uint32, rewrite bool) *sip.Request {
 	req := sip.NewRequest(method, *contact.Clone())
 	req.AppendHeader(sip.HeaderClone(invite.From()))
@@ -170,24 +152,7 @@ func reliableDialogRequest(method sip.RequestMethod, invite *sip.Request, res *s
 	req.AppendHeader(&sip.CSeqHeader{SeqNo: seq, MethodName: method})
 	req.SetTransport(invite.Transport())
 	if len(routes) != 0 {
-		first := routes[0].Address
-		if !first.UriParams.Has("lr") {
-			req.Recipient = *first.Clone()
-			routes = routes[1:]
-			port := first.Port
-			if port == 0 {
-				port = sip.DefaultPort(req.Transport())
-			}
-			req.SetDestination(net.JoinHostPort(first.Host, strconv.Itoa(port)))
-			for _, route := range routes {
-				req.AppendHeader(sip.HeaderClone(route))
-			}
-			req.AppendHeader(&sip.RouteHeader{Address: *contact.Clone()})
-			return req
-		}
-		for _, route := range routes {
-			req.AppendHeader(sip.HeaderClone(route))
-		}
+		sip.ApplyDialogRoute(req, routes)
 	} else if rewrite {
 		req.SetDestination(res.Source())
 	}
@@ -251,56 +216,11 @@ func (s *reliableClientFork) confirm(ctx context.Context) error {
 	return nil
 }
 
-func (d *DialogClientSession) applyReliableInviteSequence(count uint32) {
-	if count == 0 {
-		return
-	}
-	ua := *d.UA
-	client := *ua.Client
-	client.TxRequester = reliableClientRequester{client: ua.Client, offset: count}
-	ua.Client = &client
-	d.UA = &ua
-}
-
-func (d *DialogClientSession) ackAfterReliableInvite(res *sip.Response) error {
-	contact := res.Contact()
-	if contact == nil {
-		return errors.New("no Contact in re-INVITE response")
-	}
-	routes, ok := reliableRouteSet(d.InviteResponse)
-	if !ok {
-		return errors.New("invalid dialog route set")
-	}
-	req := reliableDialogRequest(sip.ACK, d.InviteRequest, res, contact.Address, routes, res.CSeq().SeqNo, d.UA.RewriteContact)
-	return d.UA.Client.WriteRequest(req)
-}
-
-func (d *DialogClientSession) endReliableInvite(ctx context.Context) error {
+func (d *DialogClientSession) endUnusableInvite(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sip.T1)
 	defer cancel()
 	if err := d.Ack(ctx); err != nil {
 		return err
 	}
 	return d.Bye(ctx)
-}
-
-type reliableClientRequester struct {
-	client *sipgo.Client
-	offset uint32
-}
-
-func (r reliableClientRequester) Request(ctx context.Context, req *sip.Request) (sip.ClientTransaction, error) {
-	if !req.IsAck() {
-		if req.CSeq().SeqNo > maxReliableSequence-r.offset {
-			return nil, errors.New("dialog CSeq exhausted after PRACK")
-		}
-		req.CSeq().SeqNo += r.offset
-	}
-	if next := r.client.TxRequester; next != nil {
-		return next.Request(ctx, req)
-	}
-	if req.IsAck() {
-		return nil, r.client.TransportLayer().WriteMsg(req)
-	}
-	return r.client.TransactionLayer().Request(ctx, req)
 }

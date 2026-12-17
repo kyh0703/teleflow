@@ -13,8 +13,10 @@ import (
 	"net"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/emiago/diago/media/sdp"
 	"github.com/pion/rtcp"
 	"github.com/pion/rtp"
 )
@@ -28,7 +30,9 @@ import (
 // path, while WebRTC sends both RTP and RTCP over that one path (rtcp-mux).
 type RTPSessionWebrtc struct {
 	// Keep pointers at the top to reduce GC scanning work.
-	Sess *MediaSessionWebrtc
+	Sess    *MediaSessionWebrtc
+	traffic *rtpTraffic
+	reading atomic.Bool
 
 	rtcpMU       sync.Mutex
 	rtcpTimer    *time.Timer
@@ -58,7 +62,22 @@ type RTPSessionWebrtc struct {
 	RTCPReportInterval time.Duration
 }
 
+func (s *RTPSessionWebrtc) RTPActivity() (sent, received uint64, active, enabled, ok bool) {
+	s.Sess.mu.Lock()
+	ready, mode := s.Sess.ready, s.Sess.Mode
+	s.Sess.mu.Unlock()
+	if !ready || s.traffic == nil {
+		return 0, 0, false, false, false
+	}
+	enabled = mode == sdp.ModeSendrecv || mode == sdp.ModeRecvonly
+	return s.traffic.sent.Load(), s.traffic.received.Load(), enabled && s.reading.Load(), enabled, true
+}
+
 func NewRTPSessionWebrtc(sess *MediaSessionWebrtc) *RTPSessionWebrtc {
+	return newRTPSessionWebrtc(sess, &rtpTraffic{})
+}
+
+func newRTPSessionWebrtc(sess *MediaSessionWebrtc, traffic *rtpTraffic) *RTPSessionWebrtc {
 	reportSSRC := rand.Uint32()
 	if reportSSRC == 0 {
 		reportSSRC = 1
@@ -67,6 +86,7 @@ func NewRTPSessionWebrtc(sess *MediaSessionWebrtc) *RTPSessionWebrtc {
 	rtcpTimer.Stop()
 	return &RTPSessionWebrtc{
 		Sess:               sess,
+		traffic:            traffic,
 		rtcpTimer:          rtcpTimer,
 		rtcpClosed:         make(chan struct{}),
 		reportSSRC:         reportSSRC,
@@ -84,7 +104,7 @@ func (s *RTPSessionWebrtc) Fork(sess *MediaSessionWebrtc) *RTPSessionWebrtc {
 	s.rtcpMU.Lock()
 	defer s.rtcpMU.Unlock()
 
-	fork := NewRTPSessionWebrtc(sess)
+	fork := newRTPSessionWebrtc(sess, s.traffic)
 	fork.readStats = s.readStats
 	fork.writeStats = s.writeStats
 	fork.intervalFirstExtended = s.intervalFirstExtended
@@ -133,8 +153,10 @@ func (s *RTPSessionWebrtc) WriteStats() RTPWriteStats {
 // ReadRTP decrypts through MediaSessionWebrtc and updates the receiver report
 // counters. The generic RTPPacketReader can use RTPSessionWebrtc directly.
 func (s *RTPSessionWebrtc) ReadRTP(buf []byte, pkt *rtp.Packet) (int, error) {
+	s.reading.Store(true)
+	defer s.reading.Store(false)
 	for {
-		n, err := s.Sess.ReadRTP(buf, pkt)
+		n, codecs, err := s.Sess.readRTP(buf, pkt)
 		if err != nil || n == 0 {
 			return n, err
 		}
@@ -143,13 +165,13 @@ func (s *RTPSessionWebrtc) ReadRTP(buf []byte, pkt *rtp.Packet) (int, error) {
 		}
 
 		now := time.Now()
+		codec, supported := codecByPayloadType(codecs, pkt.PayloadType)
 		s.rtcpMU.Lock()
 		stats := &s.readStats
 		if stats.SSRC != pkt.SSRC || stats.PacketsCount == 0 {
-			codec, codecErr := webRTCRTPCodec(s.Sess.Codecs, pkt.PayloadType)
-			if codecErr != nil {
+			if !supported {
 				s.rtcpMU.Unlock()
-				return 0, codecErr
+				return 0, fmt.Errorf("unknown WebRTC RTP payload type %d", pkt.PayloadType)
 			}
 			lastSenderReportNTP := uint64(0)
 			lastSenderReportRecvTime := time.Time{}
@@ -191,6 +213,9 @@ func (s *RTPSessionWebrtc) ReadRTP(buf []byte, pkt *rtp.Packet) (int, error) {
 		stats.OctetCount += uint64(len(pkt.Payload))
 		stats.LastSequenceNumber = pkt.SequenceNumber
 		s.rtcpMU.Unlock()
+		if supported && s.traffic != nil {
+			s.traffic.received.Add(1)
+		}
 		return n, nil
 	}
 }
@@ -202,17 +227,19 @@ func (s *RTPSessionWebrtc) ReadRTPRaw(buf []byte) (int, error) {
 // WriteRTP encrypts through MediaSessionWebrtc and updates sender-report
 // counters only after the packet has been written successfully.
 func (s *RTPSessionWebrtc) WriteRTP(pkt *rtp.Packet) error {
-	mode := s.Sess.Mode
-	codecs := s.Sess.Codecs
-	if mode == "recvonly" || mode == "inactive" {
-		return s.Sess.WriteRTP(pkt)
+	mode, codecs := s.Sess.rtpConfig()
+	if mode == sdp.ModeRecvonly || mode == sdp.ModeInactive {
+		return s.Sess.writeRTP(pkt, mode)
 	}
-	codec, err := webRTCRTPCodec(codecs, pkt.PayloadType)
-	if err != nil {
+	codec, supported := codecByPayloadType(codecs, pkt.PayloadType)
+	if !supported {
+		return fmt.Errorf("unknown WebRTC RTP payload type %d", pkt.PayloadType)
+	}
+	if err := s.Sess.writeRTP(pkt, mode); err != nil {
 		return err
 	}
-	if err := s.Sess.WriteRTP(pkt); err != nil {
-		return err
+	if pkt.Version == 2 && s.traffic != nil {
+		s.traffic.sent.Add(1)
 	}
 
 	now := time.Now()
@@ -529,15 +556,6 @@ func (s *RTPSessionWebrtc) receptionReport(now time.Time) rtcp.ReceptionReport {
 		LastSenderReport:   uint32(stats.lastSenderReportNTP >> 16),
 		Delay:              uint32(min(delay, uint64(math.MaxUint32))),
 	}
-}
-
-func webRTCRTPCodec(codecs []Codec, payloadType uint8) (Codec, error) {
-	for _, codec := range codecs {
-		if codec.PayloadType == payloadType {
-			return codec, nil
-		}
-	}
-	return Codec{}, fmt.Errorf("unknown WebRTC RTP payload type %d", payloadType)
 }
 
 func webRTCPMonitorError(err error) error {

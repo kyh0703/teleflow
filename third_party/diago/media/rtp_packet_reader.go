@@ -233,6 +233,14 @@ func resumeRead(reader RTPReader) {
 	}
 }
 
+func (r *RTPPacketReader) ResumeRTPSession(session *RTPSession) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if r.reader == session && r.swapped.Swap(false) {
+		resumeRead(session)
+	}
+}
+
 func (r *RTPPacketReader) UpdateRTPSession(rtpSess *RTPSession) {
 	r.UpdateReader(rtpSess)
 

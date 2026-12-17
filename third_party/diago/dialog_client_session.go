@@ -29,10 +29,11 @@ type DialogClientSession struct {
 
 	dialogCallbacks
 
-	mediaConfig  MediaConfig
-	closed       atomic.Uint32
-	reliable     *reliableClientProvisional
-	sessionTimer dialogSessionTimer
+	mediaConfig         MediaConfig
+	pinSIPAdvertisement bool
+	closed              atomic.Uint32
+	reliable            *reliableClientProvisional
+	sessionTimer        dialogSessionTimer
 }
 
 func (d *DialogClientSession) Close() error {
@@ -54,8 +55,24 @@ func (d *DialogClientSession) Hangup(ctx context.Context) error {
 }
 
 func (d *DialogClientSession) Bye(ctx context.Context) error {
+	return d.ByeWithHeaders(ctx)
+}
+
+func (d *DialogClientSession) ByeWithHeaders(ctx context.Context, headers ...sip.Header) error {
 	d.sessionTimer.stop()
-	return d.DialogClientSession.Bye(ctx)
+	if d.InviteResponse == nil {
+		return d.DialogClientSession.Bye(ctx)
+	}
+	target := &d.InviteRequest.Recipient
+	if contact := d.RemoteContact(); contact != nil {
+		target = &contact.Address
+	}
+	bye := sip.NewRequest(sip.BYE, *target)
+	for _, header := range headers {
+		bye.AppendHeader(header)
+	}
+	bye.SetSource(d.InviteRequest.Source())
+	return d.DialogClientSession.WriteBye(ctx, bye)
 }
 
 func (d *DialogClientSession) FromUser() string {
@@ -291,8 +308,7 @@ func (d *DialogClientSession) doInvite(ctx context.Context, sd []byte) error {
 	inviteReq := d.InviteRequest
 
 	// We have to manually do INVITE
-	dialogCli := d.UA
-	inviteReq.AppendHeader(&dialogCli.ContactHDR)
+	d.appendInviteContact(inviteReq)
 	inviteReq.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
 	inviteReq.SetBody(sd)
 
@@ -318,6 +334,34 @@ func (d *DialogClientSession) doInvite(ctx context.Context, sd []byte) error {
 		return err
 	}
 	return nil
+}
+
+func (d *DialogClientSession) appendInviteContact(req *sip.Request) {
+	contact := &d.UA.ContactHDR
+	explicit := req.Contact()
+	if explicit == nil {
+		req.AppendHeader(contact)
+		return
+	}
+	if !d.pinSIPAdvertisement {
+		return
+	}
+
+	advertised := *explicit
+	advertised.Address.Host = contact.Address.Host
+	advertised.Address.Port = contact.Address.Port
+	if transport, ok := contact.Address.UriParams.Get("transport"); ok && !advertised.Address.UriParams.Has("transport") {
+		advertised.Address.UriParams = advertised.Address.UriParams.Clone()
+		advertised.Address.UriParams.Add("transport", transport)
+	}
+	for i := len(req.Headers()) - 1; i >= 0; i-- {
+		name := req.Headers()[i].Name()
+		switch sip.HeaderToLower(name) {
+		case "contact", "m":
+			req.RemoveHeader(name)
+		}
+	}
+	req.AppendHeader(&advertised)
 }
 
 // WaitAnswer waits dialog on answer. It should only be used if you have error Invite but still want to continue
@@ -433,31 +477,19 @@ func (d *DialogClientSession) waitAnswer(ctx context.Context, med *DialogMedia, 
 	remoteSDP := d.InviteResponse.Body()
 	if d.reliable != nil && d.reliable.winner != nil {
 		winner := d.reliable.winner
-		d.applyReliableInviteSequence(winner.sent)
 		if err := winner.confirm(ctx); err != nil {
-			return errors.Join(err, d.endReliableInvite(ctx))
+			return errors.Join(err, d.endUnusableInvite(ctx))
 		}
 		if len(remoteSDP) == 0 {
 			remoteSDP = winner.sdp
 		}
 	}
 	if len(remoteSDP) == 0 {
-		err := errors.New("no SDP in response")
-		if d.reliable != nil {
-			return errors.Join(err, d.endReliableInvite(ctx))
-		}
-		return err
+		return errors.Join(errors.New("no SDP in response"), d.endUnusableInvite(ctx))
 	}
 
 	if err := d.applyRemoteSDP(med, remoteSDP); err != nil {
-		if d.reliable != nil {
-			return errors.Join(err, d.endReliableInvite(ctx))
-		}
-		// Terminate call. Call must be ACK before doing BYE
-		if err := d.Ack(ctx); err != nil {
-			return errors.Join(err, d.Ack(ctx))
-		}
-		return errors.Join(err, d.Bye(ctx))
+		return errors.Join(err, d.endUnusableInvite(ctx))
 	}
 	d.sessionTimer.rememberSDP(d.InviteRequest.Body(), remoteSDP)
 
@@ -519,7 +551,7 @@ func (d *DialogClientSession) Ack(ctx context.Context) error {
 		recipient = contact.Address
 	}
 
-	if err := d.ack(ctx, recipient, nil); err != nil {
+	if err := d.ack(ctx, recipient, nil, d.InviteResponse.CSeq().SeqNo, ""); err != nil {
 		return err
 	}
 
@@ -536,7 +568,7 @@ func (d *DialogClientSession) Ack(ctx context.Context) error {
 // 	return d.ack(ctx, d.mediaSession.LocalSDP())
 // }
 
-func (d *DialogClientSession) ack(ctx context.Context, remoteTarget sip.Uri, body []byte) error {
+func (d *DialogClientSession) ack(ctx context.Context, remoteTarget sip.Uri, body []byte, sequence uint32, destination string) error {
 	// inviteRequest := d.InviteRequest
 	// recipient := &inviteRequest.Recipient
 	// if contact := d.InviteResponse.Contact(); contact != nil {
@@ -546,6 +578,10 @@ func (d *DialogClientSession) ack(ctx context.Context, remoteTarget sip.Uri, bod
 		sip.ACK,
 		remoteTarget,
 	)
+	ackRequest.AppendHeader(&sip.CSeqHeader{SeqNo: sequence, MethodName: sip.ACK})
+	if destination != "" {
+		ackRequest.SetDestination(destination)
+	}
 
 	if body != nil {
 		// This is delayed offer
@@ -577,13 +613,13 @@ func (d *DialogClientSession) ReInvite(ctx context.Context) error {
 }
 
 func (d *DialogClientSession) timerLocalContact() *sip.ContactHeader {
-	return d.InviteRequest.Contact()
+	return d.LocalContact()
 }
 
 func (d *DialogClientSession) reInviteDo(ctx context.Context, req *sip.Request) (*sip.Response, error) {
 
 	for {
-		res, err := d.sessionTimer.send(d, ctx, req)
+		res, err := d.sessionTimer.send(d, ctx, req, d.ackReInvite)
 		if err != nil {
 			return nil, err
 		}
@@ -614,23 +650,27 @@ func (d *DialogClientSession) reInviteDo(ctx context.Context, req *sip.Request) 
 			}
 		}
 
-		// Now do ACK on new Contact
-		if d.reliable != nil && d.reliable.winner != nil {
-			return res, d.ackAfterReliableInvite(res)
-		}
-		contact := res.Contact()
-		if contact == nil {
-			contact = d.RemoteContact()
-		}
-		if contact == nil {
-			return res, errors.New("re-INVITE: no remote Contact for ACK")
-		}
-		if err := d.ack(ctx, contact.Address, nil); err != nil {
-			return res, err
-		}
-
 		return res, nil
 	}
+}
+
+func (d *DialogClientSession) ackReInvite(ctx context.Context, res *sip.Response, tx sip.ClientTransaction) error {
+	reliableFork := d.reliable != nil && d.reliable.winner != nil
+	contact := res.Contact()
+	if reliableFork && contact == nil {
+		return errors.New("no Contact in re-INVITE response")
+	}
+	if contact == nil {
+		contact = d.RemoteContact()
+	}
+	if contact == nil {
+		return errors.New("re-INVITE: no remote Contact for ACK")
+	}
+	ack := newReInviteAckRequest(contact.Address, res.CSeq().SeqNo)
+	if reliableFork && d.UA.RewriteContact && len(d.InviteResponse.GetHeaders("Record-Route")) == 0 {
+		ack.SetDestination(res.Source())
+	}
+	return d.DialogClientSession.WriteReInviteAck(ctx, ack, tx)
 }
 
 // reInvites withs empty SDP are way to keep alive or do some post media update after receiving offer on 2xx
@@ -642,7 +682,7 @@ func (d *DialogClientSession) reInviteKeepAlive(ctx context.Context) error {
 	contact := d.RemoteContact()
 
 	req := sip.NewRequest(sip.INVITE, contact.Address)
-	req.AppendHeader(d.InviteRequest.Contact())
+	req.AppendHeader(d.LocalContact())
 
 	res, err := d.reInviteDo(ctx, req)
 	if err != nil {
@@ -681,7 +721,7 @@ func (d *DialogClientSession) ReferOptions(ctx context.Context, referTo sip.Uri,
 		d.onReferNotify = opts.OnNotify
 	}
 	d.dialogCallbacks.mu.Unlock()
-	return dialogRefer(ctx, d, cont.Address, referTo, d.InviteResponse.Contact().Address, opts.Headers...)
+	return dialogRefer(ctx, d, cont.Address, referTo, d.LocalContact().Address, opts.Headers...)
 }
 
 func (d *DialogClientSession) handleReferNotify(req *sip.Request, tx sip.ServerTransaction) {
@@ -706,6 +746,9 @@ func (d *DialogClientSession) handleRefer(dg *Diago, req *sip.Request, tx sip.Se
 }
 
 func (d *DialogClientSession) handleReInvite(req *sip.Request, tx sip.ServerTransaction) error {
+	if err := d.waitUpdateCommit(d.Context()); err != nil {
+		return err
+	}
 	if err := d.ReadRequest(req, tx); err != nil {
 		return tx.Respond(sip.NewResponseFromRequest(req, sip.StatusBadRequest, "Bad Request - "+err.Error(), nil))
 	}
@@ -721,7 +764,6 @@ func (d *DialogClientSession) handleReInvite(req *sip.Request, tx sip.ServerTran
 
 	mediaHanshaker := d.mediaHanshakerLocked()
 	if mediaHanshaker != nil {
-		d.setRemoteContact(req.Contact())
 		localSDP, unchanged, err := d.sessionTimer.answerSDP(d.Context(), mediaHanshaker, req.Body())
 		if err != nil {
 			d.dialogCallbacks.abortMedia()
@@ -731,7 +773,7 @@ func (d *DialogClientSession) handleReInvite(req *sip.Request, tx sip.ServerTran
 			)
 		}
 		res := sip.NewResponseFromRequest(req, sip.StatusOK, "OK", localSDP)
-		res.AppendHeader(d.InviteRequest.Contact())
+		res.AppendHeader(d.LocalContact())
 		res.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
 		for _, h := range agreement.responseHeaders() {
 			res.AppendHeader(h)
@@ -740,6 +782,7 @@ func (d *DialogClientSession) handleReInvite(req *sip.Request, tx sip.ServerTran
 			if err := d.respondReInvite(tx, res, !unchanged && len(req.Body()) != 0); err != nil {
 				return err
 			}
+			d.setRemoteContact(req.Contact())
 			d.sessionTimer.rememberSDP(localSDP, req.Body())
 			return nil
 		})
@@ -801,8 +844,9 @@ func (d *DialogClientSession) reInviteMode(
 	mediaHanshaker mediaHanshaker,
 	mode string,
 ) error {
+	var confirmed *sip.Response
 	d.mediaOffer.Lock()
-	defer d.mediaOffer.Unlock()
+	defer func() { d.finishLocalOffer(confirmed) }()
 	sdp, previousAnswer, err := d.sessionTimer.offerSDP(ctx, mediaHanshaker, mode)
 	if err != nil {
 		return err
@@ -813,22 +857,24 @@ func (d *DialogClientSession) reInviteMode(
 			d.dialogCallbacks.abortMedia()
 		}
 	}()
-	contact := d.RemoteContact()
-
-	req := sip.NewRequest(sip.INVITE, contact.Address)
-	req.AppendHeader(d.InviteRequest.Contact())
-	req.AppendHeader(sip.NewHeader("Content-Type", "application/sdp"))
-	req.SetBody(sdp)
+	req, err := newSDPReInviteRequest(d.RemoteContact(), d.LocalContact(), sdp)
+	if err != nil {
+		return err
+	}
 
 	res, err := d.reInviteDo(ctx, req)
 	if err != nil {
 		return err
 	}
-	if err := sessionRefreshMedia(ctx, mediaHanshaker, previousAnswer, res.Body()); err != nil {
+	updated, err := sessionRefreshMedia(ctx, mediaHanshaker, previousAnswer, res.Body())
+	if err != nil {
 		return err
 	}
 	d.setRemoteContact(res.Contact())
 	d.sessionTimer.rememberSDP(sdp, res.Body())
 	committed = true
+	if updated {
+		confirmed = res
+	}
 	return nil
 }

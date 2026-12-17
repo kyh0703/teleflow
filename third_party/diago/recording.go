@@ -11,15 +11,15 @@ import (
 
 type AudioStereoRecordingWav struct {
 	wawWriter *audio.WavWriter
-	mon       audio.MonitorPCMStereo
+	mon       *audio.MonitorPCMStereo
 }
 
 func (r *AudioStereoRecordingWav) AudioReader() *audio.MonitorPCMStereo {
-	return &r.mon
+	return r.mon
 }
 
 func (r *AudioStereoRecordingWav) AudioWriter() *audio.MonitorPCMStereo {
-	return &r.mon
+	return r.mon
 }
 
 func (r *AudioStereoRecordingWav) Close() error {
@@ -38,7 +38,7 @@ func newDialogRecordingWav(wawFile *os.File, ar io.Reader, arProps MediaProps, a
 	// Now create WavWriter to have Wav Container written
 	wavWriter := audio.NewWavWriter(wawFile)
 
-	mon := audio.MonitorPCMStereo{}
+	mon := &audio.MonitorPCMStereo{}
 	if err := mon.Init(wavWriter, codec, ar, aw); err != nil {
 		wavWriter.Close()
 		return AudioStereoRecordingWav{}, err
