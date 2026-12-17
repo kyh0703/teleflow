@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import queryClient from '@/lib/query-client';
 import { Download, RefreshCw, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -49,86 +51,47 @@ function statusText(state: UpdateState | null, copy: ReturnType<typeof useI18n>[
 export function UpdateSettingsCard() {
   const { messages } = useI18n();
   const copy = messages.settingsGeneral.updates;
-  const [state, setState] = useState<UpdateState | null>(null);
+  const statusKey = ['update', 'status'] as const;
+  const statusQuery = useQuery({
+    queryKey: statusKey,
+    queryFn: () => GetUpdateStatus(),
+    staleTime: 30_000,
+  }, queryClient);
+  const state = statusQuery.data ?? null;
   const [open, setOpen] = useState(false);
-  const [isChecking, setIsChecking] = useState(false);
-  const [isDownloading, setIsDownloading] = useState(false);
-  const [isRestarting, setIsRestarting] = useState(false);
+  const check = useMutation({
+    mutationFn: () => CheckForUpdates(),
+    onSuccess: nextState => { if (nextState) queryClient.setQueryData(statusKey, nextState); },
+    onError: error => toast.error(String(error)),
+  }, queryClient);
+  const autoUpdate = useMutation({
+    mutationFn: (enabled: boolean) => SetAutoUpdate(enabled),
+    onSuccess: nextState => { if (nextState) queryClient.setQueryData(statusKey, nextState); },
+    onError: error => toast.error(String(error)),
+  }, queryClient);
+  const download = useMutation({
+    mutationFn: () => DownloadUpdate(),
+    onSuccess: nextState => { if (nextState) queryClient.setQueryData(statusKey, nextState); },
+    onError: error => toast.error(String(error)),
+  }, queryClient);
+  const restart = useMutation({
+    mutationFn: () => RestartToUpdate(),
+    onError: error => toast.error(String(error)),
+  }, queryClient);
 
-  useEffect(() => {
-    let cancelled = false;
-    void GetUpdateStatus()
-      .then((nextState) => {
-        if (!cancelled && nextState) {
-          setState(nextState);
-        }
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          toast.error(String(error));
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const handleCheck = async () => {
+  const handleCheck = () => {
     setOpen(true);
-    setIsChecking(true);
-    try {
-      const nextState = await CheckForUpdates();
-      if (nextState) {
-        setState(nextState);
-      }
-    } catch (error) {
-      toast.error(String(error));
-    } finally {
-      setIsChecking(false);
-    }
+    check.mutate();
   };
+  const handleAutoUpdate = (enabled: boolean) => autoUpdate.mutate(enabled);
+  const handleDownload = () => download.mutate();
+  const handleRestart = () => restart.mutate();
 
-  const handleAutoUpdate = async (enabled: boolean) => {
-    try {
-      const nextState = await SetAutoUpdate(enabled);
-      if (nextState) {
-        setState(nextState);
-      }
-    } catch (error) {
-      toast.error(String(error));
-    }
-  };
-
-  const handleDownload = async () => {
-    setIsDownloading(true);
-    try {
-      const nextState = await DownloadUpdate();
-      if (nextState) {
-        setState(nextState);
-      }
-    } catch (error) {
-      toast.error(String(error));
-    } finally {
-      setIsDownloading(false);
-    }
-  };
-
-  const handleRestart = async () => {
-    setIsRestarting(true);
-    try {
-      await RestartToUpdate();
-    } catch (error) {
-      toast.error(String(error));
-      setIsRestarting(false);
-    }
-  };
-
-  const checking = isChecking || state?.status === 'checking';
+  const checking = check.isPending || state?.status === 'checking';
   const available = state?.status === 'available';
   const ready = state?.status === 'ready';
-  const downloading = isDownloading || ['downloading', 'verifying', 'installing'].includes(state?.status ?? '');
-  const busy = checking || downloading || isRestarting;
+  const downloading = download.isPending || ['downloading', 'verifying', 'installing'].includes(state?.status ?? '');
+  const busy = checking || downloading || restart.isPending;
 
   return (
     <>
@@ -143,7 +106,7 @@ export function UpdateSettingsCard() {
                 <span className="font-mono">{state?.appVersion || '-'}</span>
               </p>
             </div>
-            <Button type="button" variant="outline" size="sm" onClick={() => void handleCheck()} disabled={checking}>
+            <Button type="button" variant="outline" size="sm" onClick={handleCheck} disabled={checking}>
               <RefreshCw aria-hidden className={checking ? 'animate-spin' : undefined} />
               {checking ? copy.checking : copy.check}
             </Button>
@@ -156,7 +119,7 @@ export function UpdateSettingsCard() {
             <Switch
               aria-label={copy.autoUpdate}
               checked={state?.autoUpdate ?? false}
-              onCheckedChange={(enabled) => void handleAutoUpdate(enabled)}
+              onCheckedChange={handleAutoUpdate}
             />
           </label>
         </div>
@@ -185,13 +148,13 @@ export function UpdateSettingsCard() {
           </div>
           <DialogFooter className="gap-2">
             {available && !ready && (
-              <Button type="button" onClick={() => void handleDownload()} disabled={busy}>
+              <Button type="button" onClick={handleDownload} disabled={busy}>
                 <Download aria-hidden />
                 {copy.download}
               </Button>
             )}
             {ready && (
-              <Button type="button" onClick={() => void handleRestart()} disabled={busy}>
+              <Button type="button" onClick={handleRestart} disabled={busy}>
                 <RotateCcw aria-hidden />
                 {copy.restart}
               </Button>

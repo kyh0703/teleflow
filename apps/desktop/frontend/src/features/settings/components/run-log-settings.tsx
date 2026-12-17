@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import queryClient from '@/lib/query-client';
 import { Database, Trash2 } from 'lucide-react';
 import { showConfirmModal } from '@/components/modal/confirm-modal';
 import { Button } from '@/components/ui/button';
@@ -17,7 +19,12 @@ function formatBytes(bytes: number) {
 export function RunLogSettings() {
   const { messages } = useI18n();
   const copy = messages.runLogs;
-  const [storage, setStorage] = useState<Storage | null>(null);
+  const storageKey = ['runLogs', 'storage'] as const;
+  const storageQuery = useQuery({
+    queryKey: storageKey,
+    queryFn: () => logApi.getStorage(),
+    staleTime: 30_000,
+  }, queryClient);
   const [days, setDays] = useState('');
   const [recordingDays, setRecordingDays] = useState('0');
   const [sizeGB, setSizeGB] = useState('');
@@ -25,22 +32,22 @@ export function RunLogSettings() {
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const storage = storageQuery.data ?? null;
 
-  const applyStorage = useCallback((next: Storage) => {
-    setStorage(next);
+  const applyFields = useCallback((next: Storage) => {
     setDays(String(next.retention.days));
     setRecordingDays(String(next.retention.recordingDays ?? 0));
     setSizeGB(String(next.retention.maxBytes / 1024 ** 3));
     setStoreRaw(next.retention.storeRaw);
   }, []);
+  const applyStorage = useCallback((next: Storage) => {
+    queryClient.setQueryData(storageKey, next);
+    applyFields(next);
+  }, [applyFields]);
 
   useEffect(() => {
-    let active = true;
-    void logApi.getStorage().then((next) => {
-      if (active) applyStorage(next);
-    }).catch((cause) => { if (active) setError(String(cause)); });
-    return () => { active = false; };
-  }, [applyStorage]);
+    if (storageQuery.data) applyFields(storageQuery.data);
+  }, [storageQuery.data, applyFields]);
 
   async function save() {
     setBusy(true);
@@ -69,7 +76,8 @@ export function RunLogSettings() {
     finally { setBusy(false); }
   }
 
-  const unavailable = error.includes('run log storage unavailable');
+  const errorText = error || (storageQuery.isError ? String(storageQuery.error) : '');
+  const unavailable = errorText.includes('run log storage unavailable');
   return <section aria-label={copy.title} aria-busy={busy} className="operator-panel @container min-w-0 space-y-4 p-4">
     <header className="flex flex-wrap items-center gap-x-4 gap-y-1">
       <h2 className="operator-section-title mr-auto flex items-center gap-2">
@@ -81,7 +89,7 @@ export function RunLogSettings() {
         <span>{copy.pinnedCount.replace('{count}', storage.pinned.toLocaleString())}</span>
       </div>}
     </header>
-    {error && <p role="alert" className="wrap-anywhere text-sm text-destructive">{unavailable ? copy.storageUnavailable : error}</p>}
+    {errorText && <p role="alert" className="wrap-anywhere text-sm text-destructive">{unavailable ? copy.storageUnavailable : errorText}</p>}
     {!unavailable && (storage ? (
       <form className="space-y-3" onSubmit={event => { event.preventDefault(); void save(); }}>
         <div className="grid gap-3 text-[13px] font-medium @min-[25rem]:grid-cols-3">

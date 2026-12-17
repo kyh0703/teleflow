@@ -4,6 +4,8 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { RefreshCw, Settings2 } from 'lucide-react';
 import { RecentTests, verdictOf, verdictTiles } from '@/features/dashboard/recent-tests';
 import { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import queryClient from '@/lib/query-client';
 import { formatMessage } from '@/lib/i18n/messages';
 import { Button } from '@/components/ui/button';
 import { ScenarioTree } from '@/features/scenario/components/scenario-tree';
@@ -17,33 +19,25 @@ import type { RecentRun } from '../../bindings/teleflow/internal/app/execution/t
 const tabStyle = 'h-8 gap-2 text-[13px]';
 
 type Verdict = (typeof verdictTiles)[number]['key'];
-type DashboardData = { status: 'loading' | 'error' } | { status: 'ready'; runs: RecentRun[] };
-
 type LibraryView = 'scenarios' | 'results' | 'logs';
 
 export function FlowEmptyShell({ view = 'scenarios', onView }: { view?: LibraryView; onView?: (view: LibraryView) => void } = {}) {
   const { resetForFlowRoot } = useWorkspacePanelActions();
   const { locale, messages } = useI18n();
   const copy = messages.flowHome;
-  const [data, setData] = useState<DashboardData>({ status: 'loading' });
-  const [reload, setReload] = useState(0);
   const [filter, setFilter] = useState<Verdict | 'all'>('all');
-  const refresh = () => setReload((value) => value + 1);
+  const runsQuery = useQuery({
+    queryKey: ['recent-runs'],
+    queryFn: () => ListRecentTestRuns(),
+  }, queryClient);
+  const refresh = () => void runsQuery.refetch();
+  const data = runsQuery.isError ? { status: 'error' as const }
+    : runsQuery.isPending ? { status: 'loading' as const }
+    : { status: 'ready' as const, runs: runsQuery.data };
 
   useEffect(() => {
     resetForFlowRoot();
   }, [resetForFlowRoot]);
-
-  useEffect(() => {
-    let active = true;
-    setData({ status: 'loading' });
-    void ListRecentTestRuns().then((runs) => {
-      if (active) setData({ status: 'ready', runs });
-    }).catch(() => {
-      if (active) setData({ status: 'error' });
-    });
-    return () => { active = false; };
-  }, [reload]);
 
   const runs = data.status === 'ready' ? data.runs : undefined;
   const { counts, latest } = useMemo(() => {

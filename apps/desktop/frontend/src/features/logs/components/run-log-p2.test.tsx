@@ -84,6 +84,16 @@ it('shows empty metrics and refetches when a running run finishes', async () => 
   await act(async () => mocks.on.mock.calls.find(([name]) => name === 'log:run-updated')![1]({ data: run }));
   await waitFor(() => expect(mocks.series).toHaveBeenCalledTimes(2));
 });
+it('refetches metrics after a failed load only when the operator retries', async () => {
+  mocks.series.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ pool: [], rtp: [] });
+  render(<RunLogSidebar />); await select();
+  fireEvent.click(screen.getByRole('tab', { name: 'Metrics' }));
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('offline');
+  fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText('No stored metrics for this run.')).toBeVisible();
+  expect(mocks.series).toHaveBeenCalledTimes(2);
+});
 it('debounces cross-run search, rejects short queries, pages and opens the matching SIP call', async () => {
   render(<RunLogSidebar />); await screen.findByText('New run'); vi.useFakeTimers();
   const input = screen.getByLabelText('Search calls in all runs');

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { LicensePanel } from './license-panel';
 import { useSettingsModal } from '../store/settings-modal-store';
+import queryClient from '@/lib/query-client';
 
 const api = vi.hoisted(() => ({ GetLicenseStatus: vi.fn(), ActivateTrial: vi.fn(), InstallLicense: vi.fn() }));
 vi.mock('../../../../bindings/teleflow/apps/desktop/app', () => api);
@@ -14,6 +15,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   api.GetLicenseStatus.mockResolvedValue(free);
   useSettingsModal.setState({ open: false });
+  void queryClient.invalidateQueries({ queryKey: ['license', 'status'] });
 });
 
 it('offers PBX setup only after the server accepts the emailed code', async () => {
@@ -53,4 +55,16 @@ it('does not read or install an oversized file', async () => {
   fireEvent.change(input, { target: { files: [new File(['x'.repeat(65537)], 'large.tfl')] } });
   expect(await screen.findByRole('alert')).toHaveTextContent('64 KB');
   expect(api.InstallLicense).not.toHaveBeenCalled();
+});
+
+it('shares the license status query and refetches when invalidated', async () => {
+  const first = render(<LicensePanel />);
+  await screen.findByText('로컬 점검');
+  expect(api.GetLicenseStatus).toHaveBeenCalledTimes(1);
+  first.unmount();
+  render(<LicensePanel />);
+  await screen.findByText('로컬 점검');
+  expect(api.GetLicenseStatus).toHaveBeenCalledTimes(1);
+  await queryClient.invalidateQueries({ queryKey: ['license', 'status'] });
+  expect(api.GetLicenseStatus).toHaveBeenCalledTimes(2);
 });

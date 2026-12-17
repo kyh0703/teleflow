@@ -155,7 +155,7 @@ export function TestDashboard() {
   const starter = scenarios?.find((item) => item.id === 'builtin-check-call-audio');
   const rules = starter && checks?.get(starter.id);
   const dashboard = useQuery({
-    queryKey: ['dashboard', 'tests', hours, hasPbx],
+    queryKey: ['dashboard', 'tests', hours],
     queryFn: async () => {
       const data = await GetTestDashboard(hours);
       const firstRun = !hasPbx && !data.recent.length && !(await ListRecentTestRuns()).length;
@@ -168,7 +168,7 @@ export function TestDashboard() {
   };
   const data = dashboard.data?.data;
   const hasHistory = !!data?.recent.length;
-  const firstRun = dashboard.data?.firstRun ?? false;
+  const firstRun = (dashboard.data?.firstRun ?? false) && !hasPbx;
   return <div className="operator-surface @container/dashboard h-full min-w-0 overflow-y-auto">
     <header className="operator-bar">
       <div className="mx-auto flex w-full max-w-[1360px] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 @min-[45rem]/dashboard:px-5">
