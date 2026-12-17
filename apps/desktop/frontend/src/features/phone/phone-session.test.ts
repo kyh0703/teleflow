@@ -13,19 +13,19 @@ const profile = {
   natSipPort: '8050',
 };
 describe('operator sessions', () => {
-  it('uses two independent contacts and sends the selected monitoring and refresh parameters', () => {
+  it('uses two independent contacts without terminal monitoring settings', () => {
     const target = { ...profile, natSipPort: undefined, tlsCertFile: '/lab.pem', tlsKeyFile: '/lab.key' };
     const second = { ...target, id: 'remote', host: 'second.example.test', registerInterval: '180' };
-    const account = { dn: '4100', auth: '', password: '', record: false };
-    const options = { monitorEnabled: true, monitorIntervalSeconds: 15, monitorFailureLimit: 2, sessionRefreshMethod: 'OPTIONS' as const, sessionRefreshIntervalSeconds: 600 };
-    expect(lineRequest(target, account, [target, second], options, second.id)).toMatchObject({
-      ...options, registrationPolicy: 'independent', secondaryHost: second.host, secondaryPort: 443,
+    const account = { dn: '4100', auth: '', password: '' };
+    expect(lineRequest(target, account, [target, second], second.id)).toMatchObject({
+      registrationPolicy: 'independent', secondaryHost: second.host, secondaryPort: 443,
       secondaryRegisterIntervalSeconds: 180, manualFailback: false,
     });
-    expect(lineRequest(target, account, [target, second], {})).not.toHaveProperty('secondaryHost');
-    expect(() => lineRequest(target, account, [target], options, second.id)).toThrow('backupMissing');
+    expect(lineRequest(target, account, [target, second])).not.toHaveProperty('secondaryHost');
+    expect(lineRequest(target, account, [target, second])).not.toHaveProperty('monitorEnabled');
+    expect(() => lineRequest(target, account, [target], second.id)).toThrow('backupMissing');
   });
-  it('registers a dual endpoint as one recorded line and fails closed if its peer is missing', () => {
+  it('registers a dual endpoint as one line and fails closed if its peer is missing', () => {
     const main = {
       ...profile,
       transport: 'UDP' as const,
@@ -44,10 +44,9 @@ describe('operator sessions', () => {
       secondaryId: undefined,
       registerInterval: '120',
     };
-    const account = { dn: '4000', auth: '', password: '', record: true };
+    const account = { dn: '4000', auth: '', password: '' };
     expect(lineRequest(main, account, [main, backup])).toMatchObject({
       extension: '4000',
-      recordAudio: true,
       registrationPolicy: 'dual',
       secondaryHost: 'backup.example.test',
       secondaryPort: 5060,
@@ -55,16 +54,18 @@ describe('operator sessions', () => {
     });
     expect(() => lineRequest(main, account, [main])).toThrow();
   });
-  it('preserves the PBX path, authentication identity and recording consent separately from OPTIONS', () => {
-    const first = lineRequest(profile, { dn: ' 4000 ', password: 'secret', auth: '', record: true }, [profile]);
+  it('preserves the PBX path and authentication identity without recording or monitoring options', () => {
+    const first = lineRequest(profile, { dn: ' 4000 ', password: 'secret', auth: '' }, [profile]);
     expect(first).toMatchObject({
       extension: '4000',
       authId: '4000',
-      recordAudio: true,
       pbxPort: 443,
       wsPath: '/sip',
       registerIntervalSeconds: 60,
     });
+    expect(first).not.toHaveProperty('recordAudio');
+    expect(first).not.toHaveProperty('monitorEnabled');
+    expect(first).not.toHaveProperty('sessionRefreshMethod');
     expect(connection(profile)).toMatchObject({
       host: 'pbx.example.test',
       transport: 'WSS',

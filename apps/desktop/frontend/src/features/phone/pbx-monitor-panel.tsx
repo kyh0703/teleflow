@@ -6,7 +6,6 @@ import { usePhone } from './phone-session';
 
 export function PbxMonitorPanel({ hideEmpty = false }: { hideEmpty?: boolean }) {
   const probes = usePhone(s => s.probes);
-  const enabled = usePhone(s => s.options?.monitorEnabled);
   const { locale } = useI18n();
   const ko = locale === 'ko';
   const rows = Object.entries(probes);
@@ -16,7 +15,7 @@ export function PbxMonitorPanel({ hideEmpty = false }: { hideEmpty?: boolean }) 
   const time = (at: number) => new Date(at).toLocaleTimeString(locale, { hour12: false });
   return <section className="@container/probes space-y-3 p-4" aria-label={ko ? 'OPTIONS 감시' : 'OPTIONS monitoring'}>
     <h2 className="operator-section-title flex items-center gap-2"><Activity className="size-4 text-[var(--accent-text)]" />OPTIONS</h2>
-    {!rows.length && <p className="text-sm text-muted-foreground">{enabled ? (ko ? '첫 감시 응답 대기 중' : 'Waiting for the first probe') : (ko ? '모니터링이 꺼져 있습니다. 등록 전에 모니터링 · 세션에서 켜세요.' : 'Monitoring is off. Enable it before registering.')}</p>}
+    {!rows.length && <p className="text-sm text-muted-foreground">{ko ? '첫 감시 응답 대기 중' : 'Waiting for the first probe'}</p>}
     {rows.map(([key, history]) => {
       const latest = history[0];
       return <Disclosure key={key} className="rounded-xl border bg-card p-3 text-xs tabular-nums" title={

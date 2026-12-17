@@ -86,15 +86,17 @@ type Event struct {
 	RTPDiagnostics  *RTPDiagnostics  `json:"rtpDiagnostics,omitempty"`
 }
 type EventFilter struct {
-	SIPOnly      bool     `json:"sipOnly,omitempty"`
-	IncludeAudio bool     `json:"includeAudio,omitempty"`
-	Levels       []string `json:"levels,omitempty"`
-	Sources      []string `json:"sources,omitempty"`
-	InstanceIDs  []string `json:"instanceIds,omitempty"`
-	SIPCallID    string   `json:"sipCallId,omitempty"`
-	Text         string   `json:"text,omitempty"`
-	After        int64    `json:"after,omitempty"`
-	Limit        int      `json:"limit,omitempty"`
+	SIPOnly           bool     `json:"sipOnly,omitempty"`
+	IncludeAudio      bool     `json:"includeAudio,omitempty"`
+	SIPMethods        []string `json:"sipMethods,omitempty"`
+	ExcludeSIPMethods []string `json:"excludeSipMethods,omitempty"`
+	Levels            []string `json:"levels,omitempty"`
+	Sources           []string `json:"sources,omitempty"`
+	InstanceIDs       []string `json:"instanceIds,omitempty"`
+	SIPCallID         string   `json:"sipCallId,omitempty"`
+	Text              string   `json:"text,omitempty"`
+	After             int64    `json:"after,omitempty"`
+	Limit             int      `json:"limit,omitempty"`
 }
 type EventPage struct {
 	Events []Event `json:"events"`

@@ -2,17 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useMutation } from '@tanstack/react-query';
 import {
-  Activity, AudioLines, ChartNoAxesCombined, ChevronRight, LoaderCircle, Network, Phone, Plus, Power, Radio, Server, Trash2,
+  AudioLines, ChartNoAxesCombined, ChevronRight, LoaderCircle, Network, Phone, Plus, Power, Radio, Server, Trash2,
 } from 'lucide-react';
 import { registrationTargets, isSingleRegistration, pbxPairLabel } from '@/features/settings/pbx-redundancy';
-import { TerminalSettings, RegistrationTarget } from './terminal-settings';
-import { terminalOptions, type TerminalOptions } from './terminal-options';
-import { PbxMonitorPanel } from './pbx-monitor-panel';
+import { RegistrationTarget } from './terminal-settings';
 import { PhoneRecordings } from './phone-recordings';
 import { RegistrarPanel, RouteIndicator } from './registrar-panel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Checkbox } from '@/components/ui/checkbox';
 import { SelectField, SelectOption } from '@/components/ui/select';
 import { ExecutionTimeline } from '@/features/execution/components/execution-timeline';
 import { trafficKey } from '@/features/execution/lib/rtp-traffic';
@@ -27,7 +24,7 @@ import { RegisterMonitor, useRegistrationHealth } from './register-monitor';
 import { registrationMessages } from './registration-messages';
 import { FailoverPanel } from './failover-panel';
 
-const blank = (): Account => ({ dn: '', auth: '', password: '', record: false });
+const blank = (): Account => ({ dn: '', auth: '', password: '' });
 
 function RegistrationStatus({ id, open }: { id: string; open: () => void }) {
   const { locale } = useI18n();
@@ -54,8 +51,6 @@ export function PhoneWorkspace({ failover = false }: { failover?: boolean } = {}
   const profileError = catalogPhase === 'error';
   const [id, setId] = useState('');
   const [additionalId, setAdditionalId] = useState('');
-  const [options, setOptions] = useState<TerminalOptions>({});
-  const probeFailures = usePhone(s => Object.values(s.probes).filter(history => history[0]?.status === 'failed').length);
   const pendingDial = useRef<string>();
   const takeDial = useCallback(() => {
     const target = pendingDial.current;
@@ -120,8 +115,7 @@ export function PhoneWorkspace({ failover = false }: { failover?: boolean } = {}
     extensions.add(dn);
     if (account.auth.trim() && !account.password) return 'password';
   });
-  const optionsValid = terminalOptions.safeParse(options).success;
-  const valid = optionsValid && !profileError && !loadingProfiles && !!profile && !pair?.issue && !issues.some(Boolean);
+  const valid = !profileError && !loadingProfiles && !!profile && !pair?.issue && !issues.some(Boolean);
   const [attempt, setAttempt] = useState<number>();
   const lastRegister = useExecutionStore(s => s.registerMessages.at(-1));
   const newRegistration = attempt != null && lastRegister?.sequence != null && lastRegister.sequence > attempt &&
@@ -134,8 +128,8 @@ export function PhoneWorkspace({ failover = false }: { failover?: boolean } = {}
         if (trace.status === 'failed') trace.actions.reset({ clearInspection: false });
         setAttempt(trace.registerMessages.at(-1)?.sequence ?? -1);
         if (!active && !failover) setTab('sip');
-        await StartPhone(accounts.map((a) => lineRequest(target, a, profiles, options, additionalId)));
-        usePhone.setState({ profile: target, options });
+        await StartPhone(accounts.map((a) => lineRequest(target, a, profiles, additionalId)));
+        usePhone.setState({ profile: target });
       }
     },
     onSuccess: (_, target) => {
@@ -165,7 +159,6 @@ export function PhoneWorkspace({ failover = false }: { failover?: boolean } = {}
   const tabs = [
     ['sip', ko ? 'SIP 흐름도' : 'SIP flow', ChartNoAxesCombined],
     ['register', 'REGISTER', Server],
-    ['monitor', ko ? '상태 감시' : 'Monitoring', Activity],
     ['failover', failover ? (ko ? '이중화 검증' : 'Failover') : (ko ? '등록 대상' : 'Registrars'), Radio],
     ['audio', ko ? '녹취 듣기' : 'Recordings', AudioLines],
   ] as const;
@@ -300,10 +293,6 @@ export function PhoneWorkspace({ failover = false }: { failover?: boolean } = {}
                             : ko ? '인증 ID에 맞는 비밀번호를 입력하세요.' : 'Enter a password for the Auth ID.'}
                       </p>
                     )}
-                    <label className="flex cursor-pointer items-center gap-2 py-1 text-xs">
-                      <Checkbox checked={account.record} onCheckedChange={(record) => update(i, { record })} />
-                      {ko ? '참여자 동의 후 통화 녹취' : 'Record with participant consent'}
-                    </label>
                   </fieldset>
                 ))}
                 {multiple && <Button
@@ -317,9 +306,6 @@ export function PhoneWorkspace({ failover = false }: { failover?: boolean } = {}
                   {ko ? '회선 추가' : 'Add line'}
                 </Button>}
               </fieldset>
-              <TerminalSettings value={options} onChange={patch => setOptions(previous => ({ ...previous, ...patch }))}
-                disabled={session.isPending} />
-              {!optionsValid && <p role="alert" className="text-xs text-destructive">{messages.pbxConnection.invalidTerminalOptions}</p>}
               {session.isError && <p role="alert" className="text-xs text-destructive">
                 {ko ? '등록 실패 · PBX 주소와 인증 정보, REGISTER 응답을 확인하세요.' : 'Registration failed. Check the PBX, credentials and REGISTER response.'}
               </p>}
@@ -435,7 +421,6 @@ export function PhoneWorkspace({ failover = false }: { failover?: boolean } = {}
               >
                 <Icon aria-hidden className="size-3.5" />
                 {title}
-                {value === 'monitor' && probeFailures > 0 && <span className="text-destructive">{probeFailures}</span>}
               </Button>
             ))}
           </div>
@@ -465,7 +450,6 @@ export function PhoneWorkspace({ failover = false }: { failover?: boolean } = {}
               </div>
             ))}
           {tab === 'register' && inspectPhone && <RegisterMonitor />}
-          {tab === 'monitor' && <div className="min-h-0 flex-1 overflow-auto"><PbxMonitorPanel /></div>}
           {tab === 'audio' && <PhoneRecordings preferred={line?.instanceId} cue={listenCue} />}
           {(failover || grouped) && <div hidden={tab !== 'failover'} className="min-h-0 flex-1 overflow-auto">
             {hasRoutes ? (

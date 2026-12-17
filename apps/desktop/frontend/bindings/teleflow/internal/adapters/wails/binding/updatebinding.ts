@@ -15,6 +15,12 @@ export function CheckForUpdates(): $CancellablePromise<$models.UpdateStateDTO | 
     });
 }
 
+export function DownloadUpdate(): $CancellablePromise<$models.UpdateStateDTO | null> {
+    return $Call.ByID(3548822998).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
 export function GetAppVersion(): $CancellablePromise<string> {
     return $Call.ByID(3360748104);
 }
@@ -25,8 +31,12 @@ export function GetUpdateStatus(): $CancellablePromise<$models.UpdateStateDTO | 
     });
 }
 
-export function SaveManifestURL(manifestURL: string): $CancellablePromise<$models.UpdateStateDTO | null> {
-    return $Call.ByID(1853986656, manifestURL).then(($result: any) => {
+export function RestartToUpdate(): $CancellablePromise<void> {
+    return $Call.ByID(1790470670);
+}
+
+export function SetAutoUpdate(enabled: boolean): $CancellablePromise<$models.UpdateStateDTO | null> {
+    return $Call.ByID(3073381747, enabled).then(($result: any) => {
         return $$createType1($result);
     });
 }

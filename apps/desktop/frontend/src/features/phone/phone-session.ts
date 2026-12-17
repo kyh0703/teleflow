@@ -3,7 +3,6 @@ import { create } from 'zustand';
 import { EXECUTION_EVENTS } from '@/features/execution/types/execution';
 import { useExecutionStore } from '@/features/execution/store/execution-store';
 import { redundancySettings, registrationTargets } from '@/features/settings/pbx-redundancy';
-import { terminalOptions, type TerminalOptions } from './terminal-options';
 import { observeProbe, type ProbeState } from './pbx-monitor';
 import { observeRegistrar, type Registrars } from './registrars';
 import {
@@ -16,7 +15,7 @@ import type { PbxInstanceSettings } from '@/features/settings/store/app-settings
 import type { Request } from '../../../bindings/teleflow/internal/app/scenario/templates/models';
 
 export const phoneScenario = 'operator-phone';
-export type Account = { dn: string; auth: string; password: string; record: boolean };
+export type Account = { dn: string; auth: string; password: string };
 export function connection(profile: PbxInstanceSettings) {
   const { host, transport, natBindIp } = profile;
   const { tlsServerName, tlsCaFile, tlsCertFile, tlsKeyFile } = getPbxSecuritySettings(transport, profile);
@@ -36,10 +35,9 @@ export function lineRequest(
   profile: PbxInstanceSettings,
   account: Account,
   profiles: readonly PbxInstanceSettings[],
-  options?: TerminalOptions,
   additionalId = '',
 ): Request {
-  const targets = options && registrationTargets(profile, profiles, additionalId);
+  const targets = additionalId ? registrationTargets(profile, profiles, additionalId) : undefined;
   if (targets?.issue) throw new Error(targets.issue);
   const { host, port, transport, wsPath } = connection(profile);
   const extension = account.dn.trim();
@@ -53,9 +51,7 @@ export function lineRequest(
     transport,
     wsPath,
     registerIntervalSeconds: Number(profile.registerInterval),
-    recordAudio: account.record,
     ...(targets?.settings ?? redundancySettings(profile, profiles)),
-    ...(options && terminalOptions.parse(options)),
     ...getPbxSecuritySettings(transport, profile),
     ...getPbxNatSettings(profile),
     ...(account.password && { authId: account.auth.trim() || extension, authPassword: account.password }),
@@ -88,11 +84,10 @@ export const usePhone = create<{
   profile?: PbxInstanceSettings;
   registrars: Registrars;
   probes: ProbeState;
-  options?: TerminalOptions;
   selected: string;
 }>(() => ({ lines: {}, registrars: {}, probes: {}, selected: '' }));
 export function listenPhone() {
-  const clear = () => usePhone.setState({ lines: {}, profile: undefined, registrars: {}, probes: {}, options: undefined, selected: '' });
+  const clear = () => usePhone.setState({ lines: {}, profile: undefined, registrars: {}, probes: {}, selected: '' });
   const off = [
     Events.On('scenario:pbx-monitor', ({ data }) => {
       const { activeScenarioId, logRunId, status } = useExecutionStore.getState();

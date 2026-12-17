@@ -107,6 +107,48 @@ func TestInspectorSeparatesWireMessagesFromActions(t *testing.T) {
 	}
 }
 
+func TestQueryEventsSplitsRegisterFromCallSignaling(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "logs.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	r := app.Run{ID: "split", Kind: "test", StartedAt: time.Now().UnixMilli(), Outcome: "running"}
+	s.Start(r)
+	events := []struct {
+		method string
+		code   int
+	}{
+		{"REGISTER", 0},
+		{"REGISTER", 401},
+		{"INVITE", 0},
+		{"INVITE", 180},
+		{"UPDATE", 0},
+	}
+	for i, item := range events {
+		s.Append(app.Entry{RunID: r.ID, SIPCallID: "id", Raw: "wire", Event: app.Event{
+			Sequence: int64(i + 1), Timestamp: int64(i + 1), Kind: "sip", Source: "sip", Level: "info", Message: item.method,
+			SIPMessage: map[string]any{"direction": "received", "method": item.method, "code": item.code, "callId": "id"},
+		}})
+	}
+	s.Append(app.Entry{RunID: r.ID, Event: app.Event{Sequence: 6, Kind: "audio-codec", Source: "action", Level: "info", Message: "codec"}})
+	if err := s.Flush(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	register, err := s.QueryEvents(t.Context(), r.ID, app.EventFilter{SIPOnly: true, SIPMethods: []string{"REGISTER"}})
+	if err != nil || len(register.Events) != 2 || register.Events[0].Sequence != 1 || register.Events[1].Sequence != 2 {
+		t.Fatalf("register filter: %+v %v", register, err)
+	}
+	call, err := s.QueryEvents(t.Context(), r.ID, app.EventFilter{SIPOnly: true, IncludeAudio: true, ExcludeSIPMethods: []string{"REGISTER"}})
+	if err != nil || len(call.Events) != 4 || call.Events[0].Sequence != 3 || call.Events[3].Sequence != 6 {
+		t.Fatalf("call filter with audio: %+v %v", call, err)
+	}
+	callOnly, err := s.QueryEvents(t.Context(), r.ID, app.EventFilter{SIPOnly: true, ExcludeSIPMethods: []string{"REGISTER"}})
+	if err != nil || len(callOnly.Events) != 3 || callOnly.Events[0].Sequence != 3 {
+		t.Fatalf("call filter: %+v %v", callOnly, err)
+	}
+}
+
 func TestInspectorLoadsSelectedCodecWithoutAddingSIPPackets(t *testing.T) {
 	s, err := Open(filepath.Join(t.TempDir(), "logs.db"))
 	if err != nil {

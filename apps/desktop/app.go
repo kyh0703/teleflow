@@ -10,13 +10,13 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	updatehttp "teleflow/internal/adapters/http/update"
 	"teleflow/internal/adapters/pcap"
 	"teleflow/internal/adapters/sip/diago"
 	logsqlite "teleflow/internal/adapters/sqlite/runlog"
 	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
 	updatesqlite "teleflow/internal/adapters/sqlite/update"
 	"teleflow/internal/adapters/sshcapture"
+	"teleflow/internal/adapters/wails/appupdate"
 	"teleflow/internal/adapters/wails/binding"
 	wailsevents "teleflow/internal/adapters/wails/eventemitter"
 	"teleflow/internal/adapters/wails/logbridge"
@@ -83,7 +83,7 @@ func openWorkspace(dbPath, logPath string, recordings *wailsevents.Recordings) (
 		_ = repo.Close()
 		return nil, fmt.Errorf("initialize update repository: %w", err)
 	}
-	updateService := update.NewService(updateRepo, updatehttp.NewManifestFetcher(nil), version.Version)
+	updateService := update.NewService(updateRepo, appupdate.New(), version.Version)
 
 	scenarioService := appscenario.NewService(repo, appscenario.DefaultProjectID)
 	engine := diago.NewEngine(appexecution.WithRunScenarios(repo))
@@ -141,6 +141,9 @@ func (a *App) ServiceShutdown() error {
 }
 
 func (a *App) closeWorkspace() error {
+	if a.updateBinding != nil {
+		_ = a.updateBinding.ServiceShutdown()
+	}
 	a.localPackets.Stop()
 	a.remotePackets.Close()
 	if a.execution != nil {

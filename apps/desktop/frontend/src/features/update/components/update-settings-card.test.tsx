@@ -3,41 +3,53 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UpdateSettingsCard } from './update-settings-card';
 import {
   CheckForUpdates,
+  DownloadUpdate,
   GetUpdateStatus,
-  SaveManifestURL,
+  RestartToUpdate,
+  SetAutoUpdate,
 } from '../../../../bindings/teleflow/internal/adapters/wails/binding/updatebinding';
 import type { UpdateStateDTO as UpdateState } from '../../../../bindings/teleflow/internal/adapters/wails/binding/models';
 
 const copy = {
-  title: 'Updates',
-  description: 'Configure update manifest checks.',
-  inputLabel: 'Manifest URL',
-  placeholder: 'https://updates.example.com/teleflow/update.json',
-  save: 'Save',
-  check: 'Check',
-  saveSuccess: 'Saved',
-  appVersion: 'App version',
-  platform: 'Platform',
-  status: 'Status',
-  statusIdle: 'Not checked',
-  statusCurrent: 'Up to date',
-  statusAvailable: 'Update available: {version}',
-  statusError: 'Update check failed',
+  title: 'Application updates',
+  description: 'TeleFlow checks GitHub releases for updates.',
+  check: 'Check for updates',
+  checking: 'Checking…',
+  appVersion: 'Version',
+  autoUpdate: 'Update automatically',
+  autoUpdateHint: 'Check for updates in the background and download them when available.',
+  statusIdle: 'Not checked yet.',
+  statusChecking: 'Checking for updates…',
+  statusCurrent: 'TeleFlow is up to date.',
+  statusAvailable: 'Version {version} is available.',
+  statusDownloading: 'Downloading and preparing the update…',
+  statusReady: 'The update is ready. Restart TeleFlow to finish.',
+  statusError: 'Update check failed.',
+  download: 'Download update',
+  restart: 'Restart and update',
+  close: 'Close',
+  releaseNotes: 'Release notes',
 };
 
 const baseState: UpdateState = {
   appVersion: '0.1.0',
-  manifestUrl: '',
+  autoUpdate: true,
   status: 'idle',
   remoteVersion: '',
   updateAvailable: false,
-  platformKey: 'linux-amd64',
-  downloadUrl: '',
+  platformKey: 'macos-arm64',
   size: 0,
-  checksum: '',
-  mandatory: false,
   releaseNotes: '',
   error: '',
+};
+
+const availableState: UpdateState = {
+  ...baseState,
+  status: 'available',
+  remoteVersion: '0.2.0',
+  updateAvailable: true,
+  size: 1048576,
+  releaseNotes: 'Audio fixes',
 };
 
 vi.mock('@/lib/i18n/provider', () => ({
@@ -59,61 +71,83 @@ vi.mock('sonner', () => ({
 
 vi.mock('../../../../bindings/teleflow/internal/adapters/wails/binding/updatebinding', () => ({
   CheckForUpdates: vi.fn(),
+  DownloadUpdate: vi.fn(),
   GetUpdateStatus: vi.fn(),
-  SaveManifestURL: vi.fn(),
+  RestartToUpdate: vi.fn(),
+  SetAutoUpdate: vi.fn(),
 }));
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(GetUpdateStatus).mockResolvedValue(baseState);
+  vi.mocked(CheckForUpdates).mockResolvedValue({ ...baseState, status: 'up-to-date' });
+  vi.mocked(SetAutoUpdate).mockResolvedValue({ ...baseState, autoUpdate: false });
+  vi.mocked(DownloadUpdate).mockResolvedValue({ ...availableState, status: 'ready' });
+  vi.mocked(RestartToUpdate).mockResolvedValue(undefined);
+});
+
 describe('UpdateSettingsCard', () => {
-  beforeEach(() => {
-    vi.mocked(GetUpdateStatus).mockReset();
-    vi.mocked(SaveManifestURL).mockReset();
-    vi.mocked(CheckForUpdates).mockReset();
-    vi.mocked(GetUpdateStatus).mockResolvedValue(baseState);
-  });
-
-  it('saves the edited manifest URL before checking for updates', async () => {
-    const editedURL = 'https://updates.example.com/teleflow/update.json';
-    vi.mocked(SaveManifestURL).mockResolvedValue({
-      ...baseState,
-      manifestUrl: editedURL,
-    });
-    vi.mocked(CheckForUpdates).mockResolvedValue({
-      ...baseState,
-      manifestUrl: editedURL,
-      status: 'current',
-    });
-
+  it('shows the version and toggles automatic updates without any manifest field', async () => {
     render(<UpdateSettingsCard />);
 
-    const input = await screen.findByLabelText('Manifest URL');
-    fireEvent.change(input, { target: { value: editedURL } });
-    fireEvent.click(screen.getByRole('button', { name: /check/i }));
+    expect(await screen.findByText('0.1.0')).toBeVisible();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    const toggle = screen.getByRole('switch', { name: 'Update automatically' });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    await waitFor(() => expect(SetAutoUpdate).toHaveBeenCalledWith(false));
+    await waitFor(() => expect(toggle).not.toBeChecked());
+  });
 
-    await waitFor(() => expect(SaveManifestURL).toHaveBeenCalledWith(editedURL));
+  it('checks for updates from the button and shows the result in a modal', async () => {
+    vi.mocked(CheckForUpdates).mockResolvedValue(availableState);
+    render(<UpdateSettingsCard />);
+
+    await screen.findByText('0.1.0');
+    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Application updates' });
     expect(CheckForUpdates).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(SaveManifestURL).mock.invocationCallOrder[0]).toBeLessThan(
-      vi.mocked(CheckForUpdates).mock.invocationCallOrder[0]
-    );
+    expect(await screen.findByText('Version 0.2.0 is available.')).toBeVisible();
+    expect(screen.getByText('Audio fixes')).toBeVisible();
+    expect(dialog).toHaveTextContent('Audio fixes');
   });
 
-  it('checks immediately when the manifest URL is already saved', async () => {
-    const savedURL = 'https://updates.example.com/teleflow/update.json';
-    vi.mocked(GetUpdateStatus).mockResolvedValue({
-      ...baseState,
-      manifestUrl: savedURL,
-    });
-    vi.mocked(CheckForUpdates).mockResolvedValue({
-      ...baseState,
-      manifestUrl: savedURL,
-      status: 'current',
-    });
-
+  it('downloads the update and restarts to apply it', async () => {
+    vi.mocked(CheckForUpdates).mockResolvedValue(availableState);
     render(<UpdateSettingsCard />);
 
-    await screen.findByDisplayValue(savedURL);
-    fireEvent.click(screen.getByRole('button', { name: /check/i }));
+    await screen.findByText('0.1.0');
+    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }));
+    await screen.findByRole('button', { name: 'Download update' });
+    fireEvent.click(screen.getByRole('button', { name: 'Download update' }));
 
-    await waitFor(() => expect(CheckForUpdates).toHaveBeenCalledTimes(1));
-    expect(SaveManifestURL).not.toHaveBeenCalled();
+    await waitFor(() => expect(DownloadUpdate).toHaveBeenCalledTimes(1));
+    const restart = await screen.findByRole('button', { name: 'Restart and update' });
+    fireEvent.click(restart);
+    await waitFor(() => expect(RestartToUpdate).toHaveBeenCalledTimes(1));
+  });
+
+  it('shows an up-to-date result inside the modal and can close it', async () => {
+    render(<UpdateSettingsCard />);
+
+    await screen.findByText('0.1.0');
+    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }));
+
+    expect(await screen.findByText('TeleFlow is up to date.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Download update' })).not.toBeInTheDocument();
+    const closeButtons = screen.getAllByRole('button', { name: 'Close' });
+    fireEvent.click(closeButtons[closeButtons.length - 1]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('keeps the last update error visible in the modal', async () => {
+    vi.mocked(CheckForUpdates).mockResolvedValue({ ...baseState, status: 'error', error: 'rate limited' });
+    render(<UpdateSettingsCard />);
+
+    await screen.findByText('0.1.0');
+    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }));
+
+    expect(await screen.findByText('rate limited')).toBeVisible();
   });
 });

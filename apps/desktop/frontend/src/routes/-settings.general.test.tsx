@@ -153,6 +153,12 @@ describe('SettingsGeneralPage', () => {
     expect(mocks.setTheme).toHaveBeenCalledWith('solarized-light');
   });
 
+  it('offers Solarized Osaka as a dark preset', () => {
+    render(<SettingsGeneralPage />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Solarized Osaka' }));
+    expect(mocks.setTheme).toHaveBeenCalledWith('solarized-osaka');
+  });
+
   it('updates locale through the language selector', () => {
     render(<SettingsGeneralPage />);
 

@@ -1,5 +1,6 @@
 const presets = {
   'solarized-light': 'Solarized Light',
+  'solarized-osaka': 'Solarized Osaka',
   dracula: 'Dracula',
   nord: 'Nord',
   'tokyo-night': 'Tokyo Night',

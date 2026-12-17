@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowLeft, ArrowLeftRight, CircleX, Download, ListTree, PhoneCall, Pin, Search, Trash2, X } from 'lucide-react';
+import { Activity, ArrowLeft, ArrowLeftRight, CircleX, Download, ListTree, PhoneCall, Pin, Search, Server, Trash2, X } from 'lucide-react';
 import { redactSip } from '@/features/execution/lib/redact-sip';
 import { emptyFilters, LogFilterBar, SavedEvents } from './run-log-events';
 import { toast } from 'sonner';
@@ -201,6 +201,7 @@ const inspectorTabs = [
   { key: 'calls', icon: PhoneCall },
   { key: 'logs', icon: ListTree },
   { key: 'sip', icon: ArrowLeftRight },
+  { key: 'register', icon: Server },
   { key: 'metrics', icon: Activity },
 ] as const;
 
@@ -262,7 +263,8 @@ function RunLogDetail({ run, initialSipCallId }: { run: RunDetail; initialSipCal
     setRecordingId(id);
   }
   const archive = recordings?.length ? { archiveRunId: run.id, recordings, recordingId, onSelect: selectRecording, onDelete: deleteRecording } : undefined;
-  const filter: EventFilter = tab === 'sip' ? { sipOnly: true, includeAudio: true, ...(sipCallId ? { sipCallId } : {}) } : {
+  const filter: EventFilter = tab === 'sip' ? { sipOnly: true, includeAudio: true, excludeSipMethods: ['REGISTER'], ...(sipCallId ? { sipCallId } : {}) }
+    : tab === 'register' ? { sipOnly: true, sipMethods: ['REGISTER'] } : {
     ...(level ? { levels: level === 'issues' ? ['error', 'warning', 'warn'] : level === 'warning' ? ['warning', 'warn'] : [level] } : {}),
     ...(source ? { sources: [source] } : {}),
     ...(instance ? { instanceIds: [instance] } : {}), ...(callId ? { sipCallId: callId } : {}), ...(text ? { text } : {}),
@@ -290,7 +292,7 @@ function RunLogDetail({ run, initialSipCallId }: { run: RunDetail; initialSipCal
   }} className="min-w-0 flex-1 bg-card">
     {run.failure && (tab === 'logs' || tab === 'calls') && <FailureSummary verdict={run.failure} showCall={showCall} />}
     <div className="operator-bar flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1">
-      <TabsList activateOnFocus aria-label={copy.title} className="grid min-w-0 flex-1 basis-64 grid-cols-4 gap-0.5 rounded-none bg-transparent p-0">
+      <TabsList activateOnFocus aria-label={copy.title} className="grid min-w-0 flex-1 basis-64 grid-cols-5 gap-0.5 rounded-none bg-transparent p-0">
         {inspectorTabs.map(({ key, icon: Icon }) => (
           <TabsTrigger key={key} value={key}
             className="h-8 gap-1.5 rounded-md px-1 text-xs hover:bg-muted/50 focus-visible:-outline-offset-2 aria-selected:bg-accent aria-selected:font-semibold aria-selected:shadow-none">
@@ -310,6 +312,9 @@ function RunLogDetail({ run, initialSipCallId }: { run: RunDetail; initialSipCal
     <TabsContent value="metrics" className="flex flex-1 flex-col"><RunLogMetrics run={run} /></TabsContent>
     <TabsContent value="logs" className="flex flex-1 flex-col" onKeyDown={focusSipSearch}>
       <LogFilterBar filters={filters} update={setFilters} />
+      <RunEventPage run={run} filter={filter} view={view} archive={archive} showCall={showCall} />
+    </TabsContent>
+    <TabsContent value="register" className="flex flex-1 flex-col" onKeyDown={focusSipSearch}>
       <RunEventPage run={run} filter={filter} view={view} archive={archive} showCall={showCall} />
     </TabsContent>
     <TabsContent value="sip" className="flex flex-1 flex-col" onKeyDown={focusSipSearch}>
