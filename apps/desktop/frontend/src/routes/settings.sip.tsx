@@ -1,21 +1,16 @@
-import { createFileRoute } from '@tanstack/react-router';
-import { RoutePending } from '@/components/route-pending';
-import { SettingsPanel } from '@/features/settings/components/settings-panel';
-import { useI18n } from '@/lib/i18n/provider';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { useEffect } from 'react';
+import { openSettings } from '@/features/settings/store/settings-modal-store';
 
-export function SettingsSipPending() {
-  const { messages } = useI18n();
-  const copy = messages.settingsSip;
-
-  return (
-    <RoutePending
-      title={copy.pendingTitle}
-      description={copy.pendingDescription}
-    />
-  );
+function SettingsSipRedirect() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    openSettings('pbx');
+    void navigate({ to: '/flow/dashboard', replace: true });
+  }, [navigate]);
+  return null;
 }
 
 export const Route = createFileRoute('/settings/sip')({
-  component: SettingsPanel,
-  pendingComponent: SettingsSipPending,
+  component: SettingsSipRedirect,
 });

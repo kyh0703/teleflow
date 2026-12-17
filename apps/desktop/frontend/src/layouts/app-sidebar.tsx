@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, type ComponentPropsWithoutRef } from 'react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLocation, useNavigate } from '@tanstack/react-router';
-import { Activity, FileCode2, FileInput, FolderTree, Gauge, History, LayoutDashboard, Logs, Network, PanelLeftClose, PanelLeftOpen, Phone, PhoneIncoming, Play, Radio, Settings, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
+import { Activity, FileInput, FolderTree, Gauge, History, LayoutDashboard, Logs, Network, PanelLeftClose, PanelLeftOpen, Phone, PhoneIncoming, Play, Radio, Settings, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { usePhone } from '@/features/phone/phone-session';
 import { toast } from 'sonner';
@@ -11,6 +11,7 @@ import { LiveCaptureDialog } from '@/features/logs/components/live-capture-dialo
 import { useExecutionStatus } from '@/features/execution/store/execution-store';
 import { usePersistFlowSession } from '@/features/scenario/hooks/use-persist-flow-session';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
+import { openSettings, useSettingsModal } from '@/features/settings/store/settings-modal-store';
 import {
   useNavigationCollapsed, useWorkspaceConsoleOpen, useWorkspaceLastOpenedScenarioId,
   useWorkspaceLastOpenedScenarioName, useWorkspaceLeftPanel, useWorkspacePanelActions,
@@ -35,7 +36,7 @@ const NavButton = forwardRef<HTMLButtonElement, NavButtonProps>(function NavButt
   </Tooltip>;
 });
 
-type Page = '/flow/dashboard' | '/flow' | '/flow/phone' | '/flow/monitor' | '/flow/soak' | '/flow/pcap' | '/flow/sdp' | '/settings/general' | '/settings/sip';
+type Page = '/flow/dashboard' | '/flow' | '/flow/phone' | '/flow/monitor' | '/flow/soak' | '/flow/pcap';
 
 export function AppSidebar() {
   const { messages, locale } = useI18n();
@@ -64,16 +65,15 @@ export function AppSidebar() {
   const toggleLabel = collapsed ? nav.expand : nav.collapse;
   const deskLabel = locale === 'ko' ? '성능 시험' : 'Performance testing';
   const ko = locale === 'ko';
+  const settingsOpen = useSettingsModal(state => state.open);
+  const settingsSection = useSettingsModal(state => state.section);
   const captions: Record<Page, string> = {
     '/flow/dashboard': ko ? '홈' : 'Home',
-    '/settings/sip': 'PBX',
     '/flow/phone': ko ? '전화' : 'Phone',
     '/flow': ko ? '시나리오' : 'Flows',
     '/flow/soak': ko ? '성능 시험' : 'Load',
     '/flow/monitor': ko ? '모니터' : 'Monitor',
     '/flow/pcap': 'PCAP',
-    '/flow/sdp': 'SDP',
-    '/settings/general': ko ? '설정' : 'Settings',
   };
 
   async function go(to: Page, reports = false) {
@@ -82,6 +82,15 @@ export function AppSidebar() {
     try {
       if (to === '/flow') await navigate({ to, search: reports ? { view: 'logs' } : {} });
       else await navigate({ to });
+    } catch (error) {
+      toast.error(copy.navigateFailed.replace('{error}', String(error)));
+    }
+  }
+
+  async function openSettingsModal(section: 'general' | 'pbx') {
+    if (!await persist()) return;
+    try {
+      openSettings(section);
     } catch (error) {
       toast.error(copy.navigateFailed.replace('{error}', String(error)));
     }
@@ -128,7 +137,12 @@ export function AppSidebar() {
     </div>
     <nav aria-label={nav.navigation} className="-mx-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1 pt-1 pb-3">
       {page('/flow/dashboard', nav.dashboard, LayoutDashboard)}
-      {page('/settings/sip', messages.flowHome.pbxSettings, Network)}
+      <NavButton compact={collapsed} label={messages.flowHome.pbxSettings} caption="PBX"
+        aria-current={settingsOpen && settingsSection === 'pbx' ? 'page' : undefined}
+        onClick={() => void openSettingsModal('pbx')}>
+        <Network aria-hidden="true" className="size-4 shrink-0" />
+        {!collapsed && <span className="truncate">{messages.flowHome.pbxSettings}</span>}
+      </NavButton>
       {page('/flow/phone', incoming ? `${phoneLabel} · ${incoming.instanceId} ← ${incoming.peer}` : phoneLabel, incoming ? PhoneIncoming : Phone)}
       {page('/flow', messages.flowHome.scenarios, Workflow, (isFlowRoot && !results) || isFlowScenarioRoute)}
       {isFlowScenarioRoute ? <NavButton compact={collapsed} label={nav.editorList} caption={ko ? '목록' : 'List'} aria-expanded={leftPanel === 'scenario'} onClick={() => toggleLeftPanel('scenario')}>
@@ -145,13 +159,17 @@ export function AppSidebar() {
         <Radio className="size-4 shrink-0" aria-hidden="true" />{!collapsed && nav.capture}
       </NavButton>} />
       {page('/flow/pcap', messages.pcapImport.title, FileInput)}
-      {page('/flow/sdp', nav.sdp, FileCode2)}
     </nav>
     <div className="flex shrink-0 flex-col gap-1 border-t border-sidebar-foreground/15 py-1.5">
       {isFlowScenarioRoute && <NavButton compact={collapsed} label={copy.console} aria-expanded={consoleOpen} onClick={toggleConsole}>
         <SquareTerminal className="size-4 shrink-0" aria-hidden="true" />{!collapsed && copy.console}
       </NavButton>}
-      {page('/settings/general', copy.settings, Settings)}
+      <NavButton compact={collapsed} label={copy.settings} caption={ko ? '설정' : 'Settings'}
+        aria-current={settingsOpen && settingsSection === 'general' ? 'page' : undefined}
+        onClick={() => void openSettingsModal('general')}>
+        <Settings aria-hidden="true" className="size-4 shrink-0" />
+        {!collapsed && <span className="truncate">{copy.settings}</span>}
+      </NavButton>
     </div>
     </aside>
   </TooltipProvider>;

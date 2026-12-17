@@ -1,7 +1,7 @@
 export const workspace = {
   en: {
     navigation: 'Workspace navigation', dashboard: 'Dashboard', expand: 'Expand sidebar', collapse: 'Collapse sidebar',
-    analysis: 'Run & analyze', tools: 'Tools', monitor: 'Live monitor', sdp: 'SDP tools', capture: 'SIP/RTP capture',
+    analysis: 'Run & analyze', tools: 'Tools', monitor: 'Live monitor', capture: 'SIP/RTP capture',
     editorList: 'Scenario list', resume: 'Resume editing', period: 'Time range', day: '24 hours', week: '7 days', month: '30 days',
     scope: 'Saved SIP tests', updated: 'Updated {time}', retry: 'Retry', loadError: 'Could not load the test dashboard.',
     passRate: 'Pass rate', passedOf: '{passed} of {total} passed', answered: '{answered} of {attempted} answered',
@@ -27,7 +27,7 @@ export const workspace = {
   },
   ko: {
     navigation: '작업 메뉴', dashboard: '대시보드', expand: '사이드바 펼치기', collapse: '사이드바 접기',
-    analysis: '실행 및 분석', tools: '도구', monitor: '실시간 모니터', sdp: 'SDP 도구', capture: 'SIP/RTP 캡처',
+    analysis: '실행 및 분석', tools: '도구', monitor: '실시간 모니터', capture: 'SIP/RTP 캡처',
     editorList: '시나리오 목록', resume: '이어서 편집', period: '조회 기간', day: '24시간', week: '7일', month: '30일',
     scope: '저장된 SIP 테스트', updated: '{time} 기준', retry: '다시 시도', loadError: '테스트 기록을 불러오지 못했습니다.',
     passRate: '테스트 통과율', passedOf: '{total}건 중 {passed}건 통과', answered: '발신 {attempted}건 중 {answered}건 응답',

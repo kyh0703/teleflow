@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
+import { SettingsLink } from '@/features/settings/components/settings-link';
 import type { Node, Edge } from '@xyflow/react';
 import { CopyPlus, KeyRound, Plus, Trash2, Gauge, Pencil, Network, Save } from 'lucide-react';
 import { packFlow, summarizeGroups, type FlowSetup } from './configurations';
@@ -284,7 +285,7 @@ export function TemplateSetup({ source, scenarios, profiles, onReview, onSave, r
           : `Estimated caller duration: ${summary.seconds}s including hold time, excluding registration and answer delay`}
       </div>}
     </div>
-    {!available.length && <Button asChild variant="outline" className="justify-start text-[var(--accent-text)]"><Link to="/settings/sip"><Network />{ko ? '먼저 PBX를 등록하세요' : 'Add a PBX first'}</Link></Button>}
+    {!available.length && <Button asChild variant="outline" className="justify-start text-[var(--accent-text)]"><SettingsLink section="pbx"><Network />{ko ? '먼저 PBX를 등록하세요' : 'Add a PBX first'}</SettingsLink></Button>}
     {groups.map((group, i) => <Assignment key={group.id} source={sources.get(group.scenarioId)!} binding={group} profiles={available}
       update={next => change(groups.map(g => g.id === group.id ? next : g))}
       duplicate={() => {

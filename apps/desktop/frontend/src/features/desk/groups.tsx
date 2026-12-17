@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router';
+import { SettingsLink } from '@/features/settings/components/settings-link';
 import {
   ChevronRight,
   Globe2,
@@ -197,10 +198,10 @@ function PbxSelector({
       ) : (
         <>
           <Button variant="outline" className="w-full gap-1 text-xs text-[var(--accent-text)]" asChild>
-            <Link to="/settings/sip" disabled={disabled}>
+            <SettingsLink section="pbx" disabled={disabled}>
               <Network aria-hidden />
               {ko ? 'PBX 설정' : 'PBX settings'}
-            </Link>
+            </SettingsLink>
           </Button>
           <span className="text-xs text-muted-foreground">{ko ? '단일 PBX를 추가하세요' : 'Add a single PBX'}</span>
         </>

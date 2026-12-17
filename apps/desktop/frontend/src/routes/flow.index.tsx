@@ -1,4 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router';
+import { SettingsLink } from '@/features/settings/components/settings-link';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { RefreshCw, Settings2 } from 'lucide-react';
 import { RecentTests, verdictOf, verdictTiles } from '@/features/dashboard/recent-tests';
@@ -96,7 +97,7 @@ export function FlowEmptyShell({ view = 'scenarios', onView }: { view?: LibraryV
             </TabsTrigger>
           </TabsList>}
           {view === 'scenarios' && <Button asChild size="sm" variant="ghost" className="ml-auto">
-            <Link to="/settings/sip"><Settings2 aria-hidden />{copy.pbxSettings}</Link>
+            <SettingsLink section="pbx"><Settings2 aria-hidden />{copy.pbxSettings}</SettingsLink>
           </Button>}
         </header>
       </div>
@@ -152,7 +153,7 @@ export function FlowEmptyShell({ view = 'scenarios', onView }: { view?: LibraryV
                 {filter === 'all' && <>
                   <p className="mt-1 text-muted-foreground">{copy.emptyHint}</p>
                   <Button asChild variant="outline" size="sm" className="mt-3">
-                    <Link to="/settings/sip"><Settings2 aria-hidden />{copy.pbxSettings}</Link>
+                    <SettingsLink section="pbx"><Settings2 aria-hidden />{copy.pbxSettings}</SettingsLink>
                   </Button>
                 </>}
               </div>

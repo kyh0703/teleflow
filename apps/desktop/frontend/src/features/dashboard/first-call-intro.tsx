@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router';
+import { SettingsLink } from '@/features/settings/components/settings-link';
 import { ArrowRight } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import firstCall from '@/assets/call/first-call.mp4';
@@ -48,7 +48,7 @@ function PbxSetup() {
         <span className="block text-pretty text-muted-foreground">{detail}</span>
       </li>)}
     </ol>
-    <Button asChild><Link to="/settings/sip">{copy.setupPbx}<ArrowRight aria-hidden="true" /></Link></Button>
+    <Button asChild><SettingsLink section="pbx">{copy.setupPbx}<ArrowRight aria-hidden="true" /></SettingsLink></Button>
   </section>;
 }
 
