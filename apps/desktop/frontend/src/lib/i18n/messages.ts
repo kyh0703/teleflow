@@ -119,19 +119,23 @@ export const translations = {
       },
       updates: {
         title: 'Application updates',
-        description: 'Store an update manifest URL and compare it with the current app version.',
-        placeholder: 'https://updates.example.com/teleflow/update.json',
-        inputLabel: 'Update manifest URL',
-        save: 'Save',
-        check: 'Check',
-        saveSuccess: 'Update manifest URL saved.',
-        appVersion: 'App',
-        platform: 'Platform',
-        status: 'Status',
-        statusIdle: 'No update check yet.',
-        statusCurrent: 'You are up to date.',
+        description: 'TeleFlow checks GitHub releases for new versions.',
+        check: 'Check for updates',
+        checking: 'Checking…',
+        appVersion: 'Version',
+        autoUpdate: 'Update automatically',
+        autoUpdateHint: 'Check for updates in the background and download them when available.',
+        statusIdle: 'Not checked yet.',
+        statusChecking: 'Checking for updates…',
+        statusCurrent: 'TeleFlow is up to date.',
         statusAvailable: 'Version {version} is available.',
+        statusDownloading: 'Downloading and preparing the update…',
+        statusReady: 'The update is ready. Restart TeleFlow to finish.',
         statusError: 'Update check failed.',
+        download: 'Download update',
+        restart: 'Restart and update',
+        close: 'Close',
+        releaseNotes: 'Release notes',
       },
     },
     settingsSip: {
@@ -521,7 +525,7 @@ export const translations = {
       moreRuns: 'Load more runs', moreEvents: 'Load more events', previous: 'Previous page',
       emptyRuns: 'No saved runs yet.', emptyEvents: 'No matching log events.', emptySip: 'No SIP messages on this page.',
       selectRun: 'Select a run to inspect its logs.', loading: 'Loading…', retry: 'Retry',
-      logs: 'Logs', sip: 'SIP', level: 'Level', source: 'Source', instance: 'Instance',
+      logs: 'Logs', sip: 'SIP', register: 'REGISTER', level: 'Level', source: 'Source', instance: 'Instance',
       callId: 'Call-ID', sipCallId: 'SIP Call-ID', search: 'Search logs', time: 'Time', message: 'Message',
       export: 'Export run', exported: 'Run exported to {path}', delete: 'Delete run',
       deleteConfirm: 'Delete this run, its logs and its recordings? This cannot be undone.',
@@ -1015,19 +1019,23 @@ export const translations = {
       },
       updates: {
         title: '앱 업데이트',
-        description: '업데이트 매니페스트 URL을 저장하고 현재 앱 버전과 비교합니다.',
-        placeholder: 'https://updates.example.com/teleflow/update.json',
-        inputLabel: '업데이트 매니페스트 URL',
-        save: '저장',
-        check: '확인',
-        saveSuccess: '업데이트 매니페스트 URL을 저장했습니다.',
-        appVersion: '앱',
-        platform: '플랫폼',
-        status: '상태',
-        statusIdle: '아직 업데이트를 확인하지 않았습니다.',
+        description: 'TeleFlow가 GitHub 릴리스에서 새 버전을 확인합니다.',
+        check: '업데이트 확인',
+        checking: '확인 중…',
+        appVersion: '버전',
+        autoUpdate: '자동 업데이트',
+        autoUpdateHint: '백그라운드에서 업데이트를 확인하고 새 버전이 있으면 다운로드합니다.',
+        statusIdle: '아직 확인하지 않았습니다.',
+        statusChecking: '업데이트를 확인하는 중…',
         statusCurrent: '최신 버전입니다.',
         statusAvailable: '{version} 버전을 사용할 수 있습니다.',
+        statusDownloading: '업데이트를 다운로드하고 준비하는 중…',
+        statusReady: '업데이트 준비가 끝났습니다. TeleFlow를 다시 시작하면 적용됩니다.',
         statusError: '업데이트 확인에 실패했습니다.',
+        download: '업데이트 다운로드',
+        restart: '다시 시작하고 업데이트',
+        close: '닫기',
+        releaseNotes: '릴리스 노트',
       },
     },
     settingsSip: {
@@ -1417,7 +1425,7 @@ export const translations = {
       moreRuns: '이전 실행 더 보기', moreEvents: '로그 더 보기', previous: '이전 페이지',
       emptyRuns: '저장된 실행이 없습니다.', emptyEvents: '조건에 맞는 로그가 없습니다.', emptySip: '이 페이지에 SIP 메시지가 없습니다.',
       selectRun: '로그를 확인할 실행을 선택하세요.', loading: '불러오는 중…', retry: '다시 시도',
-      logs: '로그', sip: 'SIP', level: '레벨', source: '출처', instance: '인스턴스',
+      logs: '로그', sip: 'SIP', register: 'REGISTER', level: '레벨', source: '출처', instance: '인스턴스',
       callId: 'Call-ID', sipCallId: 'SIP Call-ID', search: '로그 검색', time: '시간', message: '메시지',
       export: '실행 내보내기', exported: '{path}에 실행을 내보냈습니다', delete: '실행 삭제',
       deleteConfirm: '이 실행의 로그와 녹취 파일을 모두 삭제할까요? 되돌릴 수 없습니다.',
@@ -1885,18 +1893,22 @@ export const translations = {
     updates: {
       title: string;
       description: string;
-      placeholder: string;
-      inputLabel: string;
-      save: string;
       check: string;
-      saveSuccess: string;
+      checking: string;
       appVersion: string;
-      platform: string;
-      status: string;
+      autoUpdate: string;
+      autoUpdateHint: string;
       statusIdle: string;
+      statusChecking: string;
       statusCurrent: string;
       statusAvailable: string;
+      statusDownloading: string;
+      statusReady: string;
       statusError: string;
+      download: string;
+      restart: string;
+      close: string;
+      releaseNotes: string;
     };
   };
   settingsSip: {
@@ -2033,7 +2045,7 @@ export const translations = {
     'running' | 'completed' | 'failed' | 'stopped' | 'run' | 'test' | 'suite' | 'cli' |
     'events' | 'dropped' | 'duration' | 'moreRuns' | 'moreEvents' | 'previous' |
     'emptyRuns' | 'emptyEvents' | 'emptySip' | 'selectRun' | 'loading' | 'retry' |
-    'logs' | 'sip' | 'level' | 'source' | 'instance' | 'callId' | 'sipCallId' | 'search' | 'time' | 'message' |
+    'logs' | 'sip' | 'register' | 'level' | 'source' | 'instance' | 'callId' | 'sipCallId' | 'search' | 'time' | 'message' |
     'export' | 'exported' | 'delete' | 'deleteConfirm' | 'pin' | 'unpin' | 'pinSelected' | 'unpinSelected' |
     'copy' | 'copied' | 'rawUnavailable' | 'storageUnavailable' |
     'calls' | 'callResult' | 'passed' | 'incomplete' | 'callSearch' | 'moreCalls' | 'emptyCalls' | 'callsPending' |

@@ -432,6 +432,8 @@ export class Event {
 export class EventFilter {
     "sipOnly"?: boolean;
     "includeAudio"?: boolean;
+    "sipMethods"?: string[];
+    "excludeSipMethods"?: string[];
     "levels"?: string[];
     "sources"?: string[];
     "instanceIds"?: string[];
@@ -453,15 +455,23 @@ export class EventFilter {
         const $$createField2_0 = $$createType8;
         const $$createField3_0 = $$createType8;
         const $$createField4_0 = $$createType8;
+        const $$createField5_0 = $$createType8;
+        const $$createField6_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("sipMethods" in $$parsedSource) {
+            $$parsedSource["sipMethods"] = $$createField2_0($$parsedSource["sipMethods"]);
+        }
+        if ("excludeSipMethods" in $$parsedSource) {
+            $$parsedSource["excludeSipMethods"] = $$createField3_0($$parsedSource["excludeSipMethods"]);
+        }
         if ("levels" in $$parsedSource) {
-            $$parsedSource["levels"] = $$createField2_0($$parsedSource["levels"]);
+            $$parsedSource["levels"] = $$createField4_0($$parsedSource["levels"]);
         }
         if ("sources" in $$parsedSource) {
-            $$parsedSource["sources"] = $$createField3_0($$parsedSource["sources"]);
+            $$parsedSource["sources"] = $$createField5_0($$parsedSource["sources"]);
         }
         if ("instanceIds" in $$parsedSource) {
-            $$parsedSource["instanceIds"] = $$createField4_0($$parsedSource["instanceIds"]);
+            $$parsedSource["instanceIds"] = $$createField6_0($$parsedSource["instanceIds"]);
         }
         return new EventFilter($$parsedSource as Partial<EventFilter>);
     }

@@ -5,9 +5,12 @@ import (
 	"log"
 	"os"
 	"strings"
-	"teleflow/internal/config"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"teleflow/internal/adapters/wails/appupdate"
+	"teleflow/internal/config"
+	"teleflow/internal/version"
 )
 
 func serverOriginPatterns(raw string) []string {
@@ -47,6 +50,10 @@ func main() {
 			WebSocketOriginPatterns: serverOriginPatterns(os.Getenv("TELEFLOW_PREVIEW_ORIGINS")),
 		},
 	})
+
+	if err := appupdate.Configure(app.Updater, version.Version); err != nil {
+		log.Fatal("Cannot initialize the application updater: ", err)
+	}
 
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "TeleFlow",

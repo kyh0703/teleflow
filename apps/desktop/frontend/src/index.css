@@ -2,7 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *, .dracula *, .nord *, .tokyo-night *));
+@custom-variant dark (&:is(.dark *, .dracula *, .nord *, .tokyo-night *, .solarized-osaka *));
 
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);
@@ -45,7 +45,7 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
-:root, span.light, .solarized-light, .dark, .dracula, .nord, .tokyo-night {
+:root, span.light, .solarized-light, .dark, .dracula, .nord, .tokyo-night, .solarized-osaka {
   --radius: 0.5rem;
   --scrollbar-size: 0.45rem;
   --scrollbar-thumb: color-mix(in srgb, var(--foreground) 22%, transparent);
@@ -125,7 +125,7 @@
   --flow-event: #fce2be;
 }
 
-.dark, .nord, .dracula, .tokyo-night {
+.dark, .nord, .dracula, .tokyo-night, .solarized-osaka {
   color-scheme: dark;
   --sidebar: #1d1c21;
   --sidebar-foreground: #dddce1;
@@ -173,6 +173,28 @@
   --flow-phone-ink: #adcefa;
   --flow-command-ink: #b8e1bd;
   --flow-event-ink: #ebcb8b;
+}
+
+.solarized-osaka {
+  --sidebar: #001419;
+  --sidebar-foreground: #9eabac;
+  --sidebar-accent: #073642;
+  --sidebar-accent-foreground: #fdf6e3;
+  --list-selected: #eee8d5;
+  --list-selected-text: #002b36;
+  --background: #001419;
+  --card: #002b36;
+  --foreground: #eee8d5;
+  --muted-foreground: #9eabac;
+  --primary: #2aa198;
+  --primary-foreground: #001419;
+  --accent-text: #25f5e6;
+  --destructive: #dc322f;
+  --flow-success: #859900;
+  --flow-success-text: #b8fc00;
+  --flow-phone-ink: #49aef5;
+  --flow-command-ink: #25f5e6;
+  --flow-event-ink: #ffc100;
 }
 
 .tokyo-night {

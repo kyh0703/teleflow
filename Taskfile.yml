@@ -216,6 +216,7 @@ tasks:
     vars:
       RELEASE_DIR: '{{.BIN_DIR}}/release'
       PKG: '{{.RELEASE_DIR}}/TeleFlow-{{.APP_VERSION}}-darwin-{{ARCH}}-unsigned.pkg'
+      UPDATE_ZIP: '{{.RELEASE_DIR}}/TeleFlow-{{.APP_VERSION}}-darwin-{{ARCH}}-update.zip'
     preconditions:
       - sh: 'test "$(go env GOOS)" = darwin && test "$(go env GOARCH)" = "{{ARCH}}"'
         msg: The macOS installer must use a native macOS build.
@@ -225,7 +226,7 @@ tasks:
         vars:
           BIN_DIR: '{{.RELEASE_DIR}}/desktop'
           DEV: 'false'
-      - bash "{{.DESKTOP_DIR}}/build/darwin/package.sh" "{{.RELEASE_DIR}}/desktop/{{.DESKTOP_APP_NAME}}" "{{.PKG}}" "{{.APP_VERSION}}"
+      - bash "{{.DESKTOP_DIR}}/build/darwin/package.sh" "{{.RELEASE_DIR}}/desktop/{{.DESKTOP_APP_NAME}}" "{{.PKG}}" "{{.APP_VERSION}}" "{{.UPDATE_ZIP}}"
 
   windows:build:
     desc: Builds the Windows desktop application.
@@ -237,6 +238,22 @@ tasks:
       - '{{.WAILS_CLI}} generate bindings -clean=true -d {{.DESKTOP_FRONTEND_DIR}}/bindings -ts ./{{.DESKTOP_DIR}}'
       - npm --prefix {{.DESKTOP_FRONTEND_DIR}} run build
       - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.DESKTOP_APP_NAME}}.exe ./{{.DESKTOP_DIR}}
+
+  linux:update:
+    desc: Builds the Linux updater archive for release assets.
+    summary: Builds the single-entry archive used by in-app updates on Linux.
+    deps:
+      - version:check
+    vars:
+      RELEASE_DIR: '{{.RELEASE_OUTPUT | default (printf "%s/release" .BIN_DIR)}}'
+    cmds:
+      - mkdir -p "{{.RELEASE_DIR}}/desktop"
+      - task: linux:build
+        vars:
+          BIN_DIR: '{{.RELEASE_DIR}}/desktop'
+          DEV: 'false'
+      - go run ./tools/updaterbundle "{{.RELEASE_DIR}}/TeleFlow-{{.APP_VERSION}}-linux-{{ARCH}}-update.zip" "{{.RELEASE_DIR}}/desktop/{{.DESKTOP_APP_NAME}}" "{{.DESKTOP_APP_NAME}}"
+      - echo "{{.RELEASE_DIR}}/TeleFlow-{{.APP_VERSION}}-linux-{{ARCH}}-update.zip"
 
   cli:build:
     desc: Builds the TeleFlow CLI.
@@ -259,6 +276,7 @@ tasks:
         vars:
           BIN_DIR: '{{.RELEASE_DIR}}/cli'
       - go run ./tools/releasebundle "{{.ARCHIVE}}" "{{.RELEASE_DIR}}/desktop/{{.DESKTOP_APP_NAME}}{{.EXE_SUFFIX}}" "{{.RELEASE_DIR}}/cli/{{.CLI_APP_NAME}}{{.EXE_SUFFIX}}" third_party/diago
+      - '{{if eq OS "windows"}}go run ./tools/updaterbundle "{{.RELEASE_DIR}}/TeleFlow-{{.APP_VERSION}}-windows-{{.ARCH}}-update.zip" "{{.RELEASE_DIR}}/desktop/{{.DESKTOP_APP_NAME}}{{.EXE_SUFFIX}}" "{{.DESKTOP_APP_NAME}}{{.EXE_SUFFIX}}"{{else}}true{{end}}'
       - echo "{{.ARCHIVE}}"
 
   release:pro:

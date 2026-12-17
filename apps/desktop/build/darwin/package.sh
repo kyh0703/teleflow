@@ -57,4 +57,7 @@ plutil -replace 0.BundleIsRelocatable -bool NO "$components"
 pkgbuild --root "$stage/payload" --component-plist "$components" --install-location /Applications \
   --identifier "$identifier" --version "$version" "$stage/TeleFlow.pkg"
 mv -f -- "$stage/TeleFlow.pkg" "$output"
+if [[ ${4:-} != "" ]]; then
+  go -C "$repo" run ./tools/updaterbundle "$4" "$app" "TeleFlow.app"
+fi
 printf '%s\n' "$output"

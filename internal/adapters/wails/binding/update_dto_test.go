@@ -10,7 +10,7 @@ import (
 
 func TestUpdateBindingMethodsReturnBindingDTO(t *testing.T) {
 	bindingType := reflect.TypeOf(&UpdateBinding{})
-	for _, methodName := range []string{"GetUpdateStatus", "SaveManifestURL", "CheckForUpdates"} {
+	for _, methodName := range []string{"GetUpdateStatus", "CheckForUpdates", "DownloadUpdate", "SetAutoUpdate"} {
 		method, ok := bindingType.MethodByName(methodName)
 		if !ok {
 			t.Fatalf("missing method %s", methodName)
@@ -27,22 +27,26 @@ func TestUpdateBindingMethodsReturnBindingDTO(t *testing.T) {
 			t.Fatalf("%s first return type = %s, want *binding.UpdateStateDTO", methodName, resultType)
 		}
 	}
+	restart, ok := bindingType.MethodByName("RestartToUpdate")
+	if !ok || restart.Type.NumOut() != 1 || restart.Type.Out(0).String() != "error" {
+		t.Fatalf("RestartToUpdate signature = %v, want one error", restart)
+	}
+	if _, ok := bindingType.MethodByName("SaveManifestURL"); ok {
+		t.Fatal("SaveManifestURL should be removed")
+	}
 }
 
 func TestNewUpdateStateDTOMapsDomainState(t *testing.T) {
 	checkedAt := time.Date(2026, 6, 9, 12, 30, 0, 0, time.UTC)
 	dto := newUpdateStateDTO(&domain.State{
 		AppVersion:      "1.0.0",
-		ManifestURL:     "https://updates.example.com/update.json",
+		AutoUpdate:      true,
 		CheckedAt:       checkedAt,
 		Status:          domain.StatusAvailable,
 		RemoteVersion:   "1.1.0",
 		UpdateAvailable: true,
 		PlatformKey:     "linux-amd64",
-		DownloadURL:     "https://updates.example.com/teleflow",
 		Size:            42,
-		Checksum:        "sha256:test",
-		Mandatory:       true,
 		ReleaseNotes:    "notes",
 		Error:           "none",
 	})
@@ -56,13 +60,13 @@ func TestNewUpdateStateDTOMapsDomainState(t *testing.T) {
 	if dto.CheckedAt != checkedAt {
 		t.Fatalf("checkedAt = %v, want %v", dto.CheckedAt, checkedAt)
 	}
-	if dto.AppVersion != "1.0.0" || dto.ManifestURL != "https://updates.example.com/update.json" || dto.RemoteVersion != "1.1.0" {
+	if dto.AppVersion != "1.0.0" || !dto.AutoUpdate || dto.RemoteVersion != "1.1.0" {
 		t.Fatalf("unexpected DTO fields: %#v", dto)
 	}
-	if !dto.UpdateAvailable || dto.PlatformKey != "linux-amd64" || dto.DownloadURL == "" || dto.Size != 42 {
+	if !dto.UpdateAvailable || dto.PlatformKey != "linux-amd64" || dto.Size != 42 {
 		t.Fatalf("unexpected update asset fields: %#v", dto)
 	}
-	if !dto.Mandatory || dto.ReleaseNotes != "notes" || dto.Error != "none" || dto.Checksum != "sha256:test" {
+	if dto.ReleaseNotes != "notes" || dto.Error != "none" {
 		t.Fatalf("unexpected metadata fields: %#v", dto)
 	}
 }

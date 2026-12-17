@@ -144,6 +144,21 @@ func (s *Store) QueryEvents(ctx context.Context, id string, f app.EventFilter) (
 		query += storedSIP + `)`
 	}
 	for _, filter := range []struct {
+		query  string
+		values []string
+	}{
+		{` AND EXISTS (SELECT 1 FROM sip_messages m WHERE m.run_id=events.run_id AND m.seq=events.seq AND m.method IN (%s))`, f.SIPMethods},
+		{` AND NOT EXISTS (SELECT 1 FROM sip_messages m WHERE m.run_id=events.run_id AND m.seq=events.seq AND m.method IN (%s))`, f.ExcludeSIPMethods},
+	} {
+		if len(filter.values) > 0 {
+			placeholders := strings.TrimSuffix(strings.Repeat("?,", len(filter.values)), ",")
+			query += fmt.Sprintf(filter.query, placeholders)
+			for _, v := range filter.values {
+				args = append(args, v)
+			}
+		}
+	}
+	for _, filter := range []struct {
 		column string
 		values []string
 	}{{"level", f.Levels}, {"source", f.Sources}, {"instance_id", f.InstanceIDs}} {

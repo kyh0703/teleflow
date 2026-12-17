@@ -5,10 +5,6 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore: Unused imports
-import * as time$0 from "../../../../../time/models.js";
-
 export class DeskResources {
     "access": string;
     "limitFD": number;
@@ -116,6 +112,48 @@ export class ScenarioListItemDTO {
     }
 }
 
+export class UpdateStateDTO {
+    "appVersion": string;
+    "autoUpdate": boolean;
+    "checkedAt"?: string;
+    "status": string;
+    "remoteVersion"?: string;
+    "updateAvailable": boolean;
+    "platformKey": string;
+    "size"?: number;
+    "releaseNotes"?: string;
+    "error"?: string;
+
+    /** Creates a new UpdateStateDTO instance. */
+    constructor($$source: Partial<UpdateStateDTO> = {}) {
+        if (!("appVersion" in $$source)) {
+            this["appVersion"] = "";
+        }
+        if (!("autoUpdate" in $$source)) {
+            this["autoUpdate"] = false;
+        }
+        if (!("status" in $$source)) {
+            this["status"] = "";
+        }
+        if (!("updateAvailable" in $$source)) {
+            this["updateAvailable"] = false;
+        }
+        if (!("platformKey" in $$source)) {
+            this["platformKey"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new UpdateStateDTO instance from a string or object.
+     */
+    static createFrom($$source: any = {}): UpdateStateDTO {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new UpdateStateDTO($$parsedSource as Partial<UpdateStateDTO>);
+    }
+}
+
 /**
  * WAVValidationResult represents the result of audio file validation.
  * The name is kept for Wails binding compatibility.
@@ -140,53 +178,5 @@ export class WAVValidationResult {
     static createFrom($$source: any = {}): WAVValidationResult {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new WAVValidationResult($$parsedSource as Partial<WAVValidationResult>);
-    }
-}
-
-export class UpdateStateDTO {
-    "appVersion": string;
-    "manifestUrl": string;
-    "checkedAt"?: time$0.Time;
-    "status": string;
-    "remoteVersion"?: string;
-    "updateAvailable": boolean;
-    "platformKey": string;
-    "downloadUrl"?: string;
-    "size"?: number;
-    "checksum"?: string;
-    "mandatory": boolean;
-    "releaseNotes"?: string;
-    "error"?: string;
-
-    /** Creates a new UpdateStateDTO instance. */
-    constructor($$source: Partial<UpdateStateDTO> = {}) {
-        if (!("appVersion" in $$source)) {
-            this["appVersion"] = "";
-        }
-        if (!("manifestUrl" in $$source)) {
-            this["manifestUrl"] = "";
-        }
-        if (!("status" in $$source)) {
-            this["status"] = "";
-        }
-        if (!("updateAvailable" in $$source)) {
-            this["updateAvailable"] = false;
-        }
-        if (!("platformKey" in $$source)) {
-            this["platformKey"] = "";
-        }
-        if (!("mandatory" in $$source)) {
-            this["mandatory"] = false;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new UpdateStateDTO instance from a string or object.
-     */
-    static createFrom($$source: any = {}): UpdateStateDTO {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new UpdateStateDTO($$parsedSource as Partial<UpdateStateDTO>);
     }
 }

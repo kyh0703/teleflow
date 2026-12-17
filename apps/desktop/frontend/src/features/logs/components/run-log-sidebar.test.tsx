@@ -337,6 +337,16 @@ describe('RunLogSidebar', () => {
     expect(await screen.findByLabelText('INVITE raw SIP message')).toBeInTheDocument();
   });
 
+  it('separates REGISTER messages from call signaling in the inspector tabs', async () => {
+    render(<RunLogSidebar />);
+    await selectRun();
+    fireEvent.click(screen.getByRole('tab', { name: 'REGISTER' }));
+    await waitFor(() => expect(mocks.query).toHaveBeenLastCalledWith('run-1', expect.objectContaining({ sipOnly: true, sipMethods: ['REGISTER'] })));
+    fireEvent.click(screen.getByRole('tab', { name: 'SIP' }));
+    await waitFor(() => expect(mocks.query).toHaveBeenLastCalledWith('run-1', expect.objectContaining({ sipOnly: true, excludeSipMethods: ['REGISTER'] })));
+    expect(mocks.query).not.toHaveBeenLastCalledWith('run-1', expect.objectContaining({ sipMethods: ['REGISTER'] }));
+  });
+
   it('opens stored RTP for the selected wire call and jumps to the SIP signal before a measurement', async () => {
     mocks.calls.mockResolvedValue({ calls: [{ sipCallId: 'call-1', result: 'passed', messages: 3, problems: 0 }] });
     mocks.query.mockResolvedValue({ events: [event,

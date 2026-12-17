@@ -78,7 +78,7 @@ export function SoakPanel({ preset = 'registration', embedded = false }: SoakPan
         return StartSoak({ mode, durationSeconds: seconds, delayMs: Number(faults.delay), jitterMs: Number(faults.jitter), lossPercent: Number(faults.loss) });
       }
       if (!profile) throw new Error(ko ? '시험용 PBX를 선택하세요.' : 'Select a test PBX.');
-      const phone = lineRequest(profile, { dn: extension, auth, password, record: false }, profiles);
+      const phone = lineRequest(profile, { dn: extension, auth, password }, profiles);
       if (call) phone.targetNumber = target.trim();
       return StartSoak({ mode, durationSeconds: seconds, phone, delayMs: 0, jitterMs: 0, lossPercent: 0 });
     },
