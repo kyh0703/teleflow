@@ -54,25 +54,11 @@ it('separates test pass rate, call answer rate, measured zero and unavailable me
   expect(useRunLogStore.getState().request).toEqual({ testRunId: 18 });
 });
 
-it('previews the latest notice and reveals every update without leaving the dashboard', async () => {
-  render(<TestDashboard />);
-  const { noticeItems } = getTranslations('en').flowHome;
-  const notices = within(await screen.findByRole('region', { name: 'Notices' }));
-  const toggle = notices.getByRole('button', { name: noticeItems[0].title, expanded: false });
-  expect(notices.queryByRole('list')).toBeNull();
-  fireEvent.click(toggle);
-  const items = notices.getAllByRole('listitem');
-  expect(items).toHaveLength(noticeItems.length);
-  noticeItems.forEach(({ title, date, category, summary }, index) => {
-    const item = within(items[index]);
-    expect(item.getByRole('heading', { name: title })).toBeVisible();
-    expect(item.getByText(date)).toBeVisible();
-    expect(item.getByText(category)).toBeVisible();
-    expect(item.getByText(summary)).toBeVisible();
-  });
-  fireEvent.click(toggle);
-  expect(notices.queryByRole('list')).toBeNull();
+it('does not render a notices or release notes section', async () => {
+  const { container } = render(<TestDashboard />);
   expect(await screen.findByRole('region', { name: 'Saved SIP tests' })).toBeVisible();
+  expect(screen.queryByRole('region', { name: 'Notices' })).not.toBeInTheDocument();
+  expect(container.querySelector('#dashboard-notices')).toBeNull();
 });
 
 it('opens the failed run log even when the latest rerun of the same scenario passed', async () => {

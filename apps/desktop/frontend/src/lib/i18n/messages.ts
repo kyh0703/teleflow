@@ -202,7 +202,6 @@ export const translations = {
       deleteTitle: 'Delete',
     },
     flowHome: {
-      noticesTitle: 'Notices',
       workspace: 'SIP workspace',
       scenarios: 'Scenarios',
       dashboardTitle: 'Test results',
@@ -224,20 +223,6 @@ export const translations = {
       emptyTitle: 'No saved tests yet.',
       emptyHint: 'Create or open a scenario and run a SIP test to start collecting results.',
       emptyFilter: 'No recent tests match this verdict.',
-      noticeItems: [
-        {
-          category: 'Update',
-          date: '2026-12-16',
-          title: 'Test results and SIP traces are now in Run logs',
-          summary: 'Select a saved run to inspect calls, registration and audio. Open Test results for verdicts and quality metrics.',
-        },
-        {
-          category: 'Softphone',
-          date: '2026-12-16',
-          title: 'Register a single extension from the dialer',
-          summary: 'Save a server in PBX settings, then select it in Softphone. Send audio includes three built-in voices.',
-        },
-      ],
     },
     scenarioTree: {
       createLabel: 'New Scenario',
@@ -1105,7 +1090,6 @@ export const translations = {
       deleteTitle: '삭제',
     },
     flowHome: {
-      noticesTitle: '공지사항',
       workspace: 'SIP 작업공간',
       scenarios: '시나리오',
       dashboardTitle: '테스트 결과',
@@ -1127,20 +1111,6 @@ export const translations = {
       emptyTitle: '아직 저장된 테스트가 없습니다.',
       emptyHint: '시나리오를 만들거나 열고 SIP 테스트를 실행하세요.',
       emptyFilter: '선택한 판정과 일치하는 최근 테스트가 없습니다.',
-      noticeItems: [
-        {
-          category: '업데이트',
-          date: '2026-12-16',
-          title: '실행 로그에서 테스트 결과와 SIP 흐름을 함께 확인하세요',
-          summary: '저장된 실행을 선택하면 통화, 등록, 녹취를 볼 수 있습니다. 테스트 결과 탭에서 판정과 통화 품질을 비교하세요.',
-        },
-        {
-          category: '소프트폰',
-          date: '2026-12-16',
-          title: '다이얼 화면에서 바로 내선을 등록할 수 있습니다',
-          summary: 'PBX 설정에 서버를 저장한 뒤 소프트폰에서 선택하세요. 통화 중 음원 송출에서 파일 없이 기본 음성 세 가지를 사용할 수 있습니다.',
-        },
-      ],
     },
     scenarioTree: {
       createLabel: '새 시나리오',
@@ -1941,7 +1911,6 @@ export const translations = {
     deleteTitle: string;
   };
   flowHome: {
-    noticesTitle: string;
     workspace: string;
     scenarios: string;
     dashboardTitle: string;
@@ -1963,12 +1932,6 @@ export const translations = {
     emptyTitle: string;
     emptyHint: string;
     emptyFilter: string;
-    noticeItems: Array<{
-      category: string;
-      date: string;
-      title: string;
-      summary: string;
-    }>;
   };
   scenarioTree: {
     createLabel: string;

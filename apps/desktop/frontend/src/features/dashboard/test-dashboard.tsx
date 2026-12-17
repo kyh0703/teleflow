@@ -1,13 +1,11 @@
 import { Link } from '@tanstack/react-router';
 import { SettingsLink } from '@/features/settings/components/settings-link';
-import { Activity, ArrowRight, Bell, ChevronRight, CircleAlert, History, PhoneCall, Star } from 'lucide-react';
+import { Activity, ArrowRight, ChevronRight, CircleAlert, History, PhoneCall, Star } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import queryClient from '@/lib/query-client';
 import { OperatorOverview } from '@/features/phone/operator-overview';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Disclosure } from '@/components/ui/disclosure';
 import { useBuiltInChecks } from '@/features/execution/hooks/use-built-in-checks';
 import { useExecutionStatus } from '@/features/execution/store/execution-store';
 import { FirstCallGuide } from '@/features/scenario/components/first-call-guide';
@@ -144,28 +142,6 @@ function EmptyActivity({ local }: { local: boolean }) {
   </section>;
 }
 
-function Notices() {
-  const { messages: { flowHome: { noticesTitle, noticeItems } } } = useI18n();
-  return <section aria-labelledby="dashboard-notices" className="operator-panel grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 px-4">
-    <h2 id="dashboard-notices" className="operator-section-title flex items-center gap-1.5">
-      <Bell aria-hidden className="size-4 text-[var(--accent-text)]" />{noticesTitle}
-    </h2>
-    <Disclosure className="contents" title={<span className="truncate">{noticeItems[0].title}</span>}
-      triggerClassName="min-w-0 py-2.5 text-[13px] text-muted-foreground hover:text-foreground" contentClassName="col-span-full">
-      <ul className="divide-y border-t">
-        {noticeItems.map(({ category, date, title, summary }) => <li key={title} className="space-y-1 py-2.5">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <Badge variant="secondary" className="rounded-md text-[11px]">{category}</Badge>
-            <h3 className="text-[13px] font-semibold wrap-anywhere">{title}</h3>
-            <span className="ml-auto text-xs text-muted-foreground">{date}</span>
-          </div>
-          <p className="text-xs leading-5 wrap-anywhere text-muted-foreground">{summary}</p>
-        </li>)}
-      </ul>
-    </Disclosure>
-  </section>;
-}
-
 export function TestDashboard() {
   const { messages, locale } = useI18n();
   const copy = messages.workspace;
@@ -252,7 +228,6 @@ export function TestDashboard() {
           {!firstRun && <Profiles profiles={profiles} />}
         </div>
       </div>
-      <Notices />
     </div>
   </div>;
 }
