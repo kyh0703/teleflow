@@ -21,6 +21,7 @@ import (
 
 	"teleflow/internal/adapters/sip/diago"
 	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
+	"teleflow/internal/app/entitlement"
 	"teleflow/internal/app/execution"
 	"teleflow/internal/app/execution/sipcheck"
 )
@@ -89,6 +90,10 @@ func automationHandler(token string, run func(context.Context, automationRequest
 		result, err := run(ctx, request)
 		if ctx.Err() != nil {
 			http.Error(w, "scenario did not finish before the request deadline", http.StatusGatewayTimeout)
+			return
+		}
+		if errors.Is(err, entitlement.ErrProLicenseRequired) {
+			http.Error(w, entitlement.ErrProLicenseRequired.Error(), http.StatusForbidden)
 			return
 		}
 		if err != nil {

@@ -104,9 +104,12 @@ func TestRunSIPRegressionReports(t *testing.T) {
 				t.Fatalf("the gate did not measure the real REGISTER round trip: %+v", result)
 			}
 			var suite struct {
+				Tests    int `xml:"tests,attr"`
 				Failures int `xml:"failures,attr"`
 				Cases    []struct {
-					Failure *struct {
+					Name      string `xml:"name,attr"`
+					SystemOut string `xml:"system-out"`
+					Failure   *struct {
 						Message string `xml:"message,attr"`
 					} `xml:"failure"`
 				} `xml:"testcase"`
@@ -114,11 +117,28 @@ func TestRunSIPRegressionReports(t *testing.T) {
 			if err := xml.Unmarshal(readReportFixture(t, xmlPath), &suite); err != nil {
 				t.Fatal(err)
 			}
-			if suite.Failures != tt.failures || len(suite.Cases) != 3 {
-				t.Fatalf("incorrect JUnit verdict: %+v", suite)
+			responseCase := "Received " + strings.Replace(tt.expectation, "=", " ", 1)
+			wantFailures := map[string]bool{
+				"Scenario completed": false,
+				responseCase:         tt.failures != 0,
+				"Gate p95<=2000":     false,
+				"SIP/SDP checks":     false,
 			}
-			if tt.failures != 0 && (suite.Cases[1].Failure == nil || !strings.Contains(suite.Cases[1].Failure.Message, "200")) {
-				t.Fatalf("JUnit did not explain the observed response: %+v", suite.Cases[1])
+			if suite.Tests != len(suite.Cases) || suite.Tests != len(wantFailures) || suite.Failures != tt.failures {
+				t.Fatalf("incorrect JUnit totals: %+v", suite)
+			}
+			for _, c := range suite.Cases {
+				wantFailure, ok := wantFailures[c.Name]
+				if !ok || (c.Failure != nil) != wantFailure {
+					t.Fatalf("unexpected JUnit case: %+v", c)
+				}
+				delete(wantFailures, c.Name)
+				if c.Name == responseCase && wantFailure && !strings.Contains(c.Failure.Message, "200") {
+					t.Fatalf("JUnit did not explain the observed REGISTER 200: %+v", c.Failure)
+				}
+				if c.Name == "SIP/SDP checks" && !strings.Contains(c.SystemOut, "SIP/SDP checks:") {
+					t.Fatalf("JUnit protocol case lacks its informational summary: %+v", c)
+				}
 			}
 			html := string(readReportFixture(t, htmlPath))
 			if !strings.Contains(html, `href="#sip-REGISTER"`) || !strings.Contains(html, `id="sip-REGISTER"`) || !strings.Contains(html, `200 OK`) {

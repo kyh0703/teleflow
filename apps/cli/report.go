@@ -20,10 +20,11 @@ type testOptions struct {
 	jsonPath     string
 	junitPath    string
 	htmlPath     string
+	callsPath    string
 }
 
 func (o testOptions) enabled() bool {
-	return len(o.expectations) != 0 || len(o.gates) != 0 || o.jsonPath != "" || o.junitPath != "" || o.htmlPath != ""
+	return len(o.expectations) != 0 || len(o.gates) != 0 || o.jsonPath != "" || o.junitPath != "" || o.htmlPath != "" || o.callsPath != ""
 }
 
 func (o *testOptions) setFlag(flag, value string) error {
@@ -57,7 +58,7 @@ func (o *testOptions) setFlag(flag, value string) error {
 			return errors.New("--gate requires a SIP or RTP threshold")
 		}
 		o.gates = append(o.gates, gates...)
-	case "--report-json", "--junit", "--report-html":
+	case "--report-json", "--junit", "--report-html", "--report-calls":
 		if value == "" {
 			return fmt.Errorf("%s requires a new output path", flag)
 		}
@@ -68,6 +69,8 @@ func (o *testOptions) setFlag(flag, value string) error {
 			o.junitPath = value
 		case "--report-html":
 			o.htmlPath = value
+		case "--report-calls":
+			o.callsPath = value
 		}
 	}
 	return nil
@@ -84,6 +87,7 @@ type runReport struct {
 	Metrics        sipcheck.Metrics           `json:"metrics"`
 	Gates          []sipcheck.GateCheck       `json:"gates"`
 	ProtocolChecks []sipcheck.ProtocolProblem `json:"protocolChecks,omitempty"`
+	callEvidence   *report.CallEvidence
 }
 
 func exportedProtocolChecks(problems []sipcheck.ProtocolProblem) []sipcheck.ProtocolProblem {
@@ -123,6 +127,7 @@ func (r runReport) writeHTML(w io.Writer, evidence map[string][]sipcheck.Message
 	return (report.HTML{
 		Scenario: r.ScenarioID, LogRunID: r.LogRunID, Result: r.Result, Execution: r.Execution, Error: r.Error,
 		Checks: r.Checks, CallChecks: r.CallChecks, Metrics: r.Metrics, Gates: r.Gates, Evidence: evidence, ProtocolChecks: r.ProtocolChecks,
+		CallEvidence: r.callEvidence,
 	}).Write(w)
 }
 
@@ -135,6 +140,13 @@ func (r runReport) writeOutput(w io.Writer, asJSON bool) error {
 	}
 	if r.Metrics.ASR != nil {
 		if _, err := fmt.Fprintf(w, "Calls: %d attempted, %d answered; ASR %.2f%%\n", r.Metrics.Attempted, r.Metrics.Answered, *r.Metrics.ASR); err != nil {
+			return err
+		}
+	}
+	for i := range r.Metrics.Pools {
+		pool := &r.Metrics.Pools[i]
+		if _, err := fmt.Fprintf(w, "Pool %s: %d planned, %d started, %d succeeded, %d failed, %d timed out, %d canceled, %d not started\n",
+			pool.PoolID, pool.Planned, pool.Started, pool.Succeeded, pool.Failed, pool.TimedOut, pool.Canceled, pool.NotStarted); err != nil {
 			return err
 		}
 	}
@@ -402,6 +414,7 @@ func (r runReport) writeJSON(w io.Writer) error {
 type junitCase struct {
 	Name      string        `xml:"name,attr"`
 	Failure   *junitFailure `xml:"failure,omitempty"`
+	Skipped   *junitSkipped `xml:"skipped,omitempty"`
 	SystemOut string        `xml:"system-out,omitempty"`
 }
 
@@ -410,14 +423,29 @@ type junitFailure struct {
 	Details string `xml:",chardata"`
 }
 
+type junitSkipped struct {
+	Message string `xml:"message,attr"`
+}
+
+type junitSuite struct {
+	XMLName  xml.Name    `xml:"testsuite"`
+	Name     string      `xml:"name,attr"`
+	Tests    int         `xml:"tests,attr"`
+	Failures int         `xml:"failures,attr"`
+	Skipped  int         `xml:"skipped,attr,omitempty"`
+	Cases    []junitCase `xml:"testcase"`
+}
+
 func (r runReport) writeJUnit(w io.Writer) error {
-	suite := struct {
-		XMLName  xml.Name    `xml:"testsuite"`
-		Name     string      `xml:"name,attr"`
-		Tests    int         `xml:"tests,attr"`
-		Failures int         `xml:"failures,attr"`
-		Cases    []junitCase `xml:"testcase"`
-	}{Name: r.ScenarioID}
+	suite, err := r.junit()
+	if err != nil {
+		return err
+	}
+	return suite.write(w)
+}
+
+func (r runReport) junit() (junitSuite, error) {
+	suite := junitSuite{Name: r.ScenarioID}
 	suite.Tests = len(r.Checks) + len(r.CallChecks) + len(r.Gates) + 1
 	if r.Metrics.SIPMessages != 0 {
 		suite.Tests++
@@ -466,7 +494,7 @@ func (r runReport) writeJUnit(w io.Writer) error {
 		if len(check.Sessions) != 0 {
 			details.WriteByte('\n')
 			if err := writeSessionEvidence(&details, check.Sessions, ""); err != nil {
-				return err
+				return junitSuite{}, err
 			}
 		}
 		addCase(check.Rule, failure, details.String())
@@ -489,12 +517,16 @@ func (r runReport) writeJUnit(w io.Writer) error {
 	if r.Metrics.SIPMessages != 0 {
 		addCase("SIP/SDP checks", "", protocolDetails.String())
 	}
+	return suite, nil
+}
+
+func (s junitSuite) write(w io.Writer) error {
 	if _, err := io.WriteString(w, xml.Header); err != nil {
 		return err
 	}
 	enc := xml.NewEncoder(w)
 	enc.Indent("", "  ")
-	return enc.Encode(suite)
+	return enc.Encode(s)
 }
 
 func writeReportFile(path string, write func(io.Writer) error) error {

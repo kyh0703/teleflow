@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"teleflow/internal/adapters/sip/diago"
+	"teleflow/internal/app/execution"
 	"teleflow/internal/app/execution/sipcheck"
 )
 
@@ -60,6 +63,25 @@ func TestAutomationRequiresTokenAndRejectsConcurrentRuns(t *testing.T) {
 	wantChecks := []string{"INVITE=200", "CALL TX INVITE -> RX INVITE=180", "CALL TX INVITE -> RX INVITE=200 <= 1500ms"}
 	if submitted.ScenarioID != "lab" || submitted.Gate != "asr>=99" || !slices.Equal(submitted.ExpectResponses, wantChecks) {
 		t.Fatalf("request changed before execution: %+v", submitted)
+	}
+}
+
+func TestAutomationRunRequiresProLicense(t *testing.T) {
+	setTestProBuild(t)
+	path := filepath.Join(t.TempDir(), "private-license-path.tfl")
+	t.Setenv("TELEFLOW_LICENSE_FILE", path)
+	handler := automationHandler("testing-token", func(ctx context.Context, request automationRequest) (sipcheck.Result, error) {
+		service := execution.NewService(diago.NewEngine(memoryScenarioRepository(nil)))
+		service.SetContext(ctx)
+		return service.RunTest(request.ScenarioID, request.ExpectResponses, request.Gate)
+	})
+	r := httptest.NewRequest(http.MethodPost, "/run", strings.NewReader(`{"scenarioId":"lab","gate":"problems<=0"}`))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Authorization", "Bearer testing-token")
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+	if body := w.Body.String(); w.Code != http.StatusForbidden || !strings.Contains(body, "TeleFlow Pro license") || strings.Contains(body, path) {
+		t.Fatalf("expected redacted license denial: %d %s", w.Code, body)
 	}
 }
 
