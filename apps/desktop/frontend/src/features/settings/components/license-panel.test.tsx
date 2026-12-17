@@ -1,17 +1,19 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { LicensePanel } from './license-panel';
+import { useSettingsModal } from '../store/settings-modal-store';
 
 const api = vi.hoisted(() => ({ GetLicenseStatus: vi.fn(), ActivateTrial: vi.fn(), InstallLicense: vi.fn() }));
 vi.mock('../../../../bindings/teleflow/apps/desktop/app', () => api);
 vi.mock('@/lib/i18n/provider', () => ({ useI18n: () => ({ locale: 'ko' }) }));
 vi.mock('@wailsio/runtime', () => ({ Browser: { OpenURL: vi.fn() } }));
-vi.mock('@tanstack/react-router', () => ({ Link: ({ to, children }: { to: string; children: string }) => <a href={to}>{children}</a> }));
+vi.mock('@tanstack/react-router', () => ({ Link: ({ to, children, disabled, onClick }: { to: string; children: React.ReactNode; disabled?: boolean; onClick?: (event: React.MouseEvent) => void }) => <a href={to} aria-disabled={disabled} onClick={(event) => { if (disabled) event.preventDefault(); onClick?.(event); }}>{children}</a> }));
 
 const free = { state: 'free', portalUrl: 'https://license.example.org', expiresAt: '' };
 beforeEach(() => {
   vi.resetAllMocks();
   api.GetLicenseStatus.mockResolvedValue(free);
+  useSettingsModal.setState({ open: false });
 });
 
 it('offers PBX setup only after the server accepts the emailed code', async () => {
@@ -25,7 +27,13 @@ it('offers PBX setup only after the server accepts the emailed code', async () =
   expect(screen.queryByRole('link', { name: 'PBX 설정' })).toBeNull();
   fireEvent.change(input, { target: { value: 'b'.repeat(43) } });
   fireEvent.click(screen.getByRole('button', { name: '체험 시작' }));
-  expect(await screen.findByRole('link', { name: 'PBX 설정' })).toHaveAttribute('href', '/settings/sip');
+  const pbxLink = await screen.findByRole('link', { name: 'PBX 설정' });
+  expect(pbxLink).toHaveAttribute('href', '/settings/sip');
+  useSettingsModal.setState({ open: true });
+  const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+  pbxLink.dispatchEvent(click);
+  expect(click.defaultPrevented).toBe(false);
+  expect(useSettingsModal.getState().open).toBe(false);
   expect(screen.getByText(/2031/)).toBeVisible();
   expect(screen.queryByLabelText('체험 코드')).toBeNull();
 });
