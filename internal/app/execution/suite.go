@@ -12,8 +12,6 @@ import (
 	"teleflow/internal/app/execution/testsuite"
 )
 
-const maxSuiteItems = 50
-
 var errSuiteStopped = errors.New("suite stopped")
 
 type activeSuite struct {
@@ -29,8 +27,8 @@ func (s *Service) RunMonitoredSuite(suiteID string, items []testsuite.Item) (tes
 	if strings.TrimSpace(suiteID) == "" {
 		return testsuite.Summary{}, errors.New("suite ID is required")
 	}
-	if len(items) < 1 || len(items) > maxSuiteItems {
-		return testsuite.Summary{}, fmt.Errorf("a suite must contain 1 to %d scenarios", maxSuiteItems)
+	if len(items) < 1 || len(items) > testsuite.MaxItems {
+		return testsuite.Summary{}, fmt.Errorf("a suite must contain 1 to %d scenarios", testsuite.MaxItems)
 	}
 	suite, err := s.reserveSuite(suiteID)
 	if err != nil {
@@ -94,7 +92,7 @@ func (s *Service) runSuiteStep(suite *activeSuite, index int, step *testsuite.St
 	err := s.start(step.ScenarioID, test, suite, func() {
 		step.State = "running"
 		s.emitSuiteStep(suite.id, index, *step)
-	})
+	}, nil)
 	if errors.Is(err, errSuiteStopped) {
 		if step.State == "running" {
 			step.State = "stopped"

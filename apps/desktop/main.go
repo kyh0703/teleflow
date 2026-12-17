@@ -2,6 +2,8 @@ package main
 
 import (
 	"embed"
+	"log"
+	"teleflow/internal/config"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -10,6 +12,9 @@ import (
 var assets embed.FS
 
 func main() {
+	if err := config.InitializeWorkspace(); err != nil {
+		log.Fatal("Cannot open the selected TeleFlow workspace: ", err)
+	}
 	appService := NewApp()
 
 	app := application.New(application.Options{
@@ -21,9 +26,10 @@ func main() {
 			application.NewService(appService.mediaBinding),
 			application.NewService(appService.updateBinding),
 			application.NewService(appService.logBinding),
+			application.NewService(appService.captureBinding),
 		},
 		Assets: application.AssetOptions{
-			Handler: application.AssetFileServerFS(assets),
+			Handler: appService.recordings.Assets(application.AssetFileServerFS(assets)),
 		},
 	})
 

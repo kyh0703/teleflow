@@ -1,6 +1,7 @@
 package runlog
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -12,7 +13,7 @@ func FromPayload(runID, name string, data map[string]any) (Entry, bool) {
 	switch name {
 	case "scenario:suite-step":
 		return Entry{}, false
-	case ports.EventRTPQuality, ports.EventPoolLoad:
+	case ports.EventRTPQuality, ports.EventRTPTrend, ports.EventPoolLoad:
 		return seriesEntry(runID, name, data)
 	}
 	kind := strings.TrimPrefix(name, "scenario:")
@@ -22,6 +23,8 @@ func FromPayload(runID, name string, data map[string]any) (Entry, bool) {
 	case "started", "completed", "failed", "stopped":
 		kind = "lifecycle"
 	case "node-state", "instance-state", "early-media":
+	case "registrar", "pbx-monitor":
+		kind = "instance-state"
 	default:
 		return Entry{}, false
 	}
@@ -31,6 +34,9 @@ func FromPayload(runID, name string, data map[string]any) (Entry, bool) {
 	}
 	if e.Level == "" {
 		e.Level = "info"
+	}
+	if name == "scenario:pbx-monitor" && number(data["failures"]) > 0 {
+		e.Level = "warning"
 	}
 	if e.Source == "" {
 		e.Source = "action"
@@ -48,10 +54,16 @@ func FromPayload(runID, name string, data map[string]any) (Entry, bool) {
 		}
 	}
 	if sip, ok := data["sipMessage"].(map[string]any); ok {
-		e.Kind = "sip"
 		e.SIPMessage = sip
 		e.Raw = text(sip, "raw")
 		e.SIPCallID = text(sip, "callId")
+		if text(data, "source") != "action" || e.Raw != "" {
+			e.Kind = "sip"
+		}
+	}
+	if audio, ok := data["negotiatedAudio"].(map[string]any); ok && e.Kind == "action" && e.SIPMessage == nil {
+		e.Kind = "audio-codec"
+		e.SIPCallID = text(audio, "callId")
 	}
 	e.Data = make(map[string]any)
 	for k, v := range data {
@@ -73,14 +85,33 @@ func seriesEntry(runID, name string, data map[string]any) (Entry, bool) {
 		if !ok {
 			return Entry{}, false
 		}
-		e.Pool = new(PoolPoint(sample))
+		e.Pool = &PoolPoint{
+			PoolID: sample.PoolID, ElapsedMS: sample.ElapsedMS, TargetCPS: sample.TargetCPS, CPS: sample.CPS,
+			TargetConcurrency: sample.TargetConcurrency, MaxCPS: sample.MaxCPS, MaxConcurrency: sample.MaxConcurrency,
+			Started: sample.Started, Active: sample.Active, PeakActive: sample.PeakActive, Failed: sample.Failed, Final: sample.Final,
+		}
+		if sample.LoadMeasured {
+			e.Pool.Telemetry = &sample
+		}
+		if sample.Planned > 0 {
+			e.Pool.Planned, e.Pool.Succeeded, e.Pool.TimedOut = &sample.Planned, &sample.Succeeded, &sample.TimedOut
+			e.Pool.Canceled, e.Pool.NotStarted = &sample.Canceled, &sample.NotStarted
+		}
 		return e, true
 	}
-	sample, ok := data["rtpQuality"].(rtpquality.Sample)
+	key := "rtpQuality"
+	if name == ports.EventRTPTrend {
+		if strings.TrimSpace(e.SIPCallID) == "" {
+			return Entry{}, false
+		}
+		key = "rtpTrend"
+	}
+	sample, ok := data[key].(rtpquality.Sample)
 	if !ok {
 		return Entry{}, false
 	}
 	e.RTP = &sample
+	e.RTPStartedAt = number(data["rtpStartedAt"])
 	return e, true
 }
 func describe(name string, data map[string]any, e Entry) string {
@@ -99,6 +130,21 @@ func describe(name string, data map[string]any, e Entry) string {
 		return "Scenario failed: " + reason
 	case "scenario:node-state":
 		return "Node " + e.NodeID + ": " + transition(data)
+	case "scenario:pbx-monitor":
+		result := "no response"
+		if code := number(data["code"]); code != 0 {
+			result = fmt.Sprintf("SIP %d · %d ms", code, number(data["rttMs"]))
+		}
+		return fmt.Sprintf("%s · OPTIONS %s:%d · %s · %s · %d/%d", e.InstanceID, text(data, "host"), number(data["port"]), text(data, "status"), result, number(data["failures"]), number(data["limit"]))
+	case "scenario:registrar":
+		message := fmt.Sprintf("%s · %s %s:%d · %s", e.InstanceID, text(data, "role"), text(data, "host"), number(data["port"]), text(data, "status"))
+		if data["active"] == true {
+			message += " · active"
+		}
+		if why := text(data, "reason"); why != "" {
+			message += " · " + why
+		}
+		return message
 	case "scenario:instance-state":
 		who := e.InstanceLabel
 		if who == "" {

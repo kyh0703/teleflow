@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -10,15 +11,18 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	updatehttp "teleflow/internal/adapters/http/update"
+	"teleflow/internal/adapters/pcap"
 	"teleflow/internal/adapters/sip/diago"
 	logsqlite "teleflow/internal/adapters/sqlite/runlog"
 	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
 	updatesqlite "teleflow/internal/adapters/sqlite/update"
+	"teleflow/internal/adapters/sshcapture"
 	"teleflow/internal/adapters/wails/binding"
 	wailsevents "teleflow/internal/adapters/wails/eventemitter"
 	"teleflow/internal/adapters/wails/logbridge"
 	appexecution "teleflow/internal/app/execution"
 	"teleflow/internal/app/execution/testhistory"
+	"teleflow/internal/app/livecapture"
 	"teleflow/internal/app/runlog"
 	"teleflow/internal/app/scenario/templates"
 	"teleflow/internal/app/update"
@@ -28,16 +32,21 @@ import (
 
 // App struct
 type App struct {
-	ctx             context.Context
-	execution       *appexecution.Service
-	engineBinding   *binding.EngineBinding
-	scenarioBinding *binding.ScenarioBinding
-	mediaBinding    *binding.MediaBinding
-	updateBinding   *binding.UpdateBinding
-	logBinding      *binding.LogBinding
-	logStore        *logsqlite.Store
-	scenarioRepo    *scenariosqlite.Repository
-	updateRepo      *updatesqlite.Repository
+	ctx              context.Context
+	execution        *appexecution.Service
+	engineBinding    *binding.EngineBinding
+	scenarioBinding  *binding.ScenarioBinding
+	mediaBinding     *binding.MediaBinding
+	updateBinding    *binding.UpdateBinding
+	logBinding       *binding.LogBinding
+	captureBinding   *binding.CaptureBinding
+	logStore         *logsqlite.Store
+	scenarioRepo     *scenariosqlite.Repository
+	updateRepo       *updatesqlite.Repository
+	captureSelection captureSelection
+	localPackets     *pcap.Recorder
+	remotePackets    *livecapture.Service
+	recordings       *wailsevents.Recordings
 }
 
 // NewApp creates a new App application struct
@@ -47,59 +56,91 @@ func NewApp() *App {
 		panic(err)
 	}
 
-	// Initialize repository
+	logPath, err := config.LogDBPath()
+	if err != nil {
+		slog.Error("run log storage unavailable", "error", err)
+	}
+	app, err := openWorkspace(dbPath, logPath, &wailsevents.Recordings{})
+	if err != nil {
+		panic(err)
+	}
+	return app
+}
+
+func openWorkspace(dbPath, logPath string, recordings *wailsevents.Recordings) (*App, error) {
 	repo, err := scenariosqlite.NewRepository(dbPath)
 	if err != nil {
-		panic(fmt.Sprintf("failed to initialize scenario repository: %v", err))
+		return nil, fmt.Errorf("initialize scenario repository: %w", err)
 	}
 	if err := installBuiltInChecks(context.Background(), repo, dbPath); err != nil {
 		_ = repo.Close()
-		panic(fmt.Sprintf("failed to install built-in SIP checks: %v", err))
+		return nil, fmt.Errorf("install built-in SIP checks: %w", err)
 	}
 
 	updateRepo, err := updatesqlite.NewRepository(dbPath)
 	if err != nil {
-		panic(fmt.Sprintf("failed to initialize update repository: %v", err))
+		_ = repo.Close()
+		return nil, fmt.Errorf("initialize update repository: %w", err)
 	}
 	updateService := update.NewService(updateRepo, updatehttp.NewManifestFetcher(nil), version.Version)
 
-	executionService := appexecution.NewServiceWithHistory(diago.NewEngine(repo), repo)
+	engine := diago.NewEngine(appexecution.WithRunScenarios(repo))
+	executionService := appexecution.NewServiceWithHistory(engine, repo)
 	var logStore *logsqlite.Store
 	var logPort runlog.Store
-	if logPath, pathErr := config.LogDBPath(); pathErr != nil {
-		slog.Error("run log storage unavailable", "error", pathErr)
-	} else if baselines, listErr := repo.ListTestBaselineRunIDs(context.Background()); listErr != nil {
-		slog.Error("run log storage unavailable", "error", listErr)
-	} else if store, openErr := logsqlite.Open(logPath, logsqlite.WithBaselines(baselines)); openErr != nil {
-		slog.Error("run log storage unavailable", "error", openErr)
-	} else {
-		logStore, logPort = store, store
-		executionService.SetLogSink(store)
+	if logPath != "" {
+		baselines, err := repo.ListTestBaselineRunIDs(context.Background())
+		if err == nil {
+			logStore, err = logsqlite.Open(logPath, logsqlite.WithBaselines(baselines))
+		}
+		if err != nil {
+			slog.Error("run log storage unavailable", "error", err)
+		} else {
+			logPort = logStore
+			executionService.SetLogSink(logStore)
+		}
 	}
 
-	return &App{
+	remote := livecapture.New(sshcapture.Source{})
+	app := &App{
 		execution:       executionService,
 		engineBinding:   binding.NewEngineBinding(executionService),
 		scenarioBinding: binding.NewScenarioBinding(repo),
 		mediaBinding:    binding.NewMediaBinding(),
 		updateBinding:   binding.NewUpdateBinding(updateService),
-		logBinding:      binding.NewLogBinding(runlog.NewService(logPort)),
+		recordings:      recordings,
+		logBinding:      binding.NewLogBinding(runlog.NewService(logPort), recordings),
+		captureBinding:  binding.NewCaptureBinding(remote),
+		remotePackets:   remote,
+		localPackets:    &pcap.Recorder{},
 		logStore:        logStore,
 		scenarioRepo:    repo,
 		updateRepo:      updateRepo,
 	}
+	engine.GetInstanceManager().SetPacketObserver(app.localPackets)
+	return app, nil
 }
 
 func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	a.ctx = ctx
 	a.execution.SetContext(ctx)
-	a.execution.SetEventEmitter(wailsevents.New(ctx))
+	a.execution.SetEventEmitter(wailsevents.New(ctx, a.recordings))
 	a.execution.SetLoggerFactory(logbridge.NewSlogLogger)
 	logbridge.SetEmitter(a.execution)
 	return nil
 }
 
 func (a *App) ServiceShutdown() error {
+	binding.WorkspaceGate.RLock()
+	defer binding.WorkspaceGate.RUnlock()
+	defer logbridge.SetEmitter(nil)
+	defer a.closePCAP()
+	return a.closeWorkspace()
+}
+
+func (a *App) closeWorkspace() error {
+	a.localPackets.Stop()
+	a.remotePackets.Close()
 	if a.execution != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 		defer cancel()
@@ -107,23 +148,13 @@ func (a *App) ServiceShutdown() error {
 			return fmt.Errorf("drain scenario execution: %w", err)
 		}
 	}
-	logbridge.SetEmitter(nil)
 	if a.logStore != nil {
 		if err := a.logStore.Close(); err != nil {
 			slog.Error("close run logs", "error", err)
 		}
 	}
 
-	// Close repository
-	if a.scenarioRepo != nil {
-		if err := a.scenarioRepo.Close(); err != nil {
-			return err
-		}
-	}
-	if a.updateRepo != nil {
-		return a.updateRepo.Close()
-	}
-	return nil
+	return errors.Join(a.scenarioRepo.Close(), a.updateRepo.Close())
 }
 
 func (a *App) ListBuiltInChecks() []templates.BuiltInCheck {
@@ -131,6 +162,8 @@ func (a *App) ListBuiltInChecks() []templates.BuiltInCheck {
 }
 
 func (a *App) CreateScenarioFromTemplate(request templates.Request) (string, error) {
+	binding.WorkspaceGate.RLock()
+	defer binding.WorkspaceGate.RUnlock()
 	var port int
 	switch request.Kind {
 	case templates.LocalDTMF, templates.LocalTransfer, templates.LocalHoldResume, templates.LocalPRACK, templates.LocalSessionTimer:
@@ -173,10 +206,14 @@ func availableLoopbackUDPPorts(count int) ([]int, error) {
 }
 
 func (a *App) ListRecentTestRuns() ([]testhistory.RecentRun, error) {
+	binding.WorkspaceGate.RLock()
+	defer binding.WorkspaceGate.RUnlock()
 	return a.scenarioRepo.ListRecentTestRuns(a.ctx, "default")
 }
 
 func (a *App) SetScenarioTestBaseline(scenarioID string, runID int64) error {
+	binding.WorkspaceGate.RLock()
+	defer binding.WorkspaceGate.RUnlock()
 	if err := a.scenarioRepo.SetTestBaseline(a.ctx, scenarioID, runID); err != nil {
 		return err
 	}

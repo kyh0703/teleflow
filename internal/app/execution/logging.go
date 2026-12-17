@@ -3,6 +3,7 @@ package execution
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"github.com/google/uuid"
 	"teleflow/internal/app/runlog"
 	"teleflow/internal/core/execution/ports"
@@ -54,6 +55,34 @@ func (s *Service) newLogRun(scenarioID, label string, test *activeTest, suite *a
 	s.logRun = &run
 	s.logSink.Start(run)
 }
+func (s *Service) saveRTPDiagnostics(data, media map[string]any) {
+	id, _ := data["sipCallId"].(string)
+	instance, _ := data["instanceId"].(string)
+	label, _ := data["instanceLabel"].(string)
+	at, _ := data["timestamp"].(int64)
+	sent, _ := data["sent"].(uint64)
+	received, _ := data["received"].(uint64)
+	summary := runlog.RTPDiagnostics{SIPCallID: id, Sent: sent, Received: received, Media: media}
+	s.logSink.Append(runlog.Entry{RunID: s.logRun.ID, SIPCallID: id,
+		Event: runlog.Event{Kind: "rtp-diagnostics", Sequence: s.logSequence.Add(1), Timestamp: at, InstanceID: instance, InstanceLabel: label,
+			Level: "info", Source: "engine", Message: fmt.Sprintf("RTP · TX %d · RX %d", sent, received)},
+		Data: map[string]any{"rtpDiagnostics": summary},
+	})
+	s.logRun.EventCount++
+}
+
+func (s *Service) saveRecording(data map[string]any) {
+	path, _ := data["recordingPath"].(string)
+	started, _ := data["recordingStartedAt"].(int64)
+	callID, _ := data["sipCallId"].(string)
+	instanceID, _ := data["instanceId"].(string)
+	label, _ := data["instanceLabel"].(string)
+	s.logSink.Append(runlog.Entry{RunID: s.logRun.ID, Recording: &runlog.Recording{
+		ID: uuid.NewString(), Path: path, StartedAt: started, SIPCallID: callID,
+		InstanceID: instanceID, InstanceLabel: label,
+	}})
+}
+
 func (s *Service) finishLogRun(run *runlog.Run, sink runlog.Sink, state, reason string, testRunID int64, verdict any) {
 	if run == nil || sink == nil {
 		return

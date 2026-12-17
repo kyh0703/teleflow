@@ -29,7 +29,7 @@ func TestNATTranslatedRegistrationAndMediaOnLoopback(t *testing.T) {
 	}{
 		{name: "two-way audio"},
 		{name: "inbound leg receives only off-SDP audio", foreign: true},
-		{name: "flat UDP with an ephemeral REGISTER source and two-way audio", flat: true},
+		{name: "flat UDP without address translation and with two-way audio", flat: true},
 		{name: "guarded symmetric RTP on both legs", guarded: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -119,6 +119,9 @@ func TestNATTranslatedRegistrationAndMediaOnLoopback(t *testing.T) {
 				case <-ctx.Done():
 					t.Fatal(ctx.Err())
 				}
+			}
+			if (mapped == receiverEndpoint) != tc.flat {
+				t.Fatalf("unexpected mapping for flat=%t: listening=%s mapped=%s", tc.flat, receiverEndpoint, mapped)
 			}
 			assertNATWireRegistration(t, events, receiver.ID, receiverEndpoint, mapped, pbxEndpoint)
 
@@ -245,9 +248,9 @@ func TestNATTranslatedRegistrationAndMediaOnLoopback(t *testing.T) {
 				wantStatus = "audio-failed"
 			}
 			if tc.flat {
-				if evidence.Status != "translation-unproven" || evidence.Registration.Status == "translated" ||
-					evidence.Registration.SentBy == evidence.Registration.Mapped {
-					t.Fatalf("flat network with distinct Via/listener and REGISTER socket must not prove translation: %+v", evidence.Registration)
+				if evidence.Status != "translation-unproven" || evidence.Registration.Status != "unchanged" ||
+					evidence.Registration.SentBy != evidence.Registration.Mapped {
+					t.Fatalf("flat network must not prove translation: %+v", evidence.Registration)
 				}
 			} else {
 				if tc.guarded {
@@ -309,8 +312,8 @@ func forwardNATLoopbackCall(ctx context.Context, pbx *diago.Diago, in *diago.Dia
 
 func assertNATWireRegistration(t *testing.T, events *TestEventEmitter, instance string, inside, mapped, registrar netip.AddrPort) {
 	t.Helper()
-	if mapped == inside || mapped == registrar {
-		t.Fatalf("test requires distinct inside, mapped and registrar endpoints: %s, %s, %s", inside, mapped, registrar)
+	if mapped == registrar {
+		t.Fatalf("registration source %s must not match the registrar", mapped)
 	}
 	wantSent := ports.NATRegisterTrace{Contact: "sip:4200@" + inside.String(), SentBy: inside.String()}
 	wantReceived := ports.NATRegisterTrace{Mapped: mapped.String()}

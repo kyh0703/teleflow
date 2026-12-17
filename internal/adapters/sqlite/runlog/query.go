@@ -27,6 +27,26 @@ func scanRun(row scanner) (r app.Run, err error) {
 func (s *Store) GetRun(ctx context.Context, id string) (app.Run, error) {
 	return scanRun(s.db.QueryRowContext(ctx, `SELECT `+runColumns+` FROM runs WHERE id=?`, id))
 }
+func (s *Store) GetRunDetail(ctx context.Context, id string) (app.RunDetail, error) {
+	var detail app.RunDetail
+	var verdict []byte
+	row := s.db.QueryRowContext(ctx, `SELECT `+runColumns+`,CASE WHEN failed=1 THEN verdict END FROM runs WHERE id=?`, id)
+	if err := row.Scan(append(runFields(&detail.Run), &verdict)...); err != nil {
+		return detail, err
+	}
+	if len(verdict) > 0 {
+		if err := json.Unmarshal(verdict, &detail.Failure); err != nil {
+			return detail, fmt.Errorf("decode run verdict: %w", err)
+		}
+	}
+	recordings, err := s.readRecordings(ctx, id)
+	if err != nil {
+		return detail, fmt.Errorf("read run recordings: %w", err)
+	}
+	detail.Recordings = recordings
+	return detail, nil
+}
+
 func (s *Store) ListRuns(ctx context.Context, f app.RunFilter) (app.RunPage, error) {
 	limit := f.Limit
 	if limit <= 0 {
@@ -35,6 +55,9 @@ func (s *Store) ListRuns(ctx context.Context, f app.RunFilter) (app.RunPage, err
 	limit = min(limit, 2000)
 	query := `SELECT ` + runColumns + ` FROM runs WHERE 1=1`
 	args := []any{}
+	if f.PinnedOnly {
+		query += ` AND pinned=1`
+	}
 	if f.ScenarioID != "" {
 		query += ` AND scenario_id=?`
 		args = append(args, f.ScenarioID)
@@ -87,6 +110,24 @@ func (s *Store) readRuns(ctx context.Context, query string, args []any) ([]app.R
 	}
 	return runs, rows.Err()
 }
+
+const storedSIP = `events.kind='sip' AND (events.source!='action' OR json_extract(CAST(events.data AS TEXT),'$.sipMessage.hasRaw')=1 OR NOT EXISTS (
+	SELECT 1 FROM events wire WHERE wire.run_id=events.run_id AND wire.sip_call_id=events.sip_call_id AND wire.kind='sip' AND wire.source='sip'
+))`
+
+func decodeEventData(payload []byte, e *app.Event) error {
+	var data struct {
+		SIPMessage      map[string]any       `json:"sipMessage"`
+		NegotiatedAudio *app.NegotiatedAudio `json:"negotiatedAudio"`
+		RTPDiagnostics  *app.RTPDiagnostics  `json:"rtpDiagnostics"`
+	}
+	if err := json.Unmarshal(payload, &data); err != nil {
+		return err
+	}
+	e.SIPMessage, e.NegotiatedAudio, e.RTPDiagnostics = data.SIPMessage, data.NegotiatedAudio, data.RTPDiagnostics
+	return nil
+}
+
 func (s *Store) QueryEvents(ctx context.Context, id string, f app.EventFilter) (app.EventPage, error) {
 	limit := f.Limit
 	if limit <= 0 {
@@ -95,6 +136,13 @@ func (s *Store) QueryEvents(ctx context.Context, id string, f app.EventFilter) (
 	limit = min(limit, 2000)
 	query := `SELECT seq,ts,kind,level,source,coalesce(node_id,''),coalesce(instance_id,''),coalesce(instance_label,''),coalesce(call_id,''),message,data FROM events WHERE run_id=? AND seq>?`
 	args := []any{id, f.After}
+	if f.SIPOnly {
+		query += ` AND (`
+		if f.IncludeAudio {
+			query += `kind IN ('audio-codec','rtp-diagnostics') OR `
+		}
+		query += storedSIP + `)`
+	}
 	for _, filter := range []struct {
 		column string
 		values []string
@@ -128,11 +176,9 @@ func (s *Store) QueryEvents(ctx context.Context, id string, f app.EventFilter) (
 		if err = rows.Scan(&e.Sequence, &e.Timestamp, &e.Kind, &e.Level, &e.Source, &e.NodeID, &e.InstanceID, &e.InstanceLabel, &e.CallID, &e.Message, &payload); err != nil {
 			return p, err
 		}
-		var data map[string]any
-		if err = json.Unmarshal(payload, &data); err != nil {
+		if err = decodeEventData(payload, &e); err != nil {
 			return p, err
 		}
-		e.SIPMessage, _ = data["sipMessage"].(map[string]any)
 		p.Events = append(p.Events, e)
 	}
 	if len(p.Events) > limit {
@@ -141,6 +187,65 @@ func (s *Store) QueryEvents(ctx context.Context, id string, f app.EventFilter) (
 	}
 	return p, rows.Err()
 }
+
+func (s *Store) WalkIncidentEvents(ctx context.Context, runID string, visit func(app.Event, string) error) error {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT events.seq,ts,kind,coalesce(instance_id,''),coalesce(instance_label,''),message,data,r.body
+		FROM events
+		LEFT JOIN sip_messages m ON m.run_id=events.run_id AND m.seq=events.seq
+		LEFT JOIN raw_messages r ON r.run_id=m.run_id AND r.hash=m.raw_hash
+		WHERE events.run_id=? AND (kind IN ('instance-state','audio-codec','rtp-diagnostics') OR `+storedSIP+`)
+		ORDER BY events.seq`, runID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var e app.Event
+		var payload, body sql.RawBytes
+		if err := rows.Scan(&e.Sequence, &e.Timestamp, &e.Kind, &e.InstanceID, &e.InstanceLabel, &e.Message, &payload, &body); err != nil {
+			return err
+		}
+		if err := decodeEventData(payload, &e); err != nil {
+			return err
+		}
+		var raw string
+		if body != nil {
+			raw, err = decodeRaw(body)
+			if err != nil {
+				return err
+			}
+		}
+		if err := visit(e, raw); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
+func (s *Store) WalkIncidentRTP(ctx context.Context, runID string, visit func(string, app.CallRTPPoint) error) error {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT coalesce(sip_call_id,''),coalesce(instance_id,''),ts,rtp_started_at,received,lost,
+			CASE WHEN expected>0 THEN 100.0*lost/expected END,jitter_ms,mos,kind='rtp'
+		FROM series WHERE run_id=? AND kind IN ('rtp','rtp-trend')
+		ORDER BY sip_call_id,instance_id,ts,rowid`, runID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var p app.CallRTPPoint
+		if err := rows.Scan(&id, &p.InstanceID, &p.At, &p.StartedAt, &p.Received, &p.Lost, &p.LossPercent, &p.JitterMS, &p.MOS, &p.Final); err != nil {
+			return err
+		}
+		if err := visit(id, p); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
 func (s *Store) RawMessage(ctx context.Context, id string, seq int64) (string, error) {
 	var hash, body []byte
 	err := s.db.QueryRowContext(ctx, `SELECT m.raw_hash,r.body FROM sip_messages m LEFT JOIN raw_messages r ON r.run_id=m.run_id AND r.hash=m.raw_hash WHERE m.run_id=? AND m.seq=?`, id, seq).Scan(&hash, &body)
@@ -158,7 +263,10 @@ func (s *Store) SetPinned(ctx context.Context, id string, pinned bool) error {
 }
 func (s *Store) Delete(ctx context.Context, id string) error {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM runs WHERE id=? AND outcome!='running'`, id)
-	return changed(res, err)
+	if err := changed(res, err); err != nil {
+		return err
+	}
+	return s.removeDetachedRecordings(ctx)
 }
 func changed(res sql.Result, err error) error {
 	if err != nil {
@@ -174,7 +282,18 @@ func (s *Store) Retain(ctx context.Context, now time.Time, age time.Duration, ma
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM runs WHERE pinned=0 AND baseline=0 AND outcome!='running' AND started_at<? AND id NOT IN (SELECT id FROM runs WHERE failed=1 ORDER BY started_at DESC,id DESC LIMIT ?)`, now.Add(-age).UnixMilli(), keptFailedRuns); err != nil {
 		return err
 	}
+	if days := s.currentRetention().RecordingDays; days > 0 {
+		cutoff := now.Add(-time.Duration(days) * retentionPeriod).UnixMilli()
+		if _, err := s.db.ExecContext(ctx, `UPDATE recordings SET run_id=NULL WHERE started_at<? AND EXISTS (
+			SELECT 1 FROM runs WHERE id=recordings.run_id AND outcome!='running'
+		)`, cutoff); err != nil {
+			return fmt.Errorf("expire run recordings: %w", err)
+		}
+	}
 	for {
+		if err := s.removeDetachedRecordings(ctx); err != nil {
+			return err
+		}
 		used, err := s.usedBytes(ctx)
 		if err != nil {
 			return err

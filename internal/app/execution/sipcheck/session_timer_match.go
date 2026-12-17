@@ -8,7 +8,7 @@ func sessionInitialRequest(request sessionPacket, inbound bool) bool {
 	return request.method == "INVITE" && request.toTag == "" && request.inbound == inbound
 }
 
-func (c sessionCall) evaluate(rule *sessionTimerRule, check *CallCheck) {
+func (c sessionCall) evaluate(rule *sessionTimerRule, check *CallCheck, observe callFailureSink) {
 	transactions := c.transactions()
 	seen := make(map[string]struct{})
 	for _, txn := range transactions {
@@ -27,7 +27,7 @@ func (c sessionCall) evaluate(rule *sessionTimerRule, check *CallCheck) {
 		}
 		if e.Status == "expired" || e.Status == "refreshed" {
 			check.PassedCalls++
-		} else if len(check.Failures) < maxCallFailureSamples {
+		} else if observe != nil || len(check.Failures) < maxCallFailureSamples {
 			reason := sessionFailure(e)
 			failure := CallFailure{CallID: e.CallID, Instance: e.Instance, Step: "SIP session timer", Reason: reason}
 			if e.Status == "missing-expiry" {
@@ -36,7 +36,7 @@ func (c sessionCall) evaluate(rule *sessionTimerRule, check *CallCheck) {
 				last := e.Refreshes[len(e.Refreshes)-1]
 				failure.ElapsedMS, failure.LimitMS = last.ElapsedMS, last.DeadlineMS
 			}
-			check.Failures = append(check.Failures, failure)
+			observe.record(check, failure)
 		}
 	}
 }

@@ -3,12 +3,14 @@ package diago
 import (
 	"context"
 	"net"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/emiago/diago"
 	"github.com/emiago/diago/media"
+	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
 	"github.com/pion/rtp"
 
@@ -47,6 +49,7 @@ func TestOutboundEarlyMediaUsesNegotiatedWirePacketsBeforeFinalAnswer(t *testing
 		disabled     bool
 		guarded      bool
 		slowResponse bool
+		mediaScoped  bool
 		frames       []frame
 		want         []evidence
 	}{
@@ -87,6 +90,12 @@ func TestOutboundEarlyMediaUsesNegotiatedWirePacketsBeforeFinalAnswer(t *testing
 			frames:  []frame{{pt: 0, sample: 0x01, foreign: true}, {pt: 0, sample: 0x02, foreign: true}},
 		},
 		{name: "SDP alone and connected RTP do not prove early media"},
+		{
+			name:        "audio connection address overrides session address in 183 and 200",
+			mediaScoped: true,
+			frames:      []frame{{pt: 0, sample: 0x01}},
+			want:        []evidence{{"rtp", "PCMU", 0}, {"audio", "PCMU", 0}},
+		},
 		{name: "early media detection is opt in", disabled: true, frames: []frame{{pt: 0, sample: 0x00}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -98,7 +107,15 @@ func TestOutboundEarlyMediaUsesNegotiatedWirePacketsBeforeFinalAnswer(t *testing
 				translated = newNATLoopbackSocket(t)
 			}
 			transport := diago.WithTransport(diago.Transport{Transport: "udp", BindHost: "127.0.0.1"})
-			server := diago.NewDiago(newSIPInfoTestUA(t), transport)
+			serverOpts := []diago.DiagoOption{transport}
+			if tc.mediaScoped {
+				serverOpts = append(serverOpts, diago.WithServerRequestMiddleware(func(next sipgo.RequestHandler) sipgo.RequestHandler {
+					return func(req *sip.Request, tx sip.ServerTransaction) {
+						next(req, earlyMediaConnectionOverride{tx})
+					}
+				}))
+			}
+			server := diago.NewDiago(newSIPInfoTestUA(t), serverOpts...)
 			peerErr := make(chan error, 1)
 			bodylessObserved, progressObserved := make(chan struct{}), make(chan struct{})
 			markBodylessObserved := sync.OnceFunc(func() { close(bodylessObserved) })
@@ -180,7 +197,7 @@ func TestOutboundEarlyMediaUsesNegotiatedWirePacketsBeforeFinalAnswer(t *testing
 			im := &InstanceManager{instances: map[string]*ManagedInstance{
 				"caller": {Config: SipInstanceConfig{NATSymmetricRTP: tc.guarded}},
 			}}
-			ex := NewExecutor(&Engine{emitter: emitter, instanceLabels: map[string]string{"caller": "Caller"}}, im)
+			ex := NewExecutor(&Engine{emitter: emitter, instanceLogs: map[string]instanceLog{"caller": {label: "Caller"}}}, im)
 			node := &GraphNode{}
 			ex.sessions.StoreDialog("caller", callIDOrDefault(node), dialog)
 			inviteCtx := ctx
@@ -228,6 +245,11 @@ func TestOutboundEarlyMediaUsesNegotiatedWirePacketsBeforeFinalAnswer(t *testing
 			if bodylessTag == "" || bodylessTag != tag {
 				t.Fatalf("did not receive a bodyless 183 before SDP on the same dialog: %q != %q", bodylessTag, tag)
 			}
+			logs := negotiatedAudioLogs(t, &emitter.TestEventEmitter)
+			if len(logs) != 1 || logs[0]["timestamp"].(int64) < finalAt {
+				t.Fatalf("want one selection after the final response, got %v", logs)
+			}
+			checkNegotiatedAudio(t, logs[0], progress.CallID().Value(), "PCMU", 0, 0)
 			m := ex.sessions.dialogMedia("caller", callIDOrDefault(node))
 			if m == nil {
 				t.Fatal("final answer did not establish media")
@@ -269,6 +291,32 @@ func TestOutboundEarlyMediaUsesNegotiatedWirePacketsBeforeFinalAnswer(t *testing
 			}
 		})
 	}
+}
+
+type earlyMediaConnectionOverride struct{ sip.ServerTransaction }
+
+func (tx earlyMediaConnectionOverride) Respond(res *sip.Response) error {
+	body := string(res.Body())
+	if res.CSeq().MethodName != sip.INVITE || body == "" {
+		return tx.ServerTransaction.Respond(res)
+	}
+	lines := strings.Split(body, "\r\n")
+	connection := ""
+	for i, line := range lines {
+		if strings.HasPrefix(line, "c=") {
+			connection, lines[i] = line, "c=IN IP4 192.0.2.5"
+			break
+		}
+	}
+	for i, line := range lines {
+		if strings.HasPrefix(line, "m=audio ") && connection != "" {
+			lines[i] = line + "\r\n" + connection
+			rewritten := res.Clone()
+			rewritten.SetBody([]byte(strings.Join(lines, "\r\n")))
+			return tx.ServerTransaction.Respond(rewritten)
+		}
+	}
+	return tx.ServerTransaction.Respond(res)
 }
 
 func earlyMediaTestPacket(pt uint8, seq uint16, sample byte) rtp.Packet {

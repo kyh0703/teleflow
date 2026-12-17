@@ -48,6 +48,10 @@ func TestShutdownDrainsHistoryEvenWhenEngineIsIdle(t *testing.T) {
 	case <-t.Context().Done():
 		t.Fatal("history write did not start")
 	}
+	if !service.WorkspaceBusy() {
+		close(repo.release)
+		t.Fatal("workspace switch allowed before history was persisted")
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	err := service.Shutdown(ctx)

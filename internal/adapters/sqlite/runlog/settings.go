@@ -28,6 +28,9 @@ func validateRetention(r app.Retention) error {
 	if r.Days < 1 || r.Days > maxRetainDays {
 		return fmt.Errorf("retention days must be between 1 and %d, got %d", maxRetainDays, r.Days)
 	}
+	if r.RecordingDays < 0 || r.RecordingDays > maxRetainDays {
+		return fmt.Errorf("recording retention days must be between 0 and %d, got %d", maxRetainDays, r.RecordingDays)
+	}
 	if r.MaxBytes < minRetainBytes || r.MaxBytes > maxRetainBytes {
 		return fmt.Errorf("retention size must be between 64 MiB and 1 TiB, got %d bytes", r.MaxBytes)
 	}
@@ -59,11 +62,6 @@ func (s *Store) currentRetention() app.Retention {
 	return s.retention
 }
 
-func (s *Store) applyRetention(ctx context.Context) error {
-	r := s.currentRetention()
-	return s.Retain(ctx, time.Now(), time.Duration(r.Days)*retentionPeriod, r.MaxBytes)
-}
-
 func (s *Store) SetRetention(ctx context.Context, r app.Retention) (app.Storage, error) {
 	if err := validateRetention(r); err != nil {
 		return app.Storage{}, err
@@ -78,7 +76,7 @@ func (s *Store) SetRetention(ctx context.Context, r app.Retention) (app.Storage,
 	s.mu.Lock()
 	s.retention = r
 	s.mu.Unlock()
-	if err = s.applyRetention(ctx); err != nil {
+	if err = s.Retain(ctx, time.Now(), time.Duration(r.Days)*retentionPeriod, r.MaxBytes); err != nil {
 		return app.Storage{}, err
 	}
 	return s.Storage(ctx)
@@ -98,6 +96,9 @@ func (s *Store) Storage(ctx context.Context) (app.Storage, error) {
 
 func (s *Store) Clear(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM runs WHERE outcome!='running'`); err != nil {
+		return err
+	}
+	if err := s.removeDetachedRecordings(ctx); err != nil {
 		return err
 	}
 	return s.reclaim(ctx)

@@ -41,7 +41,11 @@ func startRecordingPBX(t *testing.T, port int) *recordingPBX {
 	recorder := &recordingPBX{}
 	if err := pbx.ServeBackground(ctx, func(call *diago.DialogServerSession) {
 		recorder.mu.Lock()
-		recorder.calls = append(recorder.calls, call.FromUser()+"->"+call.InviteRequest.Recipient.User)
+		pair := call.FromUser() + "->" + call.InviteRequest.Recipient.User
+		recorder.calls = append(recorder.calls, pair)
+		if headers := call.InviteRequest.GetHeaders("X-Route"); len(headers) != 1 || headers[0].Value() != pair {
+			t.Errorf("received INVITE for %s with mismatched X-Route: %v", pair, headers)
+		}
 		recorder.mu.Unlock()
 		if _, err := call.Answer(diago.AnswerOptions{}); err == nil {
 			<-call.Context().Done()
@@ -74,6 +78,7 @@ func runValuesPool(t *testing.T, basePort int, csv string, eachRowOnce bool, tot
 			data["ani"], data["valuesCsv"], data["valuesEachRowOnce"] = "{{caller}}", csv, eachRowOnce
 		case data["command"] == "MakeCall":
 			data["number"] = "{{number}}"
+			data["sipHeaders"] = []any{map[string]any{"name": "X-Route", "value": "{{caller}}->{{number}}"}}
 		}
 	}
 	edited, err := json.Marshal(flow)

@@ -74,7 +74,7 @@ func (graph *ExecutionGraph) ValidateLocalOnly() error {
 			}) {
 				return fmt.Errorf("step %q requires a local dial string, not a SIP address", node.ID)
 			}
-		case SIPCommandAnswer, SIPCommandRinging, SIPCommandReject, SIPCommandRelease,
+		case SIPCommandAnswer, SIPCommandRinging, SIPCommandReject, SIPCommandRelease, SIPCommandCancel,
 			SIPCommandPlayAudio, SIPCommandSendDTMF, SIPCommandHold, SIPCommandRetrieve:
 		default:
 			return fmt.Errorf("step %q uses %q, which is not allowed in starter checks", node.ID, node.Command)
@@ -91,7 +91,7 @@ func validateLoopbackEndpoint(config SipInstanceConfig) error {
 	if (transport != "" && !strings.EqualFold(transport, "udp")) || config.SRTP {
 		return fmt.Errorf("endpoint must use UDP without SRTP")
 	}
-	if config.Register {
+	if config.Register || config.RegistrationPolicy != "" || config.SecondaryHost != "" || config.SecondaryPort != 0 {
 		return fmt.Errorf("endpoint must not REGISTER")
 	}
 	if config.NATBindIP != "" || config.NATSIPIP != "" || config.NATSIPPort != 0 || config.NATMediaIP != "" || config.NATSymmetricRTP {

@@ -101,6 +101,22 @@ func TestCallSequenceFollowsInviteAuthenticationRetry(t *testing.T) {
 	}
 }
 
+func TestCallSequenceReportsWrongFinalResponseBeforeACK(t *testing.T) {
+	want, err := Parse("CALL TX INVITE -> RX INVITE=603 -> TX ACK")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracker := NewTracker([]Expectation{want}, false)
+	observeSequenceMessage(tracker, "trunk", "busy", "sent", "INVITE", "i", "", 1, 0, 1000)
+	observeSequenceMessage(tracker, "trunk", "busy", "received", "INVITE", "i", "branch", 1, 486, 1020)
+	observeSequenceMessage(tracker, "trunk", "busy", "sent", "ACK", "i", "branch", 1, 0, 1021)
+	check := tracker.Finish("completed", "", nil).CallChecks[0]
+	if check.Passed || len(check.Failures) != 1 || check.Failures[0].CallID != "busy" ||
+		check.Failures[0].Step != "RX INVITE=603" || check.Failures[0].Observed != "RX INVITE=486" {
+		t.Fatalf("the rejection, not the subsequent ACK, should explain the failure: %+v", check)
+	}
+}
+
 func TestCallSequenceRejectsNoCallsAndInvalidRules(t *testing.T) {
 	for _, input := range []string{
 		"CALL TX BYE -> RX BYE=200", "CALL TX INVITE", "CALL TX INVITE <= 3s -> RX INVITE=200",

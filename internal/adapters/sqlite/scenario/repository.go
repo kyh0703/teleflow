@@ -89,7 +89,11 @@ func sqliteDSN(dbPath string) string {
 
 // NewRepository creates a new scenario repository with the given database path
 func NewRepository(dbPath string) (*Repository, error) {
-	dsn := sqliteDSN(dbPath)
+	absolute, err := filepath.Abs(dbPath)
+	if err != nil {
+		return nil, fmt.Errorf("resolve scenario database: %w", err)
+	}
+	dsn := sqliteDSN(absolute)
 	sqldb, err := sql.Open(sqliteshim.ShimName, dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)

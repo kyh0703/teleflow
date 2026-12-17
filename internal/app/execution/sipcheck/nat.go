@@ -38,7 +38,7 @@ func RequiresNATChecks(expectations []Expectation) bool {
 	return slices.ContainsFunc(expectations, func(want Expectation) bool { return want.link != nil && want.link.nat })
 }
 
-func (r linkRule) evaluateNAT(t *legLinkTracker, index *linkIndex) CallCheck {
+func (r linkRule) evaluateNAT(t *legLinkTracker, index *linkIndex, observe callFailureSink) CallCheck {
 	check := CallCheck{Rule: r.String()}
 	for _, origin := range t.invites {
 		if origin.inbound || !origin.matches(r.source) {
@@ -48,8 +48,8 @@ func (r linkRule) evaluateNAT(t *legLinkTracker, index *linkIndex) CallCheck {
 		evidence, failure := r.verifyNAT(t, index, origin, &check)
 		if evidence.Passed {
 			check.PassedCalls++
-		} else if len(check.Failures) < maxCallFailureSamples {
-			check.Failures = append(check.Failures, failure)
+		} else {
+			observe.record(&check, failure)
 		}
 		if len(check.NATs) < maxCallFailureSamples {
 			check.NATs = append(check.NATs, evidence)

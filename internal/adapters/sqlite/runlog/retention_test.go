@@ -147,6 +147,8 @@ func TestSetRetentionValidatesPersistsAndApplies(t *testing.T) {
 	for _, bad := range []app.Retention{
 		{Days: 0, MaxBytes: 2 << 30},
 		{Days: 3651, MaxBytes: 2 << 30},
+		{Days: 30, RecordingDays: -1, MaxBytes: 2 << 30},
+		{Days: 30, RecordingDays: 3651, MaxBytes: 2 << 30},
 		{Days: 30, MaxBytes: 64<<20 - 1},
 		{Days: 30, MaxBytes: 1<<40 + 1},
 	} {
@@ -166,7 +168,7 @@ func TestSetRetentionValidatesPersistsAndApplies(t *testing.T) {
 	if err := s.Flush(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	want := app.Retention{Days: 7, MaxBytes: 64 << 20, StoreRaw: false}
+	want := app.Retention{Days: 7, RecordingDays: 3650, MaxBytes: 64 << 20, StoreRaw: false}
 	st, err = s.SetRetention(t.Context(), want)
 	if err != nil || st.Retention != want || st.Runs != 1 {
 		t.Fatalf("set: %+v %v", st, err)
@@ -205,6 +207,78 @@ func TestDisabledRawStorageKeepsMetadataOnly(t *testing.T) {
 	}
 	if _, err := s.RawMessage(t.Context(), "r", 1); !errors.Is(err, ErrRawNotStored) {
 		t.Fatalf("raw error: %v", err)
+	}
+}
+
+func TestInspectorReopensIndividualSIPObservations(t *testing.T) {
+	const callID = "call-42@example.test"
+	const invite = "INVITE sip:200@example.test SIP/2.0\r\nCall-ID: " + callID + "\r\nCSeq: 42 INVITE\r\n"
+	observations := []struct {
+		offset                                           int64
+		phone, direction, source, destination, transport string
+	}{
+		{12, "caller", "sent", "[2001:db8::100]:52744", "[2001:db8::1]:8443", "WSS"},
+		{31, "callee", "received", "192.0.2.1:5060", "192.0.2.200:5072", "UDP"},
+		{531, "callee", "received", "192.0.2.1:5060", "192.0.2.200:5072", "UDP"},
+	}
+	for _, storeRaw := range []bool{false, true} {
+		t.Run(fmt.Sprintf("StoreRaw=%t", storeRaw), func(t *testing.T) {
+			s := openTemp(t)
+			if _, err := s.SetRetention(t.Context(), app.Retention{Days: 7, MaxBytes: 64 << 20, StoreRaw: storeRaw}); err != nil {
+				t.Fatal(err)
+			}
+			run := app.Run{ID: "call", Kind: "run", StartedAt: time.Now().UnixMilli(), Outcome: "running"}
+			s.Start(run)
+			for i, o := range observations {
+				entry, ok := app.FromPayload(run.ID, "scenario:action-log", map[string]any{
+					"sequence": i + 1, "timestamp": run.StartedAt + o.offset, "instanceId": o.phone, "source": "sip", "message": "INVITE",
+					"sipMessage": map[string]any{
+						"direction": o.direction, "method": "INVITE", "callId": callID, "cseq": uint32(42),
+						"sourceAddr": o.source, "destinationAddr": o.destination, "transport": o.transport,
+						"raw": invite + "Authorization: Digest response=\"secret\"\r\n\r\n",
+					},
+				})
+				if !ok {
+					t.Fatalf("dropped observation %d", i+1)
+				}
+				s.Append(entry)
+			}
+			run.Outcome, run.FinishedAt = "completed", run.StartedAt+1000
+			s.Finish(run, nil)
+			if err := s.Close(); err != nil {
+				t.Fatal(err)
+			}
+
+			reopened, err := Open(s.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer reopened.Close()
+			page, err := reopened.QueryEvents(t.Context(), run.ID, app.EventFilter{SIPOnly: true, SIPCallID: callID})
+			if err != nil || len(page.Events) != len(observations) {
+				t.Fatalf("expected each wire observation after reopen: %+v %v", page, err)
+			}
+			for i, want := range observations {
+				e := page.Events[i]
+				m := e.SIPMessage
+				if e.Sequence != int64(i+1) || e.Timestamp != run.StartedAt+want.offset || e.InstanceID != want.phone ||
+					m["callId"] != callID || m["cseq"] != float64(42) || m["direction"] != want.direction ||
+					m["sourceAddr"] != want.source || m["destinationAddr"] != want.destination || m["transport"] != want.transport {
+					t.Errorf("observation %d: got %+v, want %+v", i+1, e, want)
+				}
+				if m["raw"] != nil || (m["hasRaw"] == true) != storeRaw {
+					t.Errorf("unexpected raw availability for observation %d", i+1)
+				}
+				body, err := reopened.RawMessage(t.Context(), run.ID, e.Sequence)
+				if storeRaw {
+					if err != nil || body != invite+"Authorization: [redacted]\r\n\r\n" {
+						t.Errorf("expected redacted INVITE for observation %d: %v", i+1, err)
+					}
+				} else if body != "" || !errors.Is(err, ErrRawNotStored) {
+					t.Errorf("expected no raw body for observation %d: %v", i+1, err)
+				}
+			}
+		})
 	}
 }
 

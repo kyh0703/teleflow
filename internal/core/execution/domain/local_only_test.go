@@ -16,6 +16,10 @@ func TestLocalOnlyGraphRejectsHiddenExternalRoutes(t *testing.T) {
 			g.Nodes["dial"].TargetURI, g.Nodes["dial"].Number = "sip:200@pbx.example", ""
 		}},
 		{"unapproved transfer command", func(g *ExecutionGraph) { g.Nodes["dial"].Command = string(SIPCommandMuteTransfer) }},
+		{"receiver has secondary route", func(g *ExecutionGraph) {
+			g.Instances["receiver"].Config.SecondaryHost = "other.test"
+			g.Instances["receiver"].Config.SecondaryPort = 5060
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			g := &ExecutionGraph{

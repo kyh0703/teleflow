@@ -1,7 +1,6 @@
 package diago
 
 import (
-	"net"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -10,25 +9,6 @@ import (
 
 	"teleflow/internal/core/execution/ports"
 )
-
-type registerSocketTrace struct {
-	*sip.Request
-	localSocket string
-}
-
-func registerLocalSocket(tx sip.ClientTransaction) string {
-	if client, ok := tx.(*sip.ClientTx); ok {
-		if conn := client.Connection(); conn != nil {
-			if addr, ok := conn.LocalAddr().(*net.UDPAddr); ok {
-				endpoint := addr.AddrPort()
-				if endpoint.IsValid() && endpoint.Port() != 0 {
-					return netip.AddrPortFrom(endpoint.Addr().Unmap(), endpoint.Port()).String()
-				}
-			}
-		}
-	}
-	return ""
-}
 
 func captureNATRegister(direction string, msg sip.Message, localSocket string) *ports.NATRegisterTrace {
 	if cseq := msg.CSeq(); cseq == nil || cseq.MethodName != sip.REGISTER {

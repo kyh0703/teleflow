@@ -32,6 +32,11 @@ const (
 	DTMFSIPInfo DTMFMode = "sip-info"
 )
 
+type SIPHeader struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
 // GraphNode is an executable scenario graph node.
 type GraphNode struct {
 	ID                string
@@ -39,11 +44,14 @@ type GraphNode struct {
 	InstanceID        string
 	CallID            string
 	Command           string
+	SIPHeaders        []SIPHeader
 	AnswerTrigger     string
 	Number            string
+	ReferRecipient    string
 	ResponseCode      int
 	TargetURI         string
 	FilePath          string
+	BuiltinAudio      string
 	Digits            string
 	IntervalMs        float64
 	DTMFMode          DTMFMode
@@ -76,11 +84,16 @@ type SipInstanceConfig struct {
 	RegisterAuth            bool
 	AuthID                  string
 	AuthPassword            string
+	DNAccounts              map[string]DNAccount `json:"-"`
+	RegisterCPS             int
 	Color                   string
 	Codecs                  []string
 	PBXHost                 string
 	PBXPort                 string
 	PBXTransport            string
+	WSPath                  string
+	WSPeerDN                string
+	WSWebRTC                bool
 	LoopbackPeerID          string
 	TLSServerName           string
 	TLSCAFile               string
@@ -88,25 +101,58 @@ type SipInstanceConfig struct {
 	TLSKeyFile              string
 	SRTP                    bool
 	RegisterIntervalSeconds int
-	LocalIP                 string
-	LocalPort               int
-	UseCustomLocalEndpoint  bool
-	NATBindIP               string
-	NATSIPIP                string
-	NATSIPPort              int
-	NATMediaIP              string
-	NATSymmetricRTP         bool
+
+	RegistrationPolicy               string
+	SecondaryHost                    string
+	SecondaryPort                    int
+	SecondaryRegisterIntervalSeconds int
+	ManualFailback                   bool
+
+	MonitorEnabled                bool   `json:"monitorEnabled"`
+	MonitorIntervalSeconds        int    `json:"monitorIntervalSeconds"`
+	MonitorFailureLimit           int    `json:"monitorFailureLimit"`
+	SessionRefreshMethod          string `json:"sessionRefreshMethod"`
+	SessionRefreshIntervalSeconds int    `json:"sessionRefreshIntervalSeconds"`
+
+	LocalIP                string
+	LocalPort              int
+	UseCustomLocalEndpoint bool
+	NATBindIP              string
+	NATSIPIP               string
+	NATSIPPort             int
+	NATMediaIP             string
+	NATSymmetricRTP        bool
+}
+
+type DispatchPair struct {
+	From string
+	To   string
+}
+
+type PoolDispatch struct {
+	Mode     string
+	Peer     *InstanceChain
+	Target   string
+	Pairs    []DispatchPair
+	Cooldown time.Duration
 }
 
 // StartPoolConfig describes a range-backed Start Pool node.
 type StartPoolConfig struct {
-	Kind             string
-	StartDN          string
-	EndDN            string
-	CPS              int
-	MaxCalls         int
-	ConcurrencyCalls int
-	Values           *ValuesTable
+	Kind                  string
+	PoolRole              string
+	StartPaused           bool
+	StartDN               string
+	EndDN                 string
+	CPS                   int
+	MaxCalls              int
+	ConcurrencyCalls      int
+	MaxConcurrency        int
+	ContinueOnCallFailure bool
+	Dispatch              *PoolDispatch
+	ManagedReceiver       bool
+	Values                *ValuesTable
+	LoadPlan              *LoadPlan
 }
 
 // InstanceChain is the executable chain for one SIP instance.
@@ -131,24 +177,29 @@ const (
 	SIPCommandRinging       SIPCommandType = "Ringing"
 	SIPCommandReject        SIPCommandType = "Reject"
 	SIPCommandRelease       SIPCommandType = "Release"
+	SIPCommandCancel        SIPCommandType = "Cancel"
 	SIPCommandPlayAudio     SIPCommandType = "PlayAudio"
 	SIPCommandSendDTMF      SIPCommandType = "SendDTMF"
 	SIPCommandHold          SIPCommandType = "Hold"
 	SIPCommandRetrieve      SIPCommandType = "Retrieve"
 	SIPCommandBlindTransfer SIPCommandType = "BlindTransfer"
 	SIPCommandMuteTransfer  SIPCommandType = "MuteTransfer"
+	SIPCommandReferCall     SIPCommandType = "ReferCall"
+	SIPCommandAcceptRefer   SIPCommandType = "AcceptRefer"
+	SIPCommandUpdateWANIP   SIPCommandType = "UpdateWANIP"
 )
 
 const (
-	SIPEventIncoming     SIPEventType = "Incoming"
-	SIPEventDisconnected SIPEventType = "Disconnected"
-	SIPEventAlerted      SIPEventType = "Alerted"
-	SIPEventConnected    SIPEventType = "Connected"
-	SIPEventTimeout      SIPEventType = "Timeout"
-	SIPEventDTMFReceived SIPEventType = "DtmfReceived"
-	SIPEventHeld         SIPEventType = "Held"
-	SIPEventRetrieved    SIPEventType = "Retrieved"
-	SIPEventTransferred  SIPEventType = "Transferred"
+	SIPEventIncoming         SIPEventType = "Incoming"
+	SIPEventDisconnected     SIPEventType = "Disconnected"
+	SIPEventAlerted          SIPEventType = "Alerted"
+	SIPEventConnected        SIPEventType = "Connected"
+	SIPEventTimeout          SIPEventType = "Timeout"
+	SIPEventDTMFReceived     SIPEventType = "DtmfReceived"
+	SIPEventHeld             SIPEventType = "Held"
+	SIPEventRetrieved        SIPEventType = "Retrieved"
+	SIPEventTransferred      SIPEventType = "Transferred"
+	SIPEventReInviteReceived SIPEventType = "ReInviteReceived"
 )
 
 const (
@@ -178,12 +229,16 @@ var supportedCommands = []string{
 	string(SIPCommandRinging),
 	string(SIPCommandReject),
 	string(SIPCommandRelease),
+	string(SIPCommandCancel),
 	string(SIPCommandPlayAudio),
 	string(SIPCommandSendDTMF),
 	string(SIPCommandHold),
 	string(SIPCommandRetrieve),
 	string(SIPCommandBlindTransfer),
 	string(SIPCommandMuteTransfer),
+	string(SIPCommandReferCall),
+	string(SIPCommandAcceptRefer),
+	string(SIPCommandUpdateWANIP),
 }
 
 var supportedEvents = []string{
@@ -196,6 +251,7 @@ var supportedEvents = []string{
 	string(SIPEventHeld),
 	string(SIPEventRetrieved),
 	string(SIPEventTransferred),
+	string(SIPEventReInviteReceived),
 }
 
 func SupportedCommands() []string {

@@ -223,7 +223,7 @@ func TestBuildRegisterClientRequest_UsesRegistrarURIAndAOR(t *testing.T) {
 		t.Fatalf("buildRegisterRecipient failed: %v", err)
 	}
 
-	client, req, err := buildRegisterClientRequest(inst, recipient, opts)
+	client, req, err := buildRegisterClientRequest(t.Context(), inst, recipient, opts)
 	if err != nil {
 		t.Fatalf("buildRegisterClientRequest failed: %v", err)
 	}
@@ -294,7 +294,7 @@ func TestRegisterClientRequest_SendSucceedsWhenListenerPortAlreadyInUse(t *testi
 		t.Fatalf("buildRegisterRecipient failed: %v", err)
 	}
 
-	client, req, err := buildRegisterClientRequest(inst, recipient, opts)
+	client, req, err := buildRegisterClientRequest(t.Context(), inst, recipient, opts)
 	if err != nil {
 		t.Fatalf("buildRegisterClientRequest failed: %v", err)
 	}
@@ -356,7 +356,7 @@ func TestManagedRegisterTransaction_EmitsRegisterTraces(t *testing.T) {
 		callID     string
 	}
 	var traces []traceSnapshot
-	inst.traceFn = func(instanceID, direction string, msg sip.Message, rawMessage ...string) {
+	inst.traceFn = func(_ time.Time, instanceID, direction string, msg sip.Message, _ sipTraceWire) {
 		trace := traceSnapshot{
 			instanceID: instanceID,
 			direction:  direction,
@@ -380,7 +380,7 @@ func TestManagedRegisterTransaction_EmitsRegisterTraces(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildRegisterRecipient failed: %v", err)
 	}
-	tx, err := newManagedRegisterTransaction(inst, recipient, opts)
+	tx, err := newManagedRegisterTransaction(t.Context(), inst, recipient, opts)
 	if err != nil {
 		t.Fatalf("newManagedRegisterTransaction failed: %v", err)
 	}
@@ -406,6 +406,107 @@ func TestManagedRegisterTransaction_EmitsRegisterTraces(t *testing.T) {
 	}
 	if traces[1] != (traceSnapshot{instanceID: "inst-3200", direction: "received", method: "REGISTER", statusCode: sip.StatusOK, callID: traces[0].callID}) {
 		t.Fatalf("unexpected received register trace: %#v", traces[1])
+	}
+}
+
+func TestManagedUDPRegisterAndUnregisterUseTheListeningPort(t *testing.T) {
+	for _, mode := range []string{"natural completion", "explicit stop", "context deadline"} {
+		t.Run(mode, func(t *testing.T) {
+			requireUDPNetworking(t)
+			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+			defer cancel()
+			registrar, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer registrar.Close()
+			server, err := sipgo.NewServer(mustNewUA(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			type registerPacket struct {
+				source  string
+				expires string
+			}
+			packets := make(chan registerPacket, 8)
+			server.OnRegister(func(req *sip.Request, tx sip.ServerTransaction) {
+				packets <- registerPacket{req.Source(), headerValue(req.GetHeader("Expires"))}
+				_ = tx.Respond(sip.NewResponseFromRequest(req, 200, "OK", nil))
+			})
+			go func() { _ = server.ServeUDP(registrar) }()
+			port := nextAvailableUDPPort(t)
+			engine, repo, events := newTestEngine(t, port)
+			nodes := []FlowNode{{ID: "phone", Type: "sipInstance", Data: map[string]any{
+				"dn": "3200", "register": true, "pbxHost": "127.0.0.1", "pbxPort": strconv.Itoa(registrar.LocalAddr().(*net.UDPAddr).Port),
+				"useCustomLocalEndpoint": true, "localIp": "127.0.0.1", "localPort": strconv.Itoa(port),
+			}}}
+			var edges []FlowEdge
+			if mode == "natural completion" {
+				nodes = append(nodes, FlowNode{ID: "wait", Type: "event", Data: map[string]any{"event": "Timeout", "timeout": 25}})
+				edges = append(edges, FlowEdge{ID: "start", Source: "phone", Target: "wait"})
+			}
+			scenario, err := repo.CreateScenarioWithFlowData(ctx, "default", t.Name(), buildTestFlowData(t, nodes, edges))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mode == "context deadline" {
+				runCtx, cancelRun := context.WithTimeout(ctx, 250*time.Millisecond)
+				defer cancelRun()
+				engine.SetContext(runCtx)
+			}
+			if err := engine.StartScenario(scenario.ID); err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				if engine.IsRunning() {
+					_ = engine.StopScenario()
+				}
+			}()
+			wantEvent := EventCompleted
+			if mode != "natural completion" {
+				wantEvent = EventStopped
+			}
+			if mode == "explicit stop" {
+				if err := engine.StopScenario(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !waitForEvent(t, events, wantEvent, time.Second) {
+				t.Fatalf("no %s: completed=%+v failed=%+v", wantEvent, events.GetEventsByName(EventCompleted), events.GetEventsByName(EventFailed))
+			}
+			if wantEvent == EventStopped && len(events.GetEventsByName(EventCompleted)) != 0 {
+				t.Fatal("cancelled register-only scenario emitted completion")
+			}
+			var requests, responses, rawPackets int
+			for _, entry := range events.GetEventsByName(EventActionLog) {
+				msg, _ := entry.Data["sipMessage"].(map[string]any)
+				if entry.Data["source"] != "sip" || msg["method"] != "REGISTER" {
+					continue
+				}
+				if raw, _ := msg["raw"].(string); raw != "" {
+					rawPackets++
+				}
+				if msg["direction"] == "sent" {
+					requests++
+				} else if msg["responseCode"] == 200 {
+					responses++
+				}
+			}
+			if requests != 2 || responses != 2 || rawPackets != 4 {
+				t.Fatalf("register and unregister must trace once each, got %d requests, %d responses, %d raw packets", requests, responses, rawPackets)
+			}
+			want := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+			for _, unregister := range []bool{false, true} {
+				select {
+				case p := <-packets:
+					if p.source != want || (p.expires == "0") != unregister {
+						t.Errorf("unregister=%t: received %+v, want listening address %s and matching Expires", unregister, p, want)
+					}
+				case <-ctx.Done():
+					t.Fatalf("missing REGISTER, unregister=%t", unregister)
+				}
+			}
+		})
 	}
 }
 
@@ -489,7 +590,7 @@ func TestBuildUnregisterRequest_ExpiresOnlyTheOriginalContact(t *testing.T) {
 		t.Fatalf("buildRegisterRecipient failed: %v", err)
 	}
 
-	client, req, err := buildRegisterClientRequest(inst, recipient, opts)
+	client, req, err := buildRegisterClientRequest(t.Context(), inst, recipient, opts)
 	if err != nil {
 		t.Fatalf("buildRegisterClientRequest failed: %v", err)
 	}

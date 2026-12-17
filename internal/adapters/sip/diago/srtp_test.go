@@ -9,6 +9,15 @@ import (
 	"github.com/emiago/sipgo/sip"
 )
 
+func TestWebSocketTraceRedactsCredentials(t *testing.T) {
+	const raw = "REGISTER sip:alice:private@localhost SIP/2.0\r\nProxy-Authorization: Digest username=\"private\",\r\n response=\"private\"\r\nWWW-Authenticate: Digest nonce=\"private\"\r\nContact: <sip:200@localhost?Authorization=private>\r\nCSeq: 2 REGISTER\r\n\r\na=ice-pwd:private\r\n"
+	var event ActionLogEvent
+	WithSIPTraceMessage("received", nil, raw)(&event)
+	if got := event.SIPMessage.Raw; strings.Contains(got, "private") || !strings.Contains(got, "CSeq: 2 REGISTER") {
+		t.Fatal("credentials exposed or transaction lost in SIP trace")
+	}
+}
+
 func TestSecureSIPTraceDoesNotExposeSDESKeys(t *testing.T) {
 	const key = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVoxMjM0"
 	const payload = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio 9000 RTP/SAVP 0\r\na=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:" + key + "\r\n"

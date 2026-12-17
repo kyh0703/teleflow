@@ -4,15 +4,19 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"teleflow/internal/app/entitlement"
 	"teleflow/internal/app/execution/sipcheck"
 	"teleflow/internal/app/execution/testhistory"
 	"teleflow/internal/app/runlog"
+	"teleflow/internal/app/scenario/templates"
 	"teleflow/internal/core/execution/domain"
 	"teleflow/internal/core/execution/ports"
+	scenario "teleflow/internal/core/scenario/domain"
 )
 
 type EventEmitter = ports.EventEmitter
@@ -20,7 +24,7 @@ type EventEmitter = ports.EventEmitter
 const (
 	EventNodeState     = "scenario:node-state"
 	EventInstanceState = "scenario:instance-state"
-	EventActionLog     = "scenario:action-log"
+	EventActionLog     = ports.EventActionLog
 	EventStarted       = "scenario:started"
 	EventRTPQuality    = ports.EventRTPQuality
 	EventCompleted     = "scenario:completed"
@@ -33,7 +37,7 @@ type Runner interface {
 	SetContext(ctx context.Context)
 	SetEventEmitter(EventEmitter)
 	SetLoggerFactory(fn func(context.Context, string) *slog.Logger)
-	DescribeScenarioLabel(scenarioID string) string
+	DescribeScenarioLabel(ctx context.Context, scenarioID string) string
 	StartScenario(scenarioID string) error
 	StopScenario() error
 	IsRunning() bool
@@ -50,6 +54,8 @@ type Service struct {
 	stopping    *runnerStop
 	cancel      context.CancelFunc
 	closing     bool
+	phoneActive bool
+	soak        *soakRun
 	test        *activeTest
 	suite       *activeSuite
 	logSink     runlog.Sink
@@ -98,30 +104,83 @@ func (s *Service) SetLoggerFactory(fn func(context.Context, string) *slog.Logger
 	s.runner.SetLoggerFactory(fn)
 }
 
-func (s *Service) DescribeScenarioLabel(scenarioID string) string {
-	return s.runner.DescribeScenarioLabel(scenarioID)
-}
-
 func (s *Service) StartScenario(scenarioID string) error {
-	return s.start(scenarioID, nil, nil, nil)
+	return s.start(scenarioID, nil, nil, nil, nil)
 }
 
 func (s *Service) RunTest(scenarioID string, values []string, gate string) (sipcheck.Result, error) {
-	outcome, err := s.runTest(scenarioID, values, gate, "")
+	outcome, err := s.runTest(scenarioID, values, gate, "", "")
 	return outcome.Result, err
 }
 
 func (s *Service) RunMonitoredTest(scenarioID string, values []string, gate, runID string) (testhistory.Outcome, error) {
-	return s.runTest(scenarioID, values, gate, runID)
+	return s.runTest(scenarioID, values, gate, runID, "")
 }
 
-func (s *Service) runTest(scenarioID string, values []string, gate, runID string) (testhistory.Outcome, error) {
+func (s *Service) RunScheduledTest(scenarioID string, values []string, gate, runID, approvedFlowSHA256 string) (testhistory.Outcome, error) {
+	if len(approvedFlowSHA256) != 64 || runID == "" {
+		return testhistory.Outcome{}, ports.ErrScheduledFlowChanged
+	}
+	return s.runTest(scenarioID, values, gate, runID, approvedFlowSHA256)
+}
+
+func (s *Service) SendLiveDTMF(instanceID, sipCallID, digits, mode string) error {
+	sender, ok := s.runner.(interface {
+		SendLiveDTMF(string, string, string, string) error
+	})
+	if !ok {
+		return errors.New("live DTMF unavailable")
+	}
+	return sender.SendLiveDTMF(instanceID, sipCallID, digits, mode)
+}
+
+func (s *Service) activePool(runID, poolID string) (ports.PoolLoadSetter, ports.PoolController, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closing || s.stopping != nil || s.suite != nil || s.test == nil || s.test.runID != runID || strings.TrimSpace(runID) == "" {
+		return nil, nil, errors.New("run ID does not match an active monitored scenario test")
+	}
+	provider, ok := s.runner.(ports.PoolLoadProvider)
+	if !ok {
+		return nil, nil, errors.New("runner does not support live pool load changes")
+	}
+	set := provider.PoolLoadSetter(poolID)
+	if set == nil {
+		return nil, nil, errors.New("pool is not active in this run")
+	}
+	if controller, ok := s.runner.(ports.PoolControlProvider); ok {
+		return set, controller.PoolController(poolID), nil
+	}
+	return set, nil, nil
+}
+
+func (s *Service) SetPoolLoad(runID, poolID string, cps, concurrency int) error {
+	set, _, err := s.activePool(runID, poolID)
+	if err != nil {
+		return err
+	}
+	return set(cps, concurrency)
+}
+
+func (s *Service) ControlPool(runID, poolID, action string, value int) error {
+	_, control, err := s.activePool(runID, poolID)
+	if err != nil {
+		return err
+	}
+	if control == nil {
+		return errors.New("pool control unavailable")
+	}
+	return control(action, value)
+}
+
+func (s *Service) runTest(scenarioID string, values []string, gate, runID, approvedFlow string) (testhistory.Outcome, error) {
 	checks, err := parseChecks(values, gate)
 	if err != nil {
 		return testhistory.Outcome{}, err
 	}
 	test := checks.newTest(scenarioID, runID)
-	if err := s.start(scenarioID, test, nil, nil); err != nil {
+	test.approvedFlow = approvedFlow
+	if err := s.start(scenarioID, test, nil, nil, nil); err != nil {
 		return testhistory.Outcome{}, err
 	}
 	return <-test.done, nil
@@ -153,49 +212,34 @@ func parseChecks(values []string, gate string) (testChecks, error) {
 
 func (c testChecks) newTest(scenarioID, runID string) *activeTest {
 	return &activeTest{
-		tracker: sipcheck.NewTracker(c.expectations, true), gates: c.gates, done: make(chan testhistory.Outcome, 1),
+		checker: sipcheck.NewRunChecker(c.expectations, c.gates, true), done: make(chan testhistory.Outcome, 1),
 		runID: runID, scenarioID: scenarioID, startedAt: time.Now().UnixMilli(),
-		observeEarlyMedia:     sipcheck.RequiresEarlyMedia(c.expectations),
-		markLinks:             sipcheck.RequiresLinkMarkers(c.expectations),
-		observeConnectedAudio: sipcheck.RequiresConnectedAudio(c.expectations),
-		observeResumeAudio:    sipcheck.RequiresResumeAudio(c.expectations),
-		observeTransfers:      sipcheck.RequiresTransferChecks(c.expectations),
-		observeRingGroups:     sipcheck.RequiresRingGroupChecks(c.expectations),
-		observePRACK:          sipcheck.RequiresPRACKChecks(c.expectations),
-		observeSessionTimer:   sipcheck.RequiresSessionTimerChecks(c.expectations),
-		observeRoutingHeaders: sipcheck.RequiresRoutingHeaderChecks(c.expectations),
-		observeNAT:            sipcheck.RequiresNATChecks(c.expectations),
 	}
 }
 
 type activeTest struct {
-	tracker               *sipcheck.Tracker
-	gates                 []sipcheck.Gate
-	done                  chan testhistory.Outcome
-	runID                 string
-	scenarioID            string
-	startedAt             int64
-	revision              string
-	stopped               bool
-	observeEarlyMedia     bool
-	markLinks             bool
-	observeConnectedAudio bool
-	observeResumeAudio    bool
-	observeTransfers      bool
-	observeRingGroups     bool
-	observePRACK          bool
-	observeSessionTimer   bool
-	observeRoutingHeaders bool
-	observeNAT            bool
-	localOnly             bool
+	draft        *scenario.Scenario
+	cancel       context.CancelFunc
+	checker      *sipcheck.RunChecker
+	done         chan testhistory.Outcome
+	runID        string
+	scenarioID   string
+	startedAt    int64
+	revision     string
+	approvedFlow string
+	stopped      bool
+	localOnly    bool
 }
 
 type emitFunc func(string, map[string]any)
 
 func (emit emitFunc) Emit(name string, data map[string]any) { emit(name, data) }
 
-func (s *Service) start(scenarioID string, test *activeTest, suite *activeSuite, onStart func()) error {
-	label := s.runner.DescribeScenarioLabel(scenarioID)
+func (s *Service) start(scenarioID string, test *activeTest, suite *activeSuite, onStart func(), phones *phoneSet) error {
+	return s.startRun(scenarioID, test, suite, onStart, phones, nil)
+}
+
+func (s *Service) startRun(scenarioID string, test *activeTest, suite *activeSuite, onStart func(), phones *phoneSet, soak *soakRun) error {
 	s.mu.Lock()
 	if suite != nil && suite.stopped {
 		s.mu.Unlock()
@@ -210,49 +254,59 @@ func (s *Service) start(scenarioID string, test *activeTest, suite *activeSuite,
 		return errors.New("scenario already running")
 	}
 	s.starting, s.drained, s.test = make(chan struct{}), make(chan struct{}), test
-	s.newLogRun(scenarioID, label, test, suite)
 	runCtx := s.ctx
+	if soak != nil {
+		s.soak = soak
+		runCtx = soak.context(runCtx)
+	}
+	s.phoneActive = phones != nil
+	if phones != nil {
+		runCtx = ports.WithPhoneLines(runCtx, phones.lines, phones.recording)
+	}
 	if suite != nil {
 		runCtx = suite.ctx
 	}
-	if test != nil && test.observeEarlyMedia {
-		runCtx = ports.WithEarlyMediaChecks(runCtx)
+	if (s.emitter != nil || soak != nil) && suite == nil {
+		runCtx = ports.WithLiveRTP(runCtx)
 	}
-	if test != nil && test.markLinks {
-		runCtx = ports.WithLinkMarkers(runCtx)
-	}
-	if test != nil && test.observeConnectedAudio {
-		runCtx = ports.WithConnectedAudioChecks(runCtx)
-	}
-	if test != nil && test.observeResumeAudio {
-		runCtx = ports.WithResumeAudioChecks(runCtx)
-	}
-	if test != nil && test.observeTransfers {
-		runCtx = ports.WithTransferChecks(runCtx)
-	}
-	if test != nil && test.observeRingGroups {
-		runCtx = ports.WithRingGroupChecks(runCtx)
-	}
-	if test != nil && test.observePRACK {
-		runCtx = ports.WithPRACKChecks(runCtx)
-	}
-	if test != nil && test.observeSessionTimer {
-		runCtx = ports.WithSessionTimerChecks(runCtx)
-	}
-	if test != nil && test.observeRoutingHeaders {
-		runCtx = ports.WithRoutingHeaderChecks(runCtx)
-	}
-	if test != nil && test.observeNAT {
-		runCtx = ports.WithNATChecks(runCtx)
-	}
-	if test != nil && test.localOnly {
-		runCtx = ports.WithLocalOnly(runCtx)
+	if test != nil {
+		runCtx = test.checker.WithContext(runCtx)
+		if test.draft != nil {
+			runCtx = context.WithValue(runCtx, runScenarioKey{}, test.draft)
+			runCtx, test.cancel = context.WithCancel(runCtx)
+		}
+		if test.approvedFlow != "" {
+			runCtx = ports.WithApprovedFlow(runCtx, test.approvedFlow)
+		}
+		if test.localOnly {
+			runCtx = ports.WithLocalOnly(runCtx)
+		}
 	}
 	s.mu.Unlock()
 
 	var err error
-	if onStart != nil {
-		onStart()
+	if runCtx.Err() == nil {
+		err = entitlement.CheckRun(runCtx)
+	}
+	if err == nil {
+		label := "Softphone"
+		if soak != nil {
+			label = soak.scenario.Name
+			if soak.status.Mode == templates.SoakLoopback {
+				runCtx = ports.WithLocalOnly(runCtx)
+			}
+		} else if phones == nil {
+			label = s.runner.DescribeScenarioLabel(runCtx, scenarioID)
+		}
+		s.mu.Lock()
+		s.newLogRun(scenarioID, label, test, suite)
+		if soak != nil && s.logRun != nil {
+			soak.status.LogRunID = s.logRun.ID
+		}
+		s.mu.Unlock()
+		if onStart != nil {
+			onStart()
+		}
 		err = runCtx.Err()
 	}
 	if err == nil {
@@ -263,12 +317,25 @@ func (s *Service) start(scenarioID string, test *activeTest, suite *activeSuite,
 	close(s.starting)
 	s.starting = nil
 	if err != nil {
+		state, reason := "failed", err.Error()
+		if test != nil && test.draft != nil && test.stopped && errors.Is(err, context.Canceled) {
+			state, reason = "stopped", ""
+		}
+		if soak != nil {
+			if soak.status.State == "stopping" && errors.Is(err, context.Canceled) {
+				state, reason, err = "stopped", "", nil
+			}
+			s.finishSoakLocked(state, reason)
+		}
 		run, sink := s.logRun, s.logSink
 		s.logRun = nil
-		s.finishLogRun(run, sink, "failed", err.Error(), 0, nil)
+		s.finishLogRun(run, sink, state, reason, 0, nil)
 		s.test = nil
 		s.finishRunLocked()
-		if test != nil && test.stopped {
+		if state == "stopped" && test != nil {
+			test.done <- testhistory.Outcome{Result: test.checker.Finish(state, reason, nil)}
+			err = nil
+		} else if test != nil && test.stopped && suite != nil {
 			err = errSuiteStopped
 		}
 	}
@@ -292,6 +359,52 @@ func (s *Service) emit(name string, data map[string]any) {
 	if data == nil {
 		data = make(map[string]any)
 	}
+	if name == "scenario:phone-audio" || name == "scenario:phone-state" {
+		sink, active := s.emitter, s.phoneActive
+		s.mu.Unlock()
+		if active && sink != nil {
+			sink.Emit(name, data)
+		}
+		return
+	}
+	if s.soak.active() {
+		if !s.soak.observe(name, data) {
+			s.mu.Unlock()
+			return
+		}
+		if state != "" {
+			if s.soak.status.Error != "" {
+				state, reason, name = "failed", s.soak.status.Error, EventFailed
+				data["error"] = reason
+			} else if s.soak.status.State == "stopping" {
+				state, reason, name = "stopped", "", EventStopped
+				delete(data, "error")
+			}
+			s.finishSoakLocked(state, reason)
+		}
+	}
+	if s.test != nil && s.test.runID != "" {
+		data["runId"] = s.test.runID
+	}
+	if name == ports.EventRTPTraffic {
+		if s.logRun != nil {
+			data["logRunId"] = s.logRun.ID
+			if data["final"] == true {
+				if data["recording"] == "ready" {
+					s.saveRecording(data)
+				}
+				if media, ok := data["media"].(map[string]any); ok && media != nil {
+					s.saveRTPDiagnostics(data, media)
+				}
+			}
+		}
+		sink := s.emitter
+		s.mu.Unlock()
+		if sink != nil {
+			sink.Emit(name, data)
+		}
+		return
+	}
 	if _, ok := data["sequence"]; !ok {
 		data["sequence"] = s.logSequence.Add(1)
 	}
@@ -299,18 +412,27 @@ func (s *Service) emit(name string, data map[string]any) {
 	if logRun != nil && logSink != nil {
 		data["logRunId"] = logRun.ID
 		if entry, ok := runlog.FromPayload(logRun.ID, name, data); ok {
-			logRun.EventCount++
+			if name != ports.EventRTPTrend {
+				logRun.EventCount++
+			}
 			logSink.Append(entry)
 		}
 	}
 	sink := s.emitter
 	test := s.test
 	if name == ports.EventPoolLoad {
+		if test != nil {
+			test.checker.Observe(name, data)
+		}
 		if test == nil || test.runID == "" {
 			s.mu.Unlock()
+			if observer, ok := sink.(interface{ ObservePoolLoad(ports.PoolLoadSample) }); ok {
+				if sample, valid := data["sample"].(ports.PoolLoadSample); valid {
+					observer.ObservePoolLoad(sample)
+				}
+			}
 			return
 		}
-		data["runId"] = test.runID
 	}
 	if name == EventStarted {
 		if test != nil {
@@ -318,8 +440,8 @@ func (s *Service) emit(name string, data map[string]any) {
 		}
 		delete(data, "scenarioRevision")
 	}
-	if test != nil && (name == EventActionLog || name == EventRTPQuality || name == ports.EventEarlyMedia) {
-		test.tracker.Observe(data)
+	if test != nil && name != ports.EventPoolLoad && name != ports.EventRTPTrend {
+		test.checker.Observe(name, data)
 	}
 	if state != "" {
 		s.logRun = nil
@@ -359,9 +481,17 @@ func (s *Service) emit(name string, data map[string]any) {
 }
 
 func (s *Service) finishTest(test *activeTest, state, reason string) testhistory.Outcome {
-	result := test.tracker.Finish(state, reason, test.gates)
+	result := test.checker.Finish(state, reason, nil)
+	if test.draft != nil && result.Passed {
+		for _, pool := range result.Metrics.Pools {
+			if pool.Failed != 0 || pool.TimedOut != 0 || pool.OneWay != 0 {
+				result.Passed = false
+				break
+			}
+		}
+	}
 	outcome := testhistory.Outcome{Result: result}
-	if s.history != nil && test.runID != "" {
+	if s.history != nil && test.runID != "" && test.draft == nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		run := testhistory.Run{
@@ -391,11 +521,14 @@ func (s *Service) ListTestRuns(ctx context.Context, scenarioID string, before in
 }
 
 func (s *Service) finishRunLocked() {
+	s.phoneActive = false
 	if s.drained != nil {
 		close(s.drained)
 		s.drained = nil
 	}
 }
+
+var errNoRunningScenario = errors.New("no running scenario")
 
 type runnerStop struct {
 	done chan struct{}
@@ -416,7 +549,7 @@ func (s *Service) stopRunnerLocked() *runnerStop {
 		if s.runner.IsRunning() {
 			stop.err = s.runner.StopScenario()
 		} else {
-			stop.err = errors.New("no running scenario")
+			stop.err = errNoRunningScenario
 		}
 		s.mu.Lock()
 		s.stopping = nil
@@ -486,6 +619,12 @@ func (s *Service) StopScenario() error {
 	s.mu.Unlock()
 	<-stop.done
 	return stop.err
+}
+
+func (s *Service) WorkspaceBusy() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.closing || s.starting != nil || s.stopping != nil || s.drained != nil || s.suite != nil
 }
 
 func (s *Service) IsRunning() bool {

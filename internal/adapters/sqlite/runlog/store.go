@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"os"
 	"path/filepath"
 	"sync"
 	"time"
@@ -34,6 +35,8 @@ type queuedItem struct {
 type Store struct {
 	db             *sql.DB
 	path           string
+	ownerDir       string
+	owner          *os.File
 	retention      app.Retention
 	mu             sync.Mutex
 	queue          list.List
@@ -103,11 +106,21 @@ func open(path string, ticks <-chan time.Time, options ...Option) (*Store, error
 		return nil, err
 	}
 	s := &Store{db: db, path: path, retention: retention, capacity: 65536, protectedLimit: 1000000, ticks: ticks, dropped: map[string]int64{}, protected: map[string]int64{}, wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{})}
+	canonical, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	s.ownerDir = canonical + ".owners"
 	if opts.setBaselines {
 		if err = s.markBaselines(context.Background(), opts.baselines); err != nil {
 			db.Close()
 			return nil, err
 		}
+	}
+	if err = s.recoverRuns(context.Background()); err != nil {
+		db.Close()
+		return nil, err
 	}
 	if err = s.applyRetention(context.Background()); err != nil {
 		db.Close()
@@ -115,6 +128,16 @@ func open(path string, ticks <-chan time.Time, options ...Option) (*Store, error
 	}
 	go s.writeLoop()
 	return s, nil
+}
+func (s *Store) applyRetention(ctx context.Context) error {
+	r := s.currentRetention()
+	err := s.Retain(ctx, time.Now(), time.Duration(r.Days)*retentionPeriod, r.MaxBytes)
+	var pathErr *os.PathError
+	if errors.As(err, &pathErr) {
+		slog.Warn("recording cleanup deferred until next retention pass", "error", err)
+		return nil
+	}
+	return err
 }
 func (s *Store) SetBaselines(ctx context.Context, testRunIDs []int64) error {
 	if err := s.Flush(ctx); err != nil {
@@ -157,7 +180,8 @@ func (s *Store) Finish(run app.Run, verdict any) {
 }
 
 const (
-	libraryPriority = iota
+	trendPriority = iota
+	libraryPriority
 	seriesPriority
 	backendPriority
 	actionPriority
@@ -169,10 +193,13 @@ func priority(e *app.Entry) int {
 	if e.Pool != nil && e.Pool.Final {
 		return protectedPriority
 	}
+	if e.Kind == rtpTrendKind {
+		return trendPriority
+	}
 	if e.Pool != nil || e.RTP != nil {
 		return seriesPriority
 	}
-	if e.Kind == "sip" || e.Kind == "lifecycle" || e.Level == "warning" || e.Level == "warn" || e.Level == "error" {
+	if e.Kind == "sip" || e.Kind == "audio-codec" || e.Kind == "rtp-diagnostics" || e.Kind == "lifecycle" || e.Level == "warning" || e.Level == "warn" || e.Level == "error" {
 		return protectedPriority
 	}
 	if e.Source == "library" && (e.Level == "debug" || e.Level == "info") {
@@ -194,7 +221,7 @@ func (s *Store) enqueue(q item) {
 		return
 	}
 	incoming := protectedPriority
-	if q.entry != nil {
+	if q.entry != nil && q.entry.Recording == nil {
 		incoming = priority(q.entry)
 		if s.queue.Len() >= s.capacity {
 			var victim *queuedItem
@@ -272,6 +299,7 @@ func (s *Store) Close() error {
 }
 func (s *Store) writeLoop() {
 	defer close(s.done)
+	defer s.releaseRunOwner()
 	ticks := s.ticks
 	if ticks == nil {
 		ticker := time.NewTicker(100 * time.Millisecond)
@@ -344,9 +372,13 @@ func (s *Store) writeBatch(batch []item) error {
 	finished := false
 	storeRaw := s.currentRetention().StoreRaw
 	for _, q := range batch {
-		if e := q.entry; e != nil && (e.Pool != nil || e.RTP != nil) {
+		if e := q.entry; e != nil && e.Recording != nil {
+			if err = s.insertRecording(tx, e.RunID, e.Recording); err != nil {
+				return fmt.Errorf("store run recording: %w", err)
+			}
+		} else if e != nil && (e.Pool != nil || e.RTP != nil) {
 			if series == nil {
-				if series, err = tx.Prepare(`INSERT INTO series(run_id,kind,ts,instance_id,sip_call_id,pool_id,elapsed_ms,target_cps,cps,started,active,peak_active,failed,final,received,lost,expected,jitter_ms,mos) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`); err != nil {
+				if series, err = tx.Prepare(`INSERT INTO series(run_id,kind,ts,instance_id,sip_call_id,pool_id,elapsed_ms,target_cps,cps,started,active,peak_active,failed,final,received,lost,expected,jitter_ms,mos,planned,succeeded,timed_out,canceled,not_started,target_concurrency,max_cps,max_concurrency,rtp_started_at,pool_telemetry) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`); err != nil {
 					return err
 				}
 			}
@@ -361,7 +393,14 @@ func (s *Store) writeBatch(batch []item) error {
 		if q.run != nil {
 			r := q.run
 			if !q.finish {
-				_, err = tx.Exec(`INSERT INTO runs(id,kind,scenario_id,scenario_name,test_run_id,suite_id,started_at,finished_at,outcome,error,pinned) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, r.ID, r.Kind, r.ScenarioID, r.ScenarioName, r.TestRunID, r.SuiteID, r.StartedAt, r.FinishedAt, r.Outcome, r.Error, r.Pinned)
+				owner := ""
+				if r.Outcome == "running" {
+					owner, err = s.runOwner()
+					if err != nil {
+						return fmt.Errorf("track run log ownership: %w", err)
+					}
+				}
+				_, err = tx.Exec(`INSERT INTO runs(id,kind,scenario_id,scenario_name,test_run_id,suite_id,started_at,finished_at,outcome,error,pinned,owner) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, r.ID, r.Kind, r.ScenarioID, r.ScenarioName, r.TestRunID, r.SuiteID, r.StartedAt, r.FinishedAt, r.Outcome, r.Error, r.Pinned, owner)
 			} else {
 				s.mu.Lock()
 				d, p := s.dropped[r.ID], s.protected[r.ID]
@@ -394,7 +433,7 @@ func (s *Store) writeBatch(batch []item) error {
 				if summary, err = decodeVerdict(verdict); err != nil {
 					return err
 				}
-				if _, err = tx.Exec(`UPDATE runs SET finished_at=?,outcome=?,error=?,test_run_id=?,dropped=?,dropped_protected=?,verdict=?,failed=?,event_count=(SELECT count(*) FROM events WHERE run_id=?) WHERE id=?`, r.FinishedAt, r.Outcome, r.Error, r.TestRunID, d, p, verdict, r.Outcome == "failed" || summary.failed(), r.ID, r.ID); err != nil {
+				if _, err = tx.Exec(`UPDATE runs SET finished_at=?,outcome=?,owner='',error=?,test_run_id=?,dropped=?,dropped_protected=?,verdict=?,failed=?,event_count=(SELECT count(*) FROM events WHERE run_id=?) WHERE id=?`, r.FinishedAt, r.Outcome, r.Error, r.TestRunID, d, p, verdict, r.Outcome == "failed" || summary.failed(), r.ID, r.ID); err != nil {
 					return err
 				}
 				err = buildCalls(context.Background(), tx, r.ID, summary)
@@ -459,7 +498,7 @@ func (s *Store) insertEntry(tx *sql.Tx, stmt *sql.Stmt, e app.Entry, storeRaw bo
 	if _, err = stmt.Exec(e.RunID, e.Sequence, e.Timestamp, e.Kind, e.Level, e.Source, e.InstanceID, e.InstanceLabel, e.NodeID, e.CallID, e.SIPCallID, e.Message, payload); err != nil {
 		return err
 	}
-	if sip != nil {
+	if sip != nil && e.Kind != "action" {
 		var hash []byte
 		if e.Raw != "" && storeRaw {
 			body := redact(e.Raw)

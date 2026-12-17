@@ -3,7 +3,6 @@ package templates
 import (
 	"encoding/json"
 	"fmt"
-	"net/netip"
 	"regexp"
 	"strconv"
 	"strings"
@@ -22,6 +21,10 @@ const (
 	TrunkLoad         = "trunk-load"
 	BusyFailover      = "busy-failover"
 	NoAnswerFailover  = "no-answer-failover"
+	WSIncoming        = "ws-incoming"
+	WSOutgoing        = "ws-outgoing"
+	PBXIncoming       = "pbx-incoming"
+	PBXOutgoing       = "pbx-outgoing"
 
 	loopbackHost = "127.0.0.1"
 	localAudio   = "local-audio"
@@ -31,7 +34,6 @@ const (
 var (
 	digitsOnly = regexp.MustCompile(`^[0-9]+$`)
 	dialNumber = regexp.MustCompile(`^[0-9A-Za-z*#+._-]+$`)
-	hostLabel  = regexp.MustCompile(`^[0-9A-Za-z](?:[0-9A-Za-z-]{0,61}[0-9A-Za-z])?$`)
 )
 
 type Request struct {
@@ -40,6 +42,15 @@ type Request struct {
 	PBXHost             string `json:"pbxHost,omitempty"`
 	PBXPort             int    `json:"pbxPort,omitempty"`
 	Transport           string `json:"transport,omitempty"`
+	WSPath              string `json:"wsPath,omitempty"`
+	LocalPort           int    `json:"localPort,omitempty"`
+	WSPeerDN            string `json:"wsPeerDn,omitempty"`
+	WSWebRTC            bool   `json:"wsWebRTC,omitempty"`
+	TLSServerName       string `json:"tlsServerName,omitempty"`
+	TLSCAFile           string `json:"tlsCaFile,omitempty"`
+	TLSCertFile         string `json:"tlsCertFile,omitempty"`
+	TLSKeyFile          string `json:"tlsKeyFile,omitempty"`
+	SRTP                bool   `json:"srtp,omitempty"`
 	TargetNumber        string `json:"targetNumber,omitempty"`
 	Extension           string `json:"extension,omitempty"`
 	CallerNumber        string `json:"callerNumber,omitempty"`
@@ -55,11 +66,38 @@ type Request struct {
 	Concurrency         int    `json:"concurrency,omitempty"`
 	TotalCalls          int    `json:"totalCalls,omitempty"`
 	AudioPath           string `json:"audioPath,omitempty"`
+	BuiltinAudio        string `json:"builtinAudio,omitempty"`
+	RecordAudio         bool   `json:"recordAudio,omitempty"`
 	TransferTargetPort  int    `json:"-"`
 	SessionExpires      int    `json:"sessionExpires,omitempty"`
 	SessionMinSE        int    `json:"sessionMinSE,omitempty"`
 	SkipSessionRefresh  bool   `json:"skipSessionRefresh,omitempty"`
-	localPeers          bool
+
+	PBXInstanceID           string `json:"pbxInstanceId,omitempty"`
+	RegisterIntervalSeconds int    `json:"registerIntervalSeconds,omitempty"`
+	CallDurationSeconds     *int   `json:"callDurationSeconds,omitempty"`
+	WaitForPeerHangup       bool   `json:"waitForPeerHangup,omitempty"`
+	MeasureRTP              *bool  `json:"measureRtp,omitempty"`
+	WarnRTP                 *bool  `json:"warnRtp,omitempty"`
+	NATBindIP               string `json:"natBindIp,omitempty"`
+	NATSIPIP                string `json:"natSipIp,omitempty"`
+	NATSIPPort              string `json:"natSipPort,omitempty"`
+	NATMediaIP              string `json:"natMediaIp,omitempty"`
+	NATSymmetricRTP         bool   `json:"natSymmetricRtp,omitempty"`
+
+	RegistrationPolicy               string `json:"registrationPolicy,omitempty"`
+	SecondaryHost                    string `json:"secondaryHost,omitempty"`
+	SecondaryPort                    int    `json:"secondaryPort,omitempty"`
+	SecondaryRegisterIntervalSeconds int    `json:"secondaryRegisterIntervalSeconds,omitempty"`
+	ManualFailback                   bool   `json:"manualFailback,omitempty"`
+
+	MonitorEnabled                bool   `json:"monitorEnabled,omitempty"`
+	MonitorIntervalSeconds        int    `json:"monitorIntervalSeconds,omitempty"`
+	MonitorFailureLimit           int    `json:"monitorFailureLimit,omitempty"`
+	SessionRefreshMethod          string `json:"sessionRefreshMethod,omitempty"`
+	SessionRefreshIntervalSeconds int    `json:"sessionRefreshIntervalSeconds,omitempty"`
+
+	localPeers bool
 }
 
 type Scenario struct {
@@ -103,10 +141,22 @@ func Build(request Request, loopbackPort int) (Scenario, error) {
 	if request.Name == "" {
 		return Scenario{}, fmt.Errorf("name is required")
 	}
+	if request.Kind != PBXIncoming && request.Kind != PBXOutgoing &&
+		(request.Kind != TrunkLoad && (request.CallDurationSeconds != nil || request.MeasureRTP != nil || request.BuiltinAudio != "") ||
+			request.WaitForPeerHangup || request.WarnRTP != nil || request.RecordAudio ||
+			request.MonitorEnabled || request.MonitorIntervalSeconds != 0 || request.MonitorFailureLimit != 0 ||
+			request.SessionRefreshMethod != "" || request.SessionRefreshIntervalSeconds != 0 ||
+			request.RegistrationPolicy != "" || request.SecondaryHost != "" || request.SecondaryPort != 0 || request.SecondaryRegisterIntervalSeconds != 0 || request.ManualFailback) {
+		return Scenario{}, fmt.Errorf("registration policy, monitoring, session refresh, call duration, recording, voice and RTP settings require a registered PBX call")
+	}
 
 	var graph flowGraph
 	var err error
 	switch request.Kind {
+	case PBXIncoming, PBXOutgoing:
+		graph, err = buildRegisteredPBX(request, 0)
+	case WSIncoming, WSOutgoing:
+		graph, err = buildWebSocketServer(request)
 	case localAudio:
 		graph, err = buildLocalAudio(request)
 	case LocalDTMF:
@@ -132,6 +182,10 @@ func Build(request Request, loopbackPort int) (Scenario, error) {
 		return Scenario{}, err
 	}
 
+	return compileTemplate(request.Name, graph)
+}
+
+func compileTemplate(name string, graph flowGraph) (Scenario, error) {
 	payload, err := json.Marshal(graph)
 	if err != nil {
 		return Scenario{}, fmt.Errorf("encode starter scenario: %w", err)
@@ -140,7 +194,100 @@ func Build(request Request, loopbackPort int) (Scenario, error) {
 	if _, err := compiler.ParseScenario(flowData); err != nil {
 		return Scenario{}, fmt.Errorf("compile starter scenario: %w", err)
 	}
-	return Scenario{Name: request.Name, FlowData: flowData}, nil
+	return Scenario{Name: name, FlowData: flowData}, nil
+}
+
+func buildWebSocketServer(r Request) (flowGraph, error) {
+	if r.PBXInstanceID != "" || r.RegisterIntervalSeconds != 0 || r.NATBindIP != "" || r.NATSIPIP != "" || r.NATSIPPort != "" || r.NATMediaIP != "" || r.NATSymmetricRTP ||
+		r.PBXHost != "" || r.PBXPort != 0 || r.AuthID != "" || r.AuthPassword != "" || r.SRTP ||
+		r.TLSCAFile != "" || r.TLSServerName != "" || r.TargetNumber != "" || r.CallerNumber != "" ||
+		r.PrimaryAuthID != "" || r.PrimaryAuthPassword != "" || r.PrimaryExtension != "" || r.CPS != 0 || r.TotalCalls != 0 || r.Concurrency != 0 {
+		return flowGraph{}, fmt.Errorf("WebSocket handset scenarios cannot use remote PBX, credentials, SDES, or pool settings")
+	}
+	phone := flowNode{ID: "ws-phone", Type: "phone", Data: map[string]any{
+		"label": "WebSocket · " + r.Extension, "color": "#14b8a6", "dn": r.Extension, "register": false,
+		"wsPeerDn": r.WSPeerDN, "wsWebRTC": r.WSWebRTC, "codecs": []string{"PCMU"},
+		"useCustomLocalEndpoint": true, "localIp": loopbackHost, "localPort": strconv.Itoa(r.LocalPort),
+		"pbxTransport": strings.ToUpper(strings.TrimSpace(r.Transport)), "wsPath": r.WSPath,
+	}}
+	if r.TLSCertFile != "" || r.TLSKeyFile != "" {
+		phone.Data["tlsCertFile"], phone.Data["tlsKeyFile"] = r.TLSCertFile, r.TLSKeyFile
+	}
+	return singlePhoneCall(phone, r.Kind, r.WSPeerDN, phoneCallSettings{durationSeconds: 1}), nil
+}
+
+type phoneCallSettings struct {
+	audioPath, builtinAudio string
+	recordAudio             bool
+	waitForPeerHangup       bool
+	durationSeconds         int
+	measureRTP              bool
+	warnRTP                 bool
+}
+
+func singlePhoneCall(phone flowNode, kind, number string, settings phoneCallSettings) flowGraph {
+	var graph flowGraph
+	var chain []flowNode
+	callData := make(map[string]any)
+	isPBX := kind == PBXIncoming || kind == PBXOutgoing
+	if settings.recordAudio {
+		callData["recordAudio"] = true
+	}
+	if isPBX && !settings.warnRTP {
+		callData["warnRtp"] = false
+	}
+	if kind == WSIncoming || kind == PBXIncoming {
+		label := "Wait for handset call"
+		var match map[string]any
+		if kind == PBXIncoming {
+			label = "Wait for incoming call"
+			match = map[string]any{"matchMode": "any_caller"}
+		}
+		callData["answerTrigger"] = "immediate"
+		chain = []flowNode{phone,
+			event("incoming", domain.SIPEventIncoming, label, 30000, match),
+			command("ring", domain.SIPCommandRinging, "Ring", nil),
+			command("answer", domain.SIPCommandAnswer, "Answer", callData)}
+	} else {
+		dial, connected := "Call registered handset", "Wait for handset answer"
+		if kind == PBXOutgoing {
+			dial, connected = "Dial through PBX", "Wait for answer"
+		}
+		callData["number"], callData["timeout"] = number, 30000
+		chain = []flowNode{phone,
+			command("dial", domain.SIPCommandMakeCall, dial, callData),
+			event("connected", domain.SIPEventConnected, connected, 30000, nil)}
+	}
+	if settings.audioPath != "" || settings.builtinAudio != "" {
+		data := map[string]any{"measureRtp": settings.measureRTP}
+		if settings.builtinAudio != "" {
+			data["builtinAudio"] = settings.builtinAudio
+		} else {
+			data["filePath"] = settings.audioPath
+		}
+		if settings.waitForPeerHangup {
+			data["playbackMode"] = domain.PlaybackUntilBYE
+		} else {
+			data["playbackMode"], data["timeout"] = domain.PlaybackLoop, settings.durationSeconds*1000
+		}
+		chain = append(chain, command("hold-call", domain.SIPCommandPlayAudio, "Play audio", data))
+	} else if settings.waitForPeerHangup {
+		chain = append(chain, flowNode{ID: "hold-call", Type: "event", Data: map[string]any{
+			"event": string(domain.SIPEventDisconnected), "label": "Wait for peer BYE",
+			"waitForPeerHangup": true, "measureRtp": settings.measureRTP,
+		}})
+	} else {
+		hold := event("hold-call", domain.SIPEventTimeout, "Keep call open", settings.durationSeconds*1000, nil)
+		if isPBX {
+			hold.Data["measureRtp"] = settings.measureRTP
+		}
+		chain = append(chain, hold)
+	}
+	if !settings.waitForPeerHangup {
+		chain = append(chain, command("release", domain.SIPCommandRelease, "Hang up", nil))
+	}
+	graph.addChainWithSpacing(0, 400, chain...)
+	return graph
 }
 
 func buildLocalDTMF(request Request, loopbackPort int) (flowGraph, error) {
@@ -249,12 +396,38 @@ func buildTrunkLoad(request Request) (flowGraph, error) {
 	pool.Data["cps"] = request.CPS
 	pool.Data["concurrencyCall"] = request.Concurrency
 	pool.Data["maxCall"] = request.TotalCalls
+	pool.Data["continueOnCallFailure"] = true
 
+	seconds := 1
+	if request.CallDurationSeconds != nil {
+		seconds = *request.CallDurationSeconds
+		if seconds < 1 || seconds > 86400 {
+			return flowGraph{}, fmt.Errorf("callDurationSeconds must be between 1 and 86400")
+		}
+	}
+	measure := request.MeasureRTP != nil && *request.MeasureRTP
+	hold := event("hold-connected-call", domain.SIPEventTimeout, "Keep call open", seconds*1000, map[string]any{"measureRtp": measure})
+	if request.AudioPath != "" || request.BuiltinAudio != "" {
+		audio := map[string]any{"measureRtp": measure, "timeout": seconds * 1000, "playbackMode": domain.PlaybackLoop}
+		if request.AudioPath != "" {
+			if request.BuiltinAudio != "" {
+				return flowGraph{}, fmt.Errorf("choose either builtinAudio or audioPath")
+			}
+			path, err := localTestAudioFile(request.AudioPath)
+			if err != nil {
+				return flowGraph{}, err
+			}
+			audio["filePath"] = path
+		} else {
+			audio["builtinAudio"] = request.BuiltinAudio
+		}
+		hold = command("hold-connected-call", domain.SIPCommandPlayAudio, "Play audio", audio)
+	}
 	var graph flowGraph
 	graph.addChain(0, pool,
 		command("dial-target", domain.SIPCommandMakeCall, "Dial test destination", map[string]any{"number": request.TargetNumber}),
 		event("call-connected", domain.SIPEventConnected, "Wait for answer", 10000, nil),
-		event("hold-connected-call", domain.SIPEventTimeout, "Keep call open briefly", 1000, nil),
+		hold,
 		command("release-target", domain.SIPCommandRelease, "Hang up", nil),
 	)
 	return graph, nil
@@ -335,27 +508,17 @@ func buildFailover(request Request) (flowGraph, error) {
 }
 
 func validatePBXCall(request *Request) error {
-	request.PBXHost = strings.TrimSpace(request.PBXHost)
-	if !validPBXHost(request.PBXHost) {
-		return fmt.Errorf("pbxHost must be an IPv4 address or hostname without a port or scheme")
-	}
-	if request.PBXPort == 0 {
-		request.PBXPort = 5060
-	} else if request.PBXPort < 1 || request.PBXPort > 65535 {
-		return fmt.Errorf("pbxPort must be between 1 and 65535")
-	}
-	request.Transport = strings.ToLower(strings.TrimSpace(request.Transport))
-	switch request.Transport {
-	case "":
-		request.Transport = "udp"
-	case "udp", "tcp":
-	default:
-		return fmt.Errorf("transport must be udp or tcp")
+	if err := validatePBXConnection(request); err != nil {
+		return err
 	}
 	request.CallerNumber = strings.TrimSpace(request.CallerNumber)
 	if !digitsOnly.MatchString(request.CallerNumber) {
 		return fmt.Errorf("callerNumber must contain only digits")
 	}
+	return validateDialTarget(request)
+}
+
+func validateDialTarget(request *Request) error {
 	request.TargetNumber = strings.TrimSpace(request.TargetNumber)
 	if !dialNumber.MatchString(request.TargetNumber) {
 		return fmt.Errorf("targetNumber must be a dial number or SIP user without a host or scheme")
@@ -363,20 +526,30 @@ func validatePBXCall(request *Request) error {
 	return nil
 }
 
-func validPBXHost(host string) bool {
-	if addr, err := netip.ParseAddr(host); err == nil {
-		return addr.Is4()
+func validatePBXConnection(request *Request) error {
+	request.PBXHost = strings.TrimSpace(request.PBXHost)
+	if !domain.ValidPBXHost(request.PBXHost) {
+		return fmt.Errorf("pbxHost must be an IPv4 address or hostname without a port or scheme")
 	}
-	host = strings.TrimSuffix(host, ".")
-	if len(host) == 0 || len(host) > 253 {
-		return false
+	request.Transport = strings.ToLower(strings.TrimSpace(request.Transport))
+	if request.Transport == "" {
+		request.Transport = "udp"
 	}
-	for label := range strings.SplitSeq(host, ".") {
-		if !hostLabel.MatchString(label) {
-			return false
-		}
+	cfg := domain.SipInstanceConfig{
+		PBXTransport: request.Transport, WSPath: request.WSPath, SRTP: request.SRTP,
+		TLSCertFile: request.TLSCertFile, TLSKeyFile: request.TLSKeyFile, TLSCAFile: request.TLSCAFile, TLSServerName: request.TLSServerName,
 	}
-	return true
+	defaultPort, err := cfg.NormalizePBXTransport()
+	if err != nil {
+		return err
+	}
+	request.WSPath = cfg.WSPath
+	if request.PBXPort == 0 {
+		request.PBXPort = defaultPort
+	} else if request.PBXPort < 1 || request.PBXPort > 65535 {
+		return fmt.Errorf("pbxPort must be between 1 and 65535")
+	}
+	return nil
 }
 
 func dtmfMode(input string) (domain.DTMFMode, error) {
@@ -396,6 +569,16 @@ func endpoint(id, kind, label, color string, request Request) flowNode {
 		"label": label, "color": color, "register": kind == "phone",
 		"pbxHost": request.PBXHost, "pbxPort": strconv.Itoa(request.PBXPort),
 		"pbxTransport": strings.ToUpper(request.Transport),
+	}
+	if domain.IsWebSocketTransport(request.Transport) {
+		data["wsPath"] = request.WSPath
+	}
+	if request.Transport == "tls" || request.Transport == "wss" {
+		data["tlsServerName"] = request.TLSServerName
+		data["tlsCaFile"] = request.TLSCAFile
+		data["tlsCertFile"] = request.TLSCertFile
+		data["tlsKeyFile"] = request.TLSKeyFile
+		data["srtp"] = request.SRTP
 	}
 	return flowNode{ID: id, Type: kind, Data: data}
 }
@@ -461,8 +644,12 @@ func event(id string, event domain.SIPEventType, label string, timeout int, data
 }
 
 func (g *flowGraph) addChain(y int, nodes ...flowNode) {
+	g.addChainWithSpacing(y, 320, nodes...)
+}
+
+func (g *flowGraph) addChainWithSpacing(y, spacing int, nodes ...flowNode) {
 	for i, node := range nodes {
-		node.Position = flowPosition{X: i * 320, Y: y}
+		node.Position = flowPosition{X: i * spacing, Y: y}
 		g.Nodes = append(g.Nodes, node)
 		if i == 0 {
 			continue

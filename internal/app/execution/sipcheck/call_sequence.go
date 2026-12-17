@@ -60,6 +60,7 @@ func (s callStep) label() string {
 type callSequence struct {
 	rule  string
 	steps []callStep
+	audio bool
 }
 
 func parseCallSequence(raw string) (*callSequence, error) {
@@ -87,7 +88,13 @@ func parseCallSequence(raw string) (*callSequence, error) {
 		}
 		method, code, response := strings.Cut(fields[1], "=")
 		step.method = strings.ToUpper(method)
-		if step.early() {
+		if step.method == connectedAudioStep {
+			if len(fields) != 2 || response || timed || step.direction != callRX || i != len(parts)-1 ||
+				!initialAnswerAndACK(sequence.steps) {
+				return nil, fmt.Errorf("CALL step %d: RX AUDIO must be the final step after an initial INVITE 2xx and its ACK, without a time limit", i+1)
+			}
+			sequence.audio = true
+		} else if step.early() {
 			last := len(sequence.steps) - 1
 			if len(fields) != 2 || i != len(parts)-1 || last < 1 || sequence.steps[0].direction != callTX ||
 				step.direction != callRX || sequence.steps[last].direction != callRX ||
@@ -161,6 +168,8 @@ type callPacket struct {
 	callTransaction
 	code        int
 	remoteTag   string
+	fromTag     string
+	toTag       string
 	audioCodecs string
 }
 
@@ -193,6 +202,7 @@ type callObservation struct {
 	forks      map[string]*callProgress
 	passed     bool
 	earlyMedia []earlyMediaSample
+	audio      *callAudioObservation
 }
 
 type callSequenceTracker struct {
@@ -249,6 +259,10 @@ func (t *Tracker) observeCallSequences(event, msg map[string]any, method string)
 	} else {
 		p.remoteTag, _ = msg["toTag"].(string)
 	}
+	if t.trackCallAudio {
+		p.fromTag, _ = msg["fromTag"].(string)
+		p.toTag, _ = msg["toTag"].(string)
+	}
 	p.audioCodecs, _ = msg["audioCodecs"].(string)
 	inDialog, _ := msg["inDialog"].(bool)
 	initial := p.code == 0 && p.method == "INVITE" && !inDialog
@@ -278,6 +292,9 @@ func (t *callSequenceTracker) observe(leg callKey, label string, p callPacket, i
 				p.requestKey(): {tx: p.callTransaction},
 			}},
 		}
+		if t.sequence.audio {
+			call.audio = &callAudioObservation{fromTag: p.fromTag}
+		}
 		if call.common.acceptSDP(steps[0], p) {
 			call.common.advance(p, at)
 		}
@@ -287,6 +304,10 @@ func (t *callSequenceTracker) observe(leg callKey, label string, p callPacket, i
 	}
 	if call.passed {
 		return
+	}
+	if call.audio != nil && p.method == "INVITE" && p.code >= 200 && p.code < 300 &&
+		p.direction != steps[0].direction && p.callTransaction == call.common.initial && p.fromTag == call.audio.fromTag && p.toTag != "" {
+		call.audio.answer.add(p.audioDialog())
 	}
 	if steps[0].direction == callRX {
 		if call.peerTag != "" && p.remoteTag != "" && call.peerTag != p.remoteTag {
@@ -384,7 +405,22 @@ func (t *callSequenceTracker) advanceCandidate(s *callProgress, p callPacket, in
 		return false
 	}
 	step := steps[len(s.matched)]
+	if t.sequence.audio && len(s.matched) == len(steps)-2 && p.method == "ACK" {
+		answer := s.matched[len(s.matched)-1]
+		if answer.callTransaction != s.initial || p.fromTag == "" || p.toTag == "" || p.audioDialog() != answer.audioDialog() ||
+			p.fromTag != answer.fromTag {
+			return false
+		}
+	}
 	if !s.matches(step, p) {
+		if step.method == "INVITE" && step.code >= 200 && p.code >= 200 && p.code != 401 && p.code != 407 && p.code != 422 {
+			final := step
+			final.code = p.code
+			if s.matches(final, p) {
+				s.failure = &CallFailure{Step: step.label(), Observed: p.label(), Reason: "Unexpected final INVITE response"}
+				return false
+			}
+		}
 		for _, later := range steps[len(s.matched)+1:] {
 			if s.matches(later, p) {
 				s.failure = &CallFailure{Step: step.label(), Observed: p.label(), Reason: "SIP message arrived out of order"}
@@ -412,6 +448,9 @@ func (t *callSequenceTracker) advanceCandidate(s *callProgress, p callPacket, in
 }
 
 func (s *callProgress) matches(step callStep, p callPacket) bool {
+	if step.method == connectedAudioStep {
+		return false
+	}
 	if step.direction != p.direction || step.method != p.method || step.code != p.code {
 		return false
 	}
@@ -455,27 +494,37 @@ func (s *callProgress) advance(packet callPacket, at int64) {
 	s.pendingSDP = nil
 }
 
-func (call *callObservation) evaluate(steps []callStep) (CallFailure, bool) {
-	candidateFailure := func(candidate *callProgress) (CallFailure, bool) {
-		if candidate.failure != nil {
-			return *candidate.failure, false
-		}
-		if candidate.pendingSDP != nil {
-			return *candidate.pendingSDP, false
-		}
+func (call *callObservation) evaluateCandidate(candidate *callProgress, steps []callStep) (CallFailure, bool) {
+	var failure CallFailure
+	switch {
+	case candidate.failure != nil:
+		failure = *candidate.failure
+	case candidate.pendingSDP != nil:
+		failure = *candidate.pendingSDP
+	default:
 		next := steps[len(candidate.matched)]
 		if next.early() {
-			return checkEarlyMedia(next, candidate.matched[len(candidate.matched)-1], call.earlyMedia)
+			var passed bool
+			failure, passed = checkEarlyMedia(next, candidate.matched[len(candidate.matched)-1], call.earlyMedia)
+			if passed {
+				return CallFailure{}, true
+			}
+		} else {
+			failure = CallFailure{Step: next.label(), Reason: "Expected SIP step was not observed"}
 		}
-		return CallFailure{Step: next.label(), Reason: "Expected SIP step was not observed"}, false
 	}
+	failure.CallID, failure.Instance = call.callID, call.instance
+	return failure, false
+}
+
+func (call *callObservation) evaluate(steps []callStep) (CallFailure, bool) {
 	best, bestTag := &call.common, ""
-	failure, passed := candidateFailure(best)
+	failure, passed := call.evaluateCandidate(best, steps)
 	if passed {
 		return CallFailure{}, true
 	}
 	for tag, candidate := range call.forks {
-		nextFailure, passed := candidateFailure(candidate)
+		nextFailure, passed := call.evaluateCandidate(candidate, steps)
 		if passed {
 			return CallFailure{}, true
 		}
@@ -488,30 +537,32 @@ func (call *callObservation) evaluate(steps []callStep) (CallFailure, bool) {
 			best, bestTag, failure = candidate, tag, nextFailure
 		}
 	}
-	failure.CallID = call.callID
-	failure.Instance = call.instance
 	return failure, false
 }
 
-func (t *callSequenceTracker) result() CallCheck {
-	var failures []CallFailure
-	passed := t.passed
+func (t *callSequenceTracker) result(observe callFailureSink) CallCheck {
+	check := CallCheck{Rule: t.sequence.rule, Calls: len(t.byLeg), PassedCalls: t.passed}
 	early := t.sequence.steps[len(t.sequence.steps)-1].early()
 	for _, call := range t.order {
 		if call.passed {
 			continue
 		}
-		if !early && len(failures) >= maxCallFailureSamples {
+		if observe == nil && !early && !t.sequence.audio && len(check.Failures) >= maxCallFailureSamples {
 			break
 		}
-		failure, ok := call.evaluate(t.sequence.steps)
+		var failure CallFailure
+		var ok bool
+		if t.sequence.audio {
+			failure, ok = t.evaluateAudio(call, &check)
+		} else {
+			failure, ok = call.evaluate(t.sequence.steps)
+		}
 		if ok {
-			passed++
-		} else if len(failures) < maxCallFailureSamples {
-			failures = append(failures, failure)
+			check.PassedCalls++
+		} else {
+			observe.record(&check, failure)
 		}
 	}
-	check := CallCheck{Rule: t.sequence.rule, Calls: len(t.byLeg), PassedCalls: passed, Failures: failures}
 	if check.Calls == 0 {
 		check.Reason = "No calls started with " + t.sequence.steps[0].label()
 	}

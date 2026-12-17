@@ -119,10 +119,13 @@ func TestValuesIncomingPlaceholdersRequireSingleWorker(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					_, err = ParseScenario(string(flow))
+					graph, err := ParseScenario(string(flow))
 					if concurrency == 1 {
 						if err != nil {
 							t.Fatal(err)
+						}
+						if limit := graph.Instances["pool"].Pool.MaxConcurrency; limit != 1 {
+							t.Fatalf("per-row matching permits %d concurrent calls", limit)
 						}
 					} else if err == nil || !strings.Contains(err.Error(), field) || !strings.Contains(err.Error(), "concurrencyCall") {
 						t.Fatalf("got %v, want a %s concurrencyCall error", err, field)
@@ -148,6 +151,10 @@ func TestValuesCallerPlaceholderDoesNotBecomeIncomingFilter(t *testing.T) {
 		graph, err := ParseScenario(string(flow))
 		if err != nil {
 			t.Fatal(err)
+		}
+		pool := graph.Instances["pool"].Pool
+		if limit := min(pool.MaxCalls, pool.MaxConcurrency); limit != 2 {
+			t.Fatalf("caller-only values should allow both planned calls concurrently, got %d", limit)
 		}
 		if got := graph.Nodes["incoming"].IncomingNumber; got != "" {
 			t.Fatalf("concurrency %d: inherited per-row incoming filter %q", concurrency, got)

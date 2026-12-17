@@ -128,7 +128,7 @@ func TestRegisterCleanupPreservesOtherContactOnWire(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			phoneTx, err := newManagedRegisterTransaction(other, recipient, opts)
+			phoneTx, err := newManagedRegisterTransaction(ctx, other, recipient, opts)
 			if err != nil {
 				t.Fatal(err)
 			}

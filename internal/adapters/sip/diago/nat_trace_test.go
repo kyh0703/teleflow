@@ -3,6 +3,7 @@ package diago
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/emiago/sipgo/sip"
 
@@ -86,14 +87,17 @@ func TestNATRegisterTraceFromSIPMessages(t *testing.T) {
 			engine, events := NewEngine(nil), &TestEventEmitter{}
 			engine.SetEventEmitter(events)
 			engine.SetContext(ports.WithNATChecks(t.Context()))
-			engine.emitTracedSIPMessage("receiver", tc.direction, msg)
+			engine.emitTracedSIPMessage(time.Now(), "receiver", tc.direction, msg, sipTraceWire{})
 			engine.SetContext(t.Context())
-			engine.emitTracedSIPMessage("receiver", tc.direction, msg)
+			engine.emitTracedSIPMessage(time.Now(), "receiver", tc.direction, msg, sipTraceWire{})
 			traces := events.GetEventsByName(EventActionLog)
 			if len(traces) != 2 {
 				t.Fatalf("expected both SIP trace events, got %#v", traces)
 			}
 			detail := traces[0].Data["sipMessage"].(map[string]any)
+			if detail["sourceAddr"] != nil || detail["destinationAddr"] != nil || detail["transport"] != nil {
+				t.Fatal("SIP headers or routing data used as observed socket metadata")
+			}
 			got, ok := detail["natRegister"].(ports.NATRegisterTrace)
 			if tc.want != nil && (!ok || got != *tc.want) || tc.want == nil && detail["natRegister"] != nil {
 				t.Fatalf("NAT evidence = %#v, want %+v", detail["natRegister"], tc.want)

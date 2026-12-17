@@ -23,18 +23,26 @@ func (u *UpdateBinding) ServiceStartup(ctx context.Context, _ application.Servic
 }
 
 func (u *UpdateBinding) GetAppVersion() string {
+	WorkspaceGate.RLock()
+	defer WorkspaceGate.RUnlock()
 	return u.service.CurrentVersion()
 }
 
 func (u *UpdateBinding) GetUpdateStatus() (*update.State, error) {
+	WorkspaceGate.RLock()
+	defer WorkspaceGate.RUnlock()
 	return u.service.State()
 }
 
 func (u *UpdateBinding) SaveManifestURL(manifestURL string) (*update.State, error) {
+	WorkspaceGate.RLock()
+	defer WorkspaceGate.RUnlock()
 	return u.service.SaveManifestURL(manifestURL)
 }
 
 func (u *UpdateBinding) CheckForUpdates() (*update.State, error) {
+	WorkspaceGate.RLock()
+	defer WorkspaceGate.RUnlock()
 	ctx := u.ctx
 	if ctx == nil {
 		ctx = context.Background()

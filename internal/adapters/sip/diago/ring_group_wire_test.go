@@ -43,7 +43,7 @@ func checkRingGroupBranchClosureOnWire(t *testing.T, delayWinnerTrace bool) {
 	if delayWinnerTrace {
 		cancelTraced := make(chan struct{})
 		signalCancel := sync.OnceFunc(func() { close(cancelTraced) })
-		ex.im.SetSIPTraceHandler(func(instance, direction string, msg sip.Message, raw ...string) {
+		ex.im.SetSIPTraceHandler(func(observed time.Time, instance, direction string, msg sip.Message, wire sipTraceWire) {
 			if res, ok := msg.(*sip.Response); ok && instance == "desk-a" && direction == "sent" &&
 				res.StatusCode == 200 && res.CSeq() != nil && res.CSeq().MethodName == sip.INVITE {
 				select {
@@ -51,7 +51,7 @@ func checkRingGroupBranchClosureOnWire(t *testing.T, delayWinnerTrace bool) {
 				case <-ctx.Done():
 				}
 			}
-			ex.engine.emitTracedSIPMessage(instance, direction, msg, raw...)
+			ex.engine.emitTracedSIPMessage(observed, instance, direction, msg, wire)
 			if req, ok := msg.(*sip.Request); ok && instance == "desk-b" && direction == "received" && req.Method == sip.CANCEL {
 				signalCancel()
 			}

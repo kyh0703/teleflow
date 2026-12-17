@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/emiago/sipgo/sip"
 
@@ -119,10 +120,9 @@ func routingHeaderTraceForTest(t *testing.T, raw, direction string, enabled, wir
 	engine, events := NewEngine(nil), &TestEventEmitter{}
 	engine.SetContext(ctx)
 	engine.SetEventEmitter(events)
-	if wire {
-		engine.emitTracedSIPMessage("endpoint", direction, msg, raw)
-	} else {
-		engine.emitTracedSIPMessage("endpoint", direction, msg)
+	if !wire {
+		raw = ""
 	}
+	engine.emitTracedSIPMessage(time.Now(), "endpoint", direction, msg, sipTraceWire{raw: raw})
 	return events.GetEventsByName(EventActionLog)[0].Data["sipMessage"].(map[string]any)
 }

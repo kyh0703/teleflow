@@ -230,7 +230,7 @@ func indexLinks(invites []linkInvite, mode linkMode) *linkIndex {
 	return index
 }
 
-func (t *legLinkTracker) finish(result *Result) {
+func (t *legLinkTracker) finish(result *Result, observe callFailureSink) {
 	var indexes [linkModeCount]*linkIndex
 	for _, rule := range t.rules {
 		index := indexes[rule.mode]
@@ -239,18 +239,18 @@ func (t *legLinkTracker) finish(result *Result) {
 			indexes[rule.mode] = index
 		}
 		if rule.nat {
-			check := rule.evaluateNAT(t, index)
+			check := rule.evaluateNAT(t, index, observe)
 			result.Passed = result.Passed && check.Passed
 			result.CallChecks = append(result.CallChecks, check)
 			continue
 		}
-		check := rule.evaluate(t, index)
+		check := rule.evaluate(t, index, observe)
 		result.Passed = result.Passed && check.Passed
 		result.CallChecks = append(result.CallChecks, check)
 	}
 }
 
-func (r linkRule) evaluate(t *legLinkTracker, index *linkIndex) CallCheck {
+func (r linkRule) evaluate(t *legLinkTracker, index *linkIndex, observe callFailureSink) CallCheck {
 	check := CallCheck{Rule: r.String()}
 	expected := fmt.Sprintf("RX %q", r.receiver)
 	if r.target != "" {
@@ -327,8 +327,8 @@ func (r linkRule) evaluate(t *legLinkTracker, index *linkIndex) CallCheck {
 				check.Links = append(check.Links, link)
 			}
 		}
-		if failure.Reason != "" && len(check.Failures) < maxCallFailureSamples {
-			check.Failures = append(check.Failures, failure)
+		if failure.Reason != "" {
+			observe.record(&check, failure)
 		}
 	}
 	if check.Calls == 0 {

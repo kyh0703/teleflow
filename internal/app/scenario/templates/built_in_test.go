@@ -18,6 +18,7 @@ func TestBuiltInSIPChecksHaveSavedLocalScenariosAndUsableRules(t *testing.T) {
 	wantIDs := []string{
 		"builtin-check-call-audio", "builtin-check-dtmf-rtp", "builtin-check-dtmf-inband", "builtin-check-dtmf-info",
 		"builtin-check-prack", "builtin-check-hold-resume", "builtin-check-transfer",
+		"builtin-check-direct-call", "builtin-check-ringing",
 	}
 	checks := templates.BuiltInChecks()
 	if len(checks) != len(wantIDs) || len(scenarios) != len(wantIDs) {
@@ -46,6 +47,9 @@ func TestBuiltInSIPChecksHaveSavedLocalScenariosAndUsableRules(t *testing.T) {
 			}
 		}
 		for _, node := range graph.Nodes {
+			if (id == "builtin-check-direct-call" || id == "builtin-check-ringing") && node.FilePath != "" {
+				t.Fatalf("%s should not require a local file: %+v", id, node)
+			}
 			if node.Command == "PlayAudio" && node.FilePath != wav {
 				t.Fatalf("%s depends on a different user-provided audio file: %+v", id, node)
 			}

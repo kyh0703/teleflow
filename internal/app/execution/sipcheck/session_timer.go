@@ -164,7 +164,7 @@ func (t *sessionTimerTracker) observe(event, msg map[string]any, method string) 
 	t.calls[i].packets = append(t.calls[i].packets, p)
 }
 
-func (t *sessionTimerTracker) finish(result *Result) {
+func (t *sessionTimerTracker) finish(result *Result, observe callFailureSink) {
 	for i := range t.calls {
 		slices.SortStableFunc(t.calls[i].packets, func(a, b sessionPacket) int { return cmp.Compare(a.order, b.order) })
 	}
@@ -174,7 +174,7 @@ func (t *sessionTimerTracker) finish(result *Result) {
 			if rule.on != "" && rule.on != call.key.instance && rule.on != call.label {
 				continue
 			}
-			call.evaluate(rule, &check)
+			call.evaluate(rule, &check, observe)
 		}
 		if check.Calls == 0 {
 			check.Reason = "No initial INVITE was observed in the required direction"

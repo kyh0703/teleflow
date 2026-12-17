@@ -231,7 +231,7 @@ func (c prackCall) baseEvidence(rule *prackRule, cseq uint32) PRACKEvidence {
 	return e
 }
 
-func (c prackCall) evaluate(rule *prackRule, check *CallCheck) {
+func (c prackCall) evaluate(rule *prackRule, check *CallCheck, observe callFailureSink) {
 	forks, first := c.forks(rule.inbound)
 	if first.order == 0 {
 		return
@@ -247,27 +247,27 @@ func (c prackCall) evaluate(rule *prackRule, check *CallCheck) {
 			}
 			matched = true
 			e := c.evidence(rule, prov, fork)
-			passed = appendPRACKEvidence(check, e) && passed
+			passed = appendPRACKEvidence(check, e, observe) && passed
 		}
 	}
 	if !matched {
 		e := c.baseEvidence(rule, first.tx.seq)
 		e.Status = "missing-provisional"
-		appendPRACKEvidence(check, e)
+		appendPRACKEvidence(check, e, observe)
 	} else if passed {
 		check.PassedCalls++
 	}
 }
 
-func appendPRACKEvidence(check *CallCheck, evidence PRACKEvidence) bool {
+func appendPRACKEvidence(check *CallCheck, evidence PRACKEvidence, observe callFailureSink) bool {
 	if len(check.PRACKs) < maxCallFailureSamples {
 		check.PRACKs = append(check.PRACKs, evidence)
 	}
 	if evidence.Status == "acknowledged" {
 		return true
 	}
-	if len(check.Failures) < maxCallFailureSamples {
-		check.Failures = append(check.Failures, CallFailure{
+	if observe != nil || len(check.Failures) < maxCallFailureSamples {
+		observe.record(check, CallFailure{
 			CallID: evidence.CallID, Instance: evidence.Instance, Step: fmt.Sprintf("Reliable INVITE %d / PRACK", evidence.ProvisionalCode),
 			Reason: prackFailure(evidence), ElapsedMS: evidence.ElapsedMS, LimitMS: evidence.LimitMS,
 		})

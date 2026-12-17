@@ -13,6 +13,9 @@ import (
 
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
+
+	"teleflow/internal/core/execution/domain"
+	"teleflow/internal/core/execution/ports"
 )
 
 var errUnverifiedSIPTLSPeer = errors.New("SIP TLS connection does not have a verified peer certificate")
@@ -20,12 +23,15 @@ var errUnverifiedSIPTLSPeer = errors.New("SIP TLS connection does not have a ver
 func configuredSIPTransport(config SipInstanceConfig) (string, error) {
 	transport := normalizeTransport(config.PBXTransport)
 	switch transport {
-	case "udp", "tcp", "tls":
+	case "udp", "tcp", "tls", "ws", "wss":
 	default:
 		return "", fmt.Errorf("unsupported transport %q", config.PBXTransport)
 	}
-	if config.SRTP && transport != "tls" {
-		return "", fmt.Errorf("SRTP requires TLS signaling")
+	if config.SRTP && !secureSIPTransport(transport) {
+		return "", fmt.Errorf("SRTP requires TLS or WSS signaling")
+	}
+	if transport == "ws" && (config.TLSServerName != "" || config.TLSCAFile != "" || config.TLSCertFile != "" || config.TLSKeyFile != "") {
+		return "", errors.New("WS cannot use TLS settings; use WSS")
 	}
 	return transport, nil
 }
@@ -35,8 +41,12 @@ func preflightSIPTransport(config SipInstanceConfig) error {
 	if err != nil {
 		return err
 	}
-	if transport == "tls" && (strings.TrimSpace(config.TLSCertFile) == "" || strings.TrimSpace(config.TLSKeyFile) == "") {
-		return fmt.Errorf("TLS requires tlsCertFile and tlsKeyFile for the SIP listener")
+	if secureSIPTransport(transport) && (strings.TrimSpace(config.TLSCertFile) == "" || strings.TrimSpace(config.TLSKeyFile) == "") {
+		return fmt.Errorf("%s requires tlsCertFile and tlsKeyFile for the SIP listener", strings.ToUpper(transport))
+	}
+	if domain.IsWebSocketTransport(transport) {
+		_, err := domain.NormalizeWebSocketPath(config.WSPath)
+		return err
 	}
 	return nil
 }
@@ -87,12 +97,18 @@ func sipProfileClientAddress(transport, bindHost string, listenerPort int) sipgo
 func withSIPTLSRequests(config SipInstanceConfig, listenerPort int) sipgo.ClientOption {
 	name := sipTLSServerName(config)
 	return func(client *sipgo.Client) error {
-		client.TxRequester = sipTLSRequester{layer: client.TransactionLayer(), transport: client.TransportLayer(), serverName: name, listenerPort: listenerPort}
+		client.TxRequester = sipTLSRequester{
+			layer: client.TransactionLayer(), transport: client.TransportLayer(),
+			serverName: name, listenerPort: listenerPort, instanceID: config.ID,
+			network: normalizeTransport(config.PBXTransport),
+		}
 		return nil
 	}
 }
 
 type sipTLSRequester struct {
+	network      string
+	instanceID   string
 	layer        *sip.TransactionLayer
 	transport    *sip.TransportLayer
 	serverName   string
@@ -100,8 +116,8 @@ type sipTLSRequester struct {
 }
 
 func (r sipTLSRequester) Request(ctx context.Context, req *sip.Request) (sip.ClientTransaction, error) {
-	if !strings.EqualFold(req.Transport(), "tls") {
-		return nil, fmt.Errorf("TLS instance cannot send a SIP request over %s", req.Transport())
+	if !strings.EqualFold(req.Transport(), r.network) {
+		return nil, fmt.Errorf("%s instance cannot send a SIP request over %s", strings.ToUpper(r.network), req.Transport())
 	}
 	if req.IsAck() {
 		return nil, r.transport.WriteMsg(req)
@@ -110,7 +126,9 @@ func (r sipTLSRequester) Request(ctx context.Context, req *sip.Request) (sip.Cli
 	if err != nil {
 		return nil, err
 	}
-	if to := req.To(); req.Method == sip.REGISTER || (req.IsInvite() && (to == nil || !to.Params.Has("tag"))) {
+	to := req.To()
+	initialDialog := (req.IsInvite() || req.Method == sip.REFER) && (to == nil || !to.Params.Has("tag"))
+	if req.Method == sip.REGISTER || req.Method == sip.OPTIONS || initialDialog {
 		if err := r.verifyPeer(tx.Connection(), req); err != nil {
 			tx.Terminate()
 			return nil, err
@@ -120,6 +138,18 @@ func (r sipTLSRequester) Request(ctx context.Context, req *sip.Request) (sip.Cli
 		tx.Terminate()
 		return nil, err
 	}
+	if connections := ports.TLSConnectionsFrom(ctx); connections != nil && (req.Method == sip.REGISTER || initialDialog && req.IsInvite()) {
+		expires := req.GetHeader("Expires")
+		if req.Method != sip.REGISTER || expires == nil || expires.Value() != "0" {
+			stream := tx.Connection().(interface {
+				ports.TLSStream
+				RemoteAddr() net.Addr
+			})
+			if peer, ok := stream.RemoteAddr().(*net.TCPAddr); ok {
+				connections.Observe(r.instanceID, peer.AddrPort(), stream)
+			}
+		}
+	}
 	return tx, nil
 }
 
@@ -127,12 +157,18 @@ func (r sipTLSRequester) verifyPeer(conn sip.Connection, req *sip.Request) error
 	if local, ok := conn.LocalAddr().(*net.TCPAddr); ok && local.Port == r.listenerPort {
 		return errUnverifiedSIPTLSPeer
 	}
-	var state tls.ConnectionState
-	if stream, ok := conn.(*sip.TCPConnection); ok {
-		if secure, ok := stream.Conn.(*tls.Conn); ok {
-			state = secure.ConnectionState()
-		}
+	var raw net.Conn
+	switch stream := conn.(type) {
+	case *sip.TCPConnection:
+		raw = stream.Conn
+	case *sip.WSConnection:
+		raw = stream.Conn
 	}
+	secure, ok := raw.(*tls.Conn)
+	if !ok {
+		return errUnverifiedSIPTLSPeer
+	}
+	state := secure.ConnectionState()
 	if len(state.VerifiedChains) == 0 {
 		return errUnverifiedSIPTLSPeer
 	}
@@ -161,25 +197,30 @@ func prepareOutboundRecipient(recipient *sip.Uri, config SipInstanceConfig) (str
 	if recipient.Port < 0 || recipient.Port > 65535 {
 		return "", fmt.Errorf("target port is out of range: %d", recipient.Port)
 	}
-	if recipient.IsEncrypted() && transport != "tls" {
-		return "", fmt.Errorf("SIPS target requires a TLS instance")
+	if recipient.IsEncrypted() && !secureSIPTransport(transport) {
+		return "", fmt.Errorf("SIPS target requires a TLS or WSS instance")
 	}
 	for _, param := range recipient.UriParams {
 		if !strings.EqualFold(param.K, "transport") {
 			continue
 		}
 		requested := strings.ToLower(param.V)
-		if recipient.IsEncrypted() && requested == "tcp" {
-			requested = "tls"
+		if recipient.IsEncrypted() {
+			switch requested {
+			case "tcp":
+				requested = "tls"
+			case "ws":
+				requested = "wss"
+			}
 		}
 		if requested != transport {
 			return "", fmt.Errorf("target transport %q conflicts with instance transport %s", param.V, transport)
 		}
 	}
-	if transport == "tls" {
-		recipient.Scheme = "sips"
+	if transport == "tls" || domain.IsWebSocketTransport(transport) {
+		recipient.Scheme = sipURIScheme(transport)
 		if recipient.Port == 0 {
-			recipient.Port = sip.DefaultTlsPort
+			recipient.Port = sip.DefaultPort(transport)
 		}
 		params := recipient.UriParams[:0]
 		for _, param := range recipient.UriParams {
@@ -188,36 +229,47 @@ func prepareOutboundRecipient(recipient *sip.Uri, config SipInstanceConfig) (str
 			}
 		}
 		recipient.UriParams = params
-		recipient.UriParams.Add("transport", "tls")
+		recipient.UriParams.Add("transport", sipURITransport(transport))
 	}
 	return transport, nil
 }
 
+func secureSIPTransport(transport string) bool {
+	return transport == "tls" || transport == "wss"
+}
+
+func sipURITransport(transport string) string {
+	if transport == "wss" {
+		return "ws"
+	}
+	return transport
+}
+
 func sipURIScheme(transport string) string {
-	if transport == "tls" {
+	if secureSIPTransport(transport) {
 		return "sips"
 	}
 	return "sip"
 }
 
 func sipTargetPort(port, transport string) string {
-	if port == "" && transport == "tls" {
-		return "5061"
+	if port == "" && (transport == "tls" || domain.IsWebSocketTransport(transport)) {
+		return strconv.Itoa(sip.DefaultPort(transport))
 	}
 	return port
 }
 
 func sipContactURI(user, host string, port int, transport string) sip.Uri {
 	uri := sip.Uri{Scheme: sipURIScheme(transport), User: user, Host: host, Port: port}
-	if transport == "tcp" || transport == "tls" {
-		uri.UriParams.Add("transport", transport)
+	if isSIPStreamTransport(transport) {
+		uri.UriParams.Add("transport", sipURITransport(transport))
 	}
 	return uri
 }
 
 func addSIPContactTransport(contact *sip.ContactHeader, host, transport string) {
 	if contact != nil && contact.Address.Host == host && !contact.Address.UriParams.Has("transport") {
-		contact.Address.UriParams.Add("transport", transport)
+		contact.Address.UriParams.Add("transport", sipURITransport(transport))
 	}
 }
 
@@ -229,19 +281,19 @@ type advertisedContactTransaction struct {
 func (tx advertisedContactTransaction) Respond(res *sip.Response) error {
 	if contact := res.Contact(); contact != nil && contact.Address.Host == tx.host && !contact.Address.UriParams.Has("transport") {
 		contact = contact.Clone()
-		contact.Address.UriParams.Add("transport", tx.transport)
+		contact.Address.UriParams.Add("transport", sipURITransport(tx.transport))
 		res.ReplaceHeader(contact)
 	}
 	return tx.ServerTransaction.Respond(res)
 }
 
 func sipSocketTransport(transport string) string {
-	if transport == "tls" {
+	if isSIPStreamTransport(transport) {
 		return "tcp"
 	}
 	return transport
 }
 
 func isSIPStreamTransport(transport string) bool {
-	return strings.EqualFold(transport, "tcp") || strings.EqualFold(transport, "tls")
+	return strings.EqualFold(transport, "tcp") || strings.EqualFold(transport, "tls") || domain.IsWebSocketTransport(transport)
 }

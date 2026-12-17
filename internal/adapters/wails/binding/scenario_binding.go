@@ -54,6 +54,8 @@ func (s *ScenarioBinding) ServiceStartup(ctx context.Context, _ application.Serv
 
 // CreateScenario creates a new scenario with the given name
 func (s *ScenarioBinding) CreateScenario(name string) (*ScenarioDTO, error) {
+	WorkspaceGate.RLock()
+	defer WorkspaceGate.RUnlock()
 	message := fmt.Sprintf("Creating scenario: %s", name)
 	logbridge.RuntimeInfo(s.ctx, message)
 
@@ -70,6 +72,8 @@ func (s *ScenarioBinding) CreateScenario(name string) (*ScenarioDTO, error) {
 
 // SaveScenario saves the flow data for an existing scenario
 func (s *ScenarioBinding) SaveScenario(id, flowData string) error {
+	WorkspaceGate.RLock()
+	defer WorkspaceGate.RUnlock()
 	scenarioLabel := s.describeScenario(id)
 	message := fmt.Sprintf("Saving scenario: %s", scenarioLabel)
 	logbridge.RuntimeInfo(s.ctx, message)
@@ -87,6 +91,8 @@ func (s *ScenarioBinding) SaveScenario(id, flowData string) error {
 
 // LoadScenario loads a scenario by ID
 func (s *ScenarioBinding) LoadScenario(id string) (*ScenarioDTO, error) {
+	WorkspaceGate.RLock()
+	defer WorkspaceGate.RUnlock()
 	scenarioLabel := s.describeScenario(id)
 	message := fmt.Sprintf("Loading scenario: %s", scenarioLabel)
 	logbridge.RuntimeInfo(s.ctx, message)
@@ -104,6 +110,8 @@ func (s *ScenarioBinding) LoadScenario(id string) (*ScenarioDTO, error) {
 
 // ListScenarios lists all scenarios in the default project
 func (s *ScenarioBinding) ListScenarios() ([]ScenarioListItemDTO, error) {
+	WorkspaceGate.RLock()
+	defer WorkspaceGate.RUnlock()
 	logbridge.RuntimeInfo(s.ctx, "Listing scenarios")
 
 	scenarios, err := s.repo.ListScenarios(s.requestContext(), "default")
@@ -124,6 +132,8 @@ func (s *ScenarioBinding) ListScenarios() ([]ScenarioListItemDTO, error) {
 
 // DeleteScenario deletes a scenario by ID
 func (s *ScenarioBinding) DeleteScenario(id string) error {
+	WorkspaceGate.RLock()
+	defer WorkspaceGate.RUnlock()
 	scenarioLabel := s.describeScenario(id)
 	message := fmt.Sprintf("Deleting scenario: %s", scenarioLabel)
 	logbridge.RuntimeInfo(s.ctx, message)
@@ -141,6 +151,8 @@ func (s *ScenarioBinding) DeleteScenario(id string) error {
 
 // RenameScenario renames a scenario
 func (s *ScenarioBinding) RenameScenario(id, newName string) error {
+	WorkspaceGate.RLock()
+	defer WorkspaceGate.RUnlock()
 	previousLabel := s.describeScenario(id)
 	message := fmt.Sprintf("Renaming scenario %s -> %s", previousLabel, newName)
 	logbridge.RuntimeInfo(s.ctx, message)

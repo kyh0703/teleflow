@@ -9,6 +9,7 @@ const (
 	rtpTicksPerMS  = 8
 	minMOSPackets  = 20
 	maxSequenceGap = 3000
+	maxStreams     = 16
 )
 
 type Sample struct {
@@ -70,42 +71,71 @@ func (a *Aggregate) Metrics() Metrics {
 type Window struct {
 	streams map[uint32]*stream
 	closed  Aggregate
+	ordinal uint64
 }
 
 type stream struct {
 	first, max int64
-	seen       map[int64]struct{}
+	seen       sequenceHistory
+	received   int
+	lastUsed   uint64
 	prev       time.Time
 	prevTicks  uint32
 	audio      int
 	jitter     float64
 }
 
-func (w *Window) Observe(ssrc uint32, sequence uint16, ticks uint32, at time.Time, audio bool) {
+func (w *Window) newStream(ssrc uint32, n int64) *stream {
 	if w.streams == nil {
 		w.streams = make(map[uint32]*stream)
 	}
+	var s *stream
+	if len(w.streams) == maxStreams {
+		var oldest uint32
+		for id, candidate := range w.streams {
+			if s == nil || candidate.lastUsed < s.lastUsed {
+				s, oldest = candidate, id
+			}
+		}
+		w.closed.Add(s.snapshot())
+		delete(w.streams, oldest)
+	} else {
+		s = new(stream)
+	}
+	*s = stream{first: n, max: n}
+	w.streams[ssrc] = s
+	return s
+}
+
+func (w *Window) BreakContinuity() {
+	for _, s := range w.streams {
+		w.closed.Add(s.snapshot())
+	}
+	clear(w.streams)
+}
+
+func (w *Window) Observe(ssrc uint32, sequence uint16, ticks uint32, at time.Time, audio bool) bool {
 	s := w.streams[ssrc]
 	n := int64(sequence)
-	if s != nil {
+	if s == nil {
+		s = w.newStream(ssrc, n)
+	} else {
 		delta := int64(int16(sequence - uint16(s.max)))
 		n = s.max + delta
-		if n < s.first {
-			return
-		}
-		if _, duplicate := s.seen[n]; duplicate {
-			return
+		if n < s.first || delta < -maxSequenceGap {
+			return false
 		}
 		if delta > maxSequenceGap {
 			w.closed.Add(s.snapshot())
-			s = nil
+			*s = stream{first: n, max: n}
 		}
 	}
-	if s == nil {
-		s = &stream{first: n, max: n, seen: make(map[int64]struct{})}
-		w.streams[ssrc] = s
+	if !s.seen.markNew(n) {
+		return false
 	}
-	s.seen[n] = struct{}{}
+	w.ordinal++
+	s.lastUsed = w.ordinal
+	s.received++
 	s.max = max(s.max, n)
 	if audio {
 		s.audio++
@@ -116,6 +146,7 @@ func (w *Window) Observe(ssrc uint32, sequence uint16, ticks uint32, at time.Tim
 		}
 		s.prev, s.prevTicks = at, ticks
 	}
+	return true
 }
 
 func (w *Window) Snapshot() Sample {
@@ -134,7 +165,7 @@ func (s *stream) snapshot() Sample {
 		return Sample{}
 	}
 	expected := int(s.max-s.first) + 1
-	stats := Sample{Received: len(s.seen), Lost: expected - len(s.seen)}
+	stats := Sample{Received: s.received, Lost: expected - s.received}
 	if expected > 1 {
 		stats.ExpectedForLoss = expected
 	}

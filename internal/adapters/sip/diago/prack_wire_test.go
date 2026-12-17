@@ -50,7 +50,7 @@ func TestManagedPRACKOnWire(t *testing.T) {
 				prackSent := make(chan struct{})
 				signalReceived := sync.OnceFunc(func() { close(prackReceived) })
 				signalSent := sync.OnceFunc(func() { close(prackSent) })
-				ex.im.SetSIPTraceHandler(func(instance, direction string, msg sip.Message, raw ...string) {
+				ex.im.SetSIPTraceHandler(func(observed time.Time, instance, direction string, msg sip.Message, wire sipTraceWire) {
 					if response, ok := msg.(*sip.Response); ok && instance == "receiver" && direction == "sent" &&
 						response.StatusCode == 183 && response.CSeq().MethodName == sip.INVITE {
 						select {
@@ -66,7 +66,7 @@ func TestManagedPRACKOnWire(t *testing.T) {
 						case <-ctx.Done():
 						}
 					}
-					ex.engine.emitTracedSIPMessage(instance, direction, msg, raw...)
+					ex.engine.emitTracedSIPMessage(observed, instance, direction, msg, wire)
 					switch {
 					case isPRACK && instance == "receiver" && direction == "received":
 						signalReceived()
@@ -81,7 +81,7 @@ func TestManagedPRACKOnWire(t *testing.T) {
 			if err := ex.executeIncoming(ctx, "receiver", &GraphNode{CalledNumber: "200"}, 2*time.Second); err != nil {
 				t.Fatal(err)
 			}
-			ring := &GraphNode{}
+			ring := &GraphNode{SIPHeaders: wireStageHeaders("ringing")}
 			if tc.code == 183 {
 				ring.FilePath = prackAudioFixture(t)
 			}
@@ -90,6 +90,7 @@ func TestManagedPRACKOnWire(t *testing.T) {
 			}
 			invite := events.message(t, ctx, "caller", "sent", "INVITE", 0)
 			provisional := events.message(t, ctx, "receiver", "sent", "INVITE", tc.code)
+			assertWireStages(t, provisional.detail["raw"].(string), "ringing")
 			if tc.optIn {
 				if invite.detail["supported100rel"] != true || provisional.detail["require100rel"] != true {
 					t.Fatalf("missing reliable provision negotiation: INVITE %v, provisional %v", invite.detail, provisional.detail)
@@ -99,6 +100,8 @@ func TestManagedPRACKOnWire(t *testing.T) {
 				}
 				prack := events.message(t, ctx, "receiver", "received", "PRACK", 0)
 				prackOK := events.message(t, ctx, "receiver", "sent", "PRACK", 200)
+				assertWireStages(t, prack.detail["raw"].(string))
+				assertWireStages(t, prackOK.detail["raw"].(string))
 				assertRingGroupDialog(t, provisional, prack)
 				assertRingGroupTransaction(t, prack, prackOK)
 				if prack.detail["rackRSeq"] != provisional.detail["rseq"] || prack.detail["rackCSeq"] != invite.detail["cseq"] || prack.detail["rackMethod"] != "INVITE" || prack.detail["cseq"] == invite.detail["cseq"] {
@@ -115,10 +118,13 @@ func TestManagedPRACKOnWire(t *testing.T) {
 					t.Fatalf("send stamps did not preserve causality across inverted wire callbacks")
 				}
 			}
-			if err := ex.executeAnswer(ctx, "receiver", &GraphNode{}); err != nil {
+			if err := ex.executeAnswer(ctx, "receiver", &GraphNode{SIPHeaders: wireStageHeaders("answer")}); err != nil {
 				t.Fatal(err)
 			}
+			answer := events.message(t, ctx, "caller", "received", "INVITE", 200)
+			assertWireStages(t, answer.detail["raw"].(string), "answer")
 			ack := events.message(t, ctx, "receiver", "received", "ACK", 0)
+			assertWireStages(t, ack.detail["raw"].(string))
 			assertRingGroupDialog(t, provisional, ack, "cseq")
 			if err := ex.executeConnected(ctx, "caller", &GraphNode{}, 2*time.Second); err != nil {
 				t.Fatal(err)

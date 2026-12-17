@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"teleflow/internal/app/execution/sipcheck"
+	"teleflow/internal/core/execution/domain"
 	"teleflow/internal/core/execution/ports"
 )
 
@@ -169,6 +172,32 @@ func forwardCorrelationInvite(ctx context.Context, pbx *diago.Diago, caller *dia
 	return caller.Respond(rejected.Res.StatusCode, rejected.Res.Reason, nil)
 }
 
+func wireStageHeaders(values ...string) []domain.SIPHeader {
+	headers := make([]domain.SIPHeader, len(values))
+	for i, value := range values {
+		headers[i] = domain.SIPHeader{Name: "X-Stage", Value: value}
+	}
+	return headers
+}
+
+func assertWireStages(t *testing.T, raw string, want ...string) {
+	t.Helper()
+	var got []string
+	for line := range strings.SplitSeq(raw, "\r\n") {
+		if line == "" {
+			break
+		}
+		name, value, ok := strings.Cut(line, ":")
+		if ok && strings.EqualFold(name, "X-Stage") {
+			got = append(got, strings.TrimSpace(value))
+		}
+	}
+	if !slices.Equal(got, want) {
+		first, _, _ := strings.Cut(raw, "\r\n")
+		t.Errorf("%s X-Stage = %q, want %q", first, got, want)
+	}
+}
+
 func TestCorrelationMarkerAcrossInviteRetryOnWire(t *testing.T) {
 	requireUDPNetworking(t)
 	for _, enabled := range []bool{true, false} {
@@ -190,7 +219,7 @@ func TestCorrelationMarkerAcrossInviteRetryOnWire(t *testing.T) {
 			ex, _ := newCorrelationWireExecutor(t, ctx, peer.LocalAddr().(*net.UDPAddr).Port, SipInstanceConfig{
 				ID: "caller", DN: "1001", Register: true, RegisterAuth: true, AuthPassword: "fixture-secret",
 			})
-			if err := ex.executeMakeCall(ctx, "caller", &GraphNode{Number: "4001"}); err != nil {
+			if err := ex.executeMakeCall(ctx, "caller", &GraphNode{Number: "4001", SIPHeaders: wireStageHeaders("first", "second")}); err != nil {
 				t.Fatal(err)
 			}
 
@@ -217,6 +246,7 @@ func TestCorrelationMarkerAcrossInviteRetryOnWire(t *testing.T) {
 
 			outboundID := first.CallID().Value()
 			for _, request := range []*sip.Request{first, retransmit, retry} {
+				assertWireStages(t, request.String(), "first", "second")
 				if request.CallID().Value() != outboundID {
 					t.Fatal("outbound Call-ID changed within one MakeCall")
 				}
@@ -228,6 +258,8 @@ func TestCorrelationMarkerAcrossInviteRetryOnWire(t *testing.T) {
 					t.Errorf("unmarked INVITE acquired correlation headers: %v", headers)
 				}
 			}
+			assertWireStages(t, ack.String())
+			assertWireStages(t, finalAck.String())
 			if ack.GetHeader(wireCorrelationHeader) != nil || finalAck.GetHeader(wireCorrelationHeader) != nil {
 				t.Fatal("correlation marker leaked onto an ACK")
 			}
@@ -245,7 +277,9 @@ func newCorrelationWireExecutor(t *testing.T, ctx context.Context, pbxPort int, 
 	for _, config := range configs {
 		config.PBXHost = "127.0.0.1"
 		config.PBXPort = strconv.Itoa(pbxPort)
-		config.PBXTransport = "udp"
+		if config.PBXTransport == "" {
+			config.PBXTransport = "udp"
+		}
 		graph.Instances[config.ID] = &InstanceChain{Config: config}
 	}
 	t.Cleanup(func() { _ = engine.im.Cleanup() })

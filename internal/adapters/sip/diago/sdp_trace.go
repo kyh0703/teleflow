@@ -30,25 +30,30 @@ var sipTraceStaticAudioCodecs = [...]string{
 }
 
 func sipTraceAudioSDP(msg *sip.MessageData, includeDirection bool) (string, string) {
+	codecs, direction, _ := sipTraceAudioFields(msg, includeDirection, false)
+	return codecs, direction
+}
+
+func sipTraceAudioFields(msg *sip.MessageData, includeDirection, includeAddress bool) (string, string, string) {
 	body := msg.Body()
 	if len(body) == 0 {
-		return "", ""
+		return "", "", ""
 	}
 	contentType := msg.ContentType()
 	if contentType == nil {
-		return "", ""
+		return "", "", ""
 	}
 	mediaType, _, _ := strings.Cut(contentType.Value(), ";")
 	if !strings.EqualFold(strings.TrimSpace(mediaType), "application/sdp") {
-		return "", ""
+		return "", "", ""
 	}
 
 	var session sdp.SessionDescription
 	if err := session.Unmarshal(body); err != nil {
-		return "", ""
+		return "", "", ""
 	}
 	sessionInactive := sipTraceSDPInactive(session.Attributes, false)
-	var direction, sessionDirection string
+	var direction, sessionDirection, address string
 	directionValid := includeDirection
 	if directionValid {
 		sessionDirection, directionValid = sipTraceSDPDirection(session.Attributes, "sendrecv")
@@ -59,15 +64,25 @@ func sipTraceAudioSDP(msg *sip.MessageData, includeDirection bool) (string, stri
 		if name.Media != "audio" || name.Port.Value == 0 || !slices.Contains(name.Protos, "RTP") {
 			continue
 		}
+		port := name.Port
+		validPort := port.Value > 0 && port.Value <= 65535 &&
+			(port.Range == nil || *port.Range > 0 && *port.Range <= 65536-port.Value)
 		if directionValid {
 			mode, valid := sipTraceSDPDirection(media.Attributes, sessionDirection)
-			port := name.Port
-			directionValid = valid && port.Value > 0 && port.Value <= 65535 &&
-				(port.Range == nil || *port.Range > 0 && *port.Range <= 65536-port.Value) &&
-				len(name.Formats) > 0 && (direction == "" || direction == mode)
+			directionValid = valid && validPort && len(name.Formats) > 0 && (direction == "" || direction == mode)
 			direction = mode
 		}
 		active := !sipTraceSDPInactive(media.Attributes, sessionInactive)
+		if includeAddress && active && validPort && address == "" {
+			connection := media.ConnectionInformation
+			if connection == nil {
+				connection = session.ConnectionInformation
+			}
+			if connection != nil && connection.Address != nil && connection.NetworkType == "IN" &&
+				(connection.AddressType == "IP4" || connection.AddressType == "IP6") {
+				address = sipAdvertisedAddress(connection.Address.Address, port.Value, connection.AddressType)
+			}
+		}
 		if !active && !directionValid {
 			continue
 		}
@@ -108,7 +123,7 @@ func sipTraceAudioSDP(msg *sip.MessageData, includeDirection bool) (string, stri
 	if !directionValid {
 		direction = ""
 	}
-	return strings.Join(codecs, ","), direction
+	return strings.Join(codecs, ","), direction, address
 }
 
 func sipTraceSDPDirection(attributes []sdp.Attribute, inherited string) (string, bool) {

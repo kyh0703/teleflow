@@ -56,10 +56,10 @@ func buildLocalTransfer(request Request, transferorPort int) (flowGraph, error) 
 func localTestAudioFile(path string) (string, error) {
 	path = strings.TrimSpace(path)
 	switch strings.ToLower(filepath.Ext(path)) {
-	case ".wav", ".pcm":
+	case ".mp3", ".wav", ".pcm":
 		return path, nil
 	default:
-		return "", fmt.Errorf("a WAV or PCM test audio file is required")
+		return "", fmt.Errorf("an MP3, WAV or PCM test audio file is required")
 	}
 }
 

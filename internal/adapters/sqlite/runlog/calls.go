@@ -75,13 +75,23 @@ func buildCalls(ctx context.Context, tx *sql.Tx, runID string, v verdictSummary)
 		return err
 	}
 	defer insert.Close()
-	rows, err := tx.QueryContext(ctx, `SELECT m.sip_call_id,coalesce(m.method,''),coalesce(m.code,0),coalesce(m.from_user,''),coalesce(m.to_user,''),e.ts,coalesce(e.instance_id,''),coalesce(e.instance_label,''),CASE WHEN m.method='INVITE' AND m.code>=200 THEN coalesce(json_extract(CAST(e.data AS TEXT),'$.sipMessage.reasonPhrase'),'') ELSE '' END FROM sip_messages m JOIN events e ON e.run_id=m.run_id AND e.seq=m.seq WHERE m.run_id=? AND m.sip_call_id!='' ORDER BY m.sip_call_id,m.seq`, runID)
+	rows, err := tx.QueryContext(ctx, `SELECT m.sip_call_id,coalesce(m.method,''),coalesce(m.code,0),coalesce(m.from_user,''),coalesce(m.to_user,''),e.ts,coalesce(e.instance_id,''),coalesce(e.instance_label,''),
+		CASE WHEN m.method='INVITE' AND m.code>=200 THEN coalesce(json_extract(CAST(e.data AS TEXT),'$.sipMessage.reasonPhrase'),'') ELSE '' END,
+		CASE WHEN m.method='INVITE' AND m.code=487 THEN EXISTS(
+			SELECT 1 FROM events a WHERE a.run_id=m.run_id AND a.sip_call_id=m.sip_call_id
+			AND a.kind='action' AND a.source='action' AND a.level='info'
+			AND json_extract(CAST(a.data AS TEXT),'$.sipMessage.method')='CANCEL'
+			AND json_extract(CAST(a.data AS TEXT),'$.sipMessage.direction')='received'
+			AND json_extract(CAST(a.data AS TEXT),'$.sipMessage.responseCode')=200
+		) ELSE 0 END
+		FROM sip_messages m JOIN events e ON e.run_id=m.run_id AND e.seq=m.seq
+		WHERE m.run_id=? AND m.sip_call_id!='' ORDER BY m.sip_call_id,m.seq`, runID)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	var call app.Call
-	var invite bool
+	var invite, verifiedCancel bool
 	var phrase string
 	flush := func() error {
 		if call.SIPCallID == "" {
@@ -95,6 +105,8 @@ func buildCalls(ctx context.Context, tx *sql.Tx, runID string, v verdictSummary)
 		switch {
 		case failed:
 			call.Result, call.Reason = "failed", failure
+		case verifiedCancel && call.FinalCode == 487:
+			call.Result, call.Reason = "passed", "CANCEL 200 · INVITE 487 · ACK"
 		case call.FinalCode >= 300:
 			call.Result, call.Reason = "failed", strings.TrimSpace(fmt.Sprintf("SIP %d %s", call.FinalCode, phrase))
 		case call.FinalCode == 0:
@@ -109,14 +121,15 @@ func buildCalls(ctx context.Context, tx *sql.Tx, runID string, v verdictSummary)
 		var id, method, from, to, instance, label, reason string
 		var code int
 		var ts int64
-		if err = rows.Scan(&id, &method, &code, &from, &to, &ts, &instance, &label, &reason); err != nil {
+		var cancelled bool
+		if err = rows.Scan(&id, &method, &code, &from, &to, &ts, &instance, &label, &reason, &cancelled); err != nil {
 			return err
 		}
 		if id != call.SIPCallID {
 			if err = flush(); err != nil {
 				return err
 			}
-			call, invite, phrase = app.Call{SIPCallID: id, FirstAt: ts, LastAt: ts}, false, ""
+			call, invite, phrase, verifiedCancel = app.Call{SIPCallID: id, FirstAt: ts, LastAt: ts}, false, "", false
 		}
 		call.Messages++
 		call.FirstAt, call.LastAt = min(call.FirstAt, ts), max(call.LastAt, ts)
@@ -132,7 +145,7 @@ func buildCalls(ctx context.Context, tx *sql.Tx, runID string, v verdictSummary)
 		if method == "INVITE" {
 			invite = true
 			if code >= 200 {
-				call.FinalCode, phrase = code, reason
+				call.FinalCode, phrase, verifiedCancel = code, reason, cancelled
 			}
 		}
 	}

@@ -96,10 +96,17 @@ func TestSessionStore_StoreAndGet(t *testing.T) {
 	}
 }
 
-func TestSessionKey(t *testing.T) {
-	key := sessionKey("alice", "primary")
-	if key != "alice:primary" {
-		t.Fatalf("expected session key alice:primary, got %s", key)
+func TestSessionStoreSeparatesInstanceIDsFromLogicalCallIDs(t *testing.T) {
+	store := NewSessionStore()
+	left := newFakeTransferDialogWithCallID("sip-left")
+	right := newFakeTransferDialogWithCallID("sip-right")
+	store.StoreDialog("site", "phone:call", left)
+	store.StoreDialog("site:phone", "call", right)
+	if got, _ := store.GetDialog("site", "phone:call"); got != left {
+		t.Fatal("dialog from another SIP instance replaced the original logical call")
+	}
+	if _, ok := store.GetLogicalCallIDBySIPCallID("site", "sip-right"); ok {
+		t.Fatal("SIP Call-ID lookup escaped its owning instance")
 	}
 }
 
@@ -922,6 +929,7 @@ func TestExecuteAnswerUsesLateAnswerForOfferlessInvite(t *testing.T) {
 		Type:       "command",
 		InstanceID: "inst-1",
 		Command:    "Answer",
+		SIPHeaders: wireStageHeaders("late", "offer"),
 	}
 	if err := ex.executeAnswer(context.Background(), "inst-1", node); err != nil {
 		t.Fatalf("executeAnswer failed: %v", err)
@@ -955,6 +963,7 @@ func TestExecuteAnswerUsesLateAnswerForOfferlessInvite(t *testing.T) {
 	if response.StatusCode != sip.StatusOK {
 		t.Fatalf("expected 200 OK, got %d", response.StatusCode)
 	}
+	assertWireStages(t, response.String(), "late", "offer")
 	contentType := response.ContentType()
 	if contentType == nil || contentType.Value() != "application/sdp" {
 		t.Fatalf("expected application/sdp response, got %v", contentType)
@@ -995,6 +1004,11 @@ func TestExecuteAnswerUsesLateAnswerForOfferlessInvite(t *testing.T) {
 	if !sawAnswerSucceeded {
 		t.Fatal("missing Answer succeeded action log")
 	}
+	audioLogs := negotiatedAudioLogs(t, emitter)
+	if len(audioLogs) != 1 {
+		t.Fatalf("want one negotiated codec after ACK with SDP, got %v", audioLogs)
+	}
+	checkNegotiatedAudio(t, audioLogs[0], "offerless-answer-call", "PCMU", 0, 0)
 }
 
 func TestExecuteReject_SendsFailureResponseAndDeletesDialog(t *testing.T) {
@@ -1015,7 +1029,9 @@ func TestExecuteReject_SendsFailureResponseAndDeletesDialog(t *testing.T) {
 
 			ack := sip.NewRequest(sip.ACK, dialog.InviteRequest.Recipient)
 			ack.AppendHeader(&sip.CSeqHeader{SeqNo: dialog.InviteRequest.CSeq().SeqNo, MethodName: sip.ACK})
-			_ = dialog.ReadAck(ack, tx)
+			if err := tx.Receive(ack); err != nil {
+				t.Error(err)
+			}
 			return
 		}
 	}()
@@ -1400,7 +1416,9 @@ func TestPlaybackMimeType(t *testing.T) {
 		{name: "wav", filePath: "/tmp/audio.wav", want: "audio/wav"},
 		{name: "raw pcm", filePath: "/tmp/audio.pcm", want: "audio/pcm"},
 		{name: "uppercase raw pcm", filePath: "/tmp/audio.PCM", want: "audio/pcm"},
-		{name: "unknown keeps previous wav behavior", filePath: "/tmp/audio.mp3", want: "audio/wav"},
+		{name: "mp3", filePath: "/tmp/audio.mp3", want: "audio/mpeg"},
+		{name: "uppercase mp3", filePath: "/tmp/audio.MP3", want: "audio/mpeg"},
+		{name: "extensionless wav", filePath: "/tmp/audio", want: "audio/wav"},
 	}
 
 	for _, tt := range tests {
@@ -2105,14 +2123,14 @@ func TestEmitTracedSIPMessage_DisconnectRequiresSentBYESuccess(t *testing.T) {
 	ok := sip.NewResponseFromRequest(req, sip.StatusOK, "OK", nil)
 	rejected := sip.NewResponseFromRequest(req, sip.StatusCallTransactionDoesNotExists, "Rejected", nil)
 
-	ex.engine.emitTracedSIPMessage("inst-1", "received", req)
-	ex.engine.emitTracedSIPMessage("inst-1", "sent", req)
-	ex.engine.emitTracedSIPMessage("inst-1", "sent", rejected)
-	ex.engine.emitTracedSIPMessage("inst-1", "received", ok)
+	ex.engine.emitTracedSIPMessage(time.Now(), "inst-1", "received", req, sipTraceWire{})
+	ex.engine.emitTracedSIPMessage(time.Now(), "inst-1", "sent", req, sipTraceWire{})
+	ex.engine.emitTracedSIPMessage(time.Now(), "inst-1", "sent", rejected, sipTraceWire{})
+	ex.engine.emitTracedSIPMessage(time.Now(), "inst-1", "received", ok, sipTraceWire{})
 	if len(events.events) != 0 {
 		t.Fatalf("released the dialog before sending the BYE response: %+v", events.events)
 	}
-	ex.engine.emitTracedSIPMessage("inst-1", "sent", ok)
+	ex.engine.emitTracedSIPMessage(time.Now(), "inst-1", "sent", ok, sipTraceWire{})
 	if len(events.events) != 1 || events.events[0].LogicalCallID != "primary" {
 		t.Fatalf("expected one disconnect for primary: %+v", events.events)
 	}
@@ -2728,10 +2746,22 @@ func TestExecuteRelease_LogsInviteResponseForPendingInboundDialog(t *testing.T) 
 
 			ack := sip.NewRequest(sip.ACK, dialog.InviteRequest.Recipient)
 			ack.AppendHeader(&sip.CSeqHeader{SeqNo: dialog.InviteRequest.CSeq().SeqNo, MethodName: sip.ACK})
-			_ = dialog.ReadAck(ack, tx)
+			if err := tx.Receive(ack); err != nil {
+				t.Error(err)
+			}
 			return
 		}
 	}()
+
+	withHeaders := &GraphNode{Command: string(SIPCommandRelease), SIPHeaders: wireStageHeaders("bye")}
+	if err := ex.executeRelease(t.Context(), "inst-1", withHeaders); err == nil || !strings.Contains(err.Error(), "BYE") {
+		t.Fatalf("expected pending Release to reject BYE headers, got %v", err)
+	}
+	for _, response := range tx.Result() {
+		if !response.IsProvisional() {
+			t.Fatal("invalid Release sent a final INVITE response")
+		}
+	}
 
 	node := &GraphNode{
 		ID:      "release-node",

@@ -19,12 +19,16 @@ const (
 	SIPCommandRinging       = domain.SIPCommandRinging
 	SIPCommandReject        = domain.SIPCommandReject
 	SIPCommandRelease       = domain.SIPCommandRelease
+	SIPCommandCancel        = domain.SIPCommandCancel
 	SIPCommandPlayAudio     = domain.SIPCommandPlayAudio
 	SIPCommandSendDTMF      = domain.SIPCommandSendDTMF
 	SIPCommandHold          = domain.SIPCommandHold
 	SIPCommandRetrieve      = domain.SIPCommandRetrieve
 	SIPCommandBlindTransfer = domain.SIPCommandBlindTransfer
 	SIPCommandMuteTransfer  = domain.SIPCommandMuteTransfer
+	SIPCommandReferCall     = domain.SIPCommandReferCall
+	SIPCommandAcceptRefer   = domain.SIPCommandAcceptRefer
+	SIPCommandUpdateWANIP   = domain.SIPCommandUpdateWANIP
 )
 
 const defaultCallID = domain.DefaultCallID

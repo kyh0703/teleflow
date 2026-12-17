@@ -8,6 +8,7 @@ import (
 	"mime"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/emiago/diago"
 	"github.com/emiago/sipgo"
@@ -27,6 +28,7 @@ type sipInfoDialogs struct {
 }
 
 type sipInfoDialog struct {
+	ackReady <-chan struct{}
 	digits   chan rune
 	done     chan struct{}
 	stop     func() bool
@@ -108,7 +110,7 @@ func sendSIPInfoDTMF(ctx context.Context, dialog diago.DialogSession, digit rune
 		digit -= 'a' - 'A'
 	}
 	if !isValidDTMF(digit) {
-		return fmt.Errorf("invalid SIP INFO DTMF digit %q", digit)
+		return fmt.Errorf("invalid SIP INFO DTMF digit")
 	}
 	if dialog.DialogSIP().LoadState() != sip.DialogStateConfirmed {
 		return fmt.Errorf("SIP INFO DTMF requires a confirmed dialog")
@@ -130,10 +132,10 @@ func sendSIPInfoDTMF(ctx context.Context, dialog diago.DialogSession, digit rune
 
 	res, err := dialog.Do(ctx, req)
 	if err != nil {
-		return fmt.Errorf("send SIP INFO DTMF %q: %w", digit, err)
+		return fmt.Errorf("send SIP INFO DTMF: %w", err)
 	}
 	if !res.IsSuccess() {
-		return fmt.Errorf("SIP INFO DTMF %q rejected: %s", digit, res.StartLine())
+		return fmt.Errorf("SIP INFO DTMF rejected: SIP %d", res.StatusCode)
 	}
 	return nil
 }
@@ -242,18 +244,54 @@ func (inst *ManagedInstance) requestMiddleware(log *slog.Logger) func(sipgo.Requ
 	}
 }
 
+func (dialogs *sipInfoDialogs) awaitACK(dialog *sipgo.Dialog, tx sip.ServerTransaction) bool {
+	dialogs.mu.Lock()
+	state := dialogs.dialogs[dialog]
+	if state == nil {
+		dialogs.mu.Unlock()
+		return false
+	}
+	if state.ackReady == nil {
+		ready := make(chan struct{})
+		notify := sync.OnceFunc(func() { close(ready) })
+		dialog.OnStateReplay(func(s sip.DialogState) {
+			if s == sip.DialogStateConfirmed {
+				notify()
+			}
+		})
+		state.ackReady = ready
+	}
+	ready := state.ackReady
+	dialogs.mu.Unlock()
+
+	select {
+	case <-ready:
+		return true
+	case <-dialog.Context().Done():
+	case <-tx.Done():
+	case <-time.After(64 * sip.T1):
+	}
+	return false
+}
+
 func (inst *ManagedInstance) handleSIPInfoDTMF(req *sip.Request, tx sip.ServerTransaction) int {
 	cseq := req.CSeq()
 	if cseq == nil || cseq.MethodName != sip.INFO || cseq.SeqNo >= 1<<31 {
 		return sip.StatusBadRequest
 	}
 	dialog := inst.matchRequestDialog(req)
-	if dialog == nil || dialog.LoadState() != sip.DialogStateConfirmed {
+	if dialog == nil {
+		return sip.StatusCallTransactionDoesNotExists
+	}
+	dialogs := &inst.sipInfo
+	if dialog.LoadState() == sip.DialogStateEstablished && !dialogs.awaitACK(dialog, tx) {
+		return sip.StatusCallTransactionDoesNotExists
+	}
+	if dialog.LoadState() != sip.DialogStateConfirmed {
 		return sip.StatusCallTransactionDoesNotExists
 	}
 	digit, status := parseSIPInfoDTMF(req)
 
-	dialogs := &inst.sipInfo
 	dialogs.mu.Lock()
 	defer dialogs.mu.Unlock()
 	state := dialogs.dialogs[dialog]

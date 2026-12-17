@@ -21,7 +21,7 @@ type connectedAudioWindows struct {
 
 func RequiresConnectedAudio(expectations []Expectation) bool {
 	return slices.ContainsFunc(expectations, func(e Expectation) bool {
-		return (e.link != nil && (e.link.audio || e.link.resume)) || e.transfer != nil
+		return (e.sequence != nil && e.sequence.audio) || (e.link != nil && (e.link.audio || e.link.resume)) || e.transfer != nil
 	})
 }
 

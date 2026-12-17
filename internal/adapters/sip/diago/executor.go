@@ -2,27 +2,38 @@ package diago
 
 import (
 	"context"
+	"embed"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/emiago/diago"
 	"github.com/emiago/diago/media"
+	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
 	"github.com/google/uuid"
 
+	"teleflow/internal/adapters/audio"
 	"teleflow/internal/core/execution/domain"
 	"teleflow/internal/core/execution/ports"
 	"teleflow/internal/pkg/eventhandler"
 )
 
-func sessionKey(instanceID, callID string) string {
-	return instanceID + ":" + callID
+type logicalSessionKey struct {
+	instanceID string
+	callID     string
+}
+
+func sessionKey(instanceID, callID string) logicalSessionKey {
+	return logicalSessionKey{instanceID: instanceID, callID: callID}
 }
 
 const answerResponseDelay = 250 * time.Millisecond
@@ -216,17 +227,42 @@ func executeInboundAnswer(executor inboundAnswerExecutor, hasRemoteOffer bool, o
 // SessionStore는 활성 SIP 세션을 thread-safe하게 관리한다
 type SessionStore struct {
 	mu              sync.RWMutex
-	dialogs         map[string]diago.DialogSession // "{instanceID}:{callID}" -> dialog session
-	media           map[string]*diago.DialogMedia
-	sipCallMappings map[string]string               // "{instanceID}:{callID}" -> SIP Call-ID
+	dialogs         map[logicalSessionKey]diago.DialogSession
+	media           map[logicalSessionKey]*diago.DialogMedia
+	sipCallMappings map[logicalSessionKey]string
 	dispatchers     map[string]eventhandler.Subject // "{sipCallID}" -> dispatcher
-	transfers       map[string]chan struct{}
+	transfers       map[logicalSessionKey]chan struct{}
 	mediaEvents     map[mediaEventKey]chan struct{}
+	outbound        map[logicalSessionKey]*outboundInviteResult
+	rtpRecovery     map[logicalSessionKey]struct{}
 }
 
 type mediaEventKey struct {
-	session string
+	session logicalSessionKey
 	event   eventhandler.SIPEventType
+}
+
+type outboundInviteResult struct {
+	done    chan struct{}
+	ringing chan struct{}
+	cancel  context.CancelCauseFunc
+	sipID   string
+	err     error
+}
+
+func (result *outboundInviteResult) wait(ctx context.Context, timeout time.Duration) error {
+	waitCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	select {
+	case <-result.done:
+	case <-waitCtx.Done():
+		select {
+		case <-result.done:
+		default:
+			return waitCtx.Err()
+		}
+	}
+	return result.err
 }
 
 func isRemoteMediaEvent(event eventhandler.SIPEventType) bool {
@@ -236,9 +272,9 @@ func isRemoteMediaEvent(event eventhandler.SIPEventType) bool {
 // NewSessionStore는 새로운 SessionStore를 생성한다
 func NewSessionStore() *SessionStore {
 	return &SessionStore{
-		dialogs:         make(map[string]diago.DialogSession),
-		media:           make(map[string]*diago.DialogMedia),
-		sipCallMappings: make(map[string]string),
+		dialogs:         make(map[logicalSessionKey]diago.DialogSession),
+		media:           make(map[logicalSessionKey]*diago.DialogMedia),
+		sipCallMappings: make(map[logicalSessionKey]string),
 		dispatchers:     make(map[string]eventhandler.Subject),
 	}
 }
@@ -279,13 +315,44 @@ func (ss *SessionStore) StoreDialog(instanceID, callID string, dialog diago.Dial
 	key := sessionKey(instanceID, callID)
 	if ss.dialogs[key] != dialog {
 		delete(ss.transfers, key)
+		delete(ss.outbound, key)
 	}
 	ss.storeDialogLocked(key, dialog)
 }
 
-func (ss *SessionStore) storeDialogLocked(key string, dialog diago.DialogSession) {
+func (ss *SessionStore) storeOutboundInvite(instanceID, callID string, dialog diago.DialogSession, cancel context.CancelCauseFunc) *outboundInviteResult {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	key := sessionKey(instanceID, callID)
+	delete(ss.transfers, key)
+	ss.storeDialogLocked(key, dialog)
+	if ss.outbound == nil {
+		ss.outbound = make(map[logicalSessionKey]*outboundInviteResult)
+	}
+	result := &outboundInviteResult{
+		done: make(chan struct{}), ringing: make(chan struct{}),
+		cancel: cancel, sipID: ss.sipCallMappings[key],
+	}
+	ss.outbound[key] = result
+	return result
+}
+
+func (ss *SessionStore) outboundInvite(instanceID, callID string) *outboundInviteResult {
+	ss.mu.RLock()
+	defer ss.mu.RUnlock()
+	return ss.outbound[sessionKey(instanceID, callID)]
+}
+
+func (ss *SessionStore) clearOutboundInvite(instanceID, callID string) {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	delete(ss.outbound, sessionKey(instanceID, callID))
+}
+
+func (ss *SessionStore) storeDialogLocked(key logicalSessionKey, dialog diago.DialogSession) {
 	if ss.dialogs[key] != dialog {
 		delete(ss.media, key)
+		delete(ss.rtpRecovery, key)
 		ss.deleteMediaEventsLocked(key)
 	}
 	ss.dialogs[key] = dialog
@@ -299,6 +366,7 @@ func (ss *SessionStore) storeTransferredDialog(instanceID, callID string, dialog
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	key := sessionKey(instanceID, callID)
+	delete(ss.outbound, key)
 	ss.storeDialogLocked(key, dialog)
 	ss.media[key] = m
 	select {
@@ -307,9 +375,9 @@ func (ss *SessionStore) storeTransferredDialog(instanceID, callID string, dialog
 	}
 }
 
-func (ss *SessionStore) transferSignalLocked(key string) chan struct{} {
+func (ss *SessionStore) transferSignalLocked(key logicalSessionKey) chan struct{} {
 	if ss.transfers == nil {
-		ss.transfers = make(map[string]chan struct{})
+		ss.transfers = make(map[logicalSessionKey]chan struct{})
 	}
 	ready := ss.transfers[key]
 	if ready == nil {
@@ -352,7 +420,7 @@ func (ss *SessionStore) mediaEventSignal(instanceID, callID string, event eventh
 	return sipCallID, ss.mediaEventSignalLocked(mediaEventKey{key, event}), nil
 }
 
-func (ss *SessionStore) deleteMediaEventsLocked(key string) {
+func (ss *SessionStore) deleteMediaEventsLocked(key logicalSessionKey) {
 	delete(ss.mediaEvents, mediaEventKey{key, eventhandler.SIPEventHeld})
 	delete(ss.mediaEvents, mediaEventKey{key, eventhandler.SIPEventRetrieved})
 }
@@ -392,8 +460,24 @@ func (ss *SessionStore) DeleteDialog(instanceID, callID string) {
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	key := sessionKey(instanceID, callID)
+	delete(ss.outbound, key)
+	ss.deleteDialogLocked(key)
+}
+
+func (ss *SessionStore) deleteDialogIfCurrent(instanceID, callID string, dialog diago.DialogSession) {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	key := sessionKey(instanceID, callID)
+	if ss.dialogs[key] == dialog {
+		delete(ss.outbound, key)
+		ss.deleteDialogLocked(key)
+	}
+}
+
+func (ss *SessionStore) deleteDialogLocked(key logicalSessionKey) {
 	delete(ss.dialogs, key)
 	delete(ss.media, key)
+	delete(ss.rtpRecovery, key)
 	delete(ss.transfers, key)
 	ss.deleteMediaEventsLocked(key)
 	if sipCallID, exists := ss.sipCallMappings[key]; exists {
@@ -414,6 +498,14 @@ func (ss *SessionStore) HangupAll(ctx context.Context) {
 	}
 }
 
+func commandSIPHeaders(node *GraphNode, headers ...sip.Header) []sip.Header {
+	headers = slices.Grow(headers, len(node.SIPHeaders))
+	for _, header := range node.SIPHeaders {
+		headers = append(headers, sip.NewHeader(header.Name, header.Value))
+	}
+	return headers
+}
+
 func callIDOrDefault(node *GraphNode) string {
 	if node.CallID == "" {
 		return defaultCallID
@@ -430,7 +522,21 @@ func (ex *Executor) emitNodeActionLog(node *GraphNode, instanceID, message, leve
 	callID := callIDOrDefault(node)
 	mergedOpts := append([]ActionLogOption{}, opts...)
 	mergedOpts = append(mergedOpts, WithCallID(callID))
-	if sipCallID, exists := ex.sessions.GetSIPCallID(instanceID, callID); exists {
+	sipCallID, _ := ex.sessions.GetSIPCallID(instanceID, callID)
+	if level == "error" || level == "warning" || level == "warn" {
+		if sipCallID == "" {
+			if invite := ex.sessions.outboundInvite(instanceID, callID); invite != nil {
+				sipCallID = invite.sipID
+			}
+		}
+		mergedOpts = append(mergedOpts, func(event *ActionLogEvent) {
+			event.sipCallID = sipCallID
+			if dn := getStringField(node.Data, "sourceDn", ""); dn != "" {
+				event.InstanceLabel = dn
+			}
+		})
+	}
+	if sipCallID != "" {
 		mergedOpts = append(mergedOpts, WithSIPMessageCallID(sipCallID))
 	}
 	ex.engine.emitActionLog(node.ID, instanceID, message, level, mergedOpts...)
@@ -466,12 +572,11 @@ func (ss *SessionStore) GetLogicalCallIDBySIPCallID(instanceID, sipCallID string
 	ss.mu.RLock()
 	defer ss.mu.RUnlock()
 
-	prefix := instanceID + ":"
 	for key, mappedSIPCallID := range ss.sipCallMappings {
-		if mappedSIPCallID != sipCallID || !strings.HasPrefix(key, prefix) {
+		if mappedSIPCallID != sipCallID || key.instanceID != instanceID {
 			continue
 		}
-		return strings.TrimPrefix(key, prefix), true
+		return key.callID, true
 	}
 	return "", false
 }
@@ -564,6 +669,9 @@ type Executor struct {
 	im             *InstanceManager // UA 조회용
 	signalStarted  sync.Map
 	ringingStarted sync.Map
+	liveRTPStop    <-chan struct{}
+	liveRTPWG      sync.WaitGroup
+	liveDTMF       sync.Map
 	sessions       *SessionStore // 활성 세션 저장소
 }
 
@@ -663,6 +771,8 @@ func (ex *Executor) executeCommand(ctx context.Context, instanceID string, node 
 		return ex.executeReject(ctx, instanceID, node)
 	case string(SIPCommandRelease):
 		return ex.executeRelease(ctx, instanceID, node)
+	case string(SIPCommandCancel):
+		return ex.executeCancel(ctx, instanceID, node)
 	case string(SIPCommandPlayAudio):
 		return ex.executePlayAudio(ctx, instanceID, node)
 	case string(SIPCommandSendDTMF):
@@ -675,55 +785,100 @@ func (ex *Executor) executeCommand(ctx context.Context, instanceID string, node 
 		return ex.executeBlindTransfer(ctx, instanceID, node)
 	case string(SIPCommandMuteTransfer):
 		return ex.executeMuteTransfer(ctx, instanceID, node)
+	case string(SIPCommandReferCall):
+		return ex.executeReferCall(ctx, instanceID, node)
+	case string(SIPCommandAcceptRefer):
+		return ex.executeAcceptRefer(ctx, instanceID, node)
+	case string(SIPCommandUpdateWANIP):
+		return ex.executeUpdateWANIP(ctx, instanceID, node)
 	default:
 		return fmt.Errorf("unknown command: %s", node.Command)
 	}
 }
 
-func ensureAudioFileExists(filePath string) error {
-	if strings.TrimSpace(filePath) == "" {
-		return fmt.Errorf("audio file path is empty")
-	}
+//go:embed audio/*.wav
+var builtinAudio embed.FS
 
-	if _, err := os.Stat(filePath); err != nil {
-		if os.IsNotExist(err) {
-			return fmt.Errorf("audio file not found: %s", filePath)
-		}
-		return fmt.Errorf("cannot access audio file: %w", err)
-	}
-
-	return nil
+type playbackSource struct {
+	io.Closer
+	reader         io.Reader
+	name, mimeType string
 }
 
 func playbackMimeType(filePath string) string {
-	if strings.EqualFold(filepath.Ext(filePath), ".pcm") {
+	switch strings.ToLower(filepath.Ext(filePath)) {
+	case ".mp3":
+		return "audio/mpeg"
+	case ".pcm":
 		return "audio/pcm"
+	default:
+		return "audio/wav"
 	}
-	return "audio/wav"
 }
 
-func playAudioFile(ctx context.Context, m *diago.DialogMedia, filePath string) (int64, error) {
+func openNodeAudio(ctx context.Context, node *GraphNode) (*playbackSource, error) {
+	return openPlaybackSource(ctx, node, false)
+}
+
+func openPlaybackSource(ctx context.Context, node *GraphNode, repeat bool) (*playbackSource, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if node.BuiltinAudio != "" {
+		name := node.BuiltinAudio + ".wav"
+		file, err := builtinAudio.Open("audio/" + name)
+		if err != nil {
+			return nil, fmt.Errorf("failed to open built-in audio: %w", err)
+		}
+		return &playbackSource{Closer: file, reader: file, name: name, mimeType: "audio/wav"}, nil
+	}
+	if strings.TrimSpace(node.FilePath) == "" {
+		return nil, errors.New("PlayAudio requires filePath or builtinAudio")
+	}
+	file, err := os.Open(node.FilePath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, fmt.Errorf("audio file not found: %s", node.FilePath)
+		}
+		return nil, fmt.Errorf("failed to open audio file: %w", err)
+	}
+	src := &playbackSource{Closer: file, reader: file, name: filepath.Base(node.FilePath), mimeType: playbackMimeType(node.FilePath)}
+	if src.mimeType == "audio/mpeg" && !repeat {
+		src.reader, err = audio.NewMP3PCM(playbackReader{ctx: ctx, source: file})
+		if err != nil {
+			_ = file.Close()
+			return nil, err
+		}
+		src.mimeType = "audio/pcm"
+	}
+	return src, nil
+}
+
+type playbackReader struct {
+	ctx    context.Context
+	source io.Reader
+}
+
+func (r playbackReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.source.Read(p)
+}
+
+func (src *playbackSource) play(ctx context.Context, m *diago.DialogMedia) (int64, error) {
 	if m == nil {
 		return 0, errors.New("audio playback requires established media")
 	}
-	file, err := os.Open(filePath)
-	if err != nil {
-		return 0, fmt.Errorf("failed to open audio file: %w", err)
+	if err := ctx.Err(); err != nil {
+		return 0, err
 	}
-	defer file.Close()
-
 	pb, err := m.PlaybackCreate()
 	if err != nil {
 		return 0, fmt.Errorf("PlaybackCreate failed: %w", err)
 	}
 
-	select {
-	case <-ctx.Done():
-		return 0, ctx.Err()
-	default:
-	}
-
-	bytesPlayed, err := pb.Play(file, playbackMimeType(filePath))
+	bytesPlayed, err := pb.Play(playbackReader{ctx: ctx, source: src.reader}, src.mimeType)
 	if err != nil {
 		return 0, fmt.Errorf("Play failed: %w", err)
 	}
@@ -746,50 +901,55 @@ func (ex *Executor) executeMakeCall(ctx context.Context, instanceID string, node
 	}
 	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("MakeCall to %s", targetLabel), "info")
 
-	var (
-		resolvedTargetURI string
-		inviteOpts        diago.InviteOptions
-		err               error
-	)
-	if strings.TrimSpace(node.Number) != "" {
-		resolvedTargetURI, err = ex.im.ResolveOutboundNumber(instanceID, node.Number)
-		if err != nil {
-			return fmt.Errorf("failed to resolve number %q: %w", node.Number, err)
-		}
-	} else {
-		if node.TargetURI == "" {
-			return fmt.Errorf("MakeCall requires a number")
-		}
-
-		resolvedTargetURI, err = ex.im.ResolveTarget(node.TargetURI)
-		if err != nil {
-			return fmt.Errorf("failed to resolve target %q: %w", node.TargetURI, err)
-		}
-	}
-
-	// URI 파싱
-	var recipient sip.Uri
-	if err := sip.ParseUri(resolvedTargetURI, &recipient); err != nil {
-		return fmt.Errorf("invalid target %q: %w", resolvedTargetURI, err)
-	}
-
-	// 인스턴스 조회
 	instance, err := ex.im.GetInstance(instanceID)
 	if err != nil {
 		return fmt.Errorf("failed to get instance: %w", err)
 	}
-	transport, err := prepareOutboundRecipient(&recipient, instance.Config)
-	if err != nil {
-		return err
+	var recipient sip.Uri
+	var inviteOpts diago.InviteOptions
+	transport := normalizeTransport(instance.Config.PBXTransport)
+	resolvedTargetURI := node.Number
+	if instance.registrar == nil {
+		if strings.TrimSpace(node.Number) != "" {
+			if instance.registrars != nil {
+				resolvedTargetURI, err = instance.registrars.number(strings.TrimSpace(node.Number), true)
+			} else {
+				resolvedTargetURI, err = ex.im.ResolveOutboundNumber(instanceID, node.Number)
+			}
+			if err != nil {
+				return fmt.Errorf("failed to resolve number %q: %w", node.Number, err)
+			}
+		} else {
+			if node.TargetURI == "" {
+				return fmt.Errorf("MakeCall requires a number")
+			}
+			resolvedTargetURI, err = ex.im.ResolveTarget(node.TargetURI)
+			if err != nil {
+				return fmt.Errorf("failed to resolve target %q: %w", node.TargetURI, err)
+			}
+		}
+		if err := sip.ParseUri(resolvedTargetURI, &recipient); err != nil {
+			return fmt.Errorf("invalid target %q: %w", resolvedTargetURI, err)
+		}
+		transport, err = prepareOutboundRecipient(&recipient, instance.Config)
+		if err != nil {
+			return err
+		}
+		resolvedTargetURI = recipient.String()
 	}
-	resolvedTargetURI = recipient.String()
-	if strings.TrimSpace(node.Number) != "" || transport == "tls" {
+	if strings.TrimSpace(node.Number) != "" || transport == "tls" || domain.IsWebSocketTransport(transport) {
 		sourceDN := instance.Config.DN
 		if instance.Config.Kind == "trunk" && instance.Config.ANI != "" {
 			sourceDN = instance.Config.ANI
 		}
-		sourceDN = getStringField(node.Data, "sourceDn", sourceDN)
-		inviteOpts, err = buildOutboundInviteOptionsForDN(instance, sourceDN)
+		if instance.registrar == nil {
+			sourceDN = getStringField(node.Data, "sourceDn", sourceDN)
+		}
+		if instance.registrars != nil && strings.TrimSpace(node.Number) != "" {
+			inviteOpts, err = buildInviteOptionsForHost(ctx, instance, sourceDN, recipient.Host)
+		} else {
+			inviteOpts, err = buildOutboundInviteOptionsForDN(ctx, instance, sourceDN)
+		}
 		if err != nil {
 			return fmt.Errorf("failed to build outbound invite options: %w", err)
 		}
@@ -800,55 +960,43 @@ func (ex *Executor) executeMakeCall(ctx context.Context, instanceID string, node
 	if node.Timeout > 0 {
 		timeout = node.Timeout
 	}
-	var timerOpts diago.SessionTimerOptions
-	timerEnabled := ports.SessionTimerChecks(ctx)
-	if timerEnabled {
-		timerOpts, err = instance.sessionTimerOptions(node.Data)
-		if err != nil {
-			return err
-		}
+	dialog, err := ex.newOutboundDialog(ctx, instanceID, instance, node, recipient, transport)
+	if err != nil {
+		return err
 	}
 	timeoutCtx, cancel := context.WithTimeout(ctx, timeout)
-
-	// Invite 호출
-	dialog, err := instance.UA.NewDialog(recipient, diago.NewDialogOptions{Transport: transport})
-	if err != nil {
-		cancel()
-		return fmt.Errorf("failed to create outbound dialog: %w", err)
-	}
-	if timerEnabled {
-		dialog.EnableSessionTimer(instance.serveCtx, timerOpts)
-	}
 	written := make(chan struct{})
-	sipID := dialog.InviteRequest.CallID()
-	if sipID == nil {
-		generated := sip.CallIDHeader(uuid.NewString())
-		sipID = &generated
-		dialog.InviteRequest.AppendHeader(sipID)
+	sipID := dialog.InviteRequest.CallID().Value()
+	if id, ok := ctx.Value(poolCallKey{}).(*string); ok {
+		*id = sipID
 	}
-	if ports.LinkMarkers(ctx) {
-		dialog.InviteRequest.AppendHeader(sip.NewHeader(correlationHeader, sipID.Value()))
+	ex.im.inviteWrites.Store(sipID, written)
+	defer ex.im.completeInviteTrace(sipID)
+	inviteCtx, cancelInvite := context.WithCancelCause(timeoutCtx)
+	result := ex.sessions.storeOutboundInvite(instanceID, callIDOrDefault(node), dialog, cancelInvite)
+	onResponse, ringing := inviteOpts.OnResponse, result.ringing
+	inviteOpts.OnResponse = func(res *sip.Response) error {
+		if res.StatusCode == sip.StatusRinging && ringing != nil {
+			close(ringing)
+			ringing = nil
+		}
+		if onResponse != nil {
+			return onResponse(res)
+		}
+		return nil
 	}
-	ex.im.inviteWrites.Store(sipID.Value(), written)
-	defer ex.im.completeInviteTrace(sipID.Value())
-	instance.trackSIPInfoDialog(dialog)
-	callID := callIDOrDefault(node)
-	dialog.OnReInviteAck(ex.remoteReInviteAckHandler(instanceID, node, dialog))
-	ex.sessions.StoreDialog(instanceID, callID, dialog)
-	failed := make(chan error, 1)
 	go func() {
 		defer cancel()
-		if err := ex.awaitOutboundInviteConnected(timeoutCtx, instanceID, node, dialog, inviteOpts); err != nil {
-			failed <- err
-		}
+		result.err = ex.awaitOutboundInviteConnected(inviteCtx, instanceID, node, dialog, inviteOpts)
+		close(result.done)
 	}()
 	select {
 	case <-written:
-	case err := <-failed:
+	case <-result.done:
 		select {
 		case <-written:
 		default:
-			return fmt.Errorf("Invite failed: %w", err)
+			return fmt.Errorf("Invite failed: %w", result.err)
 		}
 	case <-timeoutCtx.Done():
 		select {
@@ -859,7 +1007,9 @@ func (ex *Executor) executeMakeCall(ctx context.Context, instanceID string, node
 	}
 
 	successMessage := "MakeCall succeeded (INVITE sent)"
-	if strings.TrimSpace(node.Number) != "" {
+	if instance.registrar != nil {
+		successMessage = fmt.Sprintf("INVITE sent to registered handset %s", node.Number)
+	} else if strings.TrimSpace(node.Number) != "" {
 		successMessage = fmt.Sprintf("MakeCall succeeded (INVITE sent: number %s -> %s)", node.Number, resolvedTargetURI)
 	} else if node.TargetURI != resolvedTargetURI {
 		successMessage = fmt.Sprintf("MakeCall succeeded (INVITE sent: %s)", resolvedTargetURI)
@@ -868,16 +1018,121 @@ func (ex *Executor) executeMakeCall(ctx context.Context, instanceID string, node
 	return nil
 }
 
+func (ex *Executor) newOutboundDialog(ctx context.Context, instanceID string, instance *ManagedInstance, node *GraphNode, recipient sip.Uri, transport string) (*diago.DialogClientSession, error) {
+	timerOpts, timerEnabled, err := instance.callTimer(ctx, node.Data, "uac")
+	if err != nil {
+		return nil, err
+	}
+	var to *sip.ToHeader
+	var registeredID sip.CallIDHeader
+	if instance.registrar != nil {
+		registeredID = sip.CallIDHeader(uuid.NewString())
+		recipient, to, err = instance.registrar.outbound(node.Number, registeredID.Value())
+		if err != nil {
+			return nil, err
+		}
+	}
+	dialog, err := instance.UA.NewDialog(recipient, diago.NewDialogOptions{Transport: transport})
+	if err != nil {
+		return nil, fmt.Errorf("failed to create outbound dialog: %w", err)
+	}
+	if to != nil {
+		dialog.InviteRequest.AppendHeader(&registeredID)
+		dialog.InviteRequest.AppendHeader(to)
+	}
+	if timerEnabled {
+		dialog.EnableSessionTimer(instance.serveCtx, timerOpts)
+	}
+	sipID := dialog.InviteRequest.CallID()
+	if sipID == nil {
+		generated := sip.CallIDHeader(uuid.NewString())
+		sipID = &generated
+		dialog.InviteRequest.AppendHeader(sipID)
+	}
+	if ports.LinkMarkers(ctx) {
+		dialog.InviteRequest.AppendHeader(sip.NewHeader(correlationHeader, sipID.Value()))
+	}
+	instance.trackSIPInfoDialog(dialog)
+	dialog.OnReInviteAck(ex.remoteReInviteAckHandler(instanceID, node, dialog))
+	return dialog, nil
+}
+
+func (ex *Executor) executeCancel(ctx context.Context, instanceID string, node *GraphNode) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	callID := callIDOrDefault(node)
+	result := ex.sessions.outboundInvite(instanceID, callID)
+	if result == nil {
+		return fmt.Errorf("Cancel: no outgoing INVITE for call %s", callID)
+	}
+	timeout := node.Timeout
+	if timeout <= 0 {
+		timeout = 5 * time.Second
+	}
+	wait, stop := context.WithTimeout(ctx, timeout)
+	defer stop()
+	request := &sipgo.InviteCancel{Context: wait, Headers: commandSIPHeaders(node)}
+	result.cancel(request)
+	select {
+	case <-result.done:
+	case <-wait.Done():
+		return fmt.Errorf("wait for SIP CANCEL: %w", wait.Err())
+	}
+	if err := wait.Err(); err != nil {
+		return err
+	}
+	if result.err == nil {
+		return fmt.Errorf("Cancel: INVITE for call %s was already answered", callID)
+	}
+	if !errors.Is(result.err, request) {
+		return fmt.Errorf("Cancel failed: %w", result.err)
+	}
+	ex.engine.emitActionLog(node.ID, instanceID, "Cancel succeeded (CANCEL 200, INVITE 487, ACK)", "info",
+		WithCallID(callID), WithSIPMessage("received", "CANCEL", sip.StatusOK, result.sipID, "", ""))
+	return nil
+}
+
 func (ex *Executor) failOutboundInviteSetup(instanceID string, node *GraphNode, dialog answerReferDialog, err error) {
-	ex.sessions.DeleteDialog(instanceID, callIDOrDefault(node))
+	ss := ex.sessions
+	key := sessionKey(instanceID, callIDOrDefault(node))
+	_, canceled := errors.AsType[*sipgo.InviteCancel](err)
+	ss.mu.Lock()
+	if ss.dialogs[key] == dialog {
+		ss.deleteDialogLocked(key)
+		if canceled {
+			delete(ss.outbound, key)
+		}
+	}
+	ss.mu.Unlock()
 	_ = dialog.Close()
-	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("MakeCall setup failed after INVITE send: %v", err), "error")
+	if canceled {
+		return
+	}
+	next := node.SuccessNext
+	if next != nil && next.Event == string(domain.SIPEventAlerted) {
+		next = next.SuccessNext
+	}
+	if next != nil && next.Event == string(domain.SIPEventDisconnected) && callIDOrDefault(next) == callIDOrDefault(node) && matchesInviteRejection(err, next.ResponseCode) {
+		return
+	}
+	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("MakeCall setup failed: %v", err), "error")
+}
+
+func matchesInviteRejection(err error, code int) bool {
+	rejection, ok := errors.AsType[*sipgo.ErrDialogResponse](err)
+	return ok && rejection.Res.StatusCode == code
 }
 
 func (ex *Executor) awaitOutboundInviteConnected(ctx context.Context, instanceID string, node *GraphNode, dialog answerReferDialog, inviteOpts diago.InviteOptions) error {
 	opts := diago.InviteClientOptions{
-		Headers: inviteOpts.Headers, Username: inviteOpts.Username, Password: inviteOpts.Password, OnResponse: inviteOpts.OnResponse,
-		OnRefer: ex.answerReferHandler(instanceID, callIDOrDefault(node), node),
+		Headers:    commandSIPHeaders(node, inviteOpts.Headers...),
+		Username:   inviteOpts.Username,
+		Password:   inviteOpts.Password,
+		OnResponse: inviteOpts.OnResponse,
+	}
+	if ports.PhoneLines(ctx) == nil && ports.SoakFromContext(ctx) == nil && ctx.Value(dispatchKey{}) == nil {
+		opts.OnRefer = ex.answerReferHandler(instanceID, callIDOrDefault(node), node)
 	}
 	if ports.PRACKChecks(ctx) {
 		opts.PRACK = true
@@ -885,7 +1140,8 @@ func (ex *Executor) awaitOutboundInviteConnected(ctx context.Context, instanceID
 			return ex.im.prackSends.begin(instanceID, req)
 		}
 	}
-	if instance, err := ex.im.GetInstance(instanceID); err == nil {
+	instance, lookupErr := ex.im.GetInstance(instanceID)
+	if lookupErr == nil {
 		opts.RTPNAT = rtpNATForProfile(instance.Config)
 		if instance.Config.SRTP {
 			opts.OnResponse = requireSecureInviteAnswer(opts.OnResponse)
@@ -893,24 +1149,203 @@ func (ex *Executor) awaitOutboundInviteConnected(ctx context.Context, instanceID
 	}
 	var m *diago.DialogMedia
 	var err error
-	if ports.EarlyMediaChecks(ctx) {
+	webRTC := lookupErr == nil && instance.Config.WSWebRTC
+	if webRTC {
+		config, configErr := handsetWebRTCConfig()
+		err = configErr
+		if err == nil {
+			client := dialog.(*diago.DialogClientSession)
+			_, err = client.InviteWebrtc(ctx, diago.InviteWebrtcOptions{Headers: opts.Headers, OnResponse: opts.OnResponse, WebrtcConfig: config})
+		}
+	} else if ports.EarlyMediaChecks(ctx) {
 		m, err = ex.inviteObservingEarlyMedia(ctx, instanceID, dialog, opts)
 	} else {
 		m, err = dialog.Invite(ctx, opts)
 	}
 	if err == nil {
-		ex.sessions.setDialogMedia(instanceID, callIDOrDefault(node), dialog, m)
-		if instance, lookupErr := ex.im.GetInstance(instanceID); lookupErr == nil && m != nil {
-			instance.bindSIPInfoMedia(dialog, m)
+		ex.engine.emitDialogSelected(instanceID, dialog.DialogSIP())
+		if !webRTC {
+			ex.sessions.setDialogMedia(instanceID, callIDOrDefault(node), dialog, m)
+			if lookupErr == nil && m != nil {
+				instance.bindSIPInfoMedia(dialog, m)
+			}
+			err = dialog.Ack(ctx)
 		}
-		err = dialog.Ack(ctx)
 	}
 	if err != nil {
 		ex.failOutboundInviteSetup(instanceID, node, dialog, err)
 		return err
 	}
+	ex.watchNegotiatedAudio(instanceID, node, dialog)
 	ex.sessions.EmitSIPEvent(instanceID, eventhandler.SIPEventConnected, callIDOrDefault(node))
 	return nil
+}
+
+func (ex *Executor) watchRTPTraffic(instanceID string, dialog diago.DialogSession, node *GraphNode) {
+	if ex.liveRTPStop == nil {
+		return
+	}
+	source, ok := dialog.(interface {
+		RTPActivity() (sent, received uint64, active, enabled, ok bool)
+	})
+	if !ok {
+		return
+	}
+	callID := dialogSIPCallID(dialog)
+	if callID == "" {
+		return
+	}
+
+	e := ex.engine
+	e.mu.Lock()
+	pool := e.instanceLogs[instanceID].route.pool
+	if e.executor != ex || (pool && node.Data["recordAudio"] != true) {
+		e.mu.Unlock()
+		return
+	}
+	instanceLabel := e.instanceLogs[instanceID].label
+	if pool {
+		instanceLabel = getStringField(node.Data, "sourceDn", instanceLabel)
+	}
+	phone := e.phones[instanceID] != nil
+	ex.liveRTPWG.Add(1)
+	e.mu.Unlock()
+
+	warnRTP := node.Data["warnRtp"] != false
+	var recording *callRecording
+	var recordingState string
+	m := ex.sessions.dialogMedia(instanceID, callIDOrDefault(node))
+	var diagnostics func() map[string]any
+	var mediaClosed chan struct{}
+	if m != nil {
+		diagnostics = m.WatchRTPDiagnostics()
+		if phone {
+			mediaClosed = make(chan struct{})
+			m.OnClose(func() error {
+				close(mediaClosed)
+				return nil
+			})
+		}
+	}
+	var lastSent, lastReceived uint64
+	var active, enabled, monitored bool
+	sample := func(final bool) bool {
+		sent, received, reading, canReceive, ok := source.RTPActivity()
+		if !ok {
+			if !final {
+				return false
+			}
+			sent, received = lastSent, lastReceived
+		}
+		if !final {
+			enabled, active = canReceive, reading
+		}
+		active = active || received > lastReceived
+		lastSent, lastReceived = sent, received
+		data := map[string]any{
+			"instanceId": instanceID, "sipCallId": callID, "timestamp": time.Now().UnixMilli(),
+			"sent": sent, "received": received, "rxActive": active, "rxEnabled": enabled, "warnRtp": warnRTP, "final": final,
+		}
+		if diagnostics != nil {
+			if media := diagnostics(); media != nil {
+				monitored = monitored || active
+				media["monitored"] = monitored
+				data["media"] = media
+				data["instanceLabel"] = instanceLabel
+			}
+		}
+		if recording != nil && final {
+			path, err := recording.finish()
+			switch {
+			case err != nil:
+				recordingState = "failed"
+			case path == "":
+				recordingState = "empty"
+			default:
+				recordingState = "ready"
+				data["recordingPath"] = path
+				data["recordingStartedAt"] = recording.pcm.started.UnixMilli()
+				data["instanceLabel"] = instanceLabel
+			}
+		}
+		if recordingState != "" {
+			data["recording"] = recordingState
+		}
+		e.emitter.Emit(ports.EventRTPTraffic, data)
+		return true
+	}
+	if node.Data["recordAudio"] == true {
+		recordingState = "failed"
+		if m != nil {
+			if rec, err := startCallRecording(m); err == nil {
+				recording, recordingState = rec, "active"
+			}
+		}
+	}
+	if !sample(false) {
+		if recording != nil {
+			_, _ = recording.finish()
+		}
+		ex.liveRTPWG.Done()
+		return
+	}
+	done := dialog.Context().Done()
+	go func() {
+		defer ex.liveRTPWG.Done()
+		defer sample(true)
+		ticker := time.NewTicker(500 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ex.liveRTPStop:
+				return
+			case <-mediaClosed:
+				return
+			case <-done:
+				return
+			case <-ticker.C:
+				sample(false)
+			}
+		}
+	}()
+}
+
+func (ex *Executor) watchNegotiatedAudio(instanceID string, node *GraphNode, dialog diago.DialogSession) {
+	ex.watchRTPTraffic(instanceID, dialog, node)
+	source, ok := dialog.(interface {
+		WatchNegotiatedAudio(func(*sip.Response, media.Codec)) (media.Codec, bool)
+	})
+	if !ok || ex.engine.emitter == nil {
+		return
+	}
+	nodeID, callID := node.ID, callIDOrDefault(node)
+	logAudio := func(answer *sip.Response, codec media.Codec) {
+		id := answer.CallID()
+		if id == nil || id.Value() == "" {
+			return
+		}
+		name := strings.ToUpper(codec.Name)
+		tx, rx := int(codec.PayloadType), int(codec.PayloadTypeRecv())
+		message := fmt.Sprintf("Audio codec: %s/%d · TX PT %d · RX PT %d", name, codec.SampleRate, tx, rx)
+		ex.engine.emitActionLog(nodeID, instanceID, message, "info", WithCallID(callID), func(data *ActionLogEvent) {
+			data.negotiatedAudio = map[string]any{
+				"callId": id.Value(), "codec": name, "clockRate": int(codec.SampleRate),
+				"txPayload": tx, "rxPayload": rx,
+			}
+			if cseq := answer.CSeq(); cseq != nil && cseq.MethodName == sip.INVITE {
+				data.negotiatedAudio["cseq"] = cseq.SeqNo
+			}
+			if via := answer.Via(); via != nil {
+				data.negotiatedAudio["branch"] = via.Params.GetOr("branch", "")
+			}
+			if to := answer.To(); to != nil {
+				data.negotiatedAudio["toTag"] = to.Params.GetOr("tag", "")
+			}
+		})
+	}
+	if codec, ok := source.WatchNegotiatedAudio(logAudio); ok {
+		logAudio(dialog.DialogSIP().InviteResponse, codec)
+	}
 }
 
 func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *GraphNode) error {
@@ -948,8 +1383,10 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 
 	serverSession.OnReInviteAck(ex.remoteReInviteAckHandler(instanceID, node, serverSession))
 	instance, lookupErr := ex.im.GetInstance(instanceID)
-	opts := diago.AnswerOptions{
-		OnRefer: ex.answerReferHandler(instanceID, callID, node),
+	opts := diago.AnswerOptions{Headers: commandSIPHeaders(node)}
+	_, managed := ctx.Value(managedIncomingKey{}).(incomingCall)
+	if ports.PhoneLines(ctx) == nil && !managed {
+		opts.OnRefer = ex.answerReferHandler(instanceID, callID, node)
 	}
 	if lookupErr == nil {
 		opts.RTPNAT = rtpNATForProfile(instance.Config)
@@ -968,7 +1405,20 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 	hasRemoteOffer := serverSession.InviteRequest != nil && len(serverSession.InviteRequest.Body()) > 0
 	var m *diago.DialogMedia
 	var err error
-	if early := ex.sessions.dialogMedia(instanceID, callID); early != nil && hasRemoteOffer {
+	if managed {
+		stop := abortPhoneResponse(ctx, serverSession, 30*time.Second)
+		defer stop()
+	} else if lookupErr == nil && instance.registrar != nil {
+		stop := context.AfterFunc(ctx, func() { serverSession.Abort(context.Cause(ctx)) })
+		defer stop()
+	}
+	if lookupErr == nil && instance.Config.WSWebRTC {
+		config, configErr := handsetWebRTCConfig()
+		if configErr != nil {
+			return configErr
+		}
+		_, err = serverSession.AnswerWebrtc(diago.AnswerWebrtcOptions{WebrtcConfig: config, Codecs: []media.Codec{media.CodecAudioUlaw}})
+	} else if early := ex.sessions.dialogMedia(instanceID, callID); early != nil && hasRemoteOffer {
 		m, err = early, serverSession.AnswerEarlyMedia(early, opts)
 	} else {
 		m, err = executeInboundAnswer(dialogServerSessionAnswerExecutor{session: serverSession}, hasRemoteOffer, opts)
@@ -991,10 +1441,12 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 		return fmt.Errorf("Answer failed: %w", err)
 	}
 
-	if lookupErr == nil {
-		instance.bindSIPInfoMedia(serverSession, m)
+	if m != nil {
+		if lookupErr == nil {
+			instance.bindSIPInfoMedia(serverSession, m)
+		}
+		ex.sessions.setDialogMedia(instanceID, callID, serverSession, m)
 	}
-	ex.sessions.setDialogMedia(instanceID, callID, serverSession, m)
 	if waited {
 		if started, ok := ex.ringingStarted.Load(serverSession); ok {
 			ex.emitNodeActionLog(node, instanceID,
@@ -1003,6 +1455,7 @@ func (ex *Executor) executeAnswer(ctx context.Context, instanceID string, node *
 	}
 
 	// 성공 로그 (SIP 메시지 상세 정보 포함)
+	ex.watchNegotiatedAudio(instanceID, node, serverSession)
 	ex.engine.emitSIPEvent(instanceID, eventhandler.SIPEventConnected, callID)
 	ex.emitNodeActionLog(
 		node,
@@ -1057,14 +1510,14 @@ func (ex *Executor) executeRinging(ctx context.Context, instanceID string, node 
 	reliable := ports.PRACKChecks(ctx) &&
 		(diago.Has100rel(serverSession.InviteRequest, "Supported") || diago.Has100rel(serverSession.InviteRequest, "Require"))
 
-	if strings.TrimSpace(node.FilePath) == "" {
+	if node.BuiltinAudio == "" && strings.TrimSpace(node.FilePath) == "" {
 		ex.emitNodeActionLog(node, instanceID, "Ringing with 180 Ringing", "info")
 		ex.markSignalStart(node)
 		var err error
 		if reliable {
-			err = serverSession.RingingReliable(ctx)
+			err = serverSession.RingingReliable(ctx, commandSIPHeaders(node)...)
 		} else {
-			err = serverSession.Ringing()
+			err = serverSession.Respond(sip.StatusRinging, "Ringing", nil, commandSIPHeaders(node)...)
 		}
 		if err != nil {
 			return fmt.Errorf("Ringing failed: %w", err)
@@ -1081,20 +1534,25 @@ func (ex *Executor) executeRinging(ctx context.Context, instanceID string, node 
 		return nil
 	}
 
-	if err := ensureAudioFileExists(node.FilePath); err != nil {
+	source, err := openNodeAudio(ctx, node)
+	if err != nil {
 		ex.emitNodeActionLog(node, instanceID, err.Error(), "error")
 		return err
 	}
+	defer source.Close()
 
 	instance, err := ex.im.GetInstance(instanceID)
 	if err != nil {
 		return fmt.Errorf("Ringing failed to get instance %s: %w", instanceID, err)
 	}
 
-	fileName := filepath.Base(node.FilePath)
-	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Ringing with early media: %s", fileName), "info")
+	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Ringing with early media: %s", source.name), "info")
 
-	progress := diago.ProgressMediaOptions{Codecs: stringToCodecs(instance.Config.Codecs), RTPNAT: rtpNATForProfile(instance.Config)}
+	progress := diago.ProgressMediaOptions{
+		Codecs:  stringToCodecs(instance.Config.Codecs),
+		RTPNAT:  rtpNATForProfile(instance.Config),
+		Headers: commandSIPHeaders(node),
+	}
 	var m *diago.DialogMedia
 	if reliable {
 		m, err = serverSession.ProgressMediaReliable(ctx, progress)
@@ -1110,7 +1568,7 @@ func (ex *Executor) executeRinging(ctx context.Context, instanceID string, node 
 	ex.sessions.setDialogMedia(instanceID, callID, serverSession, m)
 	ex.trackRingingStarted(instanceID, serverSession)
 
-	bytesPlayed, err := playAudioFile(ctx, m, node.FilePath)
+	bytesPlayed, err := source.play(ctx, m)
 	if err != nil {
 		ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Early media playback failed: %v", err), "error")
 		return fmt.Errorf("Ringing early media failed: %w", err)
@@ -1156,7 +1614,7 @@ func (ex *Executor) executeReject(ctx context.Context, instanceID string, node *
 	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Reject with %d %s", responseCode, reasonPhrase), "info")
 
 	ex.markSignalStart(node)
-	if err := serverSession.Respond(responseCode, reasonPhrase, nil); err != nil {
+	if err := serverSession.Respond(responseCode, reasonPhrase, nil, commandSIPHeaders(node)...); err != nil {
 		return fmt.Errorf("Reject failed: %w", err)
 	}
 	ex.sessions.DeleteDialog(instanceID, callID)
@@ -1231,6 +1689,11 @@ func (ex *Executor) handleAnswerRefer(instance *ManagedInstance, instanceID, cal
 		if instance.serveCtx != nil {
 			stop := context.AfterFunc(instance.serveCtx, cancel)
 			defer stop()
+			if client, ok := referDialog.(*diago.DialogClientSession); ok {
+				if timerOpts, enabled := instance.terminalTimer("uac"); enabled {
+					client.EnableSessionTimer(instance.serveCtx, timerOpts)
+				}
+			}
 		}
 		request := referDialog.DialogSIP().InviteRequest
 		if request != nil {
@@ -1238,8 +1701,8 @@ func (ex *Executor) handleAnswerRefer(instance *ManagedInstance, instanceID, cal
 			if err != nil {
 				return err
 			}
-			if transport == "tls" && !strings.EqualFold(request.Transport(), "TLS") {
-				return errors.New("TLS required for referred dialog")
+			if (transport == "tls" || domain.IsWebSocketTransport(transport)) && !strings.EqualFold(request.Transport(), transport) {
+				return fmt.Errorf("%s required for referred dialog", strings.ToUpper(transport))
 			}
 		}
 		if request != nil && inviteCorrelationToken(request) != "" && (strings.TrimSpace(instance.Config.DN) != "" || instance.Config.Kind == "trunk") {
@@ -1248,7 +1711,7 @@ func (ex *Executor) handleAnswerRefer(instance *ManagedInstance, instanceID, cal
 				sourceDN = instance.Config.ANI
 			}
 			sourceDN = getStringField(node.Data, "sourceDn", sourceDN)
-			outbound, err := buildOutboundInviteOptionsForDN(instance, sourceDN)
+			outbound, err := buildOutboundInviteOptionsForDN(inviteCtx, instance, sourceDN)
 			if err != nil {
 				return err
 			}
@@ -1264,6 +1727,7 @@ func (ex *Executor) handleAnswerRefer(instance *ManagedInstance, instanceID, cal
 			fmt.Sprintf("TransferEvent: Invite to Refer-To failed: %v", err), "error")
 		return fmt.Errorf("TransferEvent: referDialog Invite failed: %w", err)
 	}
+	ex.engine.emitDialogSelected(instanceID, referDialog.DialogSIP())
 	if err := referDialog.Ack(inviteCtx); err != nil {
 		ex.emitNodeActionLog(node, instanceID,
 			fmt.Sprintf("TransferEvent: Ack failed: %v", err), "error")
@@ -1273,6 +1737,7 @@ func (ex *Executor) handleAnswerRefer(instance *ManagedInstance, instanceID, cal
 	if instance != nil && m != nil {
 		instance.bindSIPInfoMedia(referDialog, m)
 	}
+	ex.watchNegotiatedAudio(instanceID, node, referDialog)
 	ex.sessions.storeTransferredDialog(instanceID, callID, referDialog, m)
 
 	successMessage := fmt.Sprintf("TransferEvent: session replaced with new dialog (Refer-To: %s)", referToURIStr)
@@ -1301,16 +1766,44 @@ func (ex *Executor) executeRelease(ctx context.Context, instanceID string, node 
 	hangupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
+	if raw := dialog.DialogSIP(); raw != nil && raw.LoadState() == sip.DialogStateEnded {
+		if inst, err := ex.im.GetInstance(instanceID); err == nil {
+			if err := inst.awaitPeerBYE(hangupCtx, raw); err != nil {
+				return fmt.Errorf("complete peer SIP BYE: %w", err)
+			}
+		}
+		ex.sessions.deleteDialogIfCurrent(instanceID, callIDOrDefault(node), dialog)
+		ex.emitNodeActionLog(node, instanceID, "Call already ended", "info")
+		return nil
+	}
+
 	releaseMethod := "BYE"
 	releaseResponseCode := sip.StatusOK
 	if serverSession, ok := dialog.(*diago.DialogServerSession); ok {
 		if dialogSIP := serverSession.DialogSIP(); dialogSIP != nil && dialogSIP.LoadState() < sip.DialogStateConfirmed {
+			if len(node.SIPHeaders) != 0 {
+				return errors.New("Release headers require a BYE; use Reject for a pending incoming call")
+			}
 			releaseMethod = "INVITE"
 			releaseResponseCode = sip.StatusTemporarilyUnavailable
 		}
 	}
 
-	if err := dialog.Hangup(hangupCtx); err != nil {
+	var err error
+	if len(node.SIPHeaders) == 0 {
+		err = dialog.Hangup(hangupCtx)
+	} else if sender, ok := dialog.(interface {
+		ByeWithHeaders(context.Context, ...sip.Header) error
+	}); ok {
+		err = sender.ByeWithHeaders(hangupCtx, commandSIPHeaders(node)...)
+	} else {
+		err = fmt.Errorf("dialog type %T does not support BYE headers", dialog)
+	}
+	if err != nil {
+		if errors.Is(err, sipgo.ErrDialogByeOutcomeUnknown) {
+			ex.sessions.deleteDialogIfCurrent(instanceID, callIDOrDefault(node), dialog)
+			err = errors.Join(err, dialog.Close())
+		}
 		ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Release failed: %v", err), "error")
 		return fmt.Errorf("Release failed: %w", err)
 	}
@@ -1324,6 +1817,10 @@ func (ex *Executor) executeRelease(ctx context.Context, instanceID string, node 
 
 // executeEvent는 Event 노드를 실행한다
 func (ex *Executor) executeEvent(ctx context.Context, instanceID string, node *GraphNode) error {
+	if node.Event == string(eventhandler.SIPEventDisconnected) && node.Data["waitForPeerHangup"] == true {
+		ex.emitNodeActionLog(node, instanceID, "Waiting for peer BYE", "info")
+		return ex.executeDisconnected(ctx, instanceID, node, 0)
+	}
 	// 타임아웃 설정 (기본 10초)
 	timeout := 10 * time.Second
 	if node.Timeout > 0 {
@@ -1356,8 +1853,48 @@ func (ex *Executor) executeEvent(ctx context.Context, instanceID string, node *G
 		return ex.executeWaitSIPEvent(timeoutCtx, instanceID, node, eventhandler.SIPEventRetrieved, timeout)
 	case string(eventhandler.SIPEventTransferred):
 		return ex.executeTransferred(timeoutCtx, instanceID, node, timeout)
+	case string(eventhandler.SIPEventReInviteReceived):
+		return ex.executeReInviteReceived(timeoutCtx, instanceID, node, timeout)
 	default:
 		return fmt.Errorf("event type %s is not supported", node.Event)
+	}
+}
+
+func (ex *Executor) executeReInviteReceived(ctx context.Context, instanceID string, node *GraphNode, timeout time.Duration) error {
+	callID := callIDOrDefault(node)
+	dialog, exists := ex.sessions.GetDialog(instanceID, callID)
+	if !exists || dialog.DialogSIP().LoadState() < sip.DialogStateConfirmed {
+		return fmt.Errorf("ReInviteReceived requires a connected call (callID: %s)", callID)
+	}
+	acks, ok := dialog.(interface {
+		TakeReInviteAck() (bool, <-chan struct{})
+	})
+	if !ok {
+		return fmt.Errorf("ReInviteReceived is not supported by dialog %T", dialog)
+	}
+	for {
+		if err := ctx.Err(); err != nil {
+			if errors.Is(err, context.DeadlineExceeded) {
+				return fmt.Errorf("ReInviteReceived event timeout after %v: %w", timeout, err)
+			}
+			return err
+		}
+		received, ready := acks.TakeReInviteAck()
+		if received {
+			if current, _ := ex.sessions.GetDialog(instanceID, callID); current != dialog {
+				return fmt.Errorf("dialog replaced during ReInviteReceived (callID: %s)", callID)
+			}
+			ex.emitNodeActionLog(node, instanceID, "ReInviteReceived: remote re-INVITE confirmed by ACK", "info")
+			return nil
+		}
+		if dialog.Context().Err() != nil {
+			return fmt.Errorf("dialog ended during ReInviteReceived (callID: %s)", callID)
+		}
+		select {
+		case <-ready:
+		case <-ctx.Done():
+		case <-dialog.Context().Done():
+		}
 	}
 }
 
@@ -1386,16 +1923,39 @@ func (ex *Executor) executeIncoming(ctx context.Context, instanceID string, node
 	if err != nil {
 		return fmt.Errorf("failed to get instance: %w", err)
 	}
-	timerEnabled := ports.SessionTimerChecks(ctx)
-	var timerOpts diago.SessionTimerOptions
-	if timerEnabled {
-		timerOpts, err = instance.sessionTimerOptions(node.Data)
-		if err != nil {
-			return err
-		}
+	timerOpts, timerEnabled, err := instance.callTimer(ctx, node.Data, "uas")
+	if err != nil {
+		return err
 	}
 
-	// incoming 채널 대기
+	accept := func(inDialog *diago.DialogServerSession) (bool, error) {
+		if timerEnabled {
+			accepted, err := inDialog.EnableSessionTimer(instance.serveCtx, timerOpts)
+			if err != nil {
+				return false, fmt.Errorf("respond to incoming session timer proposal: %w", err)
+			}
+			if !accepted {
+				return false, nil
+			}
+		}
+		callID := callIDOrDefault(node)
+		ex.sessions.StoreDialog(instanceID, callID, inDialog)
+		ex.emitNodeActionLog(
+			node,
+			instanceID,
+			fmt.Sprintf("Incoming event received from %s (callID: %s)", inDialog.FromUser(), callID),
+			"info",
+			WithInboundInviteSIPMessage(inDialog),
+		)
+		return true, nil
+	}
+	if incoming, managed := ctx.Value(managedIncomingKey{}).(incomingCall); managed {
+		accepted, err := accept(incoming.dialog)
+		if !accepted && err == nil {
+			return errors.New("managed receiver rejected session timer proposal")
+		}
+		return err
+	}
 	for {
 		select {
 		case incoming := <-instance.incomingCh:
@@ -1415,31 +1975,12 @@ func (ex *Executor) executeIncoming(ctx context.Context, instanceID string, node
 				continue
 			}
 
-			if timerEnabled {
-				accepted, err := inDialog.EnableSessionTimer(instance.serveCtx, timerOpts)
-				if err != nil {
-					return fmt.Errorf("respond to incoming session timer proposal: %w", err)
-				}
-				if !accepted {
-					continue
-				}
+			if accepted, err := accept(inDialog); accepted || err != nil {
+				return err
 			}
-
-			callID := callIDOrDefault(node)
-			ex.sessions.StoreDialog(instanceID, callID, inDialog)
-
-			// 성공 로그 (SIP 메시지 상세 정보 포함)
-			ex.emitNodeActionLog(
-				node,
-				instanceID,
-				fmt.Sprintf("Incoming event received from %s (callID: %s)", fromUser, callID),
-				"info",
-				WithInboundInviteSIPMessage(inDialog),
-			)
-			return nil
 		case <-ctx.Done():
 			// 타임아웃
-			return fmt.Errorf("Incoming event timeout after %v", timeout)
+			return fmt.Errorf("Incoming event timeout after %v: %w", timeout, ctx.Err())
 		}
 	}
 }
@@ -1539,8 +2080,23 @@ func describeIncomingExpectation(matchMode, expected string) string {
 
 // executeDisconnected는 Disconnected 이벤트를 대기한다
 func (ex *Executor) executeDisconnected(ctx context.Context, instanceID string, node *GraphNode, timeout time.Duration) error {
-	// Dialog 조회
 	callID := callIDOrDefault(node)
+	if expected := node.ResponseCode; expected != 0 {
+		result := ex.sessions.outboundInvite(instanceID, callID)
+		if result == nil {
+			return fmt.Errorf("expected SIP %d but no outgoing INVITE for call %s", expected, callID)
+		}
+		err := result.wait(ctx, timeout)
+		if err == nil {
+			return fmt.Errorf("expected SIP %d but the INVITE was answered", expected)
+		}
+		if !matchesInviteRejection(err, expected) {
+			return fmt.Errorf("expected INVITE rejection SIP %d: %w", expected, err)
+		}
+		ex.sessions.clearOutboundInvite(instanceID, callID)
+		ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("INVITE rejected as expected (SIP %d)", expected), "info")
+		return nil
+	}
 	dialog, exists := ex.sessions.GetDialog(instanceID, callID)
 	if !exists {
 		return fmt.Errorf("no active dialog for Disconnected event")
@@ -1561,8 +2117,17 @@ func (ex *Executor) executeDisconnected(ctx context.Context, instanceID string, 
 		if cause := context.Cause(dialogCtx); !errors.Is(cause, sip.ErrTransactionCanceled) {
 			return fmt.Errorf("primary dialog ended without SIP CANCEL: %w", cause)
 		}
+		if inst, err := ex.im.GetInstance(instanceID); err == nil && inst.loopback != nil {
+			server, ok := dialog.(*diago.DialogServerSession)
+			if !ok {
+				return fmt.Errorf("CANCEL did not target an inbound INVITE")
+			}
+			if err := server.WaitCancelACK(ctx); err != nil {
+				return fmt.Errorf("wait for ACK to INVITE 487: %w", err)
+			}
+		}
 		ex.sessions.DeleteDialog(instanceID, callID)
-		ex.emitNodeActionLog(node, instanceID, "PBX SIP CANCEL received", "info")
+		ex.emitNodeActionLog(node, instanceID, "SIP CANCEL received", "info")
 		return nil
 	}
 
@@ -1575,6 +2140,29 @@ func (ex *Executor) executeDisconnected(ctx context.Context, instanceID string, 
 		ex.emitNodeActionLog(node, instanceID, "Disconnected event received", "info")
 		ex.sessions.DeleteDialog(instanceID, callID)
 		return nil
+	}
+	if node.Data["waitForPeerHangup"] == true {
+		if dialog.DialogSIP().LoadState() < sip.DialogStateConfirmed {
+			return errors.New("waiting for peer BYE requires an answered call")
+		}
+		if node.Data["measureRtp"] == true && dialogCtx.Err() == nil {
+			m := ex.sessions.dialogMedia(instanceID, callID)
+			if err := ex.observeRTP(ctx, instanceID, node, dialog, m, nil); err != nil {
+				return err
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-dialogCtx.Done():
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if cause := context.Cause(dialogCtx); !errors.Is(cause, context.Canceled) {
+				return fmt.Errorf("dialog ended while waiting for peer BYE: %w", cause)
+			}
+			return complete()
+		}
 	}
 	if dialogCtx.Err() != nil {
 		return complete()
@@ -1610,23 +2198,55 @@ func (ex *Executor) executeDisconnected(ctx context.Context, instanceID string, 
 			return complete()
 		}
 		if errors.Is(err, eventhandler.ErrTimeout) || errors.Is(err, context.DeadlineExceeded) {
-			return fmt.Errorf("Disconnected event timeout after %v", timeout)
+			return fmt.Errorf("Disconnected event timeout after %v: %w", timeout, err)
 		}
 		return err
 	case <-ctx.Done():
-		// 타임아웃
-		return fmt.Errorf("Disconnected event timeout after %v", timeout)
+		if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return ctx.Err()
+		}
+		return fmt.Errorf("Disconnected event timeout after %v: %w", timeout, ctx.Err())
 	}
 }
 
-// executeAlerted는 Alerted 이벤트를 처리한다 (로컬 모드에서는 즉시 완료)
 func (ex *Executor) executeAlerted(ctx context.Context, instanceID string, node *GraphNode) error {
-	// Phase 03에서는 MakeCall 성공 시 이미 180 Ringing을 거쳤으므로 즉시 완료
-	ex.emitNodeActionLog(node, instanceID, "Alerted event (auto-completed in local mode)", "info")
+	if node.Data["requireRinging"] != true {
+		ex.emitNodeActionLog(node, instanceID, "Alerted event (auto-completed in local mode)", "info")
+		return nil
+	}
+	result := ex.sessions.outboundInvite(instanceID, callIDOrDefault(node))
+	if result == nil {
+		return fmt.Errorf("Alerted: no outgoing INVITE for call %s", callIDOrDefault(node))
+	}
+	select {
+	case <-result.ringing:
+	case <-result.done:
+		select {
+		case <-result.ringing:
+		default:
+			if result.err != nil {
+				return fmt.Errorf("INVITE ended before SIP 180 Ringing: %w", result.err)
+			}
+			return errors.New("INVITE answered without SIP 180 Ringing")
+		}
+	case <-ctx.Done():
+		return fmt.Errorf("wait for SIP 180 Ringing: %w", ctx.Err())
+	}
+	ex.emitNodeActionLog(node, instanceID, "Alerted event received (SIP 180 Ringing)", "info")
 	return nil
 }
 
 func (ex *Executor) executeConnected(ctx context.Context, instanceID string, node *GraphNode, timeout time.Duration) error {
+	if result := ex.sessions.outboundInvite(instanceID, callIDOrDefault(node)); result != nil {
+		if err := result.wait(ctx, timeout); err != nil {
+			if errors.Is(err, context.DeadlineExceeded) {
+				return fmt.Errorf("Connected event timeout after %v: %w", timeout, err)
+			}
+			return fmt.Errorf("Connected: %w", err)
+		}
+		ex.emitNodeActionLog(node, instanceID, "Connected event received", "info")
+		return nil
+	}
 	dialog, exists := ex.sessions.GetDialog(instanceID, callIDOrDefault(node))
 	if !exists {
 		return fmt.Errorf("no active dialog for Connected event")
@@ -1649,11 +2269,17 @@ func (ex *Executor) executeTimeout(ctx context.Context, instanceID string, node 
 		if err := ex.observeRTP(wait, instanceID, node, dialog, m, nil); err != nil {
 			return err
 		}
-		<-wait.Done()
 		return ctx.Err()
 	}
-	// time.After로 딜레이
+	var ended <-chan struct{}
+	if node.Data["measureRtp"] == false {
+		if dialog, ok := ex.sessions.GetDialog(instanceID, callIDOrDefault(node)); ok {
+			ended = dialog.Context().Done()
+		}
+	}
 	select {
+	case <-ended:
+		return ctx.Err()
 	case <-time.After(timeout):
 		// 성공 로그
 		ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Timeout event completed after %v", timeout), "info")
@@ -1664,19 +2290,17 @@ func (ex *Executor) executeTimeout(ctx context.Context, instanceID string, node 
 	}
 }
 
-// executePlayAudio는 PlayAudio 커맨드를 실행한다
-func (ex *Executor) executePlayAudio(ctx context.Context, instanceID string, node *GraphNode) error {
-	// FilePath 검증
-	if node.FilePath == "" {
-		ex.emitNodeActionLog(node, instanceID, "PlayAudio requires filePath", "error")
-		return fmt.Errorf("PlayAudio requires filePath")
-	}
+var errPlaybackElapsed = errors.New("playback interval completed")
 
-	// 파일 존재 확인
-	if err := ensureAudioFileExists(node.FilePath); err != nil {
+func (ex *Executor) executePlayAudio(ctx context.Context, instanceID string, node *GraphNode) error {
+	mode, _ := node.Data["playbackMode"].(string)
+	repeat := mode == domain.PlaybackLoop || mode == domain.PlaybackUntilBYE
+	source, err := openPlaybackSource(ctx, node, repeat)
+	if err != nil {
 		ex.emitNodeActionLog(node, instanceID, err.Error(), "error")
 		return err
 	}
+	defer source.Close()
 
 	// Dialog 조회
 	dialog, m := ex.sessions.dialogWithMedia(instanceID, callIDOrDefault(node))
@@ -1686,23 +2310,65 @@ func (ex *Executor) executePlayAudio(ctx context.Context, instanceID string, nod
 		return fmt.Errorf("no active dialog for PlayAudio")
 	}
 
-	// 파일명 추출
-	fileName := filepath.Base(node.FilePath)
-	ex.emitNodeActionLog(node, instanceID,
-		fmt.Sprintf("Playing audio file: %s", fileName), "info")
+	ex.emitNodeActionLog(node, instanceID, fmt.Sprintf("Playing audio file: %s", source.name), "info")
 
-	// 오디오 파일 재생 (blocking until playback completes)
-	var bytesPlayed int64
-	play := func() error {
-		var err error
-		bytesPlayed, err = playAudioFile(ctx, m, node.FilePath)
-		return err
+	playCtx := ctx
+	if mode == domain.PlaybackLoop {
+		if node.Timeout <= 0 {
+			return errors.New("loop playback requires a positive duration")
+		}
+		var cancel context.CancelFunc
+		playCtx, cancel = context.WithTimeoutCause(ctx, node.Timeout, errPlaybackElapsed)
+		defer cancel()
 	}
-	var err error
-	if node.Data["measureRtp"] == true {
-		err = ex.observeRTP(ctx, instanceID, node, dialog, m, play)
+	soak := ports.SoakFromContext(ctx)
+	var bytesPlayed int64
+	play := func(active context.Context) error {
+		if repeat {
+			reader, ok := source.reader.(io.ReadSeeker)
+			if !ok {
+				return errors.New("loop playback requires a seekable source")
+			}
+			pcm, err := audio.NewLoopingPCM(active, reader, source.mimeType)
+			if err != nil {
+				return err
+			}
+			source.reader, source.mimeType = pcm, "audio/pcm"
+		}
+		var playErr error
+		if soak != nil && (soak.DelayMS != 0 || soak.JitterMS != 0 || soak.LossPercent != 0) {
+			bytesPlayed, playErr = source.playImpaired(active, m, soak)
+		} else {
+			bytesPlayed, playErr = source.play(active, m)
+		}
+		if errors.Is(context.Cause(active), errPlaybackElapsed) && errors.Is(playErr, context.DeadlineExceeded) {
+			return nil
+		}
+		return playErr
+	}
+	measure, specified := node.Data["measureRtp"].(bool)
+	if measure || repeat && !specified || node.Data["autoRecoverRtp"] == true {
+		err = ex.observeRTP(playCtx, instanceID, node, dialog, m, play)
+	} else if repeat {
+		active, cancel := context.WithCancel(playCtx)
+		defer cancel()
+		stop := context.AfterFunc(dialog.Context(), cancel)
+		defer stop()
+		err = play(active)
 	} else {
-		err = play()
+		err = play(playCtx)
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if repeat && dialog.Context().Err() != nil && (err == nil || errors.Is(err, context.Canceled) || errors.Is(err, net.ErrClosed)) {
+		if err := ex.executeDisconnected(ctx, instanceID, node, 0); err != nil {
+			return err
+		}
+		if soak != nil && !errors.Is(context.Cause(playCtx), errPlaybackElapsed) {
+			return errors.New("soak call ended before the requested duration")
+		}
+		return nil
 	}
 	if err != nil {
 		ex.emitNodeActionLog(node, instanceID,
@@ -1724,7 +2390,7 @@ func (ex *Executor) executeSendDTMF(ctx context.Context, instanceID string, node
 	}
 	for _, digit := range digits {
 		if !isValidDTMF(digit) {
-			return fmt.Errorf("invalid DTMF digit: %c (allowed: 0-9, *, #, A-D)", digit)
+			return errors.New("invalid DTMF digit (allowed: 0-9, *, #, A-D)")
 		}
 	}
 	dialog, exists := ex.sessions.GetDialog(instanceID, callIDOrDefault(node))
@@ -1777,7 +2443,7 @@ func (ex *Executor) executeSendDTMF(ctx context.Context, instanceID string, node
 			return err
 		}
 		if err := send(digit); err != nil {
-			return fmt.Errorf("send DTMF digit %c (%s): %w", digit, mode, err)
+			return fmt.Errorf("send DTMF (%s): %w", mode, err)
 		}
 		if interval > 0 && i+1 < len(digits) {
 			select {
@@ -1928,7 +2594,7 @@ func (ex *Executor) executeRetrieve(ctx context.Context, instanceID string, node
 }
 
 type checkedTransferDialog interface {
-	ReferAndWait(ctx context.Context, target sip.Uri) error
+	ReferAndWait(ctx context.Context, target sip.Uri, headers ...sip.Header) error
 }
 
 func executeCheckedRefer(ctx context.Context, node *GraphNode, dialog diago.DialogSession, target sip.Uri, replacesExpected bool) error {
@@ -1950,7 +2616,7 @@ func executeCheckedRefer(ctx context.Context, node *GraphNode, dialog diago.Dial
 	notifyCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	target.Headers.Add(correlationHeader, uuid.NewString())
-	return referrer.ReferAndWait(notifyCtx, target)
+	return referrer.ReferAndWait(notifyCtx, target, commandSIPHeaders(node)...)
 }
 
 func (ex *Executor) endCheckedTransferLeg(ctx context.Context, instanceID, callID string, dialog diago.DialogSession) error {
@@ -1963,39 +2629,36 @@ func (ex *Executor) endCheckedTransferLeg(ctx context.Context, instanceID, callI
 	return nil
 }
 
-func (ex *Executor) executeBlindTransfer(ctx context.Context, instanceID string, node *GraphNode) error {
-	// 1. number-first 또는 legacy fallback 해석
+func (ex *Executor) sendBlindRefer(ctx context.Context, instanceID string, node *GraphNode) (diago.DialogSession, error) {
 	rawURI := ""
 	if strings.TrimSpace(node.Number) != "" {
 		resolvedURI, err := ex.im.ResolveOutboundNumber(instanceID, node.Number)
 		if err != nil {
-			return fmt.Errorf("BlindTransfer: failed to resolve number %q: %w", node.Number, err)
+			return nil, fmt.Errorf("BlindTransfer: failed to resolve number %q: %w", node.Number, err)
 		}
 		rawURI = resolvedURI
 	} else {
 		if node.TargetUser == "" {
-			return fmt.Errorf("BlindTransfer: number is required")
+			return nil, fmt.Errorf("BlindTransfer: number is required")
 		}
 		if node.TargetHost == "" {
-			return fmt.Errorf("BlindTransfer: legacy targetHost is required")
+			return nil, fmt.Errorf("BlindTransfer: legacy targetHost is required")
 		}
 		rawURI = fmt.Sprintf("sip:%s@%s", node.TargetUser, node.TargetHost)
 	}
 
-	// 2. Dialog 조회
 	dialog, exists := ex.sessions.GetDialog(instanceID, callIDOrDefault(node))
 	if !exists {
-		return fmt.Errorf("BlindTransfer: no active dialog for instance %s", instanceID)
+		return nil, fmt.Errorf("BlindTransfer: no active dialog for instance %s", instanceID)
 	}
 
-	// 3. sip.ParseUri()로 URI 검증
 	var referTo sip.Uri
 	if err := sip.ParseUri(rawURI, &referTo); err != nil {
-		return fmt.Errorf("BlindTransfer: invalid target URI %q: %w", rawURI, err)
+		return nil, fmt.Errorf("BlindTransfer: invalid target URI %q: %w", rawURI, err)
 	}
 	if instance, err := ex.im.GetInstance(instanceID); err == nil {
 		if _, err := prepareOutboundRecipient(&referTo, instance.Config); err != nil {
-			return fmt.Errorf("BlindTransfer: %w", err)
+			return nil, fmt.Errorf("BlindTransfer: %w", err)
 		}
 		rawURI = referTo.String()
 	}
@@ -2003,25 +2666,19 @@ func (ex *Executor) executeBlindTransfer(ctx context.Context, instanceID string,
 	if ports.TransferChecks(ctx) {
 		ex.emitNodeActionLog(node, instanceID, "BlindTransfer: sending checked REFER", "info")
 		if err := executeCheckedRefer(ctx, node, dialog, referTo, false); err != nil {
-			return fmt.Errorf("BlindTransfer: %w", err)
+			return nil, fmt.Errorf("BlindTransfer: %w", err)
 		}
-		if err := ex.endCheckedTransferLeg(ctx, instanceID, callIDOrDefault(node), dialog); err != nil {
-			return fmt.Errorf("BlindTransfer: %w", err)
-		}
-		ex.emitNodeActionLog(node, instanceID, "BlindTransfer succeeded", "info")
-		return nil
+		return dialog, nil
 	}
 
-	// 4. referrer 인터페이스 어서션 (Phase 10 reInviter 패턴과 동일)
 	type referrer interface {
 		Refer(ctx context.Context, referTo sip.Uri, headers ...sip.Header) error
 	}
 	r, ok := dialog.(referrer)
 	if !ok {
-		return fmt.Errorf("BlindTransfer: dialog type %T does not support Refer", dialog)
+		return nil, fmt.Errorf("BlindTransfer: dialog type %T does not support Refer", dialog)
 	}
 
-	// 5. 액션 로그 (Refer 호출 전에 발행하여 실패 시에도 시도 기록이 남음)
 	if strings.TrimSpace(node.Number) != "" {
 		ex.emitNodeActionLog(node, instanceID,
 			fmt.Sprintf("BlindTransfer: sending REFER for number %s", node.Number), "info")
@@ -2030,20 +2687,32 @@ func (ex *Executor) executeBlindTransfer(ctx context.Context, instanceID string,
 			fmt.Sprintf("BlindTransfer: sending REFER to %s", rawURI), "info")
 	}
 
-	// 6. Refer 호출
-	if err := r.Refer(ctx, referTo); err != nil {
-		return fmt.Errorf("BlindTransfer: REFER failed: %w", err)
+	if err := r.Refer(ctx, referTo, commandSIPHeaders(node)...); err != nil {
+		return nil, fmt.Errorf("BlindTransfer: REFER failed: %w", err)
 	}
 
-	// 7. 성공 로그
 	successMessage := fmt.Sprintf("BlindTransfer succeeded (Refer-To: %s)", rawURI)
 	if strings.TrimSpace(node.Number) != "" {
 		successMessage = fmt.Sprintf("BlindTransfer succeeded (number %s -> %s)", node.Number, rawURI)
 	}
 	ex.emitNodeActionLog(node, instanceID, successMessage, "info",
 		WithSIPMessage("sent", "REFER", 202, "", "", rawURI))
+	return dialog, nil
+}
 
-	// 8. 즉시 BYE 전송 (5초 타임아웃)
+func (ex *Executor) executeBlindTransfer(ctx context.Context, instanceID string, node *GraphNode) error {
+	dialog, err := ex.sendBlindRefer(ctx, instanceID, node)
+	if err != nil {
+		return err
+	}
+	if ports.TransferChecks(ctx) {
+		if err := ex.endCheckedTransferLeg(ctx, instanceID, callIDOrDefault(node), dialog); err != nil {
+			return fmt.Errorf("BlindTransfer: %w", err)
+		}
+		ex.emitNodeActionLog(node, instanceID, "BlindTransfer succeeded", "info")
+		return nil
+	}
+
 	hangupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
@@ -2197,9 +2866,9 @@ func (ex *Executor) executeMuteTransferRefer(ctx context.Context, instanceID str
 	var err error
 	switch dialog := transfer.primaryDialog.(type) {
 	case referClientTransferDialog:
-		err = dialog.ReferOptions(ctx, transfer.referTo, diago.ReferClientOptions{OnNotify: onNotify})
+		err = dialog.ReferOptions(ctx, transfer.referTo, diago.ReferClientOptions{OnNotify: onNotify, Headers: commandSIPHeaders(node)})
 	case referServerTransferDialog:
-		err = dialog.ReferOptions(ctx, transfer.referTo, diago.ReferServerOptions{OnNotify: onNotify})
+		err = dialog.ReferOptions(ctx, transfer.referTo, diago.ReferServerOptions{OnNotify: onNotify, Headers: commandSIPHeaders(node)})
 	default:
 		err = fmt.Errorf("MuteTransfer: primary dialog type %T does not support ReferOptions", transfer.primaryDialog)
 	}
@@ -2322,7 +2991,7 @@ func (ex *Executor) executeMuteTransfer(ctx context.Context, instanceID string, 
 
 	if err := handler.Poll(notifyCtx); err != nil {
 		if errors.Is(err, eventhandler.ErrTimeout) || errors.Is(err, context.DeadlineExceeded) {
-			return fmt.Errorf("MuteTransfer: final NOTIFY timeout after %v", notifyTimeout)
+			return fmt.Errorf("MuteTransfer: final NOTIFY timeout after %v: %w", notifyTimeout, err)
 		}
 		return err
 	}
@@ -2369,7 +3038,7 @@ func (ex *Executor) executeWaitSIPEvent(ctx context.Context, instanceID string, 
 
 	if err := handler.Poll(ctx); err != nil {
 		if errors.Is(err, eventhandler.ErrTimeout) || errors.Is(err, context.DeadlineExceeded) {
-			return fmt.Errorf("%s event timeout after %v", eventType, timeout)
+			return fmt.Errorf("%s event timeout after %v: %w", eventType, timeout, err)
 		}
 		return err
 	}

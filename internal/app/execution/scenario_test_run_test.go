@@ -14,7 +14,7 @@ type testRunner struct {
 func (*testRunner) SetContext(context.Context)                                  {}
 func (r *testRunner) SetEventEmitter(e EventEmitter)                            { r.emitter = e }
 func (*testRunner) SetLoggerFactory(func(context.Context, string) *slog.Logger) {}
-func (*testRunner) DescribeScenarioLabel(id string) string                      { return id }
+func (*testRunner) DescribeScenarioLabel(_ context.Context, id string) string   { return id }
 func (r *testRunner) StartScenario(id string) error                             { return r.start(id) }
 func (*testRunner) StopScenario() error                                         { return nil }
 func (*testRunner) IsRunning() bool                                             { return false }

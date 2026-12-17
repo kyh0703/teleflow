@@ -9,10 +9,12 @@ import (
 	"log/slog"
 	"maps"
 	"net"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -21,6 +23,7 @@ import (
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
 
+	"teleflow/internal/core/execution/domain"
 	"teleflow/internal/core/execution/ports"
 )
 
@@ -44,7 +47,7 @@ type registerTransaction interface {
 }
 
 var newRegisterTransaction = func(ctx context.Context, inst *ManagedInstance, recipient sip.Uri, opts diago.RegisterOptions) (registerTransaction, error) {
-	return newManagedRegisterTransaction(inst, recipient, opts)
+	return newManagedRegisterTransaction(ctx, inst, recipient, opts)
 }
 
 func shouldBindLoopback(config SipInstanceConfig) bool {
@@ -77,7 +80,7 @@ func resolveBindHost(config SipInstanceConfig) string {
 	return "0.0.0.0"
 }
 
-func resolveExternalHost(config SipInstanceConfig, bindHost string) string {
+func resolveExternalHost(ctx context.Context, config SipInstanceConfig, bindHost string) string {
 	if config.UseCustomLocalEndpoint && strings.TrimSpace(config.LocalIP) != "" {
 		return strings.TrimSpace(config.LocalIP)
 	}
@@ -89,7 +92,18 @@ func resolveExternalHost(config SipInstanceConfig, bindHost string) string {
 		return "127.0.0.1"
 	}
 
-	if host := resolveOutboundHost(config.PBXHost, sipTargetPort(strings.TrimSpace(config.PBXPort), normalizeTransport(config.PBXTransport))); host != "" {
+	if config.HasRedundantRegistration() {
+		for _, endpoint := range [2]struct{ host, port string }{
+			{config.PBXHost, config.PBXPort}, {config.SecondaryHost, strconv.Itoa(config.SecondaryPort)},
+		} {
+			lookup, cancel := context.WithTimeout(ctx, registrarProbeTimeout)
+			host := resolveOutboundHost(lookup, endpoint.host, endpoint.port)
+			cancel()
+			if host != "" {
+				return host
+			}
+		}
+	} else if host := resolveOutboundHost(ctx, config.PBXHost, sipTargetPort(strings.TrimSpace(config.PBXPort), normalizeTransport(config.PBXTransport))); host != "" {
 		return host
 	}
 
@@ -138,7 +152,7 @@ func resolveMediaExternalIP(config SipInstanceConfig, localHost string) (net.IP,
 	return ip, err
 }
 
-func resolveOutboundHost(host, port string) string {
+func resolveOutboundHost(ctx context.Context, host, port string) string {
 	targetHost := strings.TrimSpace(host)
 	if targetHost == "" {
 		return ""
@@ -149,7 +163,8 @@ func resolveOutboundHost(host, port string) string {
 		targetPort = "5060"
 	}
 
-	conn, err := net.Dial("udp", net.JoinHostPort(targetHost, targetPort))
+	var dialer net.Dialer
+	conn, err := dialer.DialContext(ctx, "udp", net.JoinHostPort(targetHost, targetPort))
 	if err != nil {
 		return ""
 	}
@@ -165,16 +180,25 @@ func resolveOutboundHost(host, port string) string {
 
 // ManagedInstance는 관리되는 diago SIP UA 인스턴스
 type ManagedInstance struct {
+	traffic        *poolTraffic
 	Config         SipInstanceConfig
 	UA             *diago.Diago
 	SIPUA          *sipgo.UserAgent
 	Port           int
+	udpListenAddr  string
 	incomingCh     chan incomingCall
+	receiverDone   chan struct{}
 	loopback       *loopbackSIPListener
+	registrar      *wsRegistrar
 	serveCtx       context.Context
 	cancel         context.CancelFunc
 	registerTx     registerTransaction
 	registerTxs    []registerTransactionEntry
+	registerSlot   *time.Timer
+	registrars     *registrarPair
+	stopMonitor    func()
+	sharedSIPHost  string
+	wan            *wanAdvertisement
 	traceFn        sipTraceHandler
 	sipInfo        sipInfoDialogs
 	peerBYEs       sync.Map
@@ -182,6 +206,8 @@ type ManagedInstance struct {
 	prackSends     *sipSendTrace
 	sessionSends   *sipSendTrace
 	remoteAnswer   remoteAnswerWaiters
+	referCalls     sync.Map
+	incomingRefer  atomic.Pointer[incomingReferWaiter]
 
 	sessionTimerSchedule func(time.Duration, func()) func()
 }
@@ -196,7 +222,13 @@ type registerTransactionEntry struct {
 	tx registerTransaction
 }
 
-type sipTraceHandler func(instanceID, direction string, msg sip.Message, rawMessage ...string)
+type sipTraceWire struct {
+	socket    sip.SocketInfo
+	raw       string
+	rewritten bool
+}
+
+type sipTraceHandler func(observed time.Time, instanceID, direction string, msg sip.Message, wire sipTraceWire)
 type cleanupErrorHandler func(instanceID, message string)
 type loggerFactory func(ctx context.Context, instanceID string) *slog.Logger
 
@@ -205,8 +237,6 @@ type localEndpointKey struct {
 	bindHost  string
 	port      int
 }
-
-type tcpTraceEndpoint struct{ local, remote string }
 
 type sipTraceRouter struct{}
 
@@ -218,15 +248,20 @@ func init() {
 }
 
 func (sipTraceRouter) SIPTraceRead(transport, local, remote string, packet []byte) {
+	observed := time.Now()
+	if isSIPStreamTransport(transport) {
+		return
+	}
 	activeSIPTraceManagers.Range(func(key, _ any) bool {
-		key.(*InstanceManager).SIPTraceRead(transport, local, remote, packet)
+		key.(*InstanceManager).handleSIPTrace(observed, "received", sip.SocketInfo{Transport: transport, LocalAddr: local, RemoteAddr: remote}, packet)
 		return true
 	})
 }
 
 func (sipTraceRouter) SIPTraceWrite(transport, local, remote string, packet []byte) {
+	observed := time.Now()
 	activeSIPTraceManagers.Range(func(key, _ any) bool {
-		key.(*InstanceManager).SIPTraceWrite(transport, local, remote, packet)
+		key.(*InstanceManager).traceWrite(observed, sip.SocketInfo{Transport: transport, LocalAddr: local, RemoteAddr: remote}, packet)
 		return true
 	})
 }
@@ -241,8 +276,11 @@ type InstanceManager struct {
 	maxRetries     int
 	ctx            context.Context
 	traceFn        sipTraceHandler
-	tcpTraceOwners map[tcpTraceEndpoint]string
+	tcpTraceOwners map[sip.SocketInfo]string
 	cleanupErrorFn cleanupErrorHandler
+	registrarEvent func(map[string]any)
+	monitorEvent   func(map[string]any)
+	packetObserver media.PacketObserver
 	loggerFn       loggerFactory
 	inviteWrites   sync.Map
 	ringGroupSends *ringGroupSends
@@ -252,7 +290,10 @@ type InstanceManager struct {
 	streamTraceSends sync.Map
 }
 
-// NewInstanceManager는 새로운 InstanceManager를 생성한다
+func (im *InstanceManager) SetPacketObserver(observer media.PacketObserver) {
+	im.packetObserver = observer
+}
+
 func NewInstanceManager() *InstanceManager {
 	return &InstanceManager{
 		instances:  make(map[string]*ManagedInstance),
@@ -308,12 +349,26 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) (createErr err
 	im.mu.Lock()
 	defer im.mu.Unlock()
 
+	ctx := im.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	loopbackEndpoints, err := graph.LoopbackEndpoints()
 	if err != nil {
 		return err
 	}
 
 	for instanceID, chain := range graph.Instances {
+		if err := chain.Config.NormalizeRegistration(); err != nil {
+			return fmt.Errorf("invalid registration for instance %s: %w", instanceID, err)
+		}
+		if chain.Pool != nil && chain.Config.HasRedundantRegistration() {
+			return fmt.Errorf("redundant registration not supported for pool %s", instanceID)
+		}
 		if err := preflightSIPTransport(chain.Config); err != nil {
 			return fmt.Errorf("invalid endpoint for instance %s: %w", instanceID, err)
 		}
@@ -321,7 +376,7 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) (createErr err
 
 	// 생성된 인스턴스를 추적 (실패 시 정리용)
 	var createdInstances []*ManagedInstance
-	reservedEndpoints, err := reserveCustomLocalEndpoints(graph)
+	reservedEndpoints, err := reserveCustomLocalEndpoints(ctx, graph)
 	if err != nil {
 		return err
 	}
@@ -349,7 +404,7 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) (createErr err
 
 		uaOptions := []sipgo.UserAgentOption{sipgo.WithUserAgentParser(sipWireParser)}
 		var listenerTLS *tls.Config
-		if normalizeTransport(chain.Config.PBXTransport) == "tls" {
+		if secureSIPTransport(normalizeTransport(chain.Config.PBXTransport)) {
 			outbound, listener, err := loadSIPTLSConfigs(chain.Config)
 			if err != nil {
 				return fmt.Errorf("configure TLS for instance %s: %w", instanceID, err)
@@ -358,7 +413,7 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) (createErr err
 			listenerTLS = listener
 		}
 
-		transport, bindHost, externalHost, err := resolveInstanceEndpoint(chain.Config)
+		transport, bindHost, externalHost, err := resolveInstanceEndpoint(ctx, chain.Config)
 		if err != nil {
 			for _, inst := range createdInstances {
 				if inst.cancel != nil {
@@ -396,11 +451,37 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) (createErr err
 			return fmt.Errorf("failed to allocate port for instance %s: %w", instanceID, err)
 		}
 		externalHost, externalPort := advertisedSIPEndpoint(chain.Config, externalHost, port)
+		listenerTransport := transport
+		udpListenAddr := ""
+		wildcardUDP := false
+		if transport == "udp" {
+			bindIP := net.ParseIP(bindHost)
+			listenerTransport = udpBindNetwork(bindIP)
+			wildcardUDP = bindIP.IsUnspecified()
+			if bindIP != nil {
+				bindHost = bindIP.String()
+			}
+			udpListenAddr = net.JoinHostPort(bindHost, strconv.Itoa(port))
+		}
 
-		// sipgo UserAgent 생성
+		var traffic *poolTraffic
+		observer := im.packetObserver
+		if chain.Pool != nil {
+			traffic = &poolTraffic{PacketObserver: observer}
+			observer = traffic
+		}
+		var registrar *wsRegistrar
+		if chain.Config.WSPeerDN != "" {
+			if !domain.IsWebSocketTransport(transport) || bindHost != "127.0.0.1" || !chain.Config.UseCustomLocalEndpoint || chain.Config.LocalPort != port || chain.Config.Register || len(chain.StartNodes) != 1 {
+				return fmt.Errorf("invalid WebSocket listener for %s", instanceID)
+			}
+			registrar = newWSRegistrar(chain, listenerTLS)
+			uaOptions = append(uaOptions, sipgo.WithUserAgentTransactionLayerOptions(sip.WithTransactionLayerTerminateOnConnClose()))
+		}
 		if isSIPStreamTransport(transport) {
-			uaOptions = append(uaOptions, sipgo.WithUserAgentTransportLayerOptions(func(layer *sip.TransportLayer) {
+			layerOptions := []sip.TransportLayerOption{func(layer *sip.TransportLayer) {
 				layer.OnMessage(func(msg sip.Message) {
+					observed := time.Now()
 					if !isTraceableCallMessage(msg) {
 						return
 					}
@@ -410,10 +491,33 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) (createErr err
 					im.mu.Unlock()
 					if trace != nil && active {
 						im.awaitInitialInviteTrace(msg)
-						trace(instanceID, "received", msg, msg.String(), rewrittenTraceCopy)
+						raw := msg.String()
+						if traffic != nil {
+							traffic.ObserveNetworkBytes(len(raw), false)
+						}
+						trace(observed, instanceID, "received", msg, sipTraceWire{socket: msg.ReceivedOn(), raw: raw, rewritten: true})
 					}
 				})
-			}))
+			}}
+			if domain.IsWebSocketTransport(transport) {
+				path := chain.Config.WSPath
+				websocket := &sip.TransportWS{
+					DialURI:      func(host string) string { return transport + "://" + host + path },
+					WriteTimeout: 10 * time.Second,
+				}
+				if registrar != nil {
+					websocket.ListenPath = path
+					layerOptions = append(layerOptions, sip.WithWebSocketRequestConnection(registrar.requestConnection))
+				}
+				var transports sip.TransportsConfig
+				if transport == "wss" {
+					transports.WSS = &sip.TransportWSS{TransportWS: websocket}
+				} else {
+					transports.WS = websocket
+				}
+				layerOptions = append(layerOptions, sip.WithTransportLayerTransports(transports))
+			}
+			uaOptions = append(uaOptions, sipgo.WithUserAgentTransportLayerOptions(layerOptions...))
 		}
 		ua, err := sipgo.NewUA(uaOptions...)
 		if err != nil {
@@ -440,12 +544,12 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) (createErr err
 			mediaSRTP = 1
 		}
 		contactUser := ""
-		if im.ctx != nil && ports.TransferChecks(im.ctx) {
+		if domain.IsWebSocketTransport(transport) || im.ctx != nil && ports.TransferChecks(im.ctx) {
 			contactUser = strings.TrimSpace(chain.Config.DN)
 		}
 		options := []diago.DiagoOption{
 			diago.WithTransport(diago.Transport{
-				Transport:       transport,
+				Transport:       listenerTransport,
 				BindHost:        bindHost,
 				BindPort:        port,
 				ExternalHost:    externalHost,
@@ -457,13 +561,14 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) (createErr err
 				RewriteContact:  true,
 			}),
 			diago.WithMediaConfig(diago.MediaConfig{
-				Codecs: codecs,
+				Codecs:         codecs,
+				PacketObserver: observer,
 			}),
 		}
 		if logger != nil {
 			options = append(options, diago.WithLogger(logger))
 		}
-		if loopback != nil {
+		if loopback != nil || registrar != nil {
 			serverLogger := logger
 			if serverLogger == nil {
 				serverLogger = sip.DefaultLogger()
@@ -471,19 +576,26 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) (createErr err
 			server, err := sipgo.NewServer(ua, sipgo.WithServerLogger(serverLogger))
 			if err != nil {
 				_ = ua.Close()
-				return fmt.Errorf("create UDP server for instance %s: %w", instanceID, err)
+				return fmt.Errorf("create SIP server for instance %s: %w", instanceID, err)
 			}
-			loopback.server = server
+			if registrar != nil {
+				registrar.server = server
+				server.OnRegister(registrar.register)
+			} else {
+				loopback.server = server
+			}
 			options = append(options, diago.WithServer(server))
 		}
 		profileSocket := sipProfileSocket(chain.Config)
-		if listenerTLS != nil || (transport == "tcp" && profileSocket) ||
+		if listenerTLS != nil || (isSIPStreamTransport(transport) && profileSocket) || wildcardUDP ||
 			(transport == "udp" && externalHost == bindHost && externalPort != port) {
 			clientOpts := []sipgo.ClientOption{sipgo.WithClientNAT()}
-			if listenerTLS != nil {
+			if listenerTLS != nil && registrar == nil {
 				clientOpts = append(clientOpts, withSIPTLSRequests(chain.Config, port))
 			}
-			if profileSocket {
+			if udpListenAddr != "" {
+				clientOpts = append(clientOpts, sipgo.WithClientConnectionAddr(udpListenAddr))
+			} else if profileSocket {
 				if local := sipProfileClientAddress(transport, bindHost, port); local != nil {
 					clientOpts = append(clientOpts, local)
 				}
@@ -491,7 +603,7 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) (createErr err
 			if logger != nil {
 				clientOpts = append(clientOpts, sipgo.WithClientLogger(logger))
 			}
-			if externalHost != bindHost || chain.Config.NATSIPIP != "" {
+			if externalHost != bindHost || chain.Config.NATSIPIP != "" || wildcardUDP {
 				clientOpts = append(clientOpts, sipgo.WithClientHostname(externalHost), sipgo.WithClientPort(externalPort))
 			}
 			client, err := sipgo.NewClient(ua, clientOpts...)
@@ -503,11 +615,32 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) (createErr err
 		}
 
 		managedInst := &ManagedInstance{
-			Config:     chain.Config,
-			SIPUA:      ua,
-			Port:       port,
-			loopback:   loopback,
-			incomingCh: make(chan incomingCall, 4),
+			traffic:       traffic,
+			Config:        chain.Config,
+			SIPUA:         ua,
+			Port:          port,
+			udpListenAddr: udpListenAddr,
+			loopback:      loopback,
+			registrar:     registrar,
+		}
+		if chain.Pool != nil && chain.Pool.PoolRole == domain.PoolRoleUAS {
+			managedInst.incomingCh = make(chan incomingCall)
+			managedInst.receiverDone = make(chan struct{})
+		} else {
+			managedInst.incomingCh = make(chan incomingCall, 4)
+		}
+		if chain.Config.HasRedundantRegistration() {
+			managedInst.sharedSIPHost = externalHost
+		}
+		if chain.Config.Register && chain.Pool == nil && chain.Config.NATSIPIP != "" {
+			managedInst.wan = &wanAdvertisement{}
+			if listenerTLS != nil {
+				managedInst.wan.certificate = &listenerTLS.Certificates[0]
+			}
+			options = append(options, diago.WithDialogAdvertisement(func() diago.DialogAdvertisement {
+				host, mediaIP, client := managedInst.wan.load()
+				return diago.DialogAdvertisement{SIPHost: host, MediaIP: mediaIP, Client: client}
+			}))
 		}
 		if im.ctx != nil && ports.RingGroupChecks(im.ctx) {
 			managedInst.ringGroupSends = im.ringGroupSends
@@ -515,7 +648,7 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) (createErr err
 		if im.ctx != nil && ports.PRACKChecks(im.ctx) {
 			managedInst.prackSends = im.prackSends
 		}
-		if im.ctx != nil && ports.SessionTimerChecks(im.ctx) && im.sessionSends != nil {
+		if im.sessionSends != nil && (ports.SessionTimerChecks(ctx) || managedInst.terminalSessionTimerEnabled()) {
 			managedInst.sessionSends = im.sessionSends
 		}
 		profileStream := isSIPStreamTransport(transport) && chain.Config.NATSIPIP != ""
@@ -550,7 +683,7 @@ func (im *InstanceManager) CreateInstances(graph *ExecutionGraph) (createErr err
 	return nil
 }
 
-func reserveCustomLocalEndpoints(graph *ExecutionGraph) (map[localEndpointKey]string, error) {
+func reserveCustomLocalEndpoints(ctx context.Context, graph *ExecutionGraph) (map[localEndpointKey]string, error) {
 	reserved := make(map[localEndpointKey]string)
 	if graph == nil {
 		return reserved, nil
@@ -561,7 +694,7 @@ func reserveCustomLocalEndpoints(graph *ExecutionGraph) (map[localEndpointKey]st
 			continue
 		}
 
-		transport, bindHost, _, err := resolveInstanceEndpoint(chain.Config)
+		transport, bindHost, _, err := resolveInstanceEndpoint(ctx, chain.Config)
 		if err != nil {
 			return nil, fmt.Errorf("invalid endpoint for instance %s: %w", instanceID, err)
 		}
@@ -575,17 +708,17 @@ func reserveCustomLocalEndpoints(graph *ExecutionGraph) (map[localEndpointKey]st
 	return reserved, nil
 }
 
-func resolveInstanceEndpoint(config SipInstanceConfig) (string, string, string, error) {
+func resolveInstanceEndpoint(ctx context.Context, config SipInstanceConfig) (string, string, string, error) {
 	transport, err := configuredSIPTransport(config)
 	if err != nil {
 		return "", "", "", err
 	}
 
-	bindHost, localHost := resolveLocalSIPHosts(config)
-	return transport, bindHost, localHost, nil
+	bindHost, localHost := resolveLocalSIPHosts(ctx, config)
+	return transport, bindHost, localHost, ctx.Err()
 }
 
-func resolveLocalSIPHosts(config SipInstanceConfig) (string, string) {
+func resolveLocalSIPHosts(ctx context.Context, config SipInstanceConfig) (string, string) {
 	bindHost := resolveBindHost(config)
 	// When bindHost is "0.0.0.0", diago internally resolves the real outbound
 	// interface IP via ResolveInterfacesIP and passes it to sipgo's client as
@@ -593,7 +726,7 @@ func resolveLocalSIPHosts(config SipInstanceConfig) (string, string) {
 	// because the wildcard listen socket (0.0.0.0:port) already owns that
 	// interface:port combination. Fix: pin BindHost to the actual outbound IP
 	// so the listen socket and client transport share the same address.
-	localHost := resolveExternalHost(config, bindHost)
+	localHost := resolveExternalHost(ctx, config, bindHost)
 	if bindHost == "0.0.0.0" && localHost != "" && localHost != "0.0.0.0" {
 		bindHost = localHost
 	}
@@ -660,7 +793,7 @@ func (im *InstanceManager) allocatePortAvoidingReserved(transport string, bindHo
 			}
 			closeFn = ln.Close
 		case "udp":
-			conn, err := listenPacket("udp", addr)
+			conn, err := listenPacket(udpBindNetwork(net.ParseIP(bindHost)), addr)
 			if err != nil {
 				if errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EACCES) || os.IsPermission(err) {
 					im.nextPort = port + 2
@@ -726,7 +859,7 @@ func assertPortAvailable(transport string, bindHost string, port int) error {
 		}
 		return ln.Close()
 	case "udp":
-		conn, err := listenPacket("udp", addr)
+		conn, err := listenPacket(udpBindNetwork(net.ParseIP(bindHost)), addr)
 		if err != nil {
 			return fmt.Errorf("configured local port %d is unavailable: %w", port, err)
 		}
@@ -738,15 +871,28 @@ func assertPortAvailable(transport string, bindHost string, port int) error {
 
 // StartServing starts each managed SIP listener and waits until it is ready.
 func (im *InstanceManager) StartServing(ctx context.Context) error {
+	return im.startServing(ctx, ctx)
+}
+
+func (im *InstanceManager) startServing(ctx, lifetime context.Context) error {
 	im.mu.Lock()
 	defer im.mu.Unlock()
 
 	for instanceID, inst := range im.instances {
-		instCtx, instCancel := context.WithCancel(ctx)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		instCtx, instCancel := context.WithCancel(lifetime)
 		inst.serveCtx = instCtx
 		inst.cancel = instCancel
 
-		if err := inst.serve(instCtx); err != nil {
+		stop := context.AfterFunc(ctx, instCancel)
+		err := inst.serve(instCtx)
+		stop()
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		if err != nil {
 			inst.cancel = nil
 			instCancel()
 			return fmt.Errorf("instance %s failed to start listener: %w", instanceID, err)
@@ -759,12 +905,27 @@ func (im *InstanceManager) StartServing(ctx context.Context) error {
 func (inst *ManagedInstance) initDiago(logger *slog.Logger, options ...diago.DiagoOption) {
 	inst.UA = diago.NewDiago(inst.SIPUA, append(options,
 		diago.WithServerRequestMiddleware(inst.sipMiddleware(logger)),
-		diago.WithNotifyHandler(inst.handleRemoteAnswerNotify),
+		diago.WithNotifyHandler(inst.handleScenarioNotify),
+		diago.WithStandaloneReferHandler(inst.handleStandaloneRefer),
 	)...)
 }
 
 func (inst *ManagedInstance) sipMiddleware(logger *slog.Logger) func(sipgo.RequestHandler) sipgo.RequestHandler {
 	middleware := inst.requestMiddleware(logger)
+	if inst.registrar != nil {
+		return func(next sipgo.RequestHandler) sipgo.RequestHandler {
+			handler := middleware(next)
+			return func(req *sip.Request, tx sip.ServerTransaction) {
+				if !inst.registrar.accept(req, tx) {
+					if !req.IsAck() {
+						_ = tx.Respond(sip.NewResponseFromRequest(req, 403, "Forbidden", nil))
+					}
+					return
+				}
+				handler(req, tx)
+			}
+		}
+	}
 	transport := normalizeTransport(inst.Config.PBXTransport)
 	if inst.Config.NATSIPIP == "" || !isSIPStreamTransport(transport) {
 		return middleware
@@ -786,12 +947,16 @@ func (inst *ManagedInstance) serve(ctx context.Context) error {
 			_ = dialog.Respond(sip.StatusBadExtension, "Bad Extension", nil, sip.NewHeader("Unsupported", "100rel"))
 			return
 		}
-		if !ports.SessionTimerChecks(ctx) && diago.ParseSessionTimerHeaders(dialog.InviteRequest).RequiresTimer {
+		if !ports.SessionTimerChecks(ctx) && !inst.terminalSessionTimerEnabled() && diago.ParseSessionTimerHeaders(dialog.InviteRequest).RequiresTimer {
 			_ = dialog.Respond(sip.StatusBadExtension, "Bad Extension", nil, sip.NewHeader("Unsupported", "timer"))
 			return
 		}
 		inst.trackSIPInfoDialog(dialog)
-		forwardIncomingDialog(ctx, inst.incomingCh, dialog)
+		forwardIncomingDialog(ctx, inst.incomingCh, inst.receiverDone, dialog)
+	}
+	if inst.registrar != nil {
+		inst.UA.HandleFunc(handle)
+		return inst.registrar.serve(ctx)
 	}
 	if inst.loopback != nil {
 		inst.UA.HandleFunc(handle)
@@ -800,7 +965,7 @@ func (inst *ManagedInstance) serve(ctx context.Context) error {
 	return inst.UA.ServeBackground(ctx, handle)
 }
 
-func forwardIncomingDialog(serveCtx context.Context, incomingCh chan<- incomingCall, inDialog *diago.DialogServerSession) {
+func forwardIncomingDialog(serveCtx context.Context, incomingCh chan<- incomingCall, receiverDone <-chan struct{}, inDialog *diago.DialogServerSession) {
 	if inDialog == nil {
 		return
 	}
@@ -812,6 +977,13 @@ func forwardIncomingDialog(serveCtx context.Context, incomingCh chan<- incomingC
 
 	select {
 	case incomingCh <- incomingCall{dialog: inDialog, receivedAt: time.Now()}:
+	case <-receiverDone:
+		stop := abortPhoneResponse(serveCtx, inDialog, 3*time.Second)
+		defer stop()
+		if err := inDialog.Respond(sip.StatusBusyHere, "Busy Here", nil); err != nil {
+			inDialog.Abort(err)
+		}
+		return
 	case <-serveCtx.Done():
 		return
 	case <-dialogCtx.Done():
@@ -832,14 +1004,7 @@ func waitForIncomingDialogExit(serveCtx context.Context, dialogCtx context.Conte
 	}
 }
 
-func (im *InstanceManager) SIPTraceRead(transport string, laddr string, _ string, sipmsg []byte) {
-	if isSIPStreamTransport(transport) {
-		return
-	}
-	im.handleSIPTrace("received", laddr, sipmsg)
-}
-
-func (im *InstanceManager) SIPTraceWrite(transport, laddr, raddr string, sipmsg []byte) {
+func (im *InstanceManager) traceWrite(observed time.Time, socket sip.SocketInfo, sipmsg []byte) {
 	if bytes.HasPrefix(sipmsg, []byte("INVITE ")) {
 		if msg, err := sipWireParser.ParseSIP(sipmsg); err == nil {
 			if callID := msg.CallID(); callID != nil {
@@ -847,11 +1012,11 @@ func (im *InstanceManager) SIPTraceWrite(transport, laddr, raddr string, sipmsg 
 			}
 		}
 	}
-	if isSIPStreamTransport(transport) {
-		im.traceTCPWrite(tcpTraceEndpoint{laddr, raddr}, sipmsg)
+	if isSIPStreamTransport(socket.Transport) {
+		im.traceTCPWrite(observed, socket, sipmsg)
 		return
 	}
-	im.handleSIPTrace("sent", laddr, sipmsg)
+	im.handleSIPTrace(observed, "sent", socket, sipmsg)
 }
 
 func (im *InstanceManager) completeInviteTrace(callID string) {
@@ -895,7 +1060,7 @@ func (im *InstanceManager) trackStreamSend(instanceID string, req *sip.Request) 
 	return func() {}
 }
 
-func (im *InstanceManager) traceTCPWrite(endpoint tcpTraceEndpoint, raw []byte) {
+func (im *InstanceManager) traceTCPWrite(observed time.Time, endpoint sip.SocketInfo, raw []byte) {
 	msg, err := sipWireParser.ParseSIP(raw)
 	if err != nil || !isTraceableCallMessage(msg) {
 		return
@@ -904,8 +1069,8 @@ func (im *InstanceManager) traceTCPWrite(endpoint tcpTraceEndpoint, raw []byte) 
 	if via == nil {
 		return
 	}
-	transport := normalizeTransport(via.Transport)
-	port, _ := parseTracePort(endpoint.local)
+	transport := normalizeTransport(endpoint.Transport)
+	port, _ := parseTracePort(endpoint.LocalAddr)
 	im.mu.Lock()
 	if req, ok := msg.(*sip.Request); ok && req.Method == sip.REGISTER && im.hasAdvertisedRegisterContact(req.Contact(), transport) {
 		im.mu.Unlock()
@@ -913,8 +1078,10 @@ func (im *InstanceManager) traceTCPWrite(endpoint tcpTraceEndpoint, raw []byte) 
 	}
 	cachedID := im.tcpTraceOwners[endpoint]
 	instanceID := cachedID
-	if owner, observed := im.streamTraceSends.Load(via.Params.GetOr("branch", "")); observed {
-		instanceID = owner.(string)
+	if _, request := msg.(*sip.Request); request {
+		if owner, observed := im.streamTraceSends.Load(via.Params.GetOr("branch", "")); observed {
+			instanceID = owner.(string)
+		}
 	}
 	trace := im.traceFn
 	if instanceID == "" && trace != nil {
@@ -927,13 +1094,16 @@ func (im *InstanceManager) traceTCPWrite(endpoint tcpTraceEndpoint, raw []byte) 
 	}
 	if instanceID != "" && instanceID != cachedID && trace != nil {
 		if im.tcpTraceOwners == nil {
-			im.tcpTraceOwners = make(map[tcpTraceEndpoint]string)
+			im.tcpTraceOwners = make(map[sip.SocketInfo]string)
 		}
 		im.tcpTraceOwners[endpoint] = instanceID
 	}
+	if inst := im.instances[instanceID]; inst != nil && inst.traffic != nil {
+		inst.traffic.ObserveNetworkBytes(len(raw), true)
+	}
 	im.mu.Unlock()
 	if instanceID != "" && trace != nil {
-		trace(instanceID, "sent", msg, string(raw))
+		trace(observed, instanceID, "sent", msg, sipTraceWire{socket: endpoint, raw: string(raw)})
 	}
 }
 
@@ -963,15 +1133,26 @@ func (im *InstanceManager) tcpTraceInstance(port int, transport string) string {
 	return ""
 }
 
-func (im *InstanceManager) handleSIPTrace(direction string, laddr string, sipmsg []byte) {
-	instanceID, traceFn, managedRegister := im.resolveTraceTarget(laddr)
+func (im *InstanceManager) handleSIPTrace(observed time.Time, direction string, socket sip.SocketInfo, sipmsg []byte) {
+	instanceID, traceFn, managedRegister, traffic := im.resolveTraceTarget(socket.LocalAddr)
+	if traffic != nil {
+		traffic.ObserveNetworkBytes(len(sipmsg), direction == "sent")
+	}
 	if instanceID == "" || traceFn == nil {
 		return
+	}
+	if observer := im.packetObserver; observer != nil && observer.Enabled() && strings.EqualFold(socket.Transport, "UDP") {
+		src, _ := netip.ParseAddrPort(socket.LocalAddr)
+		dst, _ := netip.ParseAddrPort(socket.RemoteAddr)
+		if direction == "received" {
+			src, dst = dst, src
+		}
+		observer.ObserveUDP(observed, src, dst, sipmsg)
 	}
 
 	msg, err := sipWireParser.ParseSIP(sipmsg)
 	if err != nil {
-		traceFn(instanceID, direction, nil, string(sipmsg))
+		traceFn(observed, instanceID, direction, nil, sipTraceWire{socket: socket, raw: string(sipmsg)})
 		return
 	}
 	if !isTraceableCallMessage(msg) {
@@ -984,25 +1165,25 @@ func (im *InstanceManager) handleSIPTrace(direction string, laddr string, sipmsg
 	if direction == "received" {
 		im.awaitInitialInviteTrace(msg)
 	}
-	traceFn(instanceID, direction, msg, string(sipmsg))
+	traceFn(observed, instanceID, direction, msg, sipTraceWire{socket: socket, raw: string(sipmsg)})
 }
 
-func (im *InstanceManager) resolveTraceTarget(laddr string) (string, sipTraceHandler, bool) {
+func (im *InstanceManager) resolveTraceTarget(laddr string) (string, sipTraceHandler, bool, *poolTraffic) {
 	port, err := parseTracePort(laddr)
 	if err != nil {
-		return "", nil, false
+		return "", nil, false, nil
 	}
 
 	im.mu.Lock()
 	defer im.mu.Unlock()
 
 	for instanceID, inst := range im.instances {
-		if inst.Port == port {
-			return instanceID, im.traceFn, sipProfileSocket(inst.Config)
+		if inst.Port == port && normalizeTransport(inst.Config.PBXTransport) == "udp" {
+			return instanceID, im.traceFn, sipProfileSocket(inst.Config), inst.traffic
 		}
 	}
 
-	return "", nil, false
+	return "", nil, false, nil
 }
 
 func parseTracePort(addr string) (int, error) {
@@ -1074,6 +1255,24 @@ func buildRegisterRecipient(config SipInstanceConfig) (sip.Uri, diago.RegisterOp
 	return recipient, opts, nil
 }
 
+func (im *InstanceManager) registrationTraceFallback(cfg SipInstanceConfig) sipTraceHandler {
+	stream := isSIPStreamTransport(normalizeTransport(cfg.PBXTransport))
+	if stream && cfg.NATSIPIP == "" || !stream && !sipProfileSocket(cfg) {
+		return nil
+	}
+	im.mu.Lock()
+	trace := im.traceFn
+	im.mu.Unlock()
+	if !stream || trace == nil {
+		return trace
+	}
+	return func(observed time.Time, instanceID, direction string, msg sip.Message, wire sipTraceWire) {
+		if direction == "sent" {
+			trace(observed, instanceID, direction, msg, wire)
+		}
+	}
+}
+
 func (im *InstanceManager) StartRegistration(ctx context.Context, instanceID string, keepAlive bool) (<-chan error, error) {
 	inst, err := im.GetInstance(instanceID)
 	if err != nil {
@@ -1083,26 +1282,31 @@ func (im *InstanceManager) StartRegistration(ctx context.Context, instanceID str
 		return nil, nil
 	}
 
+	if inst.Config.HasRedundantRegistration() {
+		return nil, im.startRegistrarPair(ctx, inst)
+	}
+
 	recipient, opts, err := buildRegisterRecipient(inst.Config)
 	if err != nil {
 		return nil, err
 	}
 
-	im.mu.Lock()
-	inst.traceFn = im.traceFn
-	im.mu.Unlock()
-
+	inst.traceFn = im.registrationTraceFallback(inst.Config)
 	tx, err := newRegisterTransaction(ctx, inst, recipient, opts)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create register transaction: %w", err)
 	}
 	if err := tx.Register(ctx); err != nil {
+		_ = tx.Close()
 		return nil, fmt.Errorf("initial register failed: %w", err)
 	}
 
 	im.mu.Lock()
 	inst.registerTx = tx
 	inst.registerTxs = append(inst.registerTxs, registerTransactionEntry{dn: inst.Config.DN, tx: tx})
+	if managed, ok := tx.(*managedRegisterTransaction); ok && inst.Config.MonitorEnabled {
+		inst.stopMonitor = managed.startMonitor(ctx, &inst.Config, "primary", im.monitorEvent, inst.wan)
+	}
 	im.mu.Unlock()
 
 	if !keepAlive {
@@ -1130,26 +1334,27 @@ func (im *InstanceManager) StartPoolRegistrationTx(ctx context.Context, instance
 	}
 
 	poolConfig := inst.Config
-	poolConfig.DN = dn
-	poolConfig.RegisterAuth = false
-	poolConfig.AuthID = ""
-	poolConfig.AuthPassword = ""
+	if err := selectRegistrationDN(&poolConfig, dn); err != nil {
+		return nil, err
+	}
 
 	recipient, opts, err := buildRegisterRecipient(poolConfig)
 	if err != nil {
 		return nil, err
 	}
 
-	im.mu.Lock()
-	trace := im.traceFn
-	im.mu.Unlock()
-
 	registrationIdentity := &ManagedInstance{
-		Config: poolConfig, SIPUA: inst.SIPUA, Port: inst.Port, traceFn: trace,
+		Config: poolConfig, SIPUA: inst.SIPUA, Port: inst.Port,
+		udpListenAddr: inst.udpListenAddr,
+		traceFn:       im.registrationTraceFallback(poolConfig),
 	}
 	tx, err := newRegisterTransaction(ctx, registrationIdentity, recipient, opts)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create register transaction: %w", err)
+	}
+	if err := im.waitForRegistrationSlot(ctx, inst); err != nil {
+		_ = tx.Close()
+		return nil, err
 	}
 	if err := tx.Register(ctx); err != nil {
 		_ = tx.Close()
@@ -1200,8 +1405,8 @@ type managedRegisterTransaction struct {
 	stopRefresh context.CancelFunc
 }
 
-func newManagedRegisterTransaction(inst *ManagedInstance, recipient sip.Uri, opts diago.RegisterOptions) (registerTransaction, error) {
-	client, req, err := buildRegisterClientRequest(inst, recipient, opts)
+func newManagedRegisterTransaction(ctx context.Context, inst *ManagedInstance, recipient sip.Uri, opts diago.RegisterOptions) (*managedRegisterTransaction, error) {
+	client, req, err := buildRegisterClientRequest(ctx, inst, recipient, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -1218,39 +1423,34 @@ func newManagedRegisterTransaction(inst *ManagedInstance, recipient sip.Uri, opt
 	}, nil
 }
 
-func buildRegisterClientRequest(inst *ManagedInstance, recipient sip.Uri, opts diago.RegisterOptions) (*sipgo.Client, *sip.Request, error) {
+func buildRegisterClientRequest(ctx context.Context, inst *ManagedInstance, recipient sip.Uri, opts diago.RegisterOptions) (*sipgo.Client, *sip.Request, error) {
 	transport, err := prepareOutboundRecipient(&recipient, inst.Config)
 	if err != nil {
 		return nil, nil, err
 	}
-	bindHost, localHost := resolveLocalSIPHosts(inst.Config)
-	contactHost, contactPort := advertisedSIPEndpoint(inst.Config, localHost, inst.Port)
-	clientOpts := []sipgo.ClientOption{
-		sipgo.WithClientNAT(),
-		sipgo.WithClientHostname(contactHost),
-		sipgo.WithClientPort(contactPort),
+	localHost := inst.sharedSIPHost
+	if localHost == "" {
+		_, localHost = resolveLocalSIPHosts(ctx, inst.Config)
 	}
-	if transport == "tls" {
-		clientOpts = append(clientOpts, withSIPTLSRequests(inst.Config, inst.Port))
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
 	}
-	if sipProfileSocket(inst.Config) {
-		if local := sipProfileClientAddress(transport, bindHost, inst.Port); local != nil {
-			clientOpts = append(clientOpts, local)
-		}
-	}
-
-	client, err := sipgo.NewClient(inst.SIPUA, clientOpts...)
+	contactHost, contactPort := inst.advertisedSIPEndpoint(localHost)
+	contactURI := sipContactURI(inst.Config.DN, contactHost, contactPort, transport)
+	client, err := inst.newRequestClient(transport, contactURI)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to create register client: %w", err)
 	}
 
-	aor, err := buildRegisterAddressOfRecord(inst.Config)
+	config := inst.Config
+	if config.HasRedundantRegistration() {
+		config.PBXHost = recipient.Host
+	}
+	aor, err := buildRegisterAddressOfRecord(config)
 	if err != nil {
 		_ = client.Close()
 		return nil, nil, err
 	}
-
-	contactURI := sipContactURI(inst.Config.DN, contactHost, contactPort, transport)
 
 	fromParams := sip.NewParams()
 	fromParams.Add("tag", sip.GenerateTagN(16))
@@ -1277,11 +1477,42 @@ func buildRegisterClientRequest(inst *ManagedInstance, recipient sip.Uri, opts d
 	return client, req, nil
 }
 
-func buildOutboundInviteOptions(inst *ManagedInstance) (diago.InviteOptions, error) {
-	return buildOutboundInviteOptionsForDN(inst, inst.Config.DN)
+func (inst *ManagedInstance) newRequestClient(transport string, contact sip.Uri) (*sipgo.Client, error) {
+	clientOpts := []sipgo.ClientOption{
+		sipgo.WithClientNAT(),
+		sipgo.WithClientHostname(contact.Host),
+		sipgo.WithClientPort(contact.Port),
+	}
+	if secureSIPTransport(transport) {
+		clientOpts = append(clientOpts, withSIPTLSRequests(inst.Config, inst.Port))
+	}
+	if transport == "udp" && inst.udpListenAddr != "" {
+		clientOpts = append(clientOpts, sipgo.WithClientConnectionAddr(inst.udpListenAddr))
+	} else if sipProfileSocket(inst.Config) {
+		if local := sipProfileClientAddress(transport, resolveBindHost(inst.Config), inst.Port); local != nil {
+			clientOpts = append(clientOpts, local)
+		}
+	}
+	return sipgo.NewClient(inst.SIPUA, clientOpts...)
 }
 
-func buildOutboundInviteOptionsForDN(inst *ManagedInstance, sourceDN string) (diago.InviteOptions, error) {
+func buildOutboundInviteOptions(ctx context.Context, inst *ManagedInstance) (diago.InviteOptions, error) {
+	return buildOutboundInviteOptionsForDN(ctx, inst, inst.Config.DN)
+}
+
+func buildOutboundInviteOptionsForDN(ctx context.Context, inst *ManagedInstance, sourceDN string) (diago.InviteOptions, error) {
+	fromHost := inst.Config.PBXHost
+	if inst.registrars != nil {
+		endpoint, err := inst.registrars.route(false)
+		if err != nil {
+			return diago.InviteOptions{}, err
+		}
+		fromHost = endpoint.host
+	}
+	return buildInviteOptionsForHost(ctx, inst, sourceDN, fromHost)
+}
+
+func buildInviteOptionsForHost(ctx context.Context, inst *ManagedInstance, sourceDN, fromHost string) (diago.InviteOptions, error) {
 	identity := strings.TrimSpace(sourceDN)
 	if identity == "" {
 		if inst.Config.Kind != "trunk" {
@@ -1290,14 +1521,20 @@ func buildOutboundInviteOptionsForDN(inst *ManagedInstance, sourceDN string) (di
 		identity = "Anonymous"
 	}
 
-	localHost := resolveExternalHost(inst.Config, resolveBindHost(inst.Config))
-	fromHost := strings.TrimSpace(inst.Config.PBXHost)
+	localHost := inst.sharedSIPHost
+	if localHost == "" {
+		localHost = resolveExternalHost(ctx, inst.Config, resolveBindHost(inst.Config))
+	}
+	if err := ctx.Err(); err != nil {
+		return diago.InviteOptions{}, err
+	}
+	fromHost = strings.TrimSpace(fromHost)
 	if fromHost == "" {
 		fromHost = localHost
 	}
 
 	transport := normalizeTransport(inst.Config.PBXTransport)
-	contactHost, contactPort := advertisedSIPEndpoint(inst.Config, localHost, inst.Port)
+	contactHost, contactPort := inst.advertisedSIPEndpoint(localHost)
 	contactURI := sipContactURI(identity, contactHost, contactPort, transport)
 
 	fromParams := sip.NewParams()
@@ -1319,12 +1556,14 @@ func buildOutboundInviteOptionsForDN(inst *ManagedInstance, sourceDN string) (di
 			},
 		},
 	}
-	if transport == "tls" {
+	if transport == "tls" || domain.IsWebSocketTransport(transport) {
 		opts.Transport = transport
 	}
 	if inst.Config.Register && inst.Config.Kind != "trunk" {
 		authConfig := inst.Config
-		authConfig.DN = identity
+		if err := selectRegistrationDN(&authConfig, identity); err != nil {
+			return diago.InviteOptions{}, err
+		}
 		if username, password, ok := resolveRegisterDigestAuth(authConfig); ok {
 			opts.Username = username
 			opts.Password = password
@@ -1374,6 +1613,13 @@ func (t *managedRegisterTransaction) Register(ctx context.Context) error {
 }
 
 func (t *managedRegisterTransaction) register(ctx context.Context) error {
+	if ports.SoakFromContext(ctx) != nil {
+		expiry, err := t.registerBinding(ctx)
+		if err == nil {
+			t.expiry = expiry
+		}
+		return err
+	}
 	res, err := t.exchangeRegister(ctx, t.origin)
 	if err != nil {
 		return err
@@ -1392,6 +1638,9 @@ func (t *managedRegisterTransaction) register(ctx context.Context) error {
 }
 
 func (t *managedRegisterTransaction) QualifyLoop(ctx context.Context) error {
+	if ports.SoakFromContext(ctx) != nil {
+		return t.maintainSoakBinding(ctx)
+	}
 	expiry := t.expiry
 	retry := t.opts.RetryInterval
 	if retry == 0 {
@@ -1427,8 +1676,7 @@ func (t *managedRegisterTransaction) Qualify(ctx context.Context) error {
 	defer cancel()
 	stop := context.AfterFunc(t.refreshCtx, cancel)
 	defer stop()
-	_, err := t.exchangeRegister(ctx, cloneRegisterRequestForRetry(t.origin))
-	return err
+	return t.refreshRegistration(ctx)
 }
 
 func (t *managedRegisterTransaction) Unregister(ctx context.Context) error {
@@ -1460,7 +1708,7 @@ func (t *managedRegisterTransaction) exchangeRegister(ctx context.Context, req *
 		return nil, fmt.Errorf("register request %q: %w", req.StartLine(), err)
 	}
 	if res.StatusCode != sip.StatusOK {
-		return nil, fmt.Errorf("%s", res.StartLine())
+		return nil, &diago.RegisterResponseError{RegisterReq: req, RegisterRes: res, Msg: res.StartLine()}
 	}
 	return res, nil
 }
@@ -1468,11 +1716,11 @@ func (t *managedRegisterTransaction) exchangeRegister(ctx context.Context, req *
 func (t *managedRegisterTransaction) doRegisterRequest(ctx context.Context, req *sip.Request) (*sip.Response, error) {
 	tx, err := t.client.TransactionRequest(ctx, req, sipgo.ClientRequestRegisterBuild)
 	if err != nil {
-		return nil, err
+		return nil, registerSendFailure(err)
 	}
 	defer tx.Terminate()
 
-	t.emitRegisterRequest(ctx, req, tx)
+	t.emitRegisterRequest(req, tx)
 	return t.waitFinalRegisterResponse(ctx, tx)
 }
 
@@ -1482,11 +1730,11 @@ func (t *managedRegisterTransaction) doRegisterDigestAuth(ctx context.Context, r
 		Password: t.opts.Password,
 	})
 	if err != nil {
-		return nil, err
+		return nil, registerSendFailure(err)
 	}
 	defer tx.Terminate()
 
-	t.emitRegisterRequest(ctx, req, tx)
+	t.emitRegisterRequest(req, tx)
 	return t.waitFinalRegisterResponse(ctx, tx)
 }
 
@@ -1494,39 +1742,33 @@ func (t *managedRegisterTransaction) waitFinalRegisterResponse(ctx context.Conte
 	for {
 		select {
 		case res, ok := <-tx.Responses():
-			if !ok {
-				if err := tx.Err(); err != nil {
-					return nil, err
-				}
-				return nil, fmt.Errorf("register transaction closed without final response")
+			if !ok || res == nil {
+				return nil, registerNoFinalResponse(tx.Err())
 			}
 			if res.IsProvisional() {
 				continue
 			}
-			t.emitTrace("received", res)
+			if t.traceFn != nil && t.instanceID != "" {
+				t.traceFn(time.Now(), t.instanceID, "received", res, sipTraceWire{socket: res.ReceivedOn()})
+			}
 			return res, nil
 		case <-tx.Done():
-			return nil, tx.Err()
+			return nil, registerNoFinalResponse(tx.Err())
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return nil, registerNoFinalResponse(ctx.Err())
 		}
 	}
 }
 
-func (t *managedRegisterTransaction) emitRegisterRequest(ctx context.Context, req *sip.Request, tx sip.ClientTransaction) {
-	if t.traceFn != nil && ports.NATChecks(ctx) && req.Transport() == "UDP" {
-		t.emitTrace("sent", registerSocketTrace{Request: req, localSocket: registerLocalSocket(tx)})
+func (t *managedRegisterTransaction) emitRegisterRequest(req *sip.Request, tx sip.ClientTransaction) {
+	if t.traceFn == nil || t.instanceID == "" {
 		return
 	}
-	t.emitTrace("sent", req)
-}
-
-func (t *managedRegisterTransaction) emitTrace(direction string, msg sip.Message) {
-	if t.traceFn == nil || t.instanceID == "" || msg == nil {
-		return
+	var wire sipTraceWire
+	if client, ok := tx.(*sip.ClientTx); ok {
+		wire.socket = client.SentOn()
 	}
-
-	t.traceFn(t.instanceID, direction, msg)
+	t.traceFn(time.Now(), t.instanceID, "sent", req, wire)
 }
 
 func cloneRegisterRequestForRetry(req *sip.Request) *sip.Request {
@@ -1546,6 +1788,8 @@ func buildUnregisterRequest(origin *sip.Request) *sip.Request {
 
 func (t *managedRegisterTransaction) Close() error {
 	t.stopRefresh()
+	t.refreshMu.Lock()
+	defer t.refreshMu.Unlock()
 	if t.client != nil {
 		return t.client.Close()
 	}
@@ -1574,7 +1818,7 @@ func outboundURI(number, host, port, transport string) string {
 		host = number + "@" + host
 	}
 	if isSIPStreamTransport(transport) {
-		return sipURIScheme(transport) + ":" + host + ";transport=" + transport
+		return sipURIScheme(transport) + ":" + host + ";transport=" + sipURITransport(transport)
 	}
 	return sipURIScheme(transport) + ":" + host
 }
@@ -1618,6 +1862,9 @@ func (im *InstanceManager) ResolveOutboundNumber(sourceInstanceID, number string
 		recipient := sip.Uri{Scheme: "sip", User: resolvedNumber, Host: resolveBindHost(peer.Config), Port: peer.Port}
 		return recipient.String(), nil
 	}
+	if sourceInstance.registrars != nil {
+		return sourceInstance.registrars.number(resolvedNumber, false)
+	}
 	host := strings.TrimSpace(sourceInstance.Config.PBXHost)
 	if host == "" {
 		return "", fmt.Errorf("outbound number requires PBX host")
@@ -1641,14 +1888,28 @@ func (im *InstanceManager) Cleanup() error {
 	im.mu.Lock()
 	instances := make([]cleanupTarget, 0, len(im.instances))
 	for instanceID, inst := range im.instances {
+		if inst.registerSlot != nil {
+			inst.registerSlot.Stop()
+		}
 		instances = append(instances, cleanupTarget{instanceID: instanceID, inst: inst})
 	}
 	cleanupErrorFn := im.cleanupErrorFn
 	im.mu.Unlock()
 
+	for _, target := range instances {
+		if pair := target.inst.registrars; pair != nil {
+			pair.cancel()
+		}
+	}
 	registerTasks := make([]registerCleanupTask, 0)
 	for _, target := range instances {
 		inst := target.inst
+		if pair := inst.registrars; pair != nil {
+			registerTasks = pair.cleanup(registerTasks)
+		}
+		if inst.stopMonitor != nil {
+			inst.stopMonitor()
+		}
 		transactions := inst.registerTxs
 		if len(transactions) == 0 && inst.registerTx != nil {
 			transactions = []registerTransactionEntry{{dn: strings.TrimSpace(inst.Config.DN), tx: inst.registerTx}}
@@ -1682,6 +1943,9 @@ func (im *InstanceManager) Cleanup() error {
 		}
 		if inst.loopback != nil {
 			_ = inst.loopback.Close()
+		}
+		if inst.registrar != nil {
+			inst.registrar.close()
 		}
 	}
 

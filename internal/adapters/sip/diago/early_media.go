@@ -127,9 +127,9 @@ func (ex *Executor) startEarlyMediaReader(ctx context.Context, instanceID string
 	if callID.Value() == "" || branch == "" || toTag == "" {
 		return nil
 	}
-	_, instanceLabel := ex.engine.actionLogContext(instanceID)
+	_, instance, _ := ex.engine.actionLogContext(instanceID)
 	signal := earlyMediaSignal{
-		instanceID: instanceID, instanceLabel: instanceLabel, callID: callID.Value(), branch: branch,
+		instanceID: instanceID, instanceLabel: instance.label, callID: callID.Value(), branch: branch,
 		cseq: cseq.SeqNo, toTag: toTag, at: signalAt,
 	}
 	var payloads [128]earlyMediaPayload

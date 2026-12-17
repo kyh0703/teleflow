@@ -10,6 +10,9 @@ func TestFromPayloadDescribesEngineEvents(t *testing.T) {
 		level   string
 	}{
 		{"scenario:started", map[string]any{}, "Scenario started", "info"},
+		{"scenario:pbx-monitor", map[string]any{"instanceId": "4000", "host": "pbx.test", "port": 5060, "code": 0, "failures": 3, "limit": 3, "status": "failed"}, "4000 · OPTIONS pbx.test:5060 · failed · no response · 3/3", "warning"},
+		{"scenario:pbx-monitor", map[string]any{"instanceId": "4000", "host": "pbx.test", "port": 5060, "code": 200, "rttMs": int64(11), "limit": 3, "status": "recovered"}, "4000 · OPTIONS pbx.test:5060 · recovered · SIP 200 · 11 ms · 0/3", "info"},
+		{"scenario:registrar", map[string]any{"instanceId": "4000", "role": "secondary", "host": "192.0.2.1", "port": 5060, "active": true, "status": "registered", "reason": "failover"}, "4000 · secondary 192.0.2.1:5060 · registered · active · failover", "info"},
 		{"scenario:completed", map[string]any{}, "Scenario completed", "info"},
 		{"scenario:failed", map[string]any{"error": "dial timeout"}, "Scenario failed: dial timeout", "error"},
 		{"scenario:stopped", map[string]any{}, "Scenario stopped", "info"},

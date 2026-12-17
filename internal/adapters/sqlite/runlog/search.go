@@ -32,25 +32,36 @@ func (s *Store) SearchCalls(ctx context.Context, q app.CallSearch) (app.CallHitP
 	if err := validateCallResult(q.Result); err != nil {
 		return app.CallHitPage{}, err
 	}
-	pattern := containsPattern(text)
-	query := `SELECT ` + runColumns + `,` + callColumns + ` FROM runs r JOIN calls c ON c.run_id=r.id WHERE (lower(c.sip_call_id) LIKE lower(?) ESCAPE '\' OR lower(c.from_user) LIKE lower(?) ESCAPE '\' OR lower(c.to_user) LIKE lower(?) ESCAPE '\')`
-	args := []any{pattern, pattern, pattern}
+	query := `WITH saved AS (SELECT id FROM runs WHERE outcome!='running'`
+	var args []any
 	if q.ScenarioID != "" {
-		query += ` AND r.scenario_id=?`
+		query += ` AND scenario_id=?`
 		args = append(args, q.ScenarioID)
 	}
+	var cursor searchCursor
+	if q.Before != "" {
+		var err error
+		cursor, err = decodeSearchCursor(q.Before)
+		if err != nil {
+			return app.CallHitPage{}, err
+		}
+		query += ` AND (started_at,id)<=(?,?)`
+		args = append(args, cursor.StartedAt, cursor.RunID)
+	}
+	match, matchArgs := searchMatch(text)
+	query += `)` + searchDialogs + `
+	SELECT ` + runColumns + `,` + callColumns + `,c.method,` + match + ` AS matched_endpoint
+	FROM runs r JOIN dialogs c ON c.run_id=r.id WHERE 1=1`
+	args = append(args, matchArgs...)
 	if q.Result != "" {
 		query += ` AND c.result=?`
 		args = append(args, q.Result)
 	}
 	if q.Before != "" {
-		cursor, err := decodeSearchCursor(q.Before)
-		if err != nil {
-			return app.CallHitPage{}, err
-		}
-		query += ` AND (r.started_at<? OR (r.started_at=? AND (r.id<? OR (r.id=? AND (c.first_ts>? OR (c.first_ts=? AND c.sip_call_id>?))))))`
-		args = append(args, cursor.StartedAt, cursor.StartedAt, cursor.RunID, cursor.RunID, cursor.FirstAt, cursor.FirstAt, cursor.SIPCallID)
+		query += ` AND (r.id!=? OR (c.first_ts,c.sip_call_id)>(?,?))`
+		args = append(args, cursor.RunID, cursor.FirstAt, cursor.SIPCallID)
 	}
+	query += ` AND matched_endpoint IS NOT NULL ORDER BY r.started_at DESC,r.id DESC,c.first_ts,c.sip_call_id LIMIT ?`
 	limit := q.Limit
 	if limit <= 0 {
 		limit = defaultSearchHits
@@ -59,15 +70,17 @@ func (s *Store) SearchCalls(ctx context.Context, q app.CallSearch) (app.CallHitP
 	if err := s.buildMissingCalls(ctx, q.ScenarioID); err != nil {
 		return app.CallHitPage{}, err
 	}
-	rows, err := s.db.QueryContext(ctx, query+` ORDER BY r.started_at DESC,r.id DESC,c.first_ts,c.sip_call_id LIMIT ?`, append(args, limit+1)...)
+	rows, err := s.db.QueryContext(ctx, query, append(args, limit+1)...)
 	if err != nil {
 		return app.CallHitPage{}, err
 	}
 	defer rows.Close()
 	page := app.CallHitPage{Hits: []app.CallHit{}}
+	var h app.CallHit
+	fields := append(runFields(&h.Run), callFields(&h.Call)...)
+	fields = append(fields, &h.Method, &h.MatchedEndpoint)
 	for rows.Next() {
-		var h app.CallHit
-		if err = rows.Scan(append(runFields(&h.Run), callFields(&h.Call)...)...); err != nil {
+		if err = rows.Scan(fields...); err != nil {
 			return app.CallHitPage{}, err
 		}
 		page.Hits = append(page.Hits, h)

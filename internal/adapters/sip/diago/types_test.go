@@ -15,12 +15,16 @@ func TestSupportedCommands(t *testing.T) {
 		string(SIPCommandRinging),
 		string(SIPCommandReject),
 		string(SIPCommandRelease),
+		string(SIPCommandCancel),
 		string(SIPCommandPlayAudio),
 		string(SIPCommandSendDTMF),
 		string(SIPCommandHold),
 		string(SIPCommandRetrieve),
 		string(SIPCommandBlindTransfer),
 		string(SIPCommandMuteTransfer),
+		string(SIPCommandReferCall),
+		string(SIPCommandAcceptRefer),
+		string(SIPCommandUpdateWANIP),
 	}
 
 	if len(commands) != len(expected) {
@@ -56,6 +60,7 @@ func TestSupportedEvents(t *testing.T) {
 		string(eventhandler.SIPEventHeld),
 		string(eventhandler.SIPEventRetrieved),
 		string(eventhandler.SIPEventTransferred),
+		string(eventhandler.SIPEventReInviteReceived),
 	}
 
 	if len(events) != len(expected) {

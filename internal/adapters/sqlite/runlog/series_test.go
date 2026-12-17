@@ -164,7 +164,12 @@ func TestSeriesAreDroppedBeforeActionInfoButFinalPoolSurvives(t *testing.T) {
 		s.Append(app.Entry{RunID: "r", Event: app.Event{Sequence: int64(i + 1), Timestamp: base, Kind: "action", Source: "action", Level: "info", Message: "step"}})
 	}
 	appendPayload(t, s, "r", ports.EventRTPQuality, rtpPayload(3, base, rtpquality.Sample{Received: 1}))
-	appendPayload(t, s, "r", ports.EventPoolLoad, poolPayload(4, ports.PoolLoadSample{PoolID: "p", ElapsedMS: 900, Final: true}))
+	appendPayload(t, s, "r", ports.EventPoolLoad, poolPayload(4, ports.PoolLoadSample{
+		PoolID: "p", ElapsedMS: 900, Final: true, Planned: 6, Started: 3, Succeeded: 1, Failed: 1, TimedOut: 1, NotStarted: 3,
+		LoadMeasured: true, Invites: 3, Answered: 1, Codes: map[int]int{486: 1, 200: 1}, StopReason: "maxFailures",
+		NetworkMeasured: true, TxBps: 8240, RxBytes: 88, ResidentBytes: 40000000,
+		TargetCPS: 30, TargetConcurrency: 2, MaxCPS: 1000, MaxConcurrency: 6,
+	}))
 	appendPayload(t, s, "r", ports.EventPoolLoad, poolPayload(5, ports.PoolLoadSample{PoolID: "p", ElapsedMS: 1000}))
 	appendPayload(t, s, "r", ports.EventRTPQuality, rtpPayload(6, base, rtpquality.Sample{Received: 2}))
 	r.Outcome = "completed"
@@ -183,9 +188,55 @@ func TestSeriesAreDroppedBeforeActionInfoButFinalPoolSurvives(t *testing.T) {
 	if len(series.Pool) != 1 || !series.Pool[0].Final || len(series.RTP) != 0 {
 		t.Fatalf("only the final pool sample must survive: %+v", series)
 	}
+	p := series.Pool[0]
+	if p.Telemetry == nil || p.Telemetry.Invites != 3 || p.Telemetry.Codes[486] != 1 || p.Telemetry.StopReason != "maxFailures" {
+		t.Fatalf("lost wire measurements: %+v", p.Telemetry)
+	}
+	if !p.Telemetry.NetworkMeasured || p.Telemetry.TxBps != 8240 || p.Telemetry.RxBytes != 88 || p.Telemetry.ResidentBytes != 40000000 {
+		t.Fatalf("lost generator sample: %+v", p.Telemetry)
+	}
+	if p.TargetCPS != 30 || p.TargetConcurrency != 2 || p.MaxCPS != 1000 || p.MaxConcurrency != 6 {
+		t.Fatalf("wrong final pool limits: %+v", p)
+	}
+	for _, count := range []struct {
+		got  *int
+		want int
+	}{{p.Planned, 6}, {p.Succeeded, 1}, {p.TimedOut, 1}, {p.Canceled, 0}, {p.NotStarted, 3}} {
+		if count.got == nil || *count.got != count.want {
+			t.Fatalf("pool history did not preserve final outcomes: %+v", p)
+		}
+	}
 	run, err := s.GetRun(t.Context(), "r")
 	if err != nil || run.Dropped != 3 || run.DroppedProtected != 0 {
 		t.Fatalf("dropped series not counted: %+v %v", run, err)
+	}
+}
+
+func TestRTPTrendsYieldToFinalQualityUnderPressure(t *testing.T) {
+	s, err := open(filepath.Join(t.TempDir(), "logs.db"), make(chan time.Time))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	s.capacity = 3
+	base := time.Now().UnixMilli()
+	s.Start(app.Run{ID: "r", Kind: "run", StartedAt: base, Outcome: "running"})
+	for i := range 4 {
+		data := map[string]any{"sipCallId": "wire", "timestamp": base + int64(i), "rtpStartedAt": base, "instanceId": "receiver"}
+		if i == 2 {
+			data["rtpQuality"] = rtpquality.Sample{Received: 20}
+			appendPayload(t, s, "r", ports.EventRTPQuality, data)
+		} else {
+			data["rtpTrend"] = rtpquality.Sample{Received: 10}
+			appendPayload(t, s, "r", ports.EventRTPTrend, data)
+		}
+	}
+	if err := s.Flush(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	series, err := s.Series(t.Context(), "r")
+	if err != nil || len(series.RTP) != 1 || series.RTP[0].Received != 20 || series.RTP[0].Windows != 1 {
+		t.Fatalf("final quality lost or inflated by trends: %+v %v", series.RTP, err)
 	}
 }
 

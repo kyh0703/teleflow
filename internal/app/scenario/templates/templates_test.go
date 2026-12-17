@@ -42,6 +42,27 @@ func TestLocalDTMFBuildsLoopbackRoundTrip(t *testing.T) {
 	}
 }
 
+func TestLocalAudioTemplatesKeepMP3Paths(t *testing.T) {
+	for _, kind := range []string{templates.LocalTransfer, templates.LocalHoldResume} {
+		t.Run(kind, func(t *testing.T) {
+			graph := compileTemplate(t, templates.Request{Kind: kind, Name: "Audio", AudioPath: "/tmp/voice.MP3", TransferTargetPort: 39153}, 39152)
+			players := 0
+			for _, node := range graph.Nodes {
+				if node.Command != "PlayAudio" {
+					continue
+				}
+				players++
+				if node.FilePath != "/tmp/voice.MP3" || node.Data["measureRtp"] != true {
+					t.Fatalf("wrong playback settings: %+v", node.Data)
+				}
+			}
+			if players != 2 {
+				t.Fatalf("expected both endpoints to play MP3, got %d", players)
+			}
+		})
+	}
+}
+
 func TestLocalTransferTemplateTargetsOnlyLoopbackAndMeasuresBothDirections(t *testing.T) {
 	const audio = "reference.wav"
 	graph := compileTemplate(t, templates.Request{
@@ -160,6 +181,26 @@ func TestIVRHandoffWaitsForRoutedExtensionAndRemoteRelease(t *testing.T) {
 	}
 }
 
+func TestTrunkLoadMeasuresLoopedMediaUntilRelease(t *testing.T) {
+	seconds, measure := 12, true
+	r := templates.Request{Kind: templates.TrunkLoad, Name: "Media", PBXHost: "127.0.0.1", CallerNumber: "100", TargetNumber: "200",
+		CallDurationSeconds: &seconds, MeasureRTP: &measure, BuiltinAudio: "count-ko"}
+	graph := compileTemplate(t, r, 0)
+	play := requireChain(t, graph.Instances["trunk-pool"], "MakeCall", "Connected", "PlayAudio", "Release")[2]
+	if play.BuiltinAudio != "count-ko" || play.Data["playbackMode"] != "loop" || play.Timeout != 12*time.Second || play.Data["measureRtp"] != true {
+		t.Fatalf("wrong media window: %+v", play)
+	}
+	r.AudioPath = "other.wav"
+	if _, err := templates.Build(r, 0); err == nil {
+		t.Fatal("accepted conflicting audio sources")
+	}
+	r.BuiltinAudio = ""
+	seconds = 0
+	if _, err := templates.Build(r, 0); err == nil {
+		t.Fatal("accepted unbounded load media")
+	}
+}
+
 func TestTrunkLoadBuildsBoundedPool(t *testing.T) {
 	for _, tc := range []struct {
 		name                    string
@@ -181,6 +222,9 @@ func TestTrunkLoadBuildsBoundedPool(t *testing.T) {
 			}
 			if got := chain.Pool; got.CPS != tc.wantCPS || got.ConcurrencyCalls != tc.wantConcurrent || got.MaxCalls != tc.wantTotal {
 				t.Errorf("unexpected pool limits: %+v", got)
+			}
+			if !chain.Pool.ContinueOnCallFailure {
+				t.Error("the load template must continue after a failed call")
 			}
 			if chain.Config.PBXPort != "5060" || !strings.EqualFold(chain.Config.PBXTransport, "udp") || chain.Config.ANI != "912" {
 				t.Error("pool did not inherit the default PBX endpoint and requested ANI")

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"teleflow/internal/core/execution/ports"
 	"teleflow/internal/core/execution/rtpquality"
 )
 
@@ -48,8 +49,15 @@ func ParseGates(input string) ([]Gate, error) {
 			metric, operator, raw = "mos", ">=", strings.TrimPrefix(term, "mos>=")
 		case strings.HasPrefix(term, "problems<="):
 			metric, operator, raw = "problems", "<=", strings.TrimPrefix(term, "problems<=")
+		case strings.HasPrefix(term, "tls-reconnects>="):
+			count, err := strconv.ParseUint(strings.TrimPrefix(term, "tls-reconnects>="), 10, 32)
+			if err != nil || count == 0 {
+				return nil, fmt.Errorf("invalid gate %q: use tls-reconnects>=COUNT with a positive integer", term)
+			}
+			gates = append(gates, Gate{Metric: "tls-reconnects", Operator: ">=", Limit: float64(count)})
+			continue
 		default:
-			return nil, fmt.Errorf("unsupported gate %q; use asr>=PERCENT, p95<=MS, loss<=PERCENT, jitter<=MS, mos>=SCORE, or problems<=COUNT", term)
+			return nil, fmt.Errorf("unsupported gate %q; use asr>=PERCENT, p95<=MS, loss<=PERCENT, jitter<=MS, mos>=SCORE, problems<=COUNT, or tls-reconnects>=COUNT", term)
 		}
 		limit, err := strconv.ParseFloat(raw, 64)
 		if err != nil || math.IsNaN(limit) || math.IsInf(limit, 0) || limit < 0 ||
@@ -73,6 +81,8 @@ type Metrics struct {
 	SIPMessages          int                `json:"sipMessages"`
 	SIPProblems          int                `json:"sipProblems"`
 	ProtocolKindsDropped int                `json:"protocolKindsDropped"`
+
+	Pools []ports.PoolLoadSample `json:"pools,omitempty"`
 }
 
 type callKey struct{ instance, callID string }
@@ -90,11 +100,12 @@ type transactionSample struct {
 }
 
 type metricTracker struct {
-	calls        map[callKey]bool
-	transactions map[transactionKey]transactionSample
-	latency      map[int64]int
-	answered     int
-	samples      int
+	tlsConnections *ports.TLSConnections
+	calls          map[callKey]bool
+	transactions   map[transactionKey]transactionSample
+	latency        map[int64]int
+	answered       int
+	samples        int
 }
 
 func (m *metricTracker) observe(event, msg map[string]any, method string) {
@@ -179,7 +190,7 @@ func (m *metricTracker) finish() Metrics {
 	return metrics
 }
 
-func (g Gate) evaluate(metrics Metrics) GateCheck {
+func (g Gate) evaluate(metrics Metrics, connections *ports.TLSConnections) GateCheck {
 	actual := metrics.P95
 	eligible, total := 0, 0
 	switch g.Metric {
@@ -194,6 +205,13 @@ func (g Gate) evaluate(metrics Metrics) GateCheck {
 	case "mos":
 		actual = metrics.RTP.MOS
 		eligible, total = metrics.RTP.MOSWindows, metrics.RTP.Windows
+	case "tls-reconnects":
+		actual = nil
+		if connections != nil {
+			if count, measured := connections.Reconnects(); measured {
+				actual = new(float64(count))
+			}
+		}
 	case "problems":
 		actual = nil
 		if metrics.SIPMessages != 0 {

@@ -33,6 +33,36 @@ CREATE TABLE series(run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,k
 CREATE INDEX series_run ON series(run_id,kind,ts);
 DROP INDEX runs_started;
 CREATE INDEX runs_order ON runs(started_at DESC,id DESC);
+`, `
+ALTER TABLE runs ADD COLUMN owner TEXT NOT NULL DEFAULT '';
+CREATE INDEX runs_active_owner ON runs(owner) WHERE outcome='running' AND owner!='';
+`, `
+ALTER TABLE series ADD COLUMN planned INTEGER;
+ALTER TABLE series ADD COLUMN succeeded INTEGER;
+ALTER TABLE series ADD COLUMN timed_out INTEGER;
+ALTER TABLE series ADD COLUMN canceled INTEGER;
+ALTER TABLE series ADD COLUMN not_started INTEGER;
+`, `
+ALTER TABLE series ADD COLUMN target_concurrency INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE series ADD COLUMN max_cps INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE series ADD COLUMN max_concurrency INTEGER NOT NULL DEFAULT 0;
+`, `
+ALTER TABLE series ADD COLUMN rtp_started_at INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX series_call_rtp ON series(run_id,sip_call_id,instance_id,ts) WHERE kind IN ('rtp','rtp-trend');
+`, `
+CREATE TABLE recordings(
+	id TEXT PRIMARY KEY NOT NULL,
+	run_id TEXT REFERENCES runs(id) ON DELETE SET NULL,
+	sip_call_id TEXT NOT NULL,
+	instance_id TEXT NOT NULL,
+	instance_label TEXT NOT NULL,
+	started_at INTEGER NOT NULL,
+	filename TEXT NOT NULL UNIQUE
+);
+CREATE INDEX recordings_run ON recordings(run_id,started_at,id);
+CREATE INDEX recordings_age ON recordings(started_at);
+`, `
+ALTER TABLE series ADD COLUMN pool_telemetry BLOB;
 `}
 
 func migrate(db *sql.DB) error {

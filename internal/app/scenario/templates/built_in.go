@@ -17,47 +17,87 @@ type BuiltInCheck struct {
 
 const dtmfLink = "LINK caller-trunk -> receiver-trunk BY TOKEN TO 200"
 
-var builtInPlan = [...]struct {
-	id, name, kind, dtmf string
-	rules                []string
-}{
-	{"call-audio", "01. SIP call and two-way audio", localAudio, "", []string{
+type builtInPlan struct {
+	id, name string
+	build    func(name, audioPath string) (Scenario, error)
+	rules    []string
+}
+
+func localTemplate(kind, dtmf string) func(string, string) (Scenario, error) {
+	return func(name, audioPath string) (Scenario, error) {
+		return Build(Request{Kind: kind, Name: name, DTMFMode: dtmf, AudioPath: audioPath, localPeers: true}, 0)
+	}
+}
+
+var originalChecks = []builtInPlan{
+	{"call-audio", "01. SIP call and two-way audio", localTemplate(localAudio, ""), []string{
 		"CALL TX INVITE -> RX INVITE=200 -> TX ACK", "LINK caller -> receiver BY TOKEN TO 200 AUDIO",
 	}},
-	{"dtmf-rtp", "02. RTP DTMF (RFC 4733)", LocalDTMF, "rtp", []string{dtmfLink}},
-	{"dtmf-inband", "03. In-band DTMF", LocalDTMF, "inband", []string{dtmfLink}},
-	{"dtmf-info", "04. SIP INFO DTMF", LocalDTMF, "sip-info", []string{dtmfLink, "INFO=200"}},
-	{"prack", "05. Reliable ringing (PRACK)", LocalPRACK, "", []string{
+	{"dtmf-rtp", "02. RTP DTMF (RFC 4733)", localTemplate(LocalDTMF, "rtp"), []string{dtmfLink}},
+	{"dtmf-inband", "03. In-band DTMF", localTemplate(LocalDTMF, "inband"), []string{dtmfLink}},
+	{"dtmf-info", "04. SIP INFO DTMF", localTemplate(LocalDTMF, "sip-info"), []string{dtmfLink, "INFO=200"}},
+	{"prack", "05. Reliable ringing (PRACK)", localTemplate(LocalPRACK, ""), []string{
 		"PRACK RX INVITE=180 ON caller", "PRACK TX INVITE=180 ON receiver",
 	}},
-	{"hold-resume", "06. Hold, resume and audio recovery", LocalHoldResume, "", []string{
+	{"hold-resume", "06. Hold, resume and audio recovery", localTemplate(LocalHoldResume, ""), []string{
 		"LINK caller -> receiver BY TOKEN TO 200 RESUME-AUDIO <= 1500ms",
 	}},
-	{"transfer", "07. Call transfer and media", LocalTransfer, "", []string{
+	{"transfer", "07. Call transfer and media", localTemplate(LocalTransfer, ""), []string{
 		"TRANSFER transferor VIA peer TO target NUMBER 300",
 	}},
 }
 
+type BuiltInPack struct {
+	ID    string
+	plans []builtInPlan
+}
+
+func BuiltInPacks() []BuiltInPack {
+	return []BuiltInPack{
+		{BuiltInPackID, originalChecks},
+		{"local-sip-calls-v1", pairedCalls},
+	}
+}
+
+func checkCount(packs []BuiltInPack) int {
+	count := 0
+	for _, pack := range packs {
+		count += len(pack.plans)
+	}
+	return count
+}
+
 func BuiltInChecks() []BuiltInCheck {
-	checks := make([]BuiltInCheck, 0, len(builtInPlan))
-	for _, plan := range builtInPlan {
-		checks = append(checks, BuiltInCheck{ScenarioID: "builtin-check-" + plan.id, Expectations: slices.Clone(plan.rules)})
+	packs := BuiltInPacks()
+	checks := make([]BuiltInCheck, 0, checkCount(packs))
+	for _, pack := range packs {
+		for _, plan := range pack.plans {
+			checks = append(checks, BuiltInCheck{ScenarioID: "builtin-check-" + plan.id, Expectations: slices.Clone(plan.rules)})
+		}
 	}
 	return checks
 }
 
 func BuildBuiltInScenarios(audioPath string) ([]scenariodomain.Scenario, error) {
-	checks := make([]scenariodomain.Scenario, 0, len(builtInPlan))
-	for _, plan := range builtInPlan {
-		scenario, err := Build(Request{
-			Kind: plan.kind, Name: plan.name, DTMFMode: plan.dtmf, AudioPath: audioPath, localPeers: true,
-		}, 0)
-		if err != nil {
-			return nil, fmt.Errorf("build %s: %w", plan.name, err)
+	return buildBuiltInScenarios(audioPath, BuiltInPacks())
+}
+
+func (pack BuiltInPack) Build(audioPath string) ([]scenariodomain.Scenario, error) {
+	return buildBuiltInScenarios(audioPath, []BuiltInPack{pack})
+}
+
+func buildBuiltInScenarios(audioPath string, packs []BuiltInPack) ([]scenariodomain.Scenario, error) {
+	checks := make([]scenariodomain.Scenario, 0, checkCount(packs))
+	for _, pack := range packs {
+		for _, plan := range pack.plans {
+			scenario, err := plan.build(plan.name, audioPath)
+			if err != nil {
+				return nil, fmt.Errorf("build %s: %w", plan.name, err)
+			}
+			checks = append(checks, scenariodomain.Scenario{
+				ID: "builtin-check-" + plan.id, ProjectID: "default", Name: scenario.Name, FlowData: scenario.FlowData,
+			})
 		}
-		checks = append(checks, scenariodomain.Scenario{
-			ID: "builtin-check-" + plan.id, ProjectID: "default", Name: scenario.Name, FlowData: scenario.FlowData,
-		})
 	}
 	return checks, nil
 }

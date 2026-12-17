@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 
+	"teleflow/internal/app/execution/testhistory"
+	"teleflow/internal/core/execution/ports"
 	"teleflow/internal/core/execution/rtpquality"
 )
 
@@ -23,7 +25,23 @@ type Run struct {
 	DroppedProtected int64  `json:"droppedProtected,omitempty"`
 	Pinned           bool   `json:"pinned"`
 }
+type Recording struct {
+	ID            string `json:"id"`
+	SIPCallID     string `json:"sipCallId"`
+	InstanceID    string `json:"instanceId"`
+	InstanceLabel string `json:"instanceLabel,omitempty"`
+	StartedAt     int64  `json:"startedAt"`
+	Path          string `json:"-"`
+	URL           string `json:"url,omitempty"`
+}
+
+type RunDetail struct {
+	Run
+	Failure    *testhistory.Verdict `json:"failure,omitempty"`
+	Recordings []Recording          `json:"recordings,omitempty"`
+}
 type RunFilter struct {
+	PinnedOnly bool   `json:"pinnedOnly,omitempty"`
 	ScenarioID string `json:"scenarioId,omitempty"`
 	Outcome    string `json:"outcome,omitempty"`
 	TestRunID  int64  `json:"testRunId,omitempty"`
@@ -34,27 +52,49 @@ type RunPage struct {
 	Runs []Run `json:"runs"`
 	Next int64 `json:"next,omitempty"`
 }
+type NegotiatedAudio struct {
+	CallID    string `json:"callId"`
+	Codec     string `json:"codec"`
+	ClockRate int    `json:"clockRate"`
+	TxPayload int    `json:"txPayload"`
+	RxPayload int    `json:"rxPayload"`
+	CSeq      uint32 `json:"cseq,omitempty"`
+	Branch    string `json:"branch,omitempty"`
+	ToTag     string `json:"toTag,omitempty"`
+}
+
+type RTPDiagnostics struct {
+	SIPCallID string         `json:"sipCallId"`
+	Sent      uint64         `json:"sent"`
+	Received  uint64         `json:"received"`
+	Media     map[string]any `json:"media"`
+}
+
 type Event struct {
-	Sequence      int64          `json:"sequence"`
-	Timestamp     int64          `json:"timestamp"`
-	Kind          string         `json:"kind"`
-	Level         string         `json:"level"`
-	Source        string         `json:"source"`
-	NodeID        string         `json:"nodeId"`
-	InstanceID    string         `json:"instanceId"`
-	InstanceLabel string         `json:"instanceLabel,omitempty"`
-	CallID        string         `json:"callId,omitempty"`
-	Message       string         `json:"message"`
-	SIPMessage    map[string]any `json:"sipMessage,omitempty"`
+	Sequence        int64            `json:"sequence"`
+	Timestamp       int64            `json:"timestamp"`
+	Kind            string           `json:"kind"`
+	Level           string           `json:"level"`
+	Source          string           `json:"source"`
+	NodeID          string           `json:"nodeId"`
+	InstanceID      string           `json:"instanceId"`
+	InstanceLabel   string           `json:"instanceLabel,omitempty"`
+	CallID          string           `json:"callId,omitempty"`
+	Message         string           `json:"message"`
+	SIPMessage      map[string]any   `json:"sipMessage,omitempty"`
+	NegotiatedAudio *NegotiatedAudio `json:"negotiatedAudio,omitempty"`
+	RTPDiagnostics  *RTPDiagnostics  `json:"rtpDiagnostics,omitempty"`
 }
 type EventFilter struct {
-	Levels      []string `json:"levels,omitempty"`
-	Sources     []string `json:"sources,omitempty"`
-	InstanceIDs []string `json:"instanceIds,omitempty"`
-	SIPCallID   string   `json:"sipCallId,omitempty"`
-	Text        string   `json:"text,omitempty"`
-	After       int64    `json:"after,omitempty"`
-	Limit       int      `json:"limit,omitempty"`
+	SIPOnly      bool     `json:"sipOnly,omitempty"`
+	IncludeAudio bool     `json:"includeAudio,omitempty"`
+	Levels       []string `json:"levels,omitempty"`
+	Sources      []string `json:"sources,omitempty"`
+	InstanceIDs  []string `json:"instanceIds,omitempty"`
+	SIPCallID    string   `json:"sipCallId,omitempty"`
+	Text         string   `json:"text,omitempty"`
+	After        int64    `json:"after,omitempty"`
+	Limit        int      `json:"limit,omitempty"`
 }
 type EventPage struct {
 	Events []Event `json:"events"`
@@ -62,12 +102,14 @@ type EventPage struct {
 }
 type Entry struct {
 	Event
-	RunID     string
-	SIPCallID string
-	Data      map[string]any
-	Raw       string
-	Pool      *PoolPoint
-	RTP       *rtpquality.Sample
+	Recording    *Recording
+	RunID        string
+	SIPCallID    string
+	Data         map[string]any
+	Raw          string
+	Pool         *PoolPoint
+	RTP          *rtpquality.Sample
+	RTPStartedAt int64
 }
 type Call struct {
 	SIPCallID     string `json:"sipCallId"`
@@ -95,9 +137,10 @@ type CallPage struct {
 	Pending bool   `json:"pending,omitempty"`
 }
 type Retention struct {
-	Days     int   `json:"days"`
-	MaxBytes int64 `json:"maxBytes"`
-	StoreRaw bool  `json:"storeRaw"`
+	RecordingDays int   `json:"recordingDays,omitempty"`
+	Days          int   `json:"days"`
+	MaxBytes      int64 `json:"maxBytes"`
+	StoreRaw      bool  `json:"storeRaw"`
 }
 type Storage struct {
 	Path      string    `json:"path"`
@@ -107,15 +150,24 @@ type Storage struct {
 	Retention Retention `json:"retention"`
 }
 type PoolPoint struct {
-	PoolID     string  `json:"poolId"`
-	ElapsedMS  int64   `json:"elapsedMs"`
-	TargetCPS  int     `json:"targetCps"`
-	CPS        float64 `json:"cps"`
-	Started    int     `json:"started"`
-	Active     int     `json:"active"`
-	PeakActive int     `json:"peakActive"`
-	Failed     int     `json:"failed"`
-	Final      bool    `json:"final"`
+	Telemetry         *ports.PoolLoadSample `json:"telemetry,omitempty"`
+	PoolID            string                `json:"poolId"`
+	ElapsedMS         int64                 `json:"elapsedMs"`
+	TargetCPS         int                   `json:"targetCps"`
+	TargetConcurrency int                   `json:"targetConcurrency,omitempty"`
+	MaxCPS            int                   `json:"maxCps,omitempty"`
+	MaxConcurrency    int                   `json:"maxConcurrency,omitempty"`
+	CPS               float64               `json:"cps"`
+	Started           int                   `json:"started"`
+	Active            int                   `json:"active"`
+	PeakActive        int                   `json:"peakActive"`
+	Failed            int                   `json:"failed"`
+	Planned           *int                  `json:"planned,omitempty"`
+	Succeeded         *int                  `json:"succeeded,omitempty"`
+	TimedOut          *int                  `json:"timedOut,omitempty"`
+	Canceled          *int                  `json:"canceled,omitempty"`
+	NotStarted        *int                  `json:"notStarted,omitempty"`
+	Final             bool                  `json:"final"`
 }
 type RTPPoint struct {
 	At          int64    `json:"at"`
@@ -126,6 +178,17 @@ type RTPPoint struct {
 	JitterMS    *float64 `json:"jitterMs"`
 	MOS         *float64 `json:"mos"`
 	MinMOS      *float64 `json:"minMos"`
+}
+type CallRTPPoint struct {
+	At          int64    `json:"at"`
+	StartedAt   int64    `json:"startedAt"`
+	InstanceID  string   `json:"instanceId"`
+	Received    int      `json:"received"`
+	Lost        int      `json:"lost"`
+	LossPercent *float64 `json:"lossPercent"`
+	JitterMS    *float64 `json:"jitterMs"`
+	MOS         *float64 `json:"mos"`
+	Final       bool     `json:"final"`
 }
 type Series struct {
 	Pool []PoolPoint `json:"pool"`
@@ -139,8 +202,10 @@ type CallSearch struct {
 	Limit      int    `json:"limit,omitempty"`
 }
 type CallHit struct {
-	Run  Run  `json:"run"`
-	Call Call `json:"call"`
+	Run             Run    `json:"run"`
+	Call            Call   `json:"call"`
+	Method          string `json:"method,omitempty"`
+	MatchedEndpoint string `json:"matchedEndpoint,omitempty"`
 }
 type CallHitPage struct {
 	Hits []CallHit `json:"hits"`
@@ -176,16 +241,21 @@ type Sink interface {
 type Store interface {
 	ListRuns(context.Context, RunFilter) (RunPage, error)
 	GetRun(context.Context, string) (Run, error)
+	GetRunDetail(context.Context, string) (RunDetail, error)
 	QueryEvents(context.Context, string, EventFilter) (EventPage, error)
 	RawMessage(context.Context, string, int64) (string, error)
+	WalkIncidentEvents(ctx context.Context, runID string, visit func(Event, string) error) error
+	WalkIncidentRTP(ctx context.Context, runID string, visit func(string, CallRTPPoint) error) error
 	Export(context.Context, string, io.Writer) error
 	SetPinned(context.Context, string, bool) error
 	Delete(context.Context, string) error
+	DeleteRecording(context.Context, string, string) error
 	ListCalls(ctx context.Context, runID string, f CallFilter) (CallPage, error)
 	Storage(ctx context.Context) (Storage, error)
 	SetRetention(ctx context.Context, r Retention) (Storage, error)
 	Clear(ctx context.Context) error
 	Series(ctx context.Context, runID string) (Series, error)
+	CallRTP(ctx context.Context, runID, sipCallID string) ([]CallRTPPoint, error)
 	SearchCalls(ctx context.Context, s CallSearch) (CallHitPage, error)
 	CompareCalls(ctx context.Context, baseRunID, otherRunID string, f CompareFilter) (CallComparison, error)
 }

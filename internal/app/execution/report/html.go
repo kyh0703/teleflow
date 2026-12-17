@@ -24,10 +24,11 @@ type HTML struct {
 	Gates          []sipcheck.GateCheck
 	Evidence       map[string][]sipcheck.Message
 	ProtocolChecks []sipcheck.ProtocolProblem
+	CallEvidence   *CallEvidence
 }
 
 func (r HTML) Write(w io.Writer) error {
-	return htmlReportTemplate().Execute(w, r)
+	return htmlReportTemplate().Execute(w, &r)
 }
 
 func LinkAudioDetails(link sipcheck.CallLegLink) [4]string {
@@ -386,6 +387,12 @@ func connectedAudioDetail(label, source, destination string, audio *sipcheck.Con
 	return detail.String()
 }
 
+func callAudioSummary(audio sipcheck.ConnectedAudioEvidence) string {
+	var detail strings.Builder
+	writeConnectedAudioSummary(&detail, &audio)
+	return detail.String()
+}
+
 func writeConnectedAudioSummary(detail *strings.Builder, audio *sipcheck.ConnectedAudioEvidence) {
 	if audio == nil {
 		detail.WriteString("Not measured")
@@ -415,6 +422,9 @@ var htmlReportTemplate = sync.OnceValue(func() *template.Template {
 		"metric": func(value *float64, decimals int) string {
 			return strconv.FormatFloat(*value, 'f', decimals, 64)
 		},
+		"summarize":             summarize,
+		"hasEvidence":           hasEvidence,
+		"gateUnit":              gateUnit,
 		"linkAudioDetails":      LinkAudioDetails,
 		"routingHeaderDetails":  RoutingHeaderDetails,
 		"natStatus":             NATStatus,
@@ -423,7 +433,10 @@ var htmlReportTemplate = sync.OnceValue(func() *template.Template {
 		"prackDetails":          PRACKDetails,
 		"sessionTimerDetails":   SessionTimerDetails,
 		"sessionRefreshDetails": SessionRefreshDetails,
-	}).Parse(htmlReport))
+		"callAudioSummary":      callAudioSummary,
+		"callFilterHash":        callFilterHash,
+		"callFilter":            func() template.JS { return callFilterScript },
+	}).Parse(htmlReport + summaryHTML + callEvidenceHTML))
 })
 
 const htmlReport = `<!doctype html>
@@ -431,69 +444,74 @@ const htmlReport = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'{{with .CallEvidence}}{{if .Calls}}; script-src 'sha256-{{callFilterHash}}'{{end}}{{end}}">
 <title>TeleFlow SIP report · {{.Scenario}}</title>
-<style>
-:root{color-scheme:light dark;--page:#f5f7fb;--panel:#fff;--ink:#172335;--muted:#516079;--edge:#d8e0ec;--accent:#174ea6;--pass:#076043;--pass-bg:#e3f4ea;--fail:#9d2529;--fail-bg:#fce8e8}
-@media(prefers-color-scheme:dark){:root{--page:#101922;--panel:#18232f;--ink:#e4edf8;--muted:#a8bad0;--edge:#384a60;--accent:#a5caff;--pass:#a6e7cb;--pass-bg:#183b30;--fail:#ffc5c5;--fail-bg:#502a31}}
-*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:1rem/1.5 system-ui,sans-serif}main{max-width:66rem;margin:auto;padding:clamp(1rem,4vw,3rem)}header{border-bottom:1px solid var(--edge);padding-bottom:1.25rem;margin-bottom:1.5rem}h1,h2,h3{line-height:1.2;margin:.4rem 0 .65rem}h1{font-size:clamp(1.5rem,4vw,2rem);letter-spacing:-.025em}h2{font-size:1.25rem}h3{font-size:1rem}p{margin:.35rem 0 .7rem;overflow-wrap:anywhere}code,time{font-family:ui-monospace,monospace;font-size:.92em}a{color:var(--accent);text-underline-offset:.2em}.label{font-size:.75rem;font-weight:750;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}.muted{color:var(--muted)}.badge{display:inline-block;padding:.16rem .52rem;border-radius:.35rem;font-size:.76rem;font-weight:800;letter-spacing:.045em}.pass{color:var(--pass);background:var(--pass-bg)}.fail{color:var(--fail);background:var(--fail-bg)}.plate{background:var(--panel);border:1px solid var(--edge);border-radius:.55rem;margin:1rem 0;padding:1rem}.plate:target{outline:2px solid var(--accent);outline-offset:3px;scroll-margin-top:1rem}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;text-align:left}td,th{padding:.6rem .65rem;border-bottom:1px solid var(--edge);vertical-align:top}th{font-size:.78rem;color:var(--muted)}tbody tr:last-child td{border-bottom:0}.method{white-space:nowrap}.evidence{margin-top:1.75rem}.call{overflow-wrap:anywhere;min-width:6rem}.check-detail{min-width:12rem}
-</style>
+<style>` + reportStyles + `</style>
 </head>
 <body>
 <main>
-<header>
-  <div class="label">TeleFlow · SIP regression</div>
-  <h1>Scenario report</h1>
-  <p><span class="badge {{if eq .Result "PASS"}}pass{{else}}fail{{end}}">{{.Result}}</span> <code>{{.Scenario}}</code></p>
-  <p class="muted">Execution: <code>{{.Execution}}</code></p>
-  {{with .LogRunID}}<p class="muted">Log run: <code>{{.}}</code></p>{{end}}
-  {{with .Error}}<p>{{.}}</p>{{end}}
-</header>
+{{template "summary" .}}
 <section aria-labelledby="metrics" class="plate">
   <h2 id="metrics">SIP metrics</h2>
-  <p>Calls: {{.Metrics.Answered}} answered / {{.Metrics.Attempted}} attempted · ASR {{if .Metrics.ASR}}{{metric .Metrics.ASR 2}}%{{else}}—{{end}}</p>
-  <p>Final responses: {{.Metrics.ResponseSamples}} samples · p95 {{if .Metrics.P95}}{{metric .Metrics.P95 0}} ms{{else}}—{{end}}</p>
-  {{with .Gates}}<table><thead><tr><th scope="col">Threshold</th><th scope="col">Result</th><th scope="col">Observation</th></tr></thead>
-    <tbody>{{range .}}<tr>
-      <td><code>{{.Metric}}{{.Operator}}{{.Limit}}</code></td>
-      <td>{{if .Passed}}<span class="badge pass">PASS</span>{{else}}<span class="badge fail">FAIL</span>{{end}}</td>
-      <td>{{if .Actual}}{{metric .Actual 2}}{{else}}No samples{{end}}{{with .Reason}} · {{.}}{{end}}</td>
-    </tr>{{end}}</tbody>
-  </table>{{end}}
+  {{with .Metrics}}<dl class="metrics">
+    <div><dt>Outbound calls</dt><dd>{{.Answered}} / {{.Attempted}}<small>Answered / attempted</small></dd></div>
+    <div><dt>Answer rate (ASR)</dt><dd>{{if .ASR}}{{metric .ASR 2}}%{{else}}No samples{{end}}<small>Initial INVITEs</small></dd></div>
+    <div><dt>Final response · p95</dt><dd>{{if .P95}}{{metric .P95 0}} ms{{else}}No samples{{end}}<small>Matched samples: {{.ResponseSamples}}</small></dd></div>
+    <div><dt>{{if .SIPMessages}}<a href="#protocol-checks">SIP / SDP problems</a>{{else}}SIP / SDP problems{{end}}</dt>
+      <dd>{{if .SIPMessages}}{{.SIPProblems}}{{else}}No samples{{end}}<small>Messages checked: {{.SIPMessages}}</small></dd>
+    </div>
+  </dl>{{end}}
 </section>
 <section aria-labelledby="rtp-metrics" class="plate">
   <h2 id="rtp-metrics">Inbound RTP · G.711</h2>
   {{with .Metrics.RTP}}
-    {{if eq .Windows 0}}<p class="muted">No capture configured.</p>
-    {{else if eq .Received 0}}<p class="muted">No inbound G.711 packets were captured.</p>
+    {{if eq .Windows 0}}<p class="muted">No capture windows recorded.</p>
+    {{else if eq .Received 0}}<p class="muted">No inbound G.711 packets were captured. Capture windows: {{.Windows}}.</p>
     {{else}}
-      <p>{{.Received}} received / {{.Lost}} lost · loss {{if .LossPercent}}{{metric .LossPercent 2}}%{{else}}—{{end}}</p>
-      <p>Peak jitter {{if .JitterMS}}{{metric .JitterMS 2}} ms{{else}}—{{end}} · estimated MOS (loss only) {{if .MOS}}{{metric .MOS 2}}{{else}}—{{end}}</p>
+      <dl class="metrics">
+        <div><dt>Packets</dt><dd>{{.Received}} / {{.Lost}}<small>Received / lost</small></dd></div>
+        <div><dt>Packet loss</dt><dd>{{if .LossPercent}}{{metric .LossPercent 2}}%{{else}}No samples{{end}}<small>Eligible windows: {{.LossWindows}}/{{.Windows}}</small></dd></div>
+        <div><dt>Peak jitter</dt><dd>{{if .JitterMS}}{{metric .JitterMS 2}} ms{{else}}No samples{{end}}<small>Eligible windows: {{.JitterWindows}}/{{.Windows}}</small></dd></div>
+        <div><dt>Min. estimated MOS · loss only</dt><dd>{{if .MOS}}{{metric .MOS 2}}{{else}}No samples{{end}}<small>Eligible windows: {{.MOSWindows}}/{{.Windows}}</small></dd></div>
+      </dl>
     {{end}}
-    {{if .Windows}}<p class="muted">Eligible/attempted windows: loss {{.LossWindows}}/{{.Windows}}, jitter {{.JitterWindows}}/{{.Windows}}, MOS {{.MOSWindows}}/{{.Windows}}</p>{{end}}
   {{end}}
 </section>
+{{with .Gates}}<section class="plate" aria-labelledby="thresholds">
+  <h2 id="thresholds">Thresholds</h2>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Threshold</th><th scope="col">Result</th><th scope="col">Observation</th></tr></thead>
+    <tbody>{{range $i, $gate := .}}<tr id="gate-{{$i}}" tabindex="-1">
+      <th scope="row"><code>{{template "threshold" .}}</code></th>
+      <td>{{if .Passed}}<span class="badge pass">PASS</span>{{else}}<span class="badge fail">FAIL</span>{{end}}</td>
+      <td class="check-detail">{{template "gate-value" .}}{{with .Reason}} · {{.}}{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+</section>{{end}}
 <section aria-labelledby="checks">
   <h2 id="checks">Response checks</h2>
   {{if .Checks}}<div class="plate scroll">
   <table>
     <thead><tr><th scope="col">Expected</th><th scope="col">Result</th><th scope="col">Observation</th></tr></thead>
     <tbody>{{range .Checks}}<tr>
-      <td class="method"><a href="#sip-{{.Method}}"><code>{{.Method}} {{.Code}}</code></a></td>
+      <th scope="row" class="method">{{if hasEvidence $.Evidence .Method}}<a href="#sip-{{.Method}}"><code>{{.Method}} {{.Code}}</code></a>{{else}}<code>{{.Method}} {{.Code}}</code>{{end}}</th>
       <td>{{if .Passed}}<span class="badge pass">PASS</span>{{else}}<span class="badge fail">FAIL</span>{{end}}</td>
-      <td class="check-detail">{{if .Reason}}{{.Reason}}{{else}}Received <code>{{.Code}}</code>{{end}}</td>
+      <td class="check-detail">{{template "response-observation" .}}</td>
     </tr>{{end}}</tbody>
   </table>
   </div>{{else}}<p class="muted">No response checks were configured for this run.</p>{{end}}
 </section>
 {{with .CallChecks}}<section aria-labelledby="call-checks">
   <h2 id="call-checks">Call checks</h2>
-  {{range .}}<article class="plate">
+  {{range $i, $rule := .}}<article class="plate" id="call-rule-{{$i}}" tabindex="-1">
     <h3><code>{{.Rule}}</code></h3>
     <p>{{if .Passed}}<span class="badge pass">PASS</span>{{else}}<span class="badge fail">FAIL</span>{{end}} {{.PassedCalls}}/{{.Calls}} calls passed{{with .Reason}} · {{.}}{{end}}</p>
     {{with .Failures}}<ul>
       {{range .}}<li><p>Call-ID <code>{{.CallID}}</code> (instance <code>{{.Instance}}</code>) · expected <code>{{.Step}}</code>
         {{with .Observed}} · observed <code>{{.}}</code>{{end}}{{with .ElapsedMS}} · elapsed {{.}} ms{{end}}{{with .LimitMS}} · limit {{.}} ms{{end}} · {{.Reason}}</p></li>{{end}}
+    </ul>{{end}}
+    {{with .Audio}}<h3>Receive audio samples</h3><ul>
+      {{range .}}<li><p>Call-ID <code>{{.CallID}}</code> (instance <code>{{.Instance}}</code>) · {{callAudioSummary .Audio}}</p></li>{{end}}
     </ul>{{end}}
     {{with .PRACKs}}<h3>PRACK samples</h3><ul>
       {{range .}}<li><p><span class="badge {{if eq .Status "acknowledged"}}pass{{else}}fail{{end}}">{{.Status}}</span>
@@ -556,7 +574,7 @@ const htmlReport = `<!doctype html>
   <h2 id="protocol-checks">SIP and SDP checks</h2>
   <p>{{.Metrics.SIPProblems}} problems ({{len .ProtocolChecks}} kinds) in {{.Metrics.SIPMessages}} messages. Each message was checked against RFC 3261, RFC 4566 and the RFC 3264 offer/answer rules.</p>
   {{if .Metrics.ProtocolKindsDropped}}<p class="muted">{{.Metrics.ProtocolKindsDropped}} more kinds not listed</p>{{end}}
-  <p class="muted">Problems are warnings. Add the gate <code>problems&lt;=0</code> to fail the run on them.</p>
+  <p class="muted">Problems affect the verdict only when a configured problem threshold fails.</p>
   {{with .ProtocolChecks}}<div class="scroll"><table>
     <thead><tr><th scope="col">Direction</th><th scope="col">Message</th><th scope="col">Problem</th><th scope="col">Count</th><th scope="col">First Call-ID</th></tr></thead>
     <tbody>{{range .}}<tr>
@@ -580,6 +598,7 @@ const htmlReport = `<!doctype html>
     </table></div>{{else}}<p class="muted">No SIP message evidence was observed for this method.</p>{{end}}
   </article>{{end}}
 </section>{{end}}
+{{with .CallEvidence}}{{template "call-evidence" .}}{{end}}
 </main>
 </body>
 </html>

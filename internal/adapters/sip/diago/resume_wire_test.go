@@ -32,6 +32,7 @@ func TestResumeAudioOnDirectLoopback(t *testing.T) {
 	}
 	caller := ex.sessions.dialogMedia("caller", "primary")
 	receiver := ex.sessions.dialogMedia("receiver", "primary")
+	originalRTP, beforeHold := caller.WatchRTPSession()
 	send := func(m *diago.DialogMedia, start uint16) error {
 		for i := range uint16(3) {
 			packet := earlyMediaTestPacket(0, start+i, 0x01)
@@ -45,6 +46,10 @@ func TestResumeAudioOnDirectLoopback(t *testing.T) {
 		t.Fatal(err)
 	}
 	wait("held", eventhandler.SIPEventHeld)
+	heldRTP, duringHold := caller.WatchRTPSession()
+	if heldRTP == originalRTP || beforeHold.Err() == nil || duringHold.Err() != nil {
+		t.Fatal("hold did not retire measurements from the previous RTP session")
+	}
 	if err := send(caller, 1); err != nil {
 		t.Fatal(err)
 	}
@@ -52,6 +57,10 @@ func TestResumeAudioOnDirectLoopback(t *testing.T) {
 		t.Fatal(err)
 	}
 	wait("retrieved", eventhandler.SIPEventRetrieved)
+	resumedRTP, afterResume := caller.WatchRTPSession()
+	if resumedRTP == heldRTP || duringHold.Err() == nil || afterResume.Err() != nil {
+		t.Fatal("resume did not retire held measurements and activate a new RTP session")
+	}
 
 	measure := func(ctx context.Context, instance, id string) error {
 		return ex.executeTimeout(ctx, instance, &GraphNode{
@@ -154,6 +163,24 @@ func TestResumeAudioOnDirectLoopback(t *testing.T) {
 		}
 	}
 
+	audio := negotiatedAudioLogs(t, events)
+	if len(audio) != 6 {
+		t.Fatalf("want confirmed audio on both legs at connect, hold and resume: %v", audio)
+	}
+	next := map[string]uint32{"caller": initial, "receiver": initial}
+	for _, log := range audio {
+		leg := log["instanceId"].(string)
+		seq := next[leg]
+		next[leg]++
+		checkNegotiatedAudio(t, log, callID, "PCMU", 0, 0)
+		if log["negotiatedAudio"].(map[string]any)["cseq"] != seq || log["callId"] != "primary" || seq > initial+2 {
+			t.Fatalf("unexpected dialog or CSeq for %s: %v", leg, log)
+		}
+		if seq > initial && log["sequence"].(int64) <= wire[resumeTestWireKey{leg, "ACK", 0, seq}]["sequence"].(int64) {
+			t.Fatalf("audio selection preceded re-INVITE ACK on %s: %v", leg, log)
+		}
+	}
+
 	samples := events.GetEventsByName(ports.EventRTPQuality)
 	if len(samples) != 5 {
 		t.Fatalf("RTP measurements = %v, want five", samples)
@@ -166,8 +193,8 @@ func TestResumeAudioOnDirectLoopback(t *testing.T) {
 			t.Fatalf("missing connected G.711 evidence for %s %s: %v", leg, node, data)
 		}
 		if node == "legacy" {
-			if data["sipToTag"] != nil || data["audioStartedSequence"] != nil || data["audioReadyAt"] != nil {
-				t.Fatalf("resume metadata leaked without opt-in: %v", data)
+			if data["sipToTag"] != toTag || data["audioStartedSequence"] != nil || data["audioReadyAt"] != nil {
+				t.Fatalf("invalid ordinary media identity or unexpected resume timing: %v", data)
 			}
 			continue
 		}

@@ -329,7 +329,7 @@ func groupBranchProblem(branch RingGroupBranch) string {
 	return fmt.Sprintf("Branch %q: %s", branch.Instance, problem)
 }
 
-func (t *ringGroupTracker) finish(result *Result, invites []linkInvite) {
+func (t *ringGroupTracker) finish(result *Result, invites []linkInvite, observe callFailureSink) {
 	var indexes [linkModeCount]*groupIndex
 	for _, rule := range t.rules {
 		index := indexes[rule.mode]
@@ -350,8 +350,8 @@ func (t *ringGroupTracker) finish(result *Result, invites []linkInvite) {
 			}
 			if evidence.Passed {
 				check.PassedCalls++
-			} else if len(check.Failures) < maxCallFailureSamples {
-				check.Failures = append(check.Failures, CallFailure{CallID: origin.callID, Instance: origin.displayName(), Step: "Ring group and branch teardown", Reason: problem})
+			} else {
+				observe.record(&check, CallFailure{CallID: origin.callID, Instance: origin.displayName(), Step: "Ring group and branch teardown", Reason: problem})
 			}
 		}
 		if check.Calls == 0 {

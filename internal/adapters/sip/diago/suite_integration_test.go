@@ -3,12 +3,14 @@ package diago
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"teleflow/internal/app/execution"
 	"teleflow/internal/app/execution/sipcheck"
 	"teleflow/internal/app/execution/testsuite"
 	"teleflow/internal/app/scenario/templates"
+	"teleflow/internal/version"
 )
 
 func TestMonitoredSuiteRunsSavedTemplatesInOrderOnWire(t *testing.T) {
@@ -101,5 +103,21 @@ func TestStarterSuiteRejectsEditedRouteBeforeDialingButOrdinarySuiteStillRuns(t 
 	ordinary, err := service.RunMonitoredSuite("ordinary", []testsuite.Item{item})
 	if err != nil || len(ordinary.Results) != 1 || ordinary.Results[0].State != "passed" {
 		t.Fatalf("ordinary suite must still run the same separately configured SIP route: %+v (%v)", ordinary, err)
+	}
+
+	key, date := version.LicensePublicKey, version.ReleaseDate
+	t.Cleanup(func() { version.LicensePublicKey, version.ReleaseDate = key, date })
+	version.LicensePublicKey = ""
+	version.ReleaseDate = "2026-12-12"
+	denied, err := service.RunMonitoredSuite("unlicensed", []testsuite.Item{item})
+	if err != nil || len(denied.Results) != 1 || denied.Results[0].State != "error" ||
+		!strings.Contains(denied.Results[0].Error, "TeleFlow Pro license") {
+		t.Fatalf("ordinary network run must require a license: %+v (%v)", denied, err)
+	}
+	item.LocalOnly = true
+	guarded, err = service.RunMonitoredSuite("unlicensed-starter", []testsuite.Item{item})
+	if err != nil || len(guarded.Results) != 1 || guarded.Results[0].State != "error" ||
+		!strings.Contains(guarded.Results[0].Error, "local-only scenarios") || len(events.GetEventsByName(EventStarted)) != 1 {
+		t.Fatalf("local-only run must still reject an edited route: %+v (%v)", guarded, err)
 	}
 }

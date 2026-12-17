@@ -361,7 +361,7 @@ func (t *transferTracker) evaluate(r *transferRule, refer transferLeg, audio map
 	}
 }
 
-func (t *transferTracker) finish(result *Result, audio map[linkInviteID]connectedAudioWindows) {
+func (t *transferTracker) finish(result *Result, audio map[linkInviteID]connectedAudioWindows, observe callFailureSink) {
 	for _, rule := range t.rules {
 		check := CallCheck{Rule: fmt.Sprintf("TRANSFER %q VIA %q TO %q NUMBER %s", rule.transferor, rule.peer, rule.target, rule.number)}
 		for _, refer := range t.refers {
@@ -375,8 +375,8 @@ func (t *transferTracker) finish(result *Result, audio map[linkInviteID]connecte
 			}
 			if e.Passed {
 				check.PassedCalls++
-			} else if len(check.Failures) < maxCallFailureSamples {
-				check.Failures = append(check.Failures, CallFailure{CallID: refer.key.id, Instance: refer.label, Step: "Transfer completion", Reason: reason})
+			} else {
+				observe.record(&check, CallFailure{CallID: refer.key.id, Instance: refer.label, Step: "Transfer completion", Reason: reason})
 			}
 		}
 		if check.Calls == 0 {

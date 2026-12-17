@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/emiago/diago"
@@ -13,6 +14,54 @@ import (
 	"github.com/emiago/sipgo/sip"
 	"github.com/emiago/sipgo/siptest"
 )
+
+func TestSIPInfoOvertakesACK(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		inst := &ManagedInstance{UA: diago.NewDiago(newSIPInfoTestUA(t))}
+		defer inst.sipInfo.close()
+		msg, err := sipWireParser.ParseSIP([]byte("INVITE sip:200@localhost SIP/2.0\r\nVia: SIP/2.0/UDP localhost;branch=z9hG4bK-first\r\nFrom: <sip:100@localhost>;tag=caller\r\nTo: <sip:200@localhost>;tag=receiver\r\nCall-ID: info-before-ack\r\nCSeq: 42 INVITE\r\nContent-Length: 0\r\n\r\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		invite := msg.(*sip.Request)
+		id, err := sip.DialogIDFromRequestUAS(invite)
+		if err != nil {
+			t.Fatal(err)
+		}
+		server := &diago.DialogServerSession{DialogServerSession: &sipgo.DialogServerSession{
+			Dialog: sipgo.Dialog{ID: id, InviteRequest: invite},
+		}}
+		server.DialogSIP().InitWithState(sip.DialogStateEstablished)
+		if err := inst.UA.DialogCacheServer().DialogStore(t.Context(), id, server); err != nil {
+			t.Fatal(err)
+		}
+		inst.trackSIPInfoDialog(server)
+		info := makeSIPInfoRequest(invite.Recipient, sipInfoDTMFSimple, "1")
+		for _, h := range []sip.Header{invite.Via(), invite.From(), invite.To(), invite.CallID()} {
+			info.AppendHeader(sip.HeaderClone(h))
+		}
+		info.AppendHeader(&sip.CSeqHeader{SeqNo: 43, MethodName: sip.INFO})
+		tx := siptest.NewServerTxRecorder(info)
+		defer tx.Terminate()
+		status := make(chan int, 1)
+		go func() { status <- inst.handleSIPInfoDTMF(info, tx) }()
+		synctest.Wait()
+		select {
+		case code := <-status:
+			t.Fatalf("INFO completed before INVITE confirmation with %d", code)
+		default:
+		}
+		ack := invite.Clone()
+		ack.Method, ack.CSeq().MethodName = sip.ACK, sip.ACK
+		if err := server.DialogServerSession.ReadAck(ack, nil); err != nil {
+			t.Fatal(err)
+		}
+		if code := <-status; code != sip.StatusOK {
+			t.Fatalf("INFO after ACK: %d", code)
+		}
+		requireSIPInfoDigit(t, t.Context(), inst, server, "", '1')
+	})
+}
 
 func TestSIPInfoManagedListenerAcknowledgesDTMF(t *testing.T) {
 	ctx, inst := newSIPInfoManagedListener(t, "udp")
@@ -135,8 +184,8 @@ func TestSIPInfoDTMFUsesClientDialogContact(t *testing.T) {
 	for _, digit := range []rune{'A', '#'} {
 		err := sendSIPInfoDTMF(ctx, client, digit)
 		if digit == '#' {
-			if err == nil || !strings.Contains(err.Error(), "488") {
-				t.Fatalf("rejected INFO error = %v; want SIP 488", err)
+			if err == nil || !strings.Contains(err.Error(), "488") || strings.Contains(err.Error(), "#") {
+				t.Fatalf("rejected INFO error = %v; want SIP 488 without the digit", err)
 			}
 		} else if err != nil {
 			t.Fatal(err)

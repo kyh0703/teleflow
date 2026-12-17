@@ -1350,8 +1350,9 @@ func TestIntegration_RegisterCleanupCompletesAfterUnregisterTrace(t *testing.T) 
 					"",
 				}, "\r\n")
 
-				eng.im.handleSIPTrace("sent", laddr, []byte(rawRegister))
-				eng.im.handleSIPTrace("received", laddr, []byte(rawResponse))
+				socket := sip.SocketInfo{Transport: "UDP", LocalAddr: laddr}
+				eng.im.handleSIPTrace(time.Now(), "sent", socket, []byte(rawRegister))
+				eng.im.handleSIPTrace(time.Now(), "received", socket, []byte(rawResponse))
 				return nil
 			},
 		}, nil
@@ -1496,8 +1497,9 @@ func TestIntegration_RegisterCleanupSurfacesUnregisterFailure(t *testing.T) {
 					"",
 				}, "\r\n")
 
-				eng.im.handleSIPTrace("sent", laddr, []byte(rawRegister))
-				eng.im.handleSIPTrace("received", laddr, []byte(rawResponse))
+				socket := sip.SocketInfo{Transport: "UDP", LocalAddr: laddr}
+				eng.im.handleSIPTrace(time.Now(), "sent", socket, []byte(rawRegister))
+				eng.im.handleSIPTrace(time.Now(), "received", socket, []byte(rawResponse))
 				return errors.New("SIP/2.0 404 Not Found")
 			},
 		}, nil

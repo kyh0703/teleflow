@@ -103,11 +103,12 @@ func TestCheckedTransferSIPLifecycle(t *testing.T) {
 			}
 			result := make(chan error, 1)
 			go func() {
+				headers := wireStageHeaders("transfer", "only")
 				if tc.attended {
-					result <- ex.executeMuteTransfer(ctx, "transferor", &GraphNode{PrimaryCallID: original.CallID, ConsultCallID: consult.CallID, Timeout: original.Timeout})
+					result <- ex.executeMuteTransfer(ctx, "transferor", &GraphNode{PrimaryCallID: original.CallID, ConsultCallID: consult.CallID, Timeout: original.Timeout, SIPHeaders: headers})
 					return
 				}
-				result <- ex.executeBlindTransfer(ctx, "transferor", &GraphNode{CallID: original.CallID, TargetUser: "300", TargetHost: fmt.Sprintf("127.0.0.1:%d", target.Port), Timeout: original.Timeout})
+				result <- ex.executeBlindTransfer(ctx, "transferor", &GraphNode{CallID: original.CallID, TargetUser: "300", TargetHost: fmt.Sprintf("127.0.0.1:%d", target.Port), Timeout: original.Timeout, SIPHeaders: headers})
 			}()
 			if err := ex.executeIncoming(ctx, "target", replaced, 3*time.Second); err != nil {
 				t.Fatal(err)
@@ -201,6 +202,12 @@ func TestCheckedTransferSIPLifecycle(t *testing.T) {
 			marker, _ := refer["transferToken"].(string)
 			if uuid.Validate(marker) != nil || refer["referTarget"] != "300" || invite["correlationToken"] != marker {
 				t.Fatalf("REFER marker must reach the target as a new INVITE header: %v / %v", refer, invite)
+			}
+			assertWireStages(t, refer["raw"].(string), "transfer", "only")
+			assertWireStages(t, invite["raw"].(string))
+			if !tc.reject {
+				bye := find("peer", "received", "BYE", originalID, 0)
+				assertWireStages(t, bye["raw"].(string))
 			}
 			line, _, _ := strings.Cut(invite["raw"].(string), "\r\n")
 			if strings.Contains(line, marker) || strings.Contains(line, "Replaces") || find(caller, "sent", "INVITE", originalID, 0)["correlationToken"] != nil {

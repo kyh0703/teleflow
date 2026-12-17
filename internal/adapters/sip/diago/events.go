@@ -3,10 +3,12 @@ package diago
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"net/netip"
 	"strings"
 	"time"
 
 	"github.com/emiago/diago"
+	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
 	"github.com/google/uuid"
 	"teleflow/internal/core/execution/ports"
@@ -68,48 +70,87 @@ func (p InstanceStateEvent) Map() map[string]interface{} {
 }
 
 type SIPMessageDetail struct {
-	Direction    string
-	MessageType  string
-	Method       string
-	ResponseCode int
-	ReasonPhrase string
-	CSeq         *uint32
-	Branch       string
-	InDialog     bool
-	CallID       string
-	From         string
-	To           string
-	FromTag      string
-	ToTag        string
-	AudioCodecs  string
-	Note         string
-	Raw          string
-	Rewritten    bool
-	Unparsed     bool
+	SourceAddr      string
+	DestinationAddr string
+	Transport       string
+	Direction       string
+	MessageType     string
+	Method          string
+	ResponseCode    int
+	ReasonPhrase    string
+	CSeq            *uint32
+	Branch          string
+	InDialog        bool
+	CallID          string
+	From            string
+	To              string
+	FromTag         string
+	ToTag           string
+	AudioCodecs     string
+	Note            string
+	Raw             string
+	Rewritten       bool
+	Unparsed        bool
 
-	correlationToken string
-	routingHeaders   map[string]ports.RoutingHeaderValue
-	natRegister      *ports.NATRegisterTrace
-	audioDirection   string
-	transferToken    string
-	referTarget      string
-	replaces         diago.Replaces
-	referStatus      int
-	referEventID     *uint32
-	prackWire        bool
-	supported100rel  bool
-	require100rel    bool
-	hasSDP           bool
-	rseq             uint32
-	rack             diago.ReliableAck
-	sessionTimerWire bool
-	sessionTimer     diago.SessionTimerHeaders
-	sessionExpired   bool
+	timestampMicros            int64
+	route                      sipTraceRoute
+	transferHeaders            map[string]any
+	routingHeaders             map[string]ports.RoutingHeaderValue
+	natRegister                *ports.NATRegisterTrace
+	contactAddr                string
+	registrationContacts       []map[string]any
+	registrationExpires        *uint32
+	registrationExpiresInvalid bool
+	registrationMinExpires     *uint32
+	registrationRetryAfter     *uint32
+	viaAddr                    string
+	viaReceived                string
+	viaRport                   string
+	reasonProtocol             string
+	reasonCause                int
+	reasonText                 string
+	dtmfInfo                   bool
+	audioDirection             string
+	sdpAudioAddr               string
+	prackWire                  bool
+	supported100rel            bool
+	require100rel              bool
+	hasSDP                     bool
+	rseq                       uint32
+	rack                       diago.ReliableAck
+	sessionTimerWire           bool
+	sessionTimer               diago.SessionTimerHeaders
+	sessionExpired             bool
+}
+
+func traceSocketAddress(value string) string {
+	addr, err := netip.ParseAddrPort(value)
+	if err != nil || addr.Port() == 0 || addr.Addr().Unmap().IsUnspecified() {
+		return ""
+	}
+	return value
+}
+
+func (p *SIPMessageDetail) setSocket(socket sip.SocketInfo) {
+	p.Transport = strings.ToUpper(socket.Transport)
+	p.SourceAddr, p.DestinationAddr = traceSocketAddress(socket.LocalAddr), traceSocketAddress(socket.RemoteAddr)
+	if p.Direction == "received" {
+		p.SourceAddr, p.DestinationAddr = p.DestinationAddr, p.SourceAddr
+	}
 }
 
 func (p SIPMessageDetail) Map() map[string]interface{} {
 	data := map[string]interface{}{
 		"direction": p.Direction,
+	}
+	if p.SourceAddr != "" {
+		data["sourceAddr"] = p.SourceAddr
+	}
+	if p.DestinationAddr != "" {
+		data["destinationAddr"] = p.DestinationAddr
+	}
+	if p.Transport != "" {
+		data["transport"] = p.Transport
 	}
 	if p.MessageType != "" {
 		data["messageType"] = p.MessageType
@@ -161,8 +202,20 @@ func (p SIPMessageDetail) Map() map[string]interface{} {
 		data["rackCSeq"] = p.rack.CSeq
 		data["rackMethod"] = string(p.rack.Method)
 	}
-	if p.correlationToken != "" {
-		data["correlationToken"] = p.correlationToken
+	if p.timestampMicros != 0 {
+		data["timestampMicros"] = p.timestampMicros
+	}
+	if p.route.kind != "" {
+		data["routeKind"] = p.route.kind
+	}
+	if p.route.pbxID != "" {
+		data["pbxId"] = p.route.pbxID
+	}
+	if p.route.pool {
+		data["pool"] = true
+	}
+	for key, value := range p.transferHeaders {
+		data[key] = value
 	}
 	if p.routingHeaders != nil {
 		data["routingHeaders"] = p.routingHeaders
@@ -170,22 +223,45 @@ func (p SIPMessageDetail) Map() map[string]interface{} {
 	if p.natRegister != nil {
 		data["natRegister"] = *p.natRegister
 	}
-	if p.transferToken != "" {
-		data["transferToken"] = p.transferToken
+	if p.contactAddr != "" {
+		data["contactAddr"] = p.contactAddr
 	}
-	if p.referTarget != "" {
-		data["referTarget"] = p.referTarget
+	if p.registrationContacts != nil {
+		data["registrationContacts"] = p.registrationContacts
 	}
-	if p.replaces.CallID != "" {
-		data["replacesCallId"] = p.replaces.CallID
-		data["replacesFromTag"] = p.replaces.FromTag
-		data["replacesToTag"] = p.replaces.ToTag
+	if p.registrationExpires != nil {
+		data["registrationExpires"] = *p.registrationExpires
 	}
-	if p.referStatus != 0 {
-		data["referStatus"] = p.referStatus
-		if p.referEventID != nil {
-			data["referEventId"] = *p.referEventID
+	if p.registrationExpiresInvalid {
+		data["registrationExpiresInvalid"] = true
+	}
+	if p.registrationMinExpires != nil {
+		data["registrationMinExpires"] = *p.registrationMinExpires
+	}
+	if p.registrationRetryAfter != nil {
+		data["registrationRetryAfter"] = *p.registrationRetryAfter
+	}
+	if p.viaAddr != "" {
+		data["viaAddr"] = p.viaAddr
+	}
+	if p.viaReceived != "" {
+		data["viaReceived"] = p.viaReceived
+	}
+	if p.viaRport != "" {
+		data["viaRport"] = p.viaRport
+	}
+	if p.reasonCause != 0 {
+		data["reasonProtocol"] = p.reasonProtocol
+		data["reasonCause"] = p.reasonCause
+		if p.reasonText != "" {
+			data["reasonText"] = p.reasonText
 		}
+	}
+	if p.dtmfInfo {
+		data["dtmfInfo"] = true
+	}
+	if p.sdpAudioAddr != "" {
+		data["sdpAudioAddr"] = p.sdpAudioAddr
 	}
 	if p.CSeq != nil {
 		data["cseq"] = *p.CSeq
@@ -242,6 +318,8 @@ type ActionLogEvent struct {
 	CallID        string
 	SIPMessage    *SIPMessageDetail
 
+	negotiatedAudio map[string]any
+	sipCallID       string
 	scenarioCleanup bool
 	ringGroupSend   ringGroupSendStamp
 	prackSend       ringGroupSendStamp
@@ -266,6 +344,12 @@ func (p ActionLogEvent) Map() map[string]interface{} {
 	}
 	if p.CallID != "" {
 		data["callId"] = p.CallID
+	}
+	if p.sipCallID != "" {
+		data["sipCallId"] = p.sipCallID
+	}
+	if p.negotiatedAudio != nil {
+		data["negotiatedAudio"] = p.negotiatedAudio
 	}
 	if p.scenarioCleanup {
 		data["scenarioCleanup"] = true
@@ -379,8 +463,6 @@ func WithSIPMessage(direction, method string, responseCode int, callID, from, to
 	}
 }
 
-const rewrittenTraceCopy = "rewritten"
-
 func WithSIPTraceMessage(direction string, msg sip.Message, rawMessage ...string) ActionLogOption {
 	return withSIPMessageDetail(direction, msg, true, rawMessage...)
 }
@@ -389,8 +471,22 @@ func withSIPMessageDetail(direction string, msg sip.Message, wire bool, rawMessa
 	return func(data *ActionLogEvent) {
 		detail := &SIPMessageDetail{Direction: direction}
 		if len(rawMessage) > 0 && rawMessage[0] != "" {
-			detail.Raw = redactSDESKeys(rawMessage[0])
-			detail.Rewritten = len(rawMessage) > 1 && rawMessage[1] == rewrittenTraceCopy
+			raw := rawMessage[0]
+			if strings.HasPrefix(strings.TrimLeft(raw, "\r\n"), "INFO ") {
+				for _, separator := range []string{"\r\n\r\n", "\n\n"} {
+					if headers, body, found := strings.Cut(raw, separator); found && body != "" {
+						raw = headers + separator + "[redacted]"
+						break
+					}
+				}
+			}
+			if sensitiveReasonLine.MatchString(raw) {
+				raw = sensitiveReasonLine.ReplaceAllString(raw, "Reason: [redacted]")
+			}
+			if sensitiveTransferLine.MatchString(raw) {
+				raw = sensitiveTransferLine.ReplaceAllString(raw, "${1}: [redacted]")
+			}
+			detail.Raw = redactSIPSecrets(raw)
 		}
 		if msg == nil {
 			detail.Unparsed = true
@@ -404,13 +500,14 @@ func withSIPMessageDetail(direction string, msg sip.Message, wire bool, rawMessa
 		if cseq := msg.CSeq(); cseq != nil {
 			detail.CSeq = &cseq.SeqNo
 		}
-		if via := msg.Via(); via != nil {
+		via := msg.Via()
+		if via != nil {
 			detail.Branch, _ = via.Params.Get("branch")
 		}
 
 		if from := msg.From(); from != nil {
 			detail.From = from.Address.User
-			detail.FromTag, _ = from.Params.Get("tag")
+			detail.FromTag, _ = sipTraceTag(from.Params)
 		}
 		to := msg.To()
 		var toTagged bool
@@ -418,14 +515,15 @@ func withSIPMessageDetail(direction string, msg sip.Message, wire bool, rawMessa
 			detail.ToTag, toTagged = sipTraceTag(to.Params)
 		}
 
+		var parsed *sip.MessageData
 		switch m := msg.(type) {
 		case *sip.Request:
+			parsed = &m.MessageData
 			detail.MessageType = "request"
 			detail.Method = string(m.Method)
 			detail.To = m.Recipient.User
 			detail.InDialog = toTagged
 			if wire {
-				detail.addTransferWireFields(m, to != nil && !toTagged)
 				switch m.Method {
 				case sip.INVITE:
 					detail.prackWire = true
@@ -435,8 +533,8 @@ func withSIPMessageDetail(direction string, msg sip.Message, wire bool, rawMessa
 					detail.rack, _ = diago.ParseReliableAck(m)
 				}
 			}
-			detail.AudioCodecs, detail.audioDirection = sipTraceAudioSDP(&m.MessageData, wire && m.Method == sip.INVITE)
 		case *sip.Response:
+			parsed = &m.MessageData
 			detail.MessageType = "response"
 			detail.ResponseCode = m.StatusCode
 			detail.ReasonPhrase = m.Reason
@@ -452,10 +550,15 @@ func withSIPMessageDetail(direction string, msg sip.Message, wire bool, rawMessa
 				detail.rseq, _ = diago.ReliableSequence(m)
 				detail.hasSDP = detail.require100rel && diago.HasSDP(m)
 			}
-			detail.AudioCodecs, detail.audioDirection = sipTraceAudioSDP(&m.MessageData, wire && detail.Method == string(sip.INVITE))
 		}
 
+		if detail.Method == string(sip.REGISTER) && to != nil {
+			detail.To = to.Address.User
+		}
+		detail.AudioCodecs, detail.audioDirection, detail.sdpAudioAddr = sipTraceAudioFields(parsed, wire && detail.Method == string(sip.INVITE), wire)
 		if wire {
+			detail.addHeaderEvidence(parsed, via)
+			detail.transferHeaders = SIPTransferHeaders(msg)
 			detail.sessionTimerWire = true
 			detail.sessionTimer = diago.ParseSessionTimerHeaders(msg)
 			detail.sessionExpired = diago.IsSessionTimerExpired(msg)
@@ -472,31 +575,6 @@ func sipTraceTag(params sip.HeaderParams) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-func (p *SIPMessageDetail) addTransferWireFields(req *sip.Request, initial bool) {
-	switch req.Method {
-	case sip.INVITE:
-		if initial {
-			p.correlationToken = inviteCorrelationToken(req)
-			if replaces, _, err := diago.InviteReplaces(req); err == nil {
-				p.replaces = replaces
-			}
-		}
-	case sip.REFER:
-		uri, err := diago.ReferToURI(req)
-		if err == nil {
-			p.referTarget = uri.User
-			if replaces, _, err := diago.ReferReplaces(uri); err == nil {
-				p.transferToken = diago.ReferCorrelationToken(uri)
-				p.replaces = replaces
-			}
-		}
-	case sip.NOTIFY:
-		if status, id, ok := diago.FinalReferNotify(req); ok {
-			p.referStatus, p.referEventID = status, id
-		}
-	}
 }
 
 func inviteCorrelationToken(request *sip.Request) string {
@@ -520,16 +598,10 @@ func inviteCorrelationToken(request *sip.Request) string {
 	return value
 }
 
-func (e *Engine) actionLogContext(instanceID string) (string, string) {
+func (e *Engine) actionLogContext(instanceID string) (string, instanceLog, *poolLoadMeter) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-
-	scenarioName := e.scenarioName
-	if instanceID == "" || e.instanceLabels == nil {
-		return scenarioName, ""
-	}
-
-	return scenarioName, e.instanceLabels[instanceID]
+	return e.scenarioName, e.instanceLogs[instanceID], e.pools[instanceID].meter
 }
 
 func (e *Engine) nextActionLogSequence() int64 {
@@ -540,28 +612,56 @@ func (e *Engine) nextActionLogSequence() int64 {
 }
 
 func (e *Engine) emitActionLog(nodeID, instanceID, message, level string, opts ...ActionLogOption) {
-	if e.emitter == nil {
+	e.emitActionLogAt(time.Now(), nodeID, instanceID, message, level, opts...)
+}
+
+func (e *Engine) emitActionLogAt(observed time.Time, nodeID, instanceID, message, level string, opts ...ActionLogOption) {
+	scenarioName, instance, meter := e.actionLogContext(instanceID)
+	if e.emitter == nil && meter == nil {
 		return
 	}
-
-	scenarioName, instanceLabel := e.actionLogContext(instanceID)
 	data := &ActionLogEvent{
 		NodeID:        nodeID,
 		InstanceID:    instanceID,
-		Message:       redactSDESKeys(message),
+		Message:       redactSIPSecrets(message),
 		Level:         level,
 		Source:        "action",
-		Timestamp:     time.Now().UnixMilli(),
+		Timestamp:     observed.UnixMilli(),
 		Sequence:      e.nextActionLogSequence(),
 		ScenarioName:  scenarioName,
-		InstanceLabel: instanceLabel,
+		InstanceLabel: instance.label,
 	}
 
 	for _, opt := range opts {
 		opt(data)
 	}
+	if data.Source == "sip" && data.SIPMessage != nil {
+		data.SIPMessage.route = instance.route
+		data.SIPMessage.timestampMicros = observed.UnixMicro()
+	}
 
-	e.emitter.Emit(EventActionLog, data.Map())
+	payload := data.Map()
+	if meter != nil && data.Source == "sip" {
+		meter.observe(EventActionLog, payload)
+	}
+	if e.emitter != nil {
+		e.emitter.Emit(EventActionLog, payload)
+	}
+}
+
+func (e *Engine) emitDialogSelected(instanceID string, dialog *sipgo.Dialog) {
+	if e.emitter == nil || dialog == nil || dialog.InviteResponse == nil {
+		return
+	}
+	res := dialog.InviteResponse
+	from, to, id, cseq := res.From(), res.To(), res.CallID(), res.CSeq()
+	if !res.IsSuccess() || from == nil || to == nil || id == nil || cseq == nil {
+		return
+	}
+	e.emitter.Emit(ports.EventDialogSelected, map[string]any{
+		"dialogSelected": true, "instanceId": instanceID, "sipCallId": id.Value(),
+		"sipFromTag": from.Params.GetOr("tag", ""), "sipToTag": to.Params.GetOr("tag", ""), "sipInviteCSeq": cseq.SeqNo,
+	})
 }
 
 func (e *Engine) emitScenarioStarted(scenarioID, flowData string) {
@@ -592,7 +692,7 @@ func (e *Engine) emitScenarioFailed(errMsg string) {
 	}
 
 	e.emitter.Emit(EventFailed, ScenarioLifecycleEvent{
-		Error:     redactSDESKeys(errMsg),
+		Error:     redactSIPSecrets(errMsg),
 		Timestamp: time.Now().UnixMilli(),
 	}.Map())
 }

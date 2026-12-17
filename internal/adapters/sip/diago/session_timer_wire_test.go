@@ -51,7 +51,11 @@ func TestManagedSessionTimerWire(t *testing.T) {
 	for _, tc := range []struct {
 		name, method, refresher        string
 		retry, expire, stop, raceReply bool
+		terminal, observe, override    bool
 	}{
+		{name: "terminal refresh without assertions", method: "UPDATE", refresher: "uac", terminal: true},
+		{name: "assertions observe terminal refresh", method: "UPDATE", refresher: "uac", terminal: true, observe: true},
+		{name: "explicit command overrides terminal OPTIONS", method: "INVITE", refresher: "uas", override: true},
 		{name: "UPDATE after 422", method: "UPDATE", refresher: "uac", retry: true},
 		{name: "callee re-INVITE", method: "INVITE", refresher: "uas"},
 		{name: "UPDATE response wins over prior expiry", method: "UPDATE", refresher: "uac", raceReply: true},
@@ -64,17 +68,24 @@ func TestManagedSessionTimerWire(t *testing.T) {
 			requireUDPNetworking(t)
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 			defer cancel()
-			if tc.method != "" {
+			if tc.method != "" && (!tc.terminal || tc.observe) {
 				ctx = ports.WithSessionTimerChecks(ctx)
 			}
 			if tc.retry {
 				ctx = ports.WithPRACKChecks(ctx)
 			}
 			local := ringGroupLoopbackPorts(t)
-			ex, base := newCorrelationWireExecutor(t, ctx, local[0],
-				SipInstanceConfig{ID: "caller", DN: "100", Codecs: []string{"PCMU"}, UseCustomLocalEndpoint: true, LocalIP: "127.0.0.1", LocalPort: local[1]},
-				SipInstanceConfig{ID: "receiver", DN: "200", Codecs: []string{"PCMU"}, UseCustomLocalEndpoint: true, LocalIP: "127.0.0.1", LocalPort: local[2]},
-			)
+			callerConfig := SipInstanceConfig{ID: "caller", DN: "100", Codecs: []string{"PCMU"}, UseCustomLocalEndpoint: true, LocalIP: "127.0.0.1", LocalPort: local[1]}
+			receiverConfig := SipInstanceConfig{ID: "receiver", DN: "200", Codecs: []string{"PCMU"}, UseCustomLocalEndpoint: true, LocalIP: "127.0.0.1", LocalPort: local[2]}
+			proposal := uint32(90)
+			if tc.terminal {
+				callerConfig.SessionRefreshMethod, callerConfig.SessionRefreshIntervalSeconds = "UPDATE", 300
+				receiverConfig.SessionRefreshMethod, receiverConfig.SessionRefreshIntervalSeconds = "INVITE", 240
+				proposal = 300
+			} else if tc.override {
+				callerConfig.SessionRefreshMethod, receiverConfig.SessionRefreshMethod = "OPTIONS", "OPTIONS"
+			}
+			ex, base := newCorrelationWireExecutor(t, ctx, local[0], callerConfig, receiverConfig)
 			events := &ringGroupWireEvents{events: base, changed: make(chan struct{}, 1)}
 			ex.engine.SetEventEmitter(events)
 			ex.engine.executor = ex
@@ -90,12 +101,17 @@ func TestManagedSessionTimerWire(t *testing.T) {
 			receiverTicks := make(chan *sessionTimerTick, 8)
 			caller.sessionTimerSchedule = sessionTimerTestSchedule(callerTicks)
 			receiver.sessionTimerSchedule = sessionTimerTestSchedule(receiverTicks)
-			outbound := &GraphNode{TargetURI: fmt.Sprintf("sip:200@127.0.0.1:%d", local[2]), Data: map[string]any{"sessionRefreshMethod": tc.method, "sessionRefresher": tc.refresher}}
+			outbound := &GraphNode{TargetURI: fmt.Sprintf("sip:200@127.0.0.1:%d", local[2]), SIPHeaders: wireStageHeaders("initial"),
+				Data: map[string]any{"sessionRefreshMethod": tc.method, "sessionRefresher": tc.refresher}}
 			incoming := &GraphNode{CalledNumber: "200", Data: map[string]any{"sessionRefreshMethod": tc.method}}
 			if tc.expire {
 				outbound.Data["skipSessionRefresh"] = true
 			}
 			interval := uint32(90)
+			if tc.terminal {
+				outbound.Data, incoming.Data = nil, nil
+				interval = 240
+			}
 			if tc.retry {
 				incoming.Data["sessionMinSE"] = float64(120)
 				interval = 120
@@ -104,7 +120,8 @@ func TestManagedSessionTimerWire(t *testing.T) {
 				t.Fatal(err)
 			}
 			initial := events.message(t, ctx, "receiver", "received", "INVITE", 0)
-			if tc.method != "" && (initial.detail["supportsTimer"] != true || initial.detail["sessionExpires"] != uint32(90) || initial.detail["minSE"] != uint32(90)) {
+			assertWireStages(t, initial.detail["raw"].(string), "initial")
+			if tc.method != "" && (initial.detail["supportsTimer"] != true || initial.detail["sessionExpires"] != proposal || initial.detail["minSE"] != uint32(90)) {
 				t.Fatalf("illegal or absent initial proposal: %v", initial.detail)
 			}
 			if err := ex.executeIncoming(ctx, "receiver", incoming, time.Second); err != nil {
@@ -127,13 +144,14 @@ func TestManagedSessionTimerWire(t *testing.T) {
 					t.Fatalf("PRACK did not acknowledge the retried INVITE: %v", prack.detail)
 				}
 			}
-			if err := ex.executeAnswer(ctx, "receiver", &GraphNode{}); err != nil {
+			if err := ex.executeAnswer(ctx, "receiver", &GraphNode{SIPHeaders: wireStageHeaders("answer")}); err != nil {
 				t.Fatal(err)
 			}
 			if err := ex.executeConnected(ctx, "caller", &GraphNode{}, time.Second); err != nil {
 				t.Fatal(err)
 			}
 			answer := events.message(t, ctx, "caller", "received", "INVITE", 200)
+			assertWireStages(t, answer.detail["raw"].(string), "answer")
 			if tc.method == "" {
 				if initial.detail["supportsTimer"] == true || initial.detail["sessionExpiresPresent"] == true || answer.detail["sessionExpiresPresent"] == true {
 					t.Fatalf("timer negotiated without an assertion: %v / %v", initial.detail, answer.detail)
@@ -153,6 +171,7 @@ func TestManagedSessionTimerWire(t *testing.T) {
 					if detail["minSE"] != interval || detail["sessionExpires"] != interval || detail["fromTag"] != initial.detail["fromTag"] || detail["callId"] != initial.detail["callId"] || detail["branch"] == initial.detail["branch"] || detail["inDialog"] == true {
 						t.Fatalf("bad 422 retry: %v", detail)
 					}
+					assertWireStages(t, detail["raw"].(string), "initial")
 					found = true
 					break
 				}
@@ -171,6 +190,7 @@ func TestManagedSessionTimerWire(t *testing.T) {
 			if tc.expire {
 				deadline.fire()
 				bye := events.message(t, ctx, refresher, "received", "BYE", 0)
+				assertWireStages(t, bye.detail["raw"].(string))
 				if bye.detail["sessionExpired"] != true || bye.detail["callId"] != initial.detail["callId"] || bye.detail["inDialog"] != true {
 					t.Fatalf("missing actual session-expired BYE evidence: %v", bye.detail)
 				}
@@ -216,7 +236,7 @@ func TestManagedSessionTimerWire(t *testing.T) {
 				signalSent := sync.OnceFunc(func() { close(traceHeld) })
 				unblock := sync.OnceFunc(func() { close(releaseTrace) })
 				defer unblock()
-				ex.im.SetSIPTraceHandler(func(instance, direction string, msg sip.Message, raw ...string) {
+				ex.im.SetSIPTraceHandler(func(observed time.Time, instance, direction string, msg sip.Message, wire sipTraceWire) {
 					if res, ok := msg.(*sip.Response); ok && instance == peer && direction == "sent" &&
 						res.IsSuccess() && res.CSeq() != nil && string(res.CSeq().MethodName) == tc.method &&
 						res.CSeq().SeqNo != answer.detail["cseq"] {
@@ -226,7 +246,7 @@ func TestManagedSessionTimerWire(t *testing.T) {
 						case <-ctx.Done():
 						}
 					}
-					ex.engine.emitTracedSIPMessage(instance, direction, msg, raw...)
+					ex.engine.emitTracedSIPMessage(observed, instance, direction, msg, wire)
 				})
 				go midpoint.fire()
 				select {
@@ -263,6 +283,8 @@ func TestManagedSessionTimerWire(t *testing.T) {
 				return msg["branch"] == refreshed.detail["branch"] && msg["cseq"] == refreshed.detail["cseq"]
 			})
 			assertRingGroupTransaction(t, refreshed, refreshAnswer)
+			assertWireStages(t, refreshed.detail["raw"].(string))
+			assertWireStages(t, refreshAnswer.detail["raw"].(string))
 			if refreshed.detail["inDialog"] != true || refreshed.detail["callId"] != initial.detail["callId"] || refreshAnswer.detail["sessionExpires"] != interval || refreshAnswer.detail["sessionRefresher"] != "uac" {
 				t.Fatalf("invalid refresh transaction (roles are relative to the request): %v / %v", refreshed.detail, refreshAnswer.detail)
 			}
@@ -311,6 +333,15 @@ func TestManagedSessionTimerWire(t *testing.T) {
 			bye := events.message(t, ctx, peer, "received", "BYE", 0)
 			if bye.detail["sessionExpired"] == true || !nextMidpoint.stopped.Load() {
 				t.Fatalf("ordinary release was marked as timer expiry or did not cancel refresh: %v", bye.detail)
+			}
+			audio := negotiatedAudioLogs(t, base)
+			if len(audio) != 2 {
+				t.Fatalf("expected only initial negotiation on each leg, not timer refreshes: %v", audio)
+			}
+			for _, log := range audio {
+				if log["negotiatedAudio"].(map[string]any)["cseq"] != answer.detail["cseq"] {
+					t.Fatalf("codec selection must refer to the accepted INVITE, got %v", log)
+				}
 			}
 			nextMidpoint.fire()
 		})

@@ -13,12 +13,16 @@ import (
 	"github.com/pion/sdp/v3"
 )
 
-var sdesCryptoLine = regexp.MustCompile(`(?im)^a=crypto:[^\r\n]*`)
+var sensitiveSIPLine = regexp.MustCompile(`(?im)^((?:a=crypto|a=ice-pwd|(?:www|proxy)-authenticate|(?:proxy-)?(?:authorization|authentication-info))[ \t]*:)[^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*`)
+var sipURICredentials = regexp.MustCompile(`(?i)(sips?:[^:@<>\s]+:)[^@\s<>]+(@)|([?&](?:proxy-)?authorization=)[^&\s<>]+`)
 var inlineSDESKey = regexp.MustCompile(`(?i)inline:[^\s"'<>]+`)
 
-func redactSDESKeys(value string) string {
-	if sdesCryptoLine.MatchString(value) {
-		value = sdesCryptoLine.ReplaceAllString(value, "a=crypto:[redacted]")
+func redactSIPSecrets(value string) string {
+	if sensitiveSIPLine.MatchString(value) {
+		value = sensitiveSIPLine.ReplaceAllString(value, "${1}[redacted]")
+	}
+	if sipURICredentials.MatchString(value) {
+		value = sipURICredentials.ReplaceAllString(value, "${1}${3}[redacted]${2}")
 	}
 	if inlineSDESKey.MatchString(value) {
 		value = inlineSDESKey.ReplaceAllString(value, "inline:[redacted]")
@@ -84,8 +88,9 @@ func requireSDESSRTP(msg interface {
 }
 
 func (inst *ManagedInstance) validateSecureSIPRequest(req *sip.Request) error {
-	if normalizeTransport(inst.Config.PBXTransport) == "tls" && !strings.EqualFold(req.Transport(), "TLS") {
-		return errors.New("TLS required")
+	transport := normalizeTransport(inst.Config.PBXTransport)
+	if (secureSIPTransport(transport) || transport == "ws") && !strings.EqualFold(req.Transport(), transport) {
+		return fmt.Errorf("%s required", strings.ToUpper(transport))
 	}
 	if !inst.Config.SRTP {
 		return nil

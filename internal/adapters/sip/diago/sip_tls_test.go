@@ -23,6 +23,8 @@ import (
 	"github.com/emiago/diago"
 	"github.com/emiago/sipgo"
 	"github.com/emiago/sipgo/sip"
+
+	"teleflow/internal/core/execution/ports"
 )
 
 func TestSIPTLSManagedDial(t *testing.T) {
@@ -121,6 +123,9 @@ func TestSIPTLSRejectsReusedConnectionWithWrongName(t *testing.T) {
 	if _, err := dialog.Invite(ctx, diago.InviteClientOptions{}); !errors.As(err, new(x509.HostnameError)) {
 		t.Fatalf("expected hostname verification on a reused connection, got %v", err)
 	}
+	if err := sendTLSStandaloneRefer(ctx, dialer, target); !errors.As(err, new(x509.HostnameError)) {
+		t.Fatalf("standalone REFER must reject the reused connection's certificate name before sending: %v", err)
+	}
 }
 
 func TestSIPTLSRejectsReusedIncomingConnection(t *testing.T) {
@@ -155,6 +160,24 @@ func TestSIPTLSRejectsReusedIncomingConnection(t *testing.T) {
 	if _, err := dialog.Invite(ctx, diago.InviteClientOptions{}); !errors.Is(err, errUnverifiedSIPTLSPeer) {
 		t.Fatalf("expected initial INVITE to reject the unverified incoming peer, got %v", err)
 	}
+	if err := sendTLSStandaloneRefer(ctx, listener, target); !errors.Is(err, errUnverifiedSIPTLSPeer) {
+		t.Fatalf("standalone REFER must reject reuse of an unverified inbound connection: %v", err)
+	}
+}
+
+func sendTLSStandaloneRefer(ctx context.Context, inst *ManagedInstance, recipient sip.Uri) error {
+	contact := sipContactURI(inst.Config.DN, "127.0.0.1", inst.Port, "tls")
+	client, err := inst.newRequestClient("tls", contact)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	req := sip.NewRequest(sip.REFER, recipient)
+	req.SetTransport("TLS")
+	req.AppendHeader(&sip.ContactHeader{Address: contact})
+	req.AppendHeader(sip.NewHeader("Refer-To", "<sips:300@127.0.0.1>"))
+	_, err = client.Do(ctx, req)
+	return err
 }
 
 func TestSIPTLSOutboundRecipient(t *testing.T) {
@@ -276,13 +299,15 @@ func TestSIPTLSRegister(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tx, err := newManagedRegisterTransaction(inst, recipient, opts)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	connections := new(ports.TLSConnections)
+	ctx = ports.WithTLSConnections(ctx, connections)
+	tx, err := newManagedRegisterTransaction(ctx, inst, recipient, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tx.Close() })
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-	defer cancel()
 	if err := tx.Register(ctx); err != nil {
 		t.Fatalf("register over TLS: %v", err)
 	}
@@ -294,10 +319,36 @@ func TestSIPTLSRegister(t *testing.T) {
 	if contact == nil || !contact.Address.IsEncrypted() || contact.Address.Port != inst.Port {
 		t.Fatalf("REGISTER must advertise its TLS listener, got %v", contact)
 	}
+	for _, tc := range []struct {
+		closeStream bool
+		want        int
+	}{{false, 0}, {true, 1}} {
+		if tc.closeStream {
+			if err := inst.SIPUA.TransportLayer().Pool("tls").Clear(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := tx.Qualify(ctx); err != nil {
+			t.Fatal(err)
+		}
+		refresh := <-requests
+		if (refresh.Source() != req.Source()) != tc.closeStream || refresh.Transport() != "TLS" {
+			t.Fatalf("unexpected TLS source for refresh: old=%s, new=%s", req.Source(), refresh.Source())
+		}
+		if got, measured := connections.Reconnects(); !measured || got != tc.want {
+			t.Fatalf("TLS recovery count=%d, measured=%v, want %d", got, measured, tc.want)
+		}
+	}
+	if err := inst.SIPUA.TransportLayer().Pool("tls").Clear(); err != nil {
+		t.Fatal(err)
+	}
 	if err := tx.Unregister(ctx); err != nil {
 		t.Fatalf("unregister over TLS: %v", err)
 	}
 	removed := <-requests
+	if got, _ := connections.Reconnects(); got != 1 {
+		t.Fatalf("unregister counted as a recovery: %d", got)
+	}
 	if got := removed.Contact(); got == nil || got.Address.String() != contact.Address.String() ||
 		got.Params.GetOr("expires", "") != "0" || removed.Transport() != "TLS" {
 		t.Fatalf("unregister must expire only the original TLS Contact, got %v over %s", got, removed.Transport())

@@ -93,6 +93,12 @@ type CallLegLink struct {
 	RoutingChecks    []RoutingHeaderEvidence `json:"routingChecks,omitempty"`
 }
 
+type CallAudioEvidence struct {
+	CallID   string                 `json:"callId"`
+	Instance string                 `json:"instance"`
+	Audio    ConnectedAudioEvidence `json:"audio"`
+}
+
 type CallCheck struct {
 	Rule        string                 `json:"rule"`
 	Passed      bool                   `json:"passed"`
@@ -106,6 +112,7 @@ type CallCheck struct {
 	PRACKs      []PRACKEvidence        `json:"pracks,omitempty"`
 	Sessions    []SessionTimerEvidence `json:"sessions,omitempty"`
 	NATs        []NATEvidence          `json:"nats,omitempty"`
+	Audio       []CallAudioEvidence    `json:"audio,omitempty"`
 }
 
 type Message struct {
@@ -138,6 +145,7 @@ type observation struct {
 type Tracker struct {
 	expectations    []Expectation
 	callSequences   []callSequenceTracker
+	trackCallAudio  bool
 	legLinks        legLinkTracker
 	transfers       transferTracker
 	ringGroups      ringGroupTracker
@@ -155,6 +163,7 @@ func NewTracker(expectations []Expectation, captureEvidence bool) *Tracker {
 	for _, want := range expectations {
 		if want.sequence != nil {
 			t.callSequences = append(t.callSequences, newCallSequenceTracker(want.sequence))
+			t.trackCallAudio = t.trackCallAudio || want.sequence.audio
 			continue
 		}
 		if want.link != nil {
@@ -191,12 +200,17 @@ func NewTracker(expectations []Expectation, captureEvidence bool) *Tracker {
 }
 
 func (t *Tracker) Observe(event map[string]any) {
+	if event["dialogSelected"] == true {
+		t.observeCallAudio(event)
+		return
+	}
 	if event["source"] == "early-media" {
 		t.observeEarlyMedia(event)
 		return
 	}
 	if sample, ok := event["rtpQuality"].(rtpquality.Sample); ok {
 		t.rtp.Add(sample)
+		t.observeCallAudio(event)
 		t.legLinks.observeAudio(event)
 		t.legLinks.nat.observeAudio(event)
 		return
@@ -248,7 +262,22 @@ func (t *Tracker) Observe(event map[string]any) {
 	}
 }
 
+type callFailureSink func(CallFailure)
+
+func (observe callFailureSink) record(check *CallCheck, failure CallFailure) {
+	if observe != nil {
+		observe(failure)
+	}
+	if len(check.Failures) < maxCallFailureSamples {
+		check.Failures = append(check.Failures, failure)
+	}
+}
+
 func (t *Tracker) Finish(execution, reason string, gates []Gate) Result {
+	return t.FinishWithCallFailures(execution, reason, gates, nil)
+}
+
+func (t *Tracker) FinishWithCallFailures(execution, reason string, gates []Gate, observe func(CallFailure)) Result {
 	result := Result{Passed: execution == "completed", Execution: execution, Error: reason, Checks: []Check{}, Gates: []GateCheck{}}
 	if t == nil {
 		return result
@@ -258,7 +287,7 @@ func (t *Tracker) Finish(execution, reason string, gates []Gate) Result {
 	result.Metrics.SIPMessages, result.Metrics.SIPProblems, result.ProtocolChecks = t.protocol.finish()
 	result.Metrics.ProtocolKindsDropped = t.protocol.dropped
 	for _, gate := range gates {
-		check := gate.evaluate(result.Metrics)
+		check := gate.evaluate(result.Metrics, t.metrics.tlsConnections)
 		result.Passed = result.Passed && check.Passed
 		result.Gates = append(result.Gates, check)
 	}
@@ -280,15 +309,15 @@ func (t *Tracker) Finish(execution, reason string, gates []Gate) Result {
 		result.Checks = append(result.Checks, check)
 	}
 	for i := range t.callSequences {
-		check := t.callSequences[i].result()
+		check := t.callSequences[i].result(observe)
 		result.Passed = result.Passed && check.Passed
 		result.CallChecks = append(result.CallChecks, check)
 	}
-	t.legLinks.finish(&result)
-	t.transfers.finish(&result, t.legLinks.audio)
-	t.ringGroups.finish(&result, t.legLinks.invites)
-	t.pracks.finish(&result)
-	t.sessionTimers.finish(&result)
+	t.legLinks.finish(&result, observe)
+	t.transfers.finish(&result, t.legLinks.audio, observe)
+	t.ringGroups.finish(&result, t.legLinks.invites, observe)
+	t.pracks.finish(&result, observe)
+	t.sessionTimers.finish(&result, observe)
 	if t.captureEvidence {
 		result.Evidence = make(map[string][]Message, len(t.observations))
 		for method, o := range t.observations {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -40,9 +41,9 @@ func normalizeSIPEventAlias(event string) string {
 
 // ParseScenario는 FlowData JSON 문자열을 ExecutionGraph로 변환한다
 func ParseScenario(flowData string) (*ExecutionGraph, error) {
-	var flow FlowData
-	if err := json.Unmarshal([]byte(flowData), &flow); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal flowData: %w", err)
+	flow, err := executableFlow(flowData)
+	if err != nil {
+		return nil, err
 	}
 
 	graph := &ExecutionGraph{
@@ -54,11 +55,34 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 	nodeTypeMap := make(map[string]string) // nodeID -> canonical type
 	dnToInstanceID := make(map[string]string)
 	for _, node := range flow.Nodes {
+		if err := validateRegistrationFields(node); err != nil {
+			return nil, fmt.Errorf("node %s: %w", node.ID, err)
+		}
+		_, server := node.Data["wsPeerDn"]
+		_, media := node.Data["wsWebRTC"]
+		if server && node.Type != "phone" || media && !server {
+			return nil, fmt.Errorf("node %s: wsPeerDn and wsWebRTC require a WebSocket server phone", node.ID)
+		}
+		if _, present := node.Data["sipHeaders"]; present && node.Type != "command" {
+			return nil, fmt.Errorf("node %s: custom SIP headers require a command", node.ID)
+		}
+		if _, present := node.Data["playbackMode"]; present && (node.Type != "command" || node.Data["command"] != string(domain.SIPCommandPlayAudio)) {
+			return nil, fmt.Errorf("node %s: playbackMode requires PlayAudio", node.ID)
+		}
+		if _, present := node.Data["builtinAudio"]; present && node.Type != "command" {
+			return nil, fmt.Errorf("node %s: builtinAudio requires PlayAudio or Ringing", node.ID)
+		}
 		canonicalType := normalizeStartSourceNodeType(node.Type)
 		if canonicalType == "" {
 			canonicalType = node.Type
 		}
+		if _, duplicate := nodeTypeMap[node.ID]; duplicate {
+			return nil, fmt.Errorf("duplicate node ID %q", node.ID)
+		}
 		nodeTypeMap[node.ID] = canonicalType
+		if _, present := node.Data["loadPlan"]; present && !isPoolNodeType(canonicalType) {
+			return nil, fmt.Errorf("node %s: loadPlan requires a pool", node.ID)
+		}
 
 		if isStartSourceNodeType(canonicalType) {
 			instanceKind := instanceKindForNodeType(canonicalType)
@@ -83,6 +107,28 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 				SRTP:                    getBoolField(node.Data, "srtp", false),
 				RegisterIntervalSeconds: int(getFloatField(node.Data, "registerIntervalSeconds", 300)),
 				UseCustomLocalEndpoint:  getBoolField(node.Data, "useCustomLocalEndpoint", false),
+			}
+			if err := configurePoolRegistration(&config, canonicalType, node.Data); err != nil {
+				return nil, fmt.Errorf("%s %s: %w", canonicalType, node.ID, err)
+			}
+			if raw, exists := node.Data["wsPath"]; exists {
+				path, ok := raw.(string)
+				if !ok {
+					return nil, fmt.Errorf("instance %q wsPath must be a string", node.ID)
+				}
+				config.WSPath = path
+			}
+			if domain.IsWebSocketTransport(config.PBXTransport) {
+				path, err := domain.NormalizeWebSocketPath(config.WSPath)
+				if err != nil {
+					return nil, fmt.Errorf("instance %q: %w", node.ID, err)
+				}
+				config.WSPath = path
+				if !server && strings.TrimSpace(config.PBXPort) == "" {
+					config.PBXPort = strconv.Itoa(domain.WebSocketPort(config.PBXTransport))
+				}
+			} else if config.WSPath != "" {
+				return nil, fmt.Errorf("instance %q wsPath requires WS or WSS", node.ID)
 			}
 			if value, exists := node.Data["loopbackPeerId"]; exists {
 				peerID, ok := value.(string)
@@ -113,29 +159,22 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 			if config.Kind == "trunk" {
 				config.Register = false
 			}
-			if node.Type == "phone" {
+			if server {
+				if err := configureWebSocketServer(&config, node.Data); err != nil {
+					return nil, fmt.Errorf("phone %s: %w", node.ID, err)
+				}
+			} else if node.Type == "phone" {
 				config.Register = true
+				if err := config.ParsePhoneControls(node.Data); err != nil {
+					return nil, fmt.Errorf("phone %s: %w", node.ID, err)
+				}
 			}
 
 			var poolConfig *StartPoolConfig
 			if isPoolNodeType(canonicalType) {
-				cps, err := getRequiredIntField(node.Data, "cps")
-				if err != nil {
-					return nil, fmt.Errorf("%s %s requires valid cps: %w", canonicalType, node.ID, err)
-				}
-				maxCalls, err := getRequiredIntField(node.Data, "maxCall")
-				if err != nil {
-					return nil, fmt.Errorf("%s %s requires valid maxCall: %w", canonicalType, node.ID, err)
-				}
-				concurrencyCalls, err := getRequiredIntField(node.Data, "concurrencyCall")
-				if err != nil {
-					return nil, fmt.Errorf("%s %s requires valid concurrencyCall: %w", canonicalType, node.ID, err)
-				}
-				poolConfig = &StartPoolConfig{
-					Kind:             canonicalType,
-					CPS:              cps,
-					MaxCalls:         maxCalls,
-					ConcurrencyCalls: concurrencyCalls,
+				poolConfig = &StartPoolConfig{Kind: canonicalType}
+				if err := poolConfig.ParseRole(node.Data); err != nil {
+					return nil, fmt.Errorf("%s %s: %w", canonicalType, node.ID, err)
 				}
 				if canonicalType == "trunkPool" {
 					config.Register = false
@@ -152,25 +191,8 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 					poolConfig.StartDN = startDN
 					poolConfig.EndDN = endDN
 				}
-				if csvText := getStringField(node.Data, "valuesCsv", ""); strings.TrimSpace(csvText) != "" {
-					values, err := domain.ParseValuesCSV(csvText)
-					if err != nil {
-						return nil, fmt.Errorf("%s %s values file: %w", canonicalType, node.ID, err)
-					}
-					values.EachRowOnce = getBoolField(node.Data, "valuesEachRowOnce", false)
-					poolConfig.Values = values
-				}
-				if poolConfig.CPS <= 0 || poolConfig.MaxCalls <= 0 || poolConfig.ConcurrencyCalls <= 0 {
-					return nil, fmt.Errorf("%s %s requires positive cps, maxCall, and concurrencyCall", canonicalType, node.ID)
-				}
-				if poolConfig.MaxCalls > maxStartPoolCalls {
-					return nil, fmt.Errorf("%s %s maxCall is too large: maximum %d", canonicalType, node.ID, maxStartPoolCalls)
-				}
-				if poolConfig.ConcurrencyCalls > maxStartPoolConcurrency {
-					return nil, fmt.Errorf("%s %s concurrencyCall is too large: maximum %d", canonicalType, node.ID, maxStartPoolConcurrency)
-				}
-				if values := poolConfig.Values; values != nil && values.EachRowOnce {
-					poolConfig.MaxCalls = min(poolConfig.MaxCalls, len(values.Rows))
+				if err := configurePoolLoad(poolConfig, node.Data); err != nil {
+					return nil, fmt.Errorf("%s %s %w", canonicalType, node.ID, err)
 				}
 			} else {
 				if config.Kind != "trunk" {
@@ -178,6 +200,20 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 					if strings.TrimSpace(config.DN) == "" {
 						return nil, fmt.Errorf("phone %s requires dn", node.ID)
 					}
+				}
+			}
+
+			if _, present := node.Data["registrationPolicy"]; present {
+				config.RegistrationPolicy = getStringField(node.Data, "registrationPolicy", "")
+				config.SecondaryHost = getStringField(node.Data, "secondaryHost", "")
+				config.SecondaryPort = int(getFloatField(node.Data, "secondaryPort", 0))
+				config.SecondaryRegisterIntervalSeconds = int(getFloatField(node.Data, "secondaryRegisterIntervalSeconds", 0))
+				config.ManualFailback = getBoolField(node.Data, "manualFailback", false)
+				if config.HasRedundantRegistration() && !dialString.MatchString(config.DN) {
+					return nil, fmt.Errorf("phone %s: redundant registration requires a dial string for dn", node.ID)
+				}
+				if err := config.NormalizeRegistration(); err != nil {
+					return nil, fmt.Errorf("phone %s: %w", node.ID, err)
 				}
 			}
 
@@ -222,6 +258,13 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 				if gnode.Command != "" && !slices.Contains(supportedCommands, gnode.Command) {
 					return nil, fmt.Errorf("node %s uses unsupported command %s", node.ID, gnode.Command)
 				}
+				if raw, exists := node.Data["sipHeaders"]; exists {
+					headers, err := domain.ParseSIPHeaders(gnode.Command, raw)
+					if err != nil {
+						return nil, fmt.Errorf("node %s: %w", node.ID, err)
+					}
+					gnode.SIPHeaders = headers
+				}
 				if gnode.Command == string(domain.SIPCommandAnswer) {
 					switch value := node.Data["answerTrigger"]; value {
 					case nil, "":
@@ -233,9 +276,12 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 					}
 				}
 				gnode.Number = getStringField(node.Data, "number", "")
+				gnode.ReferRecipient = getStringField(node.Data, "referRecipient", "")
 				gnode.ResponseCode = int(getFloatField(node.Data, "responseCode", 0))
 				gnode.TargetURI = getStringField(node.Data, "targetUri", "")
-				gnode.FilePath = getStringField(node.Data, "filePath", "")
+				if err := parseAudioSource(gnode); err != nil {
+					return nil, fmt.Errorf("node %s: %w", node.ID, err)
+				}
 				gnode.Digits = getStringField(node.Data, "digits", "")
 				gnode.IntervalMs = getFloatField(node.Data, "intervalMs", 100)
 				gnode.TransferTarget = getStringField(node.Data, "transferTarget", "")
@@ -244,11 +290,68 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 				gnode.PrimaryCallID = getStringField(node.Data, "primaryCallId", "")
 				gnode.ConsultCallID = getStringField(node.Data, "consultCallId", "")
 				timeoutMs := getFloatField(node.Data, "timeout", 10000)
+				if gnode.Command == string(domain.SIPCommandPlayAudio) {
+					mode, specified := node.Data["playbackMode"]
+					switch {
+					case !specified, mode == domain.PlaybackOnce, mode == "input_timeout":
+						timeoutMs = 0
+						if specified {
+							gnode.Data["playbackMode"] = domain.PlaybackOnce
+						}
+					case mode == domain.PlaybackUntilBYE:
+						timeoutMs = 0
+					case mode == domain.PlaybackLoop:
+						if raw, exists := node.Data["timeout"]; exists {
+							ms, ok := raw.(float64)
+							if !ok || ms < 1 || ms > 86400000 || ms != float64(int(ms)) {
+								return nil, fmt.Errorf("node %s PlayAudio loop timeout must be 1–86400000 whole milliseconds", node.ID)
+							}
+							timeoutMs = ms
+						}
+					default:
+						return nil, fmt.Errorf("node %s: invalid PlayAudio playbackMode", node.ID)
+					}
+				}
+				if gnode.Command == string(domain.SIPCommandCancel) {
+					timeoutMs = 5000
+					if raw, exists := node.Data["timeout"]; exists {
+						ms, ok := raw.(float64)
+						if !ok || ms < 1 || ms > 60000 || ms != float64(int(ms)) {
+							return nil, fmt.Errorf("node %s Cancel timeout must be 1–60000 whole milliseconds", node.ID)
+						}
+						timeoutMs = ms
+					}
+				}
 				gnode.Timeout = time.Duration(timeoutMs) * time.Millisecond
 			} else if node.Type == "event" {
 				gnode.Event = normalizeSIPEventAlias(getStringField(node.Data, "event", ""))
 				if gnode.Event != "" && !slices.Contains(supportedEvents, gnode.Event) {
 					return nil, fmt.Errorf("node %s uses unsupported event %s", node.ID, gnode.Event)
+				}
+				if gnode.Event == string(domain.SIPEventReInviteReceived) {
+					if raw, exists := node.Data["callId"]; exists {
+						if _, ok := raw.(string); !ok {
+							return nil, fmt.Errorf("node %s ReInviteReceived callId must be a string", node.ID)
+						}
+					}
+					if raw, exists := node.Data["timeout"]; exists {
+						ms, ok := raw.(float64)
+						if !ok || ms < 1 || ms > 86400000 || ms != float64(int(ms)) {
+							return nil, fmt.Errorf("node %s ReInviteReceived timeout must be 1–86400000 whole milliseconds", node.ID)
+						}
+					}
+				}
+				if raw, exists := node.Data["requireRinging"]; exists {
+					if _, ok := raw.(bool); !ok || gnode.Event != string(domain.SIPEventAlerted) {
+						return nil, fmt.Errorf("node %s requireRinging requires an Alerted event and a boolean value", node.ID)
+					}
+				}
+				if raw, exists := node.Data["expectedRejectCode"]; exists {
+					code, ok := raw.(float64)
+					if !ok || code < 400 || code > 699 || code != float64(int(code)) || gnode.Event != string(domain.SIPEventDisconnected) || node.Data["requireCancel"] == true {
+						return nil, fmt.Errorf("node %s expectedRejectCode requires a Disconnected event without requireCancel and an integer SIP status from 400 to 699", node.ID)
+					}
+					gnode.ResponseCode = int(code)
 				}
 				gnode.ExpectedDigit = getStringField(node.Data, "expectedDigit", "")
 				gnode.IncomingNumber = incomingNumber
@@ -266,8 +369,15 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 						gnode.MinSignalDelay = time.Duration(ms * float64(time.Millisecond))
 					}
 				}
-				timeoutMs := getFloatField(node.Data, "timeout", 10000)
-				gnode.Timeout = time.Duration(timeoutMs) * time.Millisecond
+				if raw, exists := node.Data["waitForPeerHangup"]; exists {
+					_, timed := node.Data["timeout"]
+					if raw != true || gnode.Event != string(domain.SIPEventDisconnected) || node.Data["requireCancel"] == true || gnode.ResponseCode != 0 || timed {
+						return nil, fmt.Errorf("node %s waitForPeerHangup requires a Disconnected event without timeout, CANCEL or rejection", node.ID)
+					}
+				} else {
+					timeoutMs := getFloatField(node.Data, "timeout", 10000)
+					gnode.Timeout = time.Duration(timeoutMs) * time.Millisecond
+				}
 			}
 			if gnode.Command == string(domain.SIPCommandSendDTMF) || gnode.Event == string(domain.SIPEventDTMFReceived) {
 				switch value := node.Data["dtmfMode"]; value {
@@ -324,6 +434,9 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 	if err := propagateInstanceIDs(graph); err != nil {
 		return nil, err
 	}
+	if err := configureDispatch(graph, flow.Nodes, dnToInstanceID); err != nil {
+		return nil, err
+	}
 	applyTrunkIncomingANIDefaults(graph)
 
 	// 4. 검증: 모든 command/event 노드는 최종적으로 인스턴스가 결정되어야 함
@@ -331,8 +444,51 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 		if node.InstanceID == "" {
 			return nil, fmt.Errorf("node %s is missing sipInstanceId", node.ID)
 		}
-		if _, exists := graph.Instances[node.InstanceID]; !exists {
+		chain := graph.Instances[node.InstanceID]
+		if chain == nil {
 			return nil, fmt.Errorf("node %s references unknown instance %s", node.ID, node.InstanceID)
+		}
+		if chain.Pool != nil && chain.Pool.PoolRole != "" {
+			if err := validatePoolRoleStep(chain, node); err != nil {
+				return nil, fmt.Errorf("node %s: %w", node.ID, err)
+			}
+		}
+		switch node.Command {
+		case string(domain.SIPCommandUpdateWANIP):
+			if chain.Pool != nil {
+				return nil, fmt.Errorf("node %s UpdateWANIP cannot update a Start Pool", node.ID)
+			}
+			ip, err := domain.ValidateWANIPUpdate(chain.Config, getStringField(node.Data, "wanIp", ""))
+			if err != nil {
+				return nil, fmt.Errorf("node %s UpdateWANIP: %w", node.ID, err)
+			}
+			node.Data["wanIp"] = ip.String()
+		case string(domain.SIPCommandReferCall), string(domain.SIPCommandAcceptRefer):
+			if chain.Pool != nil || chain.Config.LoopbackPeerID != "" || strings.TrimSpace(chain.Config.PBXHost) == "" {
+				return nil, fmt.Errorf("node %s %s requires a single instance with a configured PBX", node.ID, node.Command)
+			}
+			node.Number = strings.TrimSpace(node.Number)
+			if !dialString.MatchString(node.Number) {
+				return nil, fmt.Errorf("node %s %s requires a dial string for the destination", node.ID, node.Command)
+			}
+			if node.Command == string(domain.SIPCommandReferCall) {
+				node.ReferRecipient = strings.TrimSpace(node.ReferRecipient)
+				if !dialString.MatchString(node.ReferRecipient) {
+					return nil, fmt.Errorf("node %s ReferCall requires dial strings for the REFER recipient and destination", node.ID)
+				}
+			} else if chain.Config.Kind != "phone" || !chain.Config.RegisterAuth || strings.TrimSpace(chain.Config.AuthPassword) == "" {
+				return nil, fmt.Errorf("node %s AcceptRefer requires a phone with SIP Digest credentials", node.ID)
+			}
+			if node.Timeout <= 0 {
+				return nil, fmt.Errorf("node %s %s requires a positive timeout", node.ID, node.Command)
+			}
+		}
+	}
+	for _, chain := range graph.Instances {
+		if chain.Config.WSPeerDN != "" {
+			if err := validateWebSocketCall(graph, chain); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if err := validateValuePlaceholders(graph); err != nil {
@@ -373,6 +529,113 @@ var (
 	singleDTMF = regexp.MustCompile(`^[0-9*#A-Da-d]$`)
 )
 
+func configureWebSocketServer(cfg *SipInstanceConfig, data map[string]any) error {
+	for key, v := range data {
+		switch key {
+		case "label", "color", "dn", "wsPeerDn", "wsWebRTC", "register", "useCustomLocalEndpoint", "localIp", "localPort", "pbxTransport", "wsPath", "codecs":
+		case "tlsCertFile", "tlsKeyFile":
+			if !strings.EqualFold(cfg.PBXTransport, "wss") {
+				return fmt.Errorf("TLS settings require WSS")
+			}
+		case "registerAuth", "srtp":
+			if v != false {
+				return fmt.Errorf("server cannot use %s", key)
+			}
+		default:
+			return fmt.Errorf("unsupported WebSocket phone field %q", key)
+		}
+	}
+	cfg.WSPeerDN, _ = data["wsPeerDn"].(string)
+	if !isDigitsOnly(cfg.WSPeerDN) || !isDigitsOnly(getStringField(data, "dn", "")) {
+		return fmt.Errorf("dn and wsPeerDn must be digit strings")
+	}
+	if data["register"] != false || data["useCustomLocalEndpoint"] != true || cfg.LocalIP != "127.0.0.1" || cfg.LocalPort == 0 {
+		return fmt.Errorf("server requires register=false and a fixed 127.0.0.1 listener port")
+	}
+	cfg.PBXTransport = strings.ToUpper(strings.TrimSpace(cfg.PBXTransport))
+	if !domain.IsWebSocketTransport(cfg.PBXTransport) {
+		return fmt.Errorf("wsPeerDn requires WS or WSS")
+	}
+	if cfg.PBXTransport == "WSS" {
+		for _, path := range []string{cfg.TLSCertFile, cfg.TLSKeyFile} {
+			if strings.TrimSpace(path) == "" || strings.ContainsAny(path, "\r\n\x00") || strings.Contains(path, "-----BEGIN ") || strings.Contains(path, "://") {
+				return fmt.Errorf("WSS requires local PEM certificate and key paths")
+			}
+		}
+	}
+	if value, exists := data["wsWebRTC"]; exists {
+		var ok bool
+		cfg.WSWebRTC, ok = value.(bool)
+		if !ok {
+			return fmt.Errorf("wsWebRTC must be a boolean")
+		}
+		if cfg.WSWebRTC {
+			cfg.Codecs = []string{"PCMU"}
+		}
+	}
+	return nil
+}
+
+func parseAudioSource(node *GraphNode) error {
+	command := domain.SIPCommandType(node.Command)
+	if raw, exists := node.Data["filePath"]; exists {
+		var ok bool
+		node.FilePath, ok = raw.(string)
+		if !ok && (command == domain.SIPCommandPlayAudio || command == domain.SIPCommandRinging) {
+			return fmt.Errorf("filePath must be a string")
+		}
+	}
+	if raw, exists := node.Data["builtinAudio"]; exists {
+		id, err := domain.ParseBuiltinAudio(command, raw)
+		if err != nil {
+			return err
+		}
+		if node.FilePath != "" {
+			return fmt.Errorf("builtinAudio and filePath cannot be used together")
+		}
+		node.BuiltinAudio = id
+	} else if command == domain.SIPCommandPlayAudio && strings.TrimSpace(node.FilePath) == "" {
+		return fmt.Errorf("PlayAudio requires filePath or builtinAudio")
+	}
+	return nil
+}
+
+func validateWebSocketCall(graph *ExecutionGraph, chain *InstanceChain) error {
+	if len(graph.Instances) != 1 || len(chain.StartNodes) != 1 {
+		return fmt.Errorf("WebSocket server requires one phone and one call chain")
+	}
+	start := chain.StartNodes[0]
+	if start.Command != string(domain.SIPCommandMakeCall) && start.Event != string(domain.SIPEventIncoming) {
+		return fmt.Errorf("WebSocket server must start with MakeCall or Incoming")
+	}
+	for _, node := range graph.Nodes {
+		if chain.Config.WSWebRTC {
+			switch domain.SIPCommandType(node.Command) {
+			case domain.SIPCommandPlayAudio, domain.SIPCommandSendDTMF, domain.SIPCommandHold, domain.SIPCommandRetrieve:
+				return fmt.Errorf("node %s: %s requires plain RTP media", node.ID, node.Command)
+			}
+			if node.FilePath != "" || node.BuiltinAudio != "" || node.Data["measureRtp"] == true || node.Event == string(domain.SIPEventDTMFReceived) || node.Event == string(domain.SIPEventHeld) || node.Event == string(domain.SIPEventRetrieved) {
+				return fmt.Errorf("node %s: WebRTC handset does not support plain RTP actions", node.ID)
+			}
+		}
+		if node.TargetURI != "" || node.TransferTarget != "" || node.TargetHost != "" || node.TargetUser != "" || node.ReferRecipient != "" || node.Event == string(domain.SIPEventTransferred) {
+			return fmt.Errorf("node %s: WebSocket server cannot redirect calls", node.ID)
+		}
+		switch domain.SIPCommandType(node.Command) {
+		case domain.SIPCommandMakeCall:
+			if node != start || node.Number != chain.Config.WSPeerDN {
+				return fmt.Errorf("node %s: MakeCall must dial only wsPeerDn", node.ID)
+			}
+		case domain.SIPCommandBlindTransfer, domain.SIPCommandMuteTransfer, domain.SIPCommandReferCall, domain.SIPCommandAcceptRefer:
+			return fmt.Errorf("node %s: WebSocket server cannot transfer calls", node.ID)
+		}
+		if node != start && node.Event == string(domain.SIPEventIncoming) || node.SuccessNext == start || node.FailureNext == start {
+			return fmt.Errorf("node %s: WebSocket server supports one call", node.ID)
+		}
+	}
+	return nil
+}
+
 func validateValuePlaceholders(graph *ExecutionGraph) error {
 	check := func(owner, instanceID, field string, valid *regexp.Regexp, kind string) error {
 		names := domain.PlaceholderNames(field)
@@ -408,13 +671,27 @@ func validateValuePlaceholders(graph *ExecutionGraph) error {
 	}
 	for _, id := range slices.Sorted(maps.Keys(graph.Nodes)) {
 		node := graph.Nodes[id]
-		if pool := graph.Instances[node.InstanceID].Pool; pool != nil && pool.ConcurrencyCalls > 1 {
+		pool := graph.Instances[node.InstanceID].Pool
+		if err := domain.ValidateSIPHeaderValues(node.SIPHeaders, pool); err != nil {
+			return fmt.Errorf("node %s: %w", id, err)
+		}
+		if pool != nil && pool.Values != nil {
 			for _, field := range []struct{ name, value string }{
 				{"incomingNumber", node.IncomingNumber},
 				{"calledNumber", node.CalledNumber},
 			} {
 				if len(domain.PlaceholderNames(field.value)) != 0 {
-					return fmt.Errorf("node %s %s uses per-row values; incoming matching requires pool %s concurrencyCall to be 1", id, field.name, node.InstanceID)
+					pool.MaxConcurrency = 1
+					if pool.ConcurrencyCalls > 1 {
+						return fmt.Errorf("node %s %s uses per-row values; incoming matching requires pool %s concurrencyCall to be 1", id, field.name, node.InstanceID)
+					}
+					if pool.LoadPlan != nil {
+						for i, stage := range pool.LoadPlan.Stages {
+							if stage.Concurrent > 1 {
+								return fmt.Errorf("node %s %s uses per-row values; pool %s loadPlan.stages[%d].concurrent must be 1", id, field.name, node.InstanceID, i)
+							}
+						}
+					}
 				}
 			}
 		}
@@ -495,9 +772,9 @@ func claimInstanceDN(dnToInstanceID map[string]string, instanceID string, dn str
 }
 
 func FilterRunnableFlowData(flowData string) (string, error) {
-	var flow FlowData
-	if err := json.Unmarshal([]byte(flowData), &flow); err != nil {
-		return "", fmt.Errorf("failed to unmarshal flowData: %w", err)
+	flow, err := executableFlow(flowData)
+	if err != nil {
+		return "", err
 	}
 
 	nodeByID := make(map[string]FlowNode, len(flow.Nodes))
@@ -582,56 +859,43 @@ func FilterRunnableFlowData(flowData string) (string, error) {
 }
 
 func propagateInstanceIDs(graph *ExecutionGraph) error {
-	type queueItem struct {
-		node       *GraphNode
-		instanceID string
+	const (
+		visiting = 1
+		done     = 2
+	)
+	state := make(map[*GraphNode]uint8, len(graph.Nodes))
+	var visit func(*GraphNode, string) error
+	visit = func(node *GraphNode, instanceID string) error {
+		if node == nil {
+			return nil
+		}
+		if node.InstanceID != "" && node.InstanceID != instanceID {
+			return fmt.Errorf("node %s belongs to multiple sip instances (%s, %s)", node.ID, node.InstanceID, instanceID)
+		}
+		switch state[node] {
+		case visiting:
+			return fmt.Errorf("node %s contains a cycle", node.ID)
+		case done:
+			return nil
+		}
+		node.InstanceID = instanceID
+		state[node] = visiting
+		if err := visit(node.SuccessNext, instanceID); err != nil {
+			return err
+		}
+		if err := visit(node.FailureNext, instanceID); err != nil {
+			return err
+		}
+		state[node] = done
+		return nil
 	}
-
-	queue := make([]queueItem, 0)
-	for instanceID, chain := range graph.Instances {
-		for _, startNode := range chain.StartNodes {
-			queue = append(queue, queueItem{
-				node:       startNode,
-				instanceID: instanceID,
-			})
-		}
-	}
-
-	for len(queue) > 0 {
-		item := queue[0]
-		queue = queue[1:]
-
-		if item.node == nil {
-			continue
-		}
-
-		if item.node.InstanceID != "" && item.node.InstanceID != item.instanceID {
-			return fmt.Errorf(
-				"node %s belongs to multiple sip instances (%s, %s)",
-				item.node.ID,
-				item.node.InstanceID,
-				item.instanceID,
-			)
-		}
-
-		if item.node.InstanceID == "" {
-			item.node.InstanceID = item.instanceID
-		}
-
-		if item.node.SuccessNext != nil {
-			queue = append(queue, queueItem{
-				node:       item.node.SuccessNext,
-				instanceID: item.instanceID,
-			})
-		}
-		if item.node.FailureNext != nil {
-			queue = append(queue, queueItem{
-				node:       item.node.FailureNext,
-				instanceID: item.instanceID,
-			})
+	for id, chain := range graph.Instances {
+		for _, start := range chain.StartNodes {
+			if err := visit(start, id); err != nil {
+				return err
+			}
 		}
 	}
-
 	return nil
 }
 
@@ -753,10 +1017,13 @@ func validateDNRange(startDN, endDN string) error {
 	if err != nil {
 		return fmt.Errorf("endDn must be numeric")
 	}
+	if end == math.MaxInt {
+		return fmt.Errorf("endDn exceeds the supported range")
+	}
 	if end < start {
 		return fmt.Errorf("endDn must be greater than or equal to startDn")
 	}
-	if end-start+1 > maxStartPoolDNRange {
+	if end-start >= maxStartPoolDNRange {
 		return fmt.Errorf("start pool range is too large: maximum %d DNs", maxStartPoolDNRange)
 	}
 	return nil

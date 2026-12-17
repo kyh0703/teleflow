@@ -2,6 +2,8 @@ package testsuite
 
 import "teleflow/internal/app/execution/testhistory"
 
+const MaxItems = 50
+
 type Item struct {
 	ScenarioID   string   `json:"scenarioId"`
 	Expectations []string `json:"expectations"`

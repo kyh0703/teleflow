@@ -297,12 +297,13 @@ func TestMeasuredRTPEmitsConnectedAudioForBothDialogRoles(t *testing.T) {
 	}
 	sent()
 	packet := earlyMediaTestPacket(0, 10, 0x01)
-	if err := callee.media.MediaSession().WriteRTP(&packet); err != nil {
-		t.Fatal(err)
-	}
+	sent = sendDuringConnectedMeasurement(t, func() error {
+		return callee.media.MediaSession().WriteRTP(&packet)
+	})
 	if err := ex.executeTimeout(ctx, "caller", quiet, 75*time.Millisecond); err != nil {
 		t.Fatal(err)
 	}
+	sent()
 
 	invite := callee.dialog.InviteRequest
 	wireCallID := invite.CallID().Value()
@@ -360,12 +361,116 @@ func TestMeasuredRTPEmitsConnectedAudioForBothDialogRoles(t *testing.T) {
 	if sample, ok := foreignData["connectedAudio"].(ports.ConnectedAudioSample); !ok || sample != (ports.ConnectedAudioSample{G711: true}) {
 		t.Fatalf("foreign RTP must not supply connected audio: %#v", foreignData)
 	}
+	if quality, ok := foreignData["rtpQuality"].(rtpquality.Sample); !ok || quality.Received != 0 || quality.ExpectedForLoss != 0 {
+		t.Fatalf("unrelated RTP must not supply quality evidence: %#v", foreignData["rtpQuality"])
+	}
 	data := events[4].Data
-	if data["connectedAudio"] != nil || data["natMedia"] != nil || data["sipToTag"] != nil {
-		t.Fatalf("opt-out node emitted connected audio or NAT evidence: %#v", data)
+	if data["connectedAudio"] != nil || data["natMedia"] != nil || data["sipCallId"] != wireCallID || data["sipFromTag"] != fromTag ||
+		data["sipToTag"] != toTag || data["sipLegDirection"] != "sent" {
+		t.Fatalf("quality-only RTP must retain call identity without opt-in evidence: %#v", data)
 	}
 	if quality, ok := data["rtpQuality"].(rtpquality.Sample); !ok || quality.Received != 1 {
 		t.Fatalf("opt-out RTP quality = %#v; want one received packet", data["rtpQuality"])
+	}
+}
+
+func TestMeasuredRTPTrendTracksEachReceiverOnWire(t *testing.T) {
+	requireUDPNetworking(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	ex, events := newCorrelationWireExecutor(t, ctx, nextAvailableUDPPort(t),
+		SipInstanceConfig{ID: "caller", DN: "1001", Codecs: []string{"PCMU"}},
+		SipInstanceConfig{ID: "receiver", DN: "2002", Codecs: []string{"PCMU"}})
+	ex.engine.executor = ex
+	connectTransferWireCall(t, ctx, ex, "caller", "receiver", "primary")
+	dialog, caller := ex.sessions.dialogWithMedia("caller", "primary")
+	receiver := ex.sessions.dialogMedia("receiver", "primary")
+	wireID := dialog.DialogSIP().InviteRequest.CallID().Value()
+	if wireID == "" || wireID == "primary" {
+		t.Fatal("expected a wire Call-ID distinct from the scenario alias")
+	}
+
+	start := time.Now().UnixMilli()
+	captured := make(chan error, 2)
+	for _, instance := range []string{"caller", "receiver"} {
+		go func() {
+			node := &GraphNode{ID: "measure-" + instance, CallID: "primary", Data: map[string]any{"measureRtp": true}}
+			captured <- ex.executeTimeout(ctx, instance, node, time.Second)
+		}()
+	}
+	sent := sendDuringConnectedMeasurement(t, func() error {
+		ticker := time.NewTicker(20 * time.Millisecond)
+		defer ticker.Stop()
+		for i := 1; i <= 45; i++ {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-ticker.C:
+			}
+			seq := uint16(min(i, 31))
+			packet := earlyMediaTestPacket(0, seq, 0x01)
+			if seq != 4 {
+				if err := caller.MediaSession().WriteRTP(&packet); err != nil {
+					return err
+				}
+			}
+			if seq%2 == 1 {
+				packet = earlyMediaTestPacket(0, (seq+1)/2, 0x02)
+				if err := receiver.MediaSession().WriteRTP(&packet); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err := errors.Join(<-captured, <-captured); err != nil {
+		t.Fatal(err)
+	}
+	sent()
+	end := time.Now().UnixMilli()
+	trends := events.GetEventsByName(ports.EventRTPTrend)
+	finals := events.GetEventsByName(ports.EventRTPQuality)
+	if len(trends) != 4 || len(finals) != 2 {
+		t.Fatalf("expected two live samples per receiver, none during duplicate-only RTP, and one final per receiver: trends=%v finals=%v", trends, finals)
+	}
+	for _, final := range finals {
+		data := final.Data
+		instance, _ := data["instanceId"].(string)
+		started, _ := data["rtpStartedAt"].(int64)
+		finished, _ := data["timestamp"].(int64)
+		if data["sipCallId"] != wireID || data["nodeId"] != "measure-"+instance || started < start || finished > end || finished <= started || data["rtpTrend"] != nil {
+			t.Fatalf("invalid RTP window: %#v", data)
+		}
+		received, lost := 30, 1
+		if instance == "caller" {
+			received, lost = 16, 0
+		} else if instance != "receiver" {
+			t.Fatalf("unexpected receiver: %q", instance)
+		}
+		quality, ok := data["rtpQuality"].(rtpquality.Sample)
+		if !ok || quality.Received != received || quality.Lost != lost || quality.ExpectedForLoss != received+lost || (quality.MOS != nil) != (received >= 20) {
+			t.Fatalf("incorrect final %s quality: %+v", instance, quality)
+		}
+		last, count, packets := started, 0, 0
+		for _, trend := range trends {
+			d := trend.Data
+			if d["instanceId"] != instance {
+				continue
+			}
+			at, _ := d["timestamp"].(int64)
+			if d["sipCallId"] != wireID || d["nodeId"] != data["nodeId"] || d["rtpStartedAt"] != started || at-last < 240 || at >= finished || d["rtpQuality"] != nil {
+				t.Fatalf("invalid trend identity, timing or payload: %#v", d)
+			}
+			sample, ok := d["rtpTrend"].(rtpquality.Sample)
+			if !ok || sample.Received <= packets || sample.Received >= received || sample.Lost != lost || sample.ExpectedForLoss != sample.Received+lost || sample.JitterMS == nil {
+				t.Fatalf("expected cumulative %s trend before final %+v, got %+v", instance, quality, sample)
+			}
+			last, packets = at, sample.Received
+			count++
+		}
+		if count != 2 {
+			t.Fatalf("expected two distinct %s snapshots, got %d", instance, count)
+		}
 	}
 }
 
@@ -410,13 +515,14 @@ func TestNATMediaDoesNotRecordUnauthenticatedSRTP(t *testing.T) {
 
 	forged := earlyMediaTestPacket(0, 2, 0x01)
 	forged.Payload = make([]byte, 160)
-	if err := writeForeignEarlyMediaPacket(&receiver.Laddr, &forged); err != nil {
-		t.Fatal(err)
-	}
+	sent = sendDuringConnectedMeasurement(t, func() error {
+		return writeForeignEarlyMediaPacket(&receiver.Laddr, &forged)
+	})
 	invalid := connectedAudioWindow{dialog: &dialog, nat: &ports.NATMediaTrace{}}
 	invalidCtx, stop := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer stop()
 	quality, err := captureRTPQuality(invalidCtx, session, &invalid)
+	sent()
 	if !errors.Is(err, srtp.ErrFailedToVerifyAuthTag) {
 		t.Fatalf("forged RTP error = %v, want authentication failure", err)
 	}
@@ -463,11 +569,11 @@ func TestMeasuredRTPDoesNotEmitConnectedAudioBeforeACK(t *testing.T) {
 		t.Fatalf("RTP events = %#v; want one RTP quality event", events)
 	}
 	data := events[0].Data
-	if quality, ok := data["rtpQuality"].(rtpquality.Sample); !ok || quality.Received != 3 {
-		t.Fatalf("early RTP quality = %#v; want three received packets", data["rtpQuality"])
+	if quality, ok := data["rtpQuality"].(rtpquality.Sample); !ok || quality.Received != 0 {
+		t.Fatalf("pre-ACK RTP must not supply quality evidence: %#v", data["rtpQuality"])
 	}
-	if data["connectedAudio"] != nil || data["natMedia"] != nil {
-		t.Fatalf("pre-ACK RTP was reported as connected audio: %#v", data)
+	if data["connectedAudio"] != nil || data["natMedia"] != nil || data["sipCallId"] != nil || len(emitter.GetEventsByName(ports.EventRTPTrend)) != 0 {
+		t.Fatalf("pre-ACK RTP was reported as confirmed media: %#v", emitter.GetEvents())
 	}
 }
 
@@ -510,8 +616,8 @@ func TestConfirmedMeasurementRejectsBufferedEarlyRTP(t *testing.T) {
 		t.Fatalf("RTP events = %#v; want one RTP quality event", events)
 	}
 	data := events[0].Data
-	if quality, ok := data["rtpQuality"].(rtpquality.Sample); !ok || quality.Received != 3 {
-		t.Fatalf("RTP quality = %#v; want three received packets", data["rtpQuality"])
+	if quality, ok := data["rtpQuality"].(rtpquality.Sample); !ok || quality.Received != 0 {
+		t.Fatalf("queued early RTP must not supply quality evidence: %#v", data["rtpQuality"])
 	}
 	if sample, ok := data["connectedAudio"].(ports.ConnectedAudioSample); !ok || sample != (ports.ConnectedAudioSample{G711: true}) {
 		t.Fatalf("buffered early RTP must not be evidence of connected audio: %#v", data["connectedAudio"])
@@ -540,6 +646,9 @@ func TestConfirmedMeasurementRejectsBufferedEarlyRTP(t *testing.T) {
 	}
 	if sample, ok := events[1].Data["connectedAudio"].(ports.ConnectedAudioSample); !ok || sample.NonSilentPackets != 3 {
 		t.Fatalf("post-answer RTP on the same socket must be counted: %#v", events[1].Data)
+	}
+	if quality, ok := events[1].Data["rtpQuality"].(rtpquality.Sample); !ok || quality.Received != 3 {
+		t.Fatalf("fresh RTP must supply quality evidence: %#v", events[1].Data["rtpQuality"])
 	}
 }
 
@@ -583,8 +692,8 @@ func TestConfirmedMeasurementDrainsQueuedUDPDespiteExpiredDeadline(t *testing.T)
 	if !reader.expired || reader.received != 3 {
 		t.Fatalf("read synchronization: expired deadline = %t, packets = %d", reader.expired, reader.received)
 	}
-	if q.Received != 3 || window.sample != (ports.ConnectedAudioSample{G711: true}) {
-		t.Fatalf("queued RTP must count for quality only: quality = %+v, connected audio = %+v", q, window.sample)
+	if q.Received != 0 || window.sample != (ports.ConnectedAudioSample{G711: true}) {
+		t.Fatalf("queued RTP must not count for either measurement: quality = %+v, connected audio = %+v", q, window.sample)
 	}
 }
 

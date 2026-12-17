@@ -49,6 +49,44 @@ func TestWindowReportsLossBasedMOSOnlyWithEnoughAudio(t *testing.T) {
 	}
 }
 
+func TestWindowSustainsLongCallsWithoutPerPacketAllocations(t *testing.T) {
+	var w Window
+	var i int
+	start := time.Unix(1, 0)
+	allocs := testing.AllocsPerRun(3, func() {
+		for range 1 << 16 {
+			if uint16(i) != 17 {
+				w.Observe(1, uint16(i), uint32(i*160), start.Add(time.Duration(i)*20*time.Millisecond), true)
+			}
+			i++
+		}
+	})
+	got := w.Snapshot()
+	if got.Received != 262140 || got.Lost != 4 || got.ExpectedForLoss != 262144 || got.JitterMS == nil || *got.JitterMS != 0 {
+		t.Fatalf("quality over four sequence cycles = %+v", got)
+	}
+	if allocs != 0 {
+		t.Fatalf("steady RTP allocated %g times per sequence cycle", allocs)
+	}
+}
+
+func TestWindowRetainsQualityAcrossSourceChurn(t *testing.T) {
+	var w Window
+	now := time.Unix(1, 0)
+	for id := range uint32(1024) {
+		w.Observe(2000, uint16(id), id*160, now.Add(time.Duration(id)*20*time.Millisecond), true)
+		w.Observe(id, 1, 0, now, true)
+		w.Observe(id, 3, 320, now.Add(40*time.Millisecond), true)
+	}
+	got := w.Snapshot()
+	if got.Received != 3072 || got.Lost != 1024 || got.ExpectedForLoss != 4096 || got.MOS == nil {
+		t.Fatalf("quality lost while retiring old sources: %+v", got)
+	}
+	if len(w.streams) > 32 {
+		t.Fatalf("retained %d source histories after SSRC churn", len(w.streams))
+	}
+}
+
 func TestSingletonStreamsDoNotMakeLossMeasurable(t *testing.T) {
 	var w Window
 	now := time.Unix(1, 0)

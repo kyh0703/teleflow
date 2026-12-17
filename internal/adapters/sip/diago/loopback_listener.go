@@ -14,13 +14,23 @@ type loopbackSIPListener struct {
 	ready  chan struct{}
 }
 
+func udpBindNetwork(ip net.IP) string {
+	if ip.To4() != nil {
+		return "udp4"
+	}
+	if ip != nil {
+		return "udp6"
+	}
+	return "udp"
+}
+
 func bindLoopbackSIPListener(config SipInstanceConfig, bindHost string, reserved map[localEndpointKey]string, attempts int) (*loopbackSIPListener, int, error) {
 	addr := net.UDPAddr{IP: net.ParseIP(bindHost)}
 	if config.UseCustomLocalEndpoint {
 		addr.Port = config.LocalPort
 	}
 	for range attempts {
-		conn, err := net.ListenUDP("udp", &addr)
+		conn, err := net.ListenUDP(udpBindNetwork(addr.IP), &addr)
 		if err != nil {
 			return nil, 0, err
 		}

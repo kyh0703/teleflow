@@ -1,13 +1,55 @@
 package diago
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/emiago/diago"
 	"github.com/emiago/sipgo/sip"
+
+	"teleflow/internal/core/execution/ports"
 )
+
+func (inst *ManagedInstance) terminalSessionTimerEnabled() bool {
+	return inst.Config.SessionRefreshMethod == "INVITE" || inst.Config.SessionRefreshMethod == "UPDATE"
+}
+
+func (inst *ManagedInstance) callTimer(ctx context.Context, data map[string]any, role string) (diago.SessionTimerOptions, bool, error) {
+	cfg, enabled := inst.terminalTimer(role)
+	if !ports.SessionTimerChecks(ctx) || enabled && !hasCommandTimer(data) {
+		return cfg, enabled, nil
+	}
+	cfg, err := inst.sessionTimerOptions(data)
+	return cfg, true, err
+}
+
+func hasCommandTimer(data map[string]any) bool {
+	for _, key := range [...]string{"sessionExpires", "sessionMinSE", "sessionRefreshMethod", "sessionRefresher", "skipSessionRefresh"} {
+		if _, present := data[key]; present {
+			return true
+		}
+	}
+	return false
+}
+
+func (inst *ManagedInstance) terminalTimer(role string) (diago.SessionTimerOptions, bool) {
+	if !inst.terminalSessionTimerEnabled() && inst.Config.SessionRefreshMethod != "OPTIONS" {
+		return diago.SessionTimerOptions{}, false
+	}
+	seconds := inst.Config.SessionRefreshIntervalSeconds
+	if seconds == 0 {
+		seconds = 1800
+	}
+	return diago.SessionTimerOptions{
+		Method:          sip.RequestMethod(inst.Config.SessionRefreshMethod),
+		Expires:         uint32(seconds),
+		Refresher:       role,
+		ProposeOnAnswer: role == "uas",
+		Schedule:        inst.sessionTimerSchedule,
+	}, true
+}
 
 func (inst *ManagedInstance) sessionTimerOptions(data map[string]any) (diago.SessionTimerOptions, error) {
 	cfg := diago.SessionTimerOptions{Schedule: inst.sessionTimerSchedule}

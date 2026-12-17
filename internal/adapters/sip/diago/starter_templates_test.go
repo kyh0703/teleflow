@@ -12,12 +12,16 @@ import (
 	"github.com/emiago/sipgo/sip"
 
 	"teleflow/internal/app/scenario/templates"
+	"teleflow/internal/core/execution/ports"
 )
 
 func TestStarterTemplateRealCalls(t *testing.T) {
 	for _, kind := range []string{templates.LocalDTMF, templates.IVRHandoff, templates.TrunkLoad} {
 		t.Run(kind, func(t *testing.T) {
 			engine, repo, events := newTestEngine(t, 19800)
+			if kind == templates.TrunkLoad {
+				engine.SetContext(ports.WithLiveRTP(t.Context()))
+			}
 			port := nextAvailableUDPPort(t)
 			portForLocal := 0
 			request := templates.Request{Kind: kind, Name: kind, PBXHost: "127.0.0.1", PBXPort: port, Transport: "udp",
@@ -46,6 +50,32 @@ func TestStarterTemplateRealCalls(t *testing.T) {
 			})
 			if !waitForEvent(t, events, EventCompleted, 5*time.Second) {
 				t.Fatalf("template did not complete: %+v", events.GetEventsByName(EventFailed))
+			}
+			if traffic := events.GetEventsByName(ports.EventRTPTraffic); len(traffic) != 0 {
+				t.Fatalf("unexpected live RTP in a headless or pooled call: %v", traffic)
+			}
+			seen := make(map[string]bool)
+			var pbxID string
+			for _, event := range savedSIPTrace(t, events) {
+				msg := event.SIPMessage
+				seen[event.InstanceID] = true
+				if kind == templates.LocalDTMF {
+					if msg["routeKind"] != "direct" || msg["pbxId"] != nil {
+						t.Fatalf("fixed in-scenario listener routed through a PBX on %s", event.InstanceID)
+					}
+					continue
+				}
+				id, _ := msg["pbxId"].(string)
+				if msg["routeKind"] != "pbx" || id == "" || strings.Contains(id, request.PBXHost) || pbxID != "" && pbxID != id {
+					t.Fatalf("%s route = %v/%q, want one opaque PBX identity across the run", event.InstanceID, msg["routeKind"], id)
+				}
+				pbxID = id
+				if (msg["pool"] == true) != (kind == templates.TrunkLoad) {
+					t.Fatalf("%s unexpected pool marker: %v", event.InstanceID, msg["pool"])
+				}
+			}
+			if len(seen) == 0 || kind != templates.TrunkLoad && len(seen) != 2 {
+				t.Fatalf("missing endpoint traces: %v", seen)
 			}
 			if peer != nil {
 				select {
