@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
-import { openSettings } from '../store/settings-modal-store';
+import { openSettings, useSettingsModal } from '../store/settings-modal-store';
 
 export type SettingsSection = 'general' | 'pbx';
 
@@ -23,7 +23,10 @@ export function SettingsLink({
       className={className}
       onClick={(event) => {
         if (disabled) return;
-        if (section !== 'general') return;
+        if (section !== 'general') {
+          useSettingsModal.getState().closeSettings();
+          return;
+        }
         event.preventDefault();
         openSettings();
       }}
