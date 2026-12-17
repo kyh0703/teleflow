@@ -3,10 +3,22 @@ package main
 import (
 	"embed"
 	"log"
+	"os"
+	"strings"
 	"teleflow/internal/config"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
+
+func serverOriginPatterns(raw string) []string {
+	var patterns []string
+	for _, item := range strings.Split(raw, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			patterns = append(patterns, item)
+		}
+	}
+	return patterns
+}
 
 //go:embed all:frontend/dist
 var assets embed.FS
@@ -30,6 +42,9 @@ func main() {
 		},
 		Assets: application.AssetOptions{
 			Handler: appService.recordings.Assets(application.AssetFileServerFS(assets)),
+		},
+		Server: application.ServerOptions{
+			WebSocketOriginPatterns: serverOriginPatterns(os.Getenv("TELEFLOW_PREVIEW_ORIGINS")),
 		},
 	})
 
