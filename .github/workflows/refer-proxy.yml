@@ -1,0 +1,66 @@
+name: REFER proxy and RTP
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/refer-proxy.yml'
+      - 'Taskfile.yml'
+      - 'tools/local-sip-server/**'
+      - 'tools/webrtc-gateway-check/**'
+      - 'tools/refer-proxy-check/**'
+      - 'tools/sip-fault-check/**'
+      - 'tools/ssh-capture-check/**'
+      - 'tools/releasebundle/**'
+      - 'tools/license-issuer/**'
+      - 'tools/checkout-webhook/**'
+      - 'apps/cli/**'
+      - 'internal/**'
+      - 'third_party/diago/**'
+      - 'third_party/sipgo/**'
+      - 'go.mod'
+      - 'go.sum'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  refer-proxy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test -race github.com/emiago/sipgo/sip -run '^TestTCP(ShutdownPreservesOutstandingReferences|LastReferenceClosesSocketOnce)$'
+      - run: go test -race github.com/emiago/sipgo/sip -run '^TestApplyDialogRouteOverridesClonedContactDestination$'
+      - run: go test -race github.com/emiago/sipgo -run '^TestInvite(ForkAcknowledgesEveryAnsweredDialog|ForkCleanupUsesStrictRecordRoute|SuccessCrossingCancelIsAcknowledgedAndReleased|CancelledBeforeProvisionalStillReleasesSuccessfulFinal)$'
+      - run: go test -race github.com/emiago/diago/media -run '^Test(RemoteSDP.*|InactiveNegotiatedMediaDoesNotSendOrDeliverRTP)$'
+      - run: go test -race ./internal/adapters/sip/diago -run '^Test(MeasuredRTP.*|ConfirmedMeasurement.*|SIPTLSRejectsReused.*|StandaloneReferCallUsesFinalSipfragWithoutAnActiveCall|OutboundEarlyMediaUsesNegotiatedWirePacketsBeforeFinalAnswer|ResumeAudioOnDirectLoopback)$'
+      - run: go test -race ./internal/adapters/sip/diago -run '^Test(ConnectedReturnsOriginalRejectionOnWire|PoolFailurePolicyOnWire)$'
+      - run: go test -race ./apps/cli ./internal/app/execution/sipcheck -run '^Test(CallArtifact.*|RunObservationPolicyAcrossFrontends|HTMLReportShowsCallLaddersWithoutLogDB)$'
+      - run: go test -race ./apps/cli ./tools/releasebundle -run '^Test(CheckLoopbackSmoke|BundleIncludesBinariesAndTheirModifiedDiagoSource)$'
+      - run: go test -race ./internal/app/license ./internal/app/entitlement ./tools/license-issuer
+      - run: go test -race ./internal/app/sales ./tools/checkout-webhook
+      - run: go test -race ./apps/cli ./internal/app/execution -run '^Test(AutomationRunRequiresProLicense|UnlicensedRunDoesNotPersistLogs)$'
+      - run: go test -race ./apps/cli ./internal/app/webrtccheck -run '^Test(CheckWebRTC|Run|Gateway)'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test internal/app/webrtccheck/sip.test.mjs
+      - run: bash tools/webrtc-gateway-check/run.sh
+      - run: go test -race ./internal/app/execution/cibundle ./apps/cli -run '^Test(Bundle|Export|Resolve|Decode)'
+      - run: go test -race ./internal/app/execution/sipcheck ./internal/adapters/sip/diago -run '^Test(TLSReconnectGate.*|SIPTLSRegister|CallAudio.*)$'
+      - run: bash tools/refer-proxy-check/run.sh
+      - run: bash tools/local-sip-server/scripts/test-echo.sh
+      - run: bash tools/local-sip-server/scripts/test-echo.sh --ci-bundle
+      - run: bash tools/local-sip-server/scripts/test-echo.sh --ci-suite
+      - run: go test -race ./internal/app/livecapture ./internal/adapters/sshcapture ./internal/core/execution/rtpquality
+      - run: bash tools/ssh-capture-check/run.sh
+      - run: bash tools/local-sip-server/scripts/test-nat.sh --proxy-ip-change
+      - run: bash tools/sip-fault-check/run.sh
+        env:
+          TELEFLOW_FAULT_PROFILE: smoke
