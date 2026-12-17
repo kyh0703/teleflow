@@ -1,11 +1,20 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getTranslations } from '@/lib/i18n/messages';
 import { useRunLogStore } from '@/features/logs/store/run-log-store';
 import * as appSettings from '@/features/settings/store/app-settings-store';
+import { useAppSettingsStore } from '@/features/settings/store/app-settings-store';
 import { TestDashboard } from './test-dashboard';
 
+vi.hoisted(() => {
+  const entries = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => entries.get(key) ?? null,
+    setItem: (key: string, value: string) => { entries.set(key, value); },
+    removeItem: (key: string) => { entries.delete(key); },
+  });
+});
 const api = vi.hoisted(() => ({ dashboard: vi.fn(), history: vi.fn(), scenarios: vi.fn(), checks: vi.fn(), run: vi.fn() }));
 vi.mock('../../../bindings/teleflow/apps/desktop/app', () => ({
   GetTestDashboard: api.dashboard, ListRecentTestRuns: api.history, ListBuiltInChecks: api.checks,
@@ -29,6 +38,7 @@ const empty = {
 
 beforeEach(() => {
   useRunLogStore.setState({ request: null });
+  useAppSettingsStore.setState({ pbxCatalog: undefined, pbxInstances: [] });
   api.dashboard.mockReset().mockResolvedValue(snapshot);
   api.history.mockReset().mockResolvedValue([{ ...run, finishedAt: -86400000 }]);
   api.scenarios.mockResolvedValue([]);
@@ -39,7 +49,16 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  useAppSettingsStore.setState({ pbxCatalog: undefined, pbxInstances: [] });
 });
+
+const officeProfile = { id: 'office', name: 'Office', host: 'pbx.example.com', port: '5060', transport: 'UDP' as const, registerInterval: '300' };
+function catalog(phase: 'loading' | 'ready' | 'error', profiles = [] as typeof officeProfile[] extends never[] ? any[] : any[]) {
+  useAppSettingsStore.setState({
+    pbxInstances: profiles,
+    pbxCatalog: { localProfiles: [], phase, reload: () => {}, save: async (_previous, next) => next },
+  });
+}
 
 it('shows the dashboard header immediately and keeps the layout while tests load', async () => {
   const pending = Promise.withResolvers<typeof snapshot>();
@@ -122,6 +141,44 @@ it('does not restart onboarding when the selected range excludes older results',
   expect(await screen.findByText('No tests in this period')).toBeVisible();
   expect(screen.queryByRole('link', { name: /Set up PBX/ })).toBeNull();
   expect(screen.queryByLabelText(/Alice.*100.*Bob.*200/)).toBeNull();
+});
+
+it('waits for PBX profiles to settle before showing onboarding with an empty history', async () => {
+  api.dashboard.mockResolvedValue(empty);
+  api.history.mockResolvedValue([]);
+  catalog('loading');
+  render(<TestDashboard />);
+  await waitFor(() => expect(api.dashboard).toHaveBeenCalledTimes(1));
+  await act(async () => { await Promise.resolve(); });
+  expect(screen.getByText('Loading test activity…')).toBeVisible();
+  expect(screen.queryByRole('link', { name: /Set up PBX/ })).not.toBeInTheDocument();
+  expect(screen.queryByText('No tests in this period')).not.toBeInTheDocument();
+  expect(api.history).not.toHaveBeenCalled();
+  act(() => catalog('ready', [officeProfile]));
+  expect(await screen.findByText('No tests in this period')).toBeVisible();
+  expect(screen.queryByRole('link', { name: /Set up PBX/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /Create a registered call/ })).toBeVisible();
+});
+
+it('shows onboarding after a settled empty catalog with no recent runs', async () => {
+  api.dashboard.mockResolvedValue(empty);
+  api.history.mockResolvedValue([]);
+  catalog('ready', []);
+  render(<TestDashboard />);
+  expect(await screen.findByRole('link', { name: /Set up PBX/ })).toBeVisible();
+  expect(screen.getByRole('link', { name: /Set up PBX/ })).toHaveAttribute('href', '/settings/sip');
+});
+
+it('shows onboarding after the last PBX is removed instead of keeping a cached skip', async () => {
+  api.dashboard.mockResolvedValue(empty);
+  api.history.mockResolvedValue([]);
+  catalog('ready', [officeProfile]);
+  render(<TestDashboard />);
+  expect(await screen.findByText('No tests in this period')).toBeVisible();
+  expect(screen.queryByRole('link', { name: /Set up PBX/ })).not.toBeInTheDocument();
+  act(() => catalog('ready', []));
+  expect(await screen.findByRole('link', { name: /Set up PBX/ })).toBeVisible();
+  expect(screen.queryByText('No tests in this period')).not.toBeInTheDocument();
 });
 
 it('offers a registered call from saved PBX settings even with no test history', async () => {
