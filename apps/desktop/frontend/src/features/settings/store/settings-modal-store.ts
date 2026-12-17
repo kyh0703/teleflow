@@ -1,23 +1,17 @@
 import { create } from 'zustand';
 
-export type SettingsSection = 'general' | 'pbx';
-
 interface SettingsModalState {
   open: boolean;
-  section: SettingsSection;
-  openSettings: (section?: SettingsSection) => void;
+  openSettings: () => void;
   closeSettings: () => void;
-  setSection: (section: SettingsSection) => void;
 }
 
 export const useSettingsModal = create<SettingsModalState>(set => ({
   open: false,
-  section: 'general',
-  openSettings: (section = 'general') => set({ open: true, section }),
+  openSettings: () => set({ open: true }),
   closeSettings: () => set({ open: false }),
-  setSection: section => set({ section }),
 }));
 
-export function openSettings(section: SettingsSection = 'general') {
-  useSettingsModal.getState().openSettings(section);
+export function openSettings() {
+  useSettingsModal.getState().openSettings();
 }

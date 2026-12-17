@@ -14,7 +14,6 @@ import { useI18n } from '@/lib/i18n/provider';
 import { CreateScenarioFromTemplate } from '../../../../bindings/teleflow/apps/desktop/app';
 import { getPbxNatSettings, getPbxPort, getPbxProfileLabel, getPbxSecuritySettings, getPbxWebSocketPath } from '../pbx-profile';
 import { usePbxInstances, type PbxInstanceSettings } from '../store/app-settings-store';
-import { useSettingsModal } from '../store/settings-modal-store';
 
 type Props = { profile: PbxInstanceSettings; onClose: () => void };
 
@@ -93,7 +92,6 @@ export function PbxCallSetup({ profile, onClose }: Props) {
       }
       await navigate({ to: '/flow/$id', params: { id }, search: { name } });
       onClose();
-      useSettingsModal.getState().closeSettings();
     } catch {
       setError(id ? 'openError' : 'createError');
     } finally {
