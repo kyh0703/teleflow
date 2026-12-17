@@ -13,7 +13,7 @@ import (
 func (s *ScenarioBinding) SaveScenarioCIBundle(id string, expectations []string, gate string) (string, error) {
 	WorkspaceGate.RLock()
 	defer WorkspaceGate.RUnlock()
-	scenario, err := s.repo.LoadScenario(s.requestContext(), id)
+	scenario, err := s.scenario.LoadScenario(s.requestContext(), id)
 	if err != nil {
 		return "", err
 	}

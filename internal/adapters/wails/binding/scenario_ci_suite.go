@@ -18,5 +18,5 @@ func (s *ScenarioBinding) SaveScenarioCISuite(items []testsuite.Item) (string, e
 	if err != nil || parent == "" {
 		return "", err
 	}
-	return cibundle.WriteSuite(s.requestContext(), parent, s.repo, items)
+	return cibundle.WriteSuite(s.requestContext(), parent, s.scenario, items)
 }

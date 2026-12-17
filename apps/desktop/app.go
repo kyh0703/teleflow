@@ -24,6 +24,7 @@ import (
 	"teleflow/internal/app/execution/testhistory"
 	"teleflow/internal/app/livecapture"
 	"teleflow/internal/app/runlog"
+	appscenario "teleflow/internal/app/scenario"
 	"teleflow/internal/app/scenario/templates"
 	"teleflow/internal/app/update"
 	"teleflow/internal/config"
@@ -84,6 +85,7 @@ func openWorkspace(dbPath, logPath string, recordings *wailsevents.Recordings) (
 	}
 	updateService := update.NewService(updateRepo, updatehttp.NewManifestFetcher(nil), version.Version)
 
+	scenarioService := appscenario.NewService(repo, appscenario.DefaultProjectID)
 	engine := diago.NewEngine(appexecution.WithRunScenarios(repo))
 	executionService := appexecution.NewServiceWithHistory(engine, repo)
 	var logStore *logsqlite.Store
@@ -105,7 +107,7 @@ func openWorkspace(dbPath, logPath string, recordings *wailsevents.Recordings) (
 	app := &App{
 		execution:       executionService,
 		engineBinding:   binding.NewEngineBinding(executionService),
-		scenarioBinding: binding.NewScenarioBinding(repo),
+		scenarioBinding: binding.NewScenarioBinding(scenarioService),
 		mediaBinding:    binding.NewMediaBinding(),
 		updateBinding:   binding.NewUpdateBinding(updateService),
 		recordings:      recordings,

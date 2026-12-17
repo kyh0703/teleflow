@@ -7,13 +7,13 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"teleflow/internal/adapters/wails/logbridge"
-	scenarioports "teleflow/internal/core/scenario/ports"
+	appscenario "teleflow/internal/app/scenario"
 )
 
 // ScenarioBinding provides frontend bindings for scenario persistence operations
 type ScenarioBinding struct {
-	ctx  context.Context
-	repo scenarioports.Repository
+	ctx      context.Context
+	scenario *appscenario.Service
 }
 
 func scenarioLogLabel(name, fallback string) string {
@@ -32,7 +32,7 @@ func (s *ScenarioBinding) requestContext() context.Context {
 }
 
 func (s *ScenarioBinding) describeScenario(id string) string {
-	scn, err := s.repo.LoadScenario(s.requestContext(), id)
+	scn, err := s.scenario.LoadScenario(s.requestContext(), id)
 	if err != nil {
 		return id
 	}
@@ -41,9 +41,9 @@ func (s *ScenarioBinding) describeScenario(id string) string {
 }
 
 // NewScenarioBinding creates a new ScenarioBinding instance
-func NewScenarioBinding(repo scenarioports.Repository) *ScenarioBinding {
+func NewScenarioBinding(service *appscenario.Service) *ScenarioBinding {
 	return &ScenarioBinding{
-		repo: repo,
+		scenario: service,
 	}
 }
 
@@ -59,7 +59,7 @@ func (s *ScenarioBinding) CreateScenario(name string) (*ScenarioDTO, error) {
 	message := fmt.Sprintf("Creating scenario: %s", name)
 	logbridge.RuntimeInfo(s.ctx, message)
 
-	sc, err := s.repo.CreateScenario(s.requestContext(), "default", name)
+	sc, err := s.scenario.CreateScenario(s.requestContext(), name)
 	if err != nil {
 		logbridge.RuntimeError(s.ctx, "Failed to create scenario", err)
 		return nil, err
@@ -78,7 +78,7 @@ func (s *ScenarioBinding) SaveScenario(id, flowData string) error {
 	message := fmt.Sprintf("Saving scenario: %s", scenarioLabel)
 	logbridge.RuntimeInfo(s.ctx, message)
 
-	err := s.repo.SaveScenario(s.requestContext(), id, flowData)
+	err := s.scenario.SaveScenario(s.requestContext(), id, flowData)
 	if err != nil {
 		logbridge.RuntimeError(s.ctx, "Failed to save scenario", err)
 		return err
@@ -97,7 +97,7 @@ func (s *ScenarioBinding) LoadScenario(id string) (*ScenarioDTO, error) {
 	message := fmt.Sprintf("Loading scenario: %s", scenarioLabel)
 	logbridge.RuntimeInfo(s.ctx, message)
 
-	sc, err := s.repo.LoadScenario(s.requestContext(), id)
+	sc, err := s.scenario.LoadScenario(s.requestContext(), id)
 	if err != nil {
 		logbridge.RuntimeError(s.ctx, "Failed to load scenario", err)
 		return nil, err
@@ -114,7 +114,7 @@ func (s *ScenarioBinding) ListScenarios() ([]ScenarioListItemDTO, error) {
 	defer WorkspaceGate.RUnlock()
 	logbridge.RuntimeInfo(s.ctx, "Listing scenarios")
 
-	scenarios, err := s.repo.ListScenarios(s.requestContext(), "default")
+	scenarios, err := s.scenario.ListScenarios(s.requestContext())
 	if err != nil {
 		logbridge.RuntimeError(s.ctx, "Failed to list scenarios", err)
 		return nil, err
@@ -138,7 +138,7 @@ func (s *ScenarioBinding) DeleteScenario(id string) error {
 	message := fmt.Sprintf("Deleting scenario: %s", scenarioLabel)
 	logbridge.RuntimeInfo(s.ctx, message)
 
-	err := s.repo.DeleteScenario(s.requestContext(), id)
+	err := s.scenario.DeleteScenario(s.requestContext(), id)
 	if err != nil {
 		logbridge.RuntimeError(s.ctx, "Failed to delete scenario", err)
 		return err
@@ -157,7 +157,7 @@ func (s *ScenarioBinding) RenameScenario(id, newName string) error {
 	message := fmt.Sprintf("Renaming scenario %s -> %s", previousLabel, newName)
 	logbridge.RuntimeInfo(s.ctx, message)
 
-	err := s.repo.RenameScenario(s.requestContext(), id, newName)
+	err := s.scenario.RenameScenario(s.requestContext(), id, newName)
 	if err != nil {
 		logbridge.RuntimeError(s.ctx, "Failed to rename scenario", err)
 		return err

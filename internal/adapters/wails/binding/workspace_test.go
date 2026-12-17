@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	appscenario "teleflow/internal/app/scenario"
 	"teleflow/internal/core/scenario/domain"
 	"teleflow/internal/core/scenario/ports"
 )
@@ -50,7 +51,7 @@ func (interruptedScenarioRepo) ListScenarios(context.Context, string) ([]domain.
 }
 
 func TestWorkspaceSwitchAfterInterruptedScenarioRead(t *testing.T) {
-	binding := NewScenarioBinding(interruptedScenarioRepo{})
+	binding := NewScenarioBinding(appscenario.NewService(interruptedScenarioRepo{}, appscenario.DefaultProjectID))
 	if _, err := binding.ListScenarios(); !errors.Is(err, context.Canceled) {
 		t.Fatalf("scenario read: %v", err)
 	}
