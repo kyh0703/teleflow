@@ -13,6 +13,7 @@ vars:
   APP_VERSION:
     sh: tr -d '[:space:]' < VERSION
   GO_LDFLAGS: -X teleflow/internal/version.Version={{.APP_VERSION}}
+  EXE_SUFFIX: '{{if eq OS "windows"}}.exe{{end}}'
 
 tasks:
   default:
@@ -76,6 +77,117 @@ tasks:
     cmds:
       - docker-compose -f compose.yml down
 
+  test:refer-proxy:
+    desc: Checks standalone REFER and two-way RTP through an isolated Kamailio proxy.
+    cmds:
+      - bash tools/refer-proxy-check/run.sh
+
+  test:asterisk-echo:
+    desc: Checks UDP/RTP and TLS/SRTP audio echo through isolated Asterisk.
+    cmds:
+      - bash tools/local-sip-server/scripts/test-echo.sh
+
+  test:sip:ssh-capture:
+    desc: Checks remote SIP and RTP metadata over authenticated SSH against a disposable Linux host.
+    cmds:
+      - bash tools/ssh-capture-check/run.sh
+
+  test:sip:ci-bundle:
+    desc: Compares a saved scenario and its database-free CI bundle against isolated Asterisk.
+    cmds:
+      - bash tools/local-sip-server/scripts/test-echo.sh --ci-bundle
+
+  test:sip:ci-suite:
+    desc: Runs normal, busy, no-answer failover, and TLS reconnect cases against isolated Asterisk.
+    cmds:
+      - bash tools/local-sip-server/scripts/test-echo.sh --ci-suite
+
+  test:sip:nat:
+    desc: Checks SIP and audio echo through isolated Linux source NAT.
+    cmds:
+      - bash tools/local-sip-server/scripts/test-nat.sh
+
+  test:sip:nat:incoming:
+    desc: Checks incoming SIP and audio echo through isolated Linux destination NAT.
+    cmds:
+      - bash tools/local-sip-server/scripts/test-nat.sh --incoming
+
+  test:sip:nat:incoming:ip-change:
+    desc: Verifies stale and updated incoming SIP bindings after changing the isolated Linux NAT WAN IP.
+    cmds:
+      - bash tools/local-sip-server/scripts/test-nat.sh --incoming-ip-change
+
+  test:sip:nat:outgoing:ip-change:
+    desc: Verifies active outgoing UDP and TLS calls survive an isolated Linux NAT WAN IP change.
+    cmds:
+      - bash tools/local-sip-server/scripts/test-nat.sh --outgoing-ip-change
+
+  test:sip:nat:proxy:ip-change:
+    desc: Verifies WAN IP migration through an isolated Record-Route Kamailio proxy and Asterisk.
+    cmds:
+      - bash tools/local-sip-server/scripts/test-nat.sh --proxy-ip-change
+
+  test:webrtc:
+    desc: Verifies SIP over WSS, ICE, DTLS-SRTP audio, and BYE against local Chromium.
+    cmds:
+      - |
+        work="$(mktemp -d)" || exit $?
+        trap 'rm -rf "$work"' EXIT
+        status=0
+        go run ./{{.CLI_DIR}} check-webrtc --output-dir "$work/results" || status=$?
+        if [ -f "$work/results/webrtc.json" ]; then cat "$work/results/webrtc.json"; fi
+        exit "$status"
+
+  test:webrtc:gateway:
+    desc: Registers two Chromium SIP endpoints through Asterisk WSS and verifies TURN-only audio in both directions.
+    cmds:
+      - bash tools/webrtc-gateway-check/run.sh
+
+  test:sip:nat:tls:disconnect:
+    desc: Verifies incoming SRTP and SIP recovery after both TLS signaling sockets are reset behind isolated Linux NAT.
+    cmds:
+      - bash tools/local-sip-server/scripts/test-nat.sh --tls-disconnect
+
+  test:sip:nat:register:retry:
+    desc: Verifies TLS REGISTER and incoming SRTP recover after a refused reconnect behind isolated Linux NAT.
+    cmds:
+      - bash tools/local-sip-server/scripts/test-nat.sh --tls-register-retry
+
+  test:sip:nat:rebind:
+    desc: Observes audio recovery after a mid-call RTP mapping change through isolated Linux source NAT.
+    cmds:
+      - bash tools/local-sip-server/scripts/test-nat.sh --rebind
+
+  test:sip:nat:rebind:locked:
+    desc: Observes RTP remapping only after Asterisk has locked to the original RTP source.
+    cmds:
+      - bash tools/local-sip-server/scripts/test-nat.sh --rebind-locked
+
+  test:sip:nat:rebind:auto:
+    desc: Verifies automatic playback recovery after a locked RTP source is remapped.
+    cmds:
+      - bash tools/local-sip-server/scripts/test-nat.sh --rebind-auto
+
+  test:sip:nat:incoming:rebind:auto:
+    desc: Verifies automatic playback recovery after an incoming call's locked RTP source is remapped.
+    cmds:
+      - bash tools/local-sip-server/scripts/test-nat.sh --incoming-rebind-auto
+
+  bench:sip:
+    desc: Benchmarks UDP SIP and PCMU RTP through isolated Asterisk.
+    cmds:
+      - bash tools/local-sip-server/scripts/test-echo.sh --bench
+
+  bench:sip:secure:
+    desc: Benchmarks TLS and SDES-SRTP PCMU echo through isolated Asterisk.
+    cmds:
+      - bash tools/local-sip-server/scripts/test-echo.sh --bench-secure
+
+  bench:sip:faults:
+    desc: Benchmarks mixed SIP and RTP failures in an isolated Linux container.
+    cmds:
+      - bash tools/sip-fault-check/run.sh
+
   linux:build:
     desc: Builds the Linux desktop application.
     summary: Builds the Linux desktop application.
@@ -96,7 +208,24 @@ tasks:
       - npm --prefix {{.DESKTOP_FRONTEND_DIR}} install
       - '{{.WAILS_CLI}} generate bindings -clean=true -d {{.DESKTOP_FRONTEND_DIR}}/bindings -ts ./{{.DESKTOP_DIR}}'
       - npm --prefix {{.DESKTOP_FRONTEND_DIR}} run build
-      - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.DESKTOP_APP_NAME}} ./{{.DESKTOP_DIR}}
+      - go build {{if ne .DEV "true"}}-tags production{{end}} -ldflags "{{.GO_LDFLAGS}}" -o "{{.BIN_DIR}}/{{.DESKTOP_APP_NAME}}" ./{{.DESKTOP_DIR}}
+
+  darwin:pkg:
+    desc: Builds an unsigned macOS installer for the desktop app.
+    platforms: [darwin]
+    vars:
+      RELEASE_DIR: '{{.BIN_DIR}}/release'
+      PKG: '{{.RELEASE_DIR}}/TeleFlow-{{.APP_VERSION}}-darwin-{{ARCH}}-unsigned.pkg'
+    preconditions:
+      - sh: 'test "$(go env GOOS)" = darwin && test "$(go env GOARCH)" = "{{ARCH}}"'
+        msg: The macOS installer must use a native macOS build.
+    cmds:
+      - mkdir -p "{{.RELEASE_DIR}}/desktop"
+      - task: darwin:build
+        vars:
+          BIN_DIR: '{{.RELEASE_DIR}}/desktop'
+          DEV: 'false'
+      - bash "{{.DESKTOP_DIR}}/build/darwin/package.sh" "{{.RELEASE_DIR}}/desktop/{{.DESKTOP_APP_NAME}}" "{{.PKG}}" "{{.APP_VERSION}}"
 
   windows:build:
     desc: Builds the Windows desktop application.
@@ -113,7 +242,49 @@ tasks:
     desc: Builds the TeleFlow CLI.
     summary: Builds the TeleFlow CLI.
     cmds:
-      - go build -ldflags "{{.GO_LDFLAGS}}" -o {{.BIN_DIR}}/{{.CLI_APP_NAME}} ./{{.CLI_DIR}}
+      - go build -ldflags "{{.GO_LDFLAGS}}" -o "{{.BIN_DIR}}/{{.CLI_APP_NAME}}{{.EXE_SUFFIX}}" ./{{.CLI_DIR}}
+
+  release:package:
+    desc: Builds the desktop and CLI release ZIP with corresponding Diago source and license.
+    vars:
+      RELEASE_DIR: '{{.RELEASE_OUTPUT | default (printf "%s/release" .BIN_DIR)}}'
+      ARCHIVE: '{{.RELEASE_DIR}}/TeleFlow-{{.APP_VERSION}}-{{OS}}-{{ARCH}}{{.RELEASE_SUFFIX | default ""}}.zip'
+    cmds:
+      - mkdir -p "{{.RELEASE_DIR}}/desktop" "{{.RELEASE_DIR}}/cli"
+      - task: "{{OS}}:build"
+        vars:
+          BIN_DIR: '{{.RELEASE_DIR}}/desktop'
+          DEV: 'false'
+      - task: cli:build
+        vars:
+          BIN_DIR: '{{.RELEASE_DIR}}/cli'
+      - go run ./tools/releasebundle "{{.ARCHIVE}}" "{{.RELEASE_DIR}}/desktop/{{.DESKTOP_APP_NAME}}{{.EXE_SUFFIX}}" "{{.RELEASE_DIR}}/cli/{{.CLI_APP_NAME}}{{.EXE_SUFFIX}}" third_party/diago
+      - echo "{{.ARCHIVE}}"
+
+  release:pro:
+    desc: Builds a license-checked Pro ZIP using the issuer public key and official release date.
+    cmds:
+      - task: release:pro:build
+        vars:
+          SANDBOX: 'false'
+
+  release:pro:sandbox:
+    desc: Builds a separate Pro ZIP that accepts only sandbox Checkout licenses.
+    cmds:
+      - task: release:pro:build
+        vars:
+          SANDBOX: 'true'
+
+  release:pro:build:
+    internal: true
+    preconditions:
+      - sh: 'test -n "{{if eq .SANDBOX "true"}}$TELEFLOW_TEST_LICENSE_PUBLIC_KEY_FILE{{else}}$TELEFLOW_LICENSE_PUBLIC_KEY_FILE{{end}}" && test -n "$TELEFLOW_RELEASE_DATE"'
+        msg: Set the release channel's public key file and TELEFLOW_RELEASE_DATE before building Pro.
+    cmds:
+      - |
+        metadata="$(go run ./tools/license-issuer build-flags \
+          --public "{{if eq .SANDBOX "true"}}$TELEFLOW_TEST_LICENSE_PUBLIC_KEY_FILE{{else}}$TELEFLOW_LICENSE_PUBLIC_KEY_FILE{{end}}" --release-date "$TELEFLOW_RELEASE_DATE"{{if eq .SANDBOX "true"}} --sandbox{{else}} --license-server "${TELEFLOW_LICENSE_SERVER_URL:-}"{{end}})" || exit $?
+        task release:package RELEASE_OUTPUT="{{.BIN_DIR}}/release/pro{{if eq .SANDBOX "true"}}-sandbox{{end}}" RELEASE_SUFFIX="{{if eq .SANDBOX "true"}}-sandbox{{end}}" GO_LDFLAGS="{{.GO_LDFLAGS}} $metadata"
 
   cli:install:
     desc: Installs the TeleFlow CLI into ~/.local/bin.
