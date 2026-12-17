@@ -1,99 +1,88 @@
-import { useState } from 'react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
-import { toast } from 'sonner';
-import { SelectWAVFile } from '../../../../../../bindings/teleflow/internal/adapters/wails/binding/mediabinding';
+import { SelectField, SelectOption } from '@/components/ui/select';
+import { MAX_PLAY_AUDIO_TIMEOUT_MS, PLAY_AUDIO_PLAYBACK_MODES } from '../../types/scenario';
+import { nodeSelectClass } from '../nodes/node-fields';
+import { useI18n } from '@/lib/i18n/provider';
+import { nodeMessages } from '../nodes/node-messages';
+import { AudioSourcePicker } from './audio-source-picker';
 import {
   DEFAULT_PLAY_AUDIO_TIMEOUT,
-  normalizePositiveMilliseconds,
   type CommandPropertySectionProps,
 } from './command-properties-shared';
 
 export function PlayAudioProperties({ node, onUpdate }: CommandPropertySectionProps) {
+  const { locale } = useI18n();
+  const copy = nodeMessages[locale].playback;
   const { data } = node;
-  const [isSelecting, setIsSelecting] = useState(false);
-  const playbackMode = data.playbackMode === 'loop' ? 'loop' : 'input_timeout';
+  const playbackMode = data.playbackMode === 'loop' || data.playbackMode === 'until_bye' ? data.playbackMode : 'once';
   const timeoutValue = data.timeout ?? DEFAULT_PLAY_AUDIO_TIMEOUT;
-  const isInputTimeoutMode = playbackMode === 'input_timeout';
-
-  const handleSelectAudioFile = async () => {
-    setIsSelecting(true);
-    try {
-      const filePath = await SelectWAVFile();
-      if (!filePath) return;
-      onUpdate({ filePath });
-      toast.success('Audio file selected');
-    } catch (err: any) {
-      toast.error(`Invalid audio file: ${err?.message || err}`);
-    } finally {
-      setIsSelecting(false);
-    }
-  };
+  const autoRecoverRtp = data.autoRecoverRtp === true;
 
   return (
     <div className="space-y-4">
-      <div className="space-y-2">
-        <Label>Audio File</Label>
-        {data.filePath ? (
-          <div className="flex items-center gap-2">
-            <Badge variant="outline" title={data.filePath} className="max-w-[200px] truncate">
-              {data.filePath.split(/[\\/]/).pop()}
-            </Badge>
-            <Button size="sm" variant="ghost" onClick={handleSelectAudioFile} disabled={isSelecting}>
-              Change
-            </Button>
-          </div>
-        ) : (
-          <Button onClick={handleSelectAudioFile} disabled={isSelecting} size="sm">
-            {isSelecting ? 'Selecting...' : 'Select File'}
-          </Button>
-        )}
-        <p className="text-xs text-muted-foreground">Required: 8kHz mono PCM WAV or raw PCM</p>
+      <AudioSourcePicker data={data} onUpdate={onUpdate} />
+
+      <div className="space-y-2 border-t pt-3">
+        <Label htmlFor="playbackMode">{copy.title}</Label>
+        <SelectField className={nodeSelectClass} id="playbackMode" value={playbackMode}
+          onValueChange={next => {
+            const mode = PLAY_AUDIO_PLAYBACK_MODES.find(value => value === next);
+            if (mode) onUpdate({ playbackMode: mode });
+          }}>
+          <SelectOption value="once">{copy.once}</SelectOption>
+          <SelectOption value="loop">{copy.timed}</SelectOption>
+          <SelectOption value="until_bye">{copy.peer}</SelectOption>
+        </SelectField>
       </div>
 
-      <div className="space-y-2">
-        <Label>Playback Mode</Label>
-        <div className="flex items-center justify-between rounded-md border px-3 py-2">
-          <div className="space-y-0.5">
-            <div className="text-sm font-medium">User Input Timeout</div>
-            <p className="text-xs text-muted-foreground">
-              Turn on to stop playback after a timeout instead of looping.
-            </p>
-          </div>
-          <Switch
-            aria-label="Enable user input timeout"
-            checked={isInputTimeoutMode}
-            onCheckedChange={(checked) =>
-              onUpdate({
-                playbackMode: checked ? 'input_timeout' : 'loop',
-                timeout: timeoutValue,
-              })
-            }
-          />
-        </div>
-      </div>
-
-      {isInputTimeoutMode ? (
-        <div className="space-y-2">
-          <Label htmlFor="playAudioTimeout">User Input Timeout (ms)</Label>
+      {playbackMode === 'loop' ? (
+        <div className="space-y-1.5">
+          <Label htmlFor="playAudioTimeout">{copy.timeoutField}</Label>
           <Input
             id="playAudioTimeout"
-            aria-label="User Input Timeout (ms)"
+            aria-label={copy.timeoutField}
+            className="tabular-nums shadow-none"
             type="number"
             min={1}
-            step={100}
+            step={1}
+            max={MAX_PLAY_AUDIO_TIMEOUT_MS}
             value={timeoutValue}
-            onChange={(event) => onUpdate({ timeout: normalizePositiveMilliseconds(event.target.value) })}
+            onChange={event => {
+              const timeout = event.target.valueAsNumber;
+              if (Number.isInteger(timeout) && timeout >= 1 && timeout <= MAX_PLAY_AUDIO_TIMEOUT_MS) onUpdate({ timeout });
+            }}
             placeholder={String(DEFAULT_PLAY_AUDIO_TIMEOUT)}
           />
-          <p className="text-xs text-muted-foreground">
-            Set the duration in milliseconds before playback stops waiting for user input.
-          </p>
         </div>
       ) : null}
+      <div className="space-y-1 border-t pt-3">
+        <label className="flex min-h-6 items-center gap-2 text-sm">
+          <Checkbox
+            checked={autoRecoverRtp || (data.measureRtp ?? playbackMode !== 'once')}
+            onCheckedChange={measureRtp => {
+              onUpdate(!measureRtp && autoRecoverRtp ? { measureRtp, autoRecoverRtp: false } : { measureRtp });
+            }}
+          />
+          {copy.measureRtp}
+        </label>
+        <div className="space-y-1">
+          <label className="flex min-h-6 items-center gap-2 text-sm">
+            <Checkbox
+              aria-describedby="playAudioAutoRecoverRtpHint"
+              checked={autoRecoverRtp}
+              onCheckedChange={checked =>
+                onUpdate(checked ? { autoRecoverRtp: true, measureRtp: true } : { autoRecoverRtp: false })
+              }
+            />
+            {copy.recoverRtp}
+          </label>
+          <p id="playAudioAutoRecoverRtpHint" className="text-xs leading-5 text-muted-foreground">
+            {copy.recoveryHint}
+          </p>
+        </div>
+      </div>
     </div>
   );
 }

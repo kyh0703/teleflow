@@ -9,6 +9,35 @@ import { Create as $Create } from "@wailsio/runtime";
 // @ts-ignore: Unused imports
 import * as time$0 from "../../../../../time/models.js";
 
+export class DeskResources {
+    "access": string;
+    "limitFD": number;
+    "availableFD": number | null;
+
+    /** Creates a new DeskResources instance. */
+    constructor($$source: Partial<DeskResources> = {}) {
+        if (!("access" in $$source)) {
+            this["access"] = "";
+        }
+        if (!("limitFD" in $$source)) {
+            this["limitFD"] = 0;
+        }
+        if (!("availableFD" in $$source)) {
+            this["availableFD"] = null;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DeskResources instance from a string or object.
+     */
+    static createFrom($$source: any = {}): DeskResources {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new DeskResources($$parsedSource as Partial<DeskResources>);
+    }
+}
+
 export class ScenarioDTO {
     "id": string;
     "project_id": string;
@@ -87,6 +116,33 @@ export class ScenarioListItemDTO {
     }
 }
 
+/**
+ * WAVValidationResult represents the result of audio file validation.
+ * The name is kept for Wails binding compatibility.
+ */
+export class WAVValidationResult {
+    "valid": boolean;
+    "error"?: string;
+    "details"?: string;
+
+    /** Creates a new WAVValidationResult instance. */
+    constructor($$source: Partial<WAVValidationResult> = {}) {
+        if (!("valid" in $$source)) {
+            this["valid"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new WAVValidationResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): WAVValidationResult {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new WAVValidationResult($$parsedSource as Partial<WAVValidationResult>);
+    }
+}
+
 export class UpdateStateDTO {
     "appVersion": string;
     "manifestUrl": string;
@@ -132,32 +188,5 @@ export class UpdateStateDTO {
     static createFrom($$source: any = {}): UpdateStateDTO {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new UpdateStateDTO($$parsedSource as Partial<UpdateStateDTO>);
-    }
-}
-
-/**
- * WAVValidationResult represents the result of audio file validation.
- * The name is kept for Wails binding compatibility.
- */
-export class WAVValidationResult {
-    "valid": boolean;
-    "error"?: string;
-    "details"?: string;
-
-    /** Creates a new WAVValidationResult instance. */
-    constructor($$source: Partial<WAVValidationResult> = {}) {
-        if (!("valid" in $$source)) {
-            this["valid"] = false;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new WAVValidationResult instance from a string or object.
-     */
-    static createFrom($$source: any = {}): WAVValidationResult {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new WAVValidationResult($$parsedSource as Partial<WAVValidationResult>);
     }
 }

@@ -1,0 +1,10 @@
+{
+  "sessionId": "cs_test_mockcheckoutA1",
+  "buyerName": "Élodie Checkout",
+  "buyerEmail": "buyer@example.test",
+  "purchaseDate": "2026-02-10",
+  "paymentLinkId": "plink_mockcheckoutA1",
+  "priceId": "price_mockcheckoutA1",
+  "amountMinor": 29900,
+  "currency": "usd"
+}

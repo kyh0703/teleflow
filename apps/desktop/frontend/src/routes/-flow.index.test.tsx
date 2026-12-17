@@ -1,75 +1,68 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-
-import { FLOW_WORKSPACE_SIDEBAR_WIDTH } from '@/layouts/flow-workspace-layout'
 import { FlowEmptyShell } from './flow.index'
 
 const mocks = vi.hoisted(() => ({
+  listRecentRuns: vi.fn(),
   resetForFlowRoot: vi.fn(),
   locale: 'en' as 'en' | 'ko',
 }))
 
-vi.mock('@/features/scenario/components/scenario-tree', () => ({
-  ScenarioTree: () => <div>Scenario Tree</div>,
-}))
-
-vi.mock('@tanstack/react-router', () => ({
+vi.mock('../../bindings/teleflow/apps/desktop/app', () => ({ ListRecentTestRuns: mocks.listRecentRuns }))
+vi.mock('@/features/scenario/components/scenario-tree', () => ({ ScenarioTree: () => <div>Scenario Tree</div> }))
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...await original<typeof import('@tanstack/react-router')>(),
   createFileRoute: () => (config: unknown) => config,
-  Link: ({ children, to, className }: { children: ReactNode; to: string; className?: string }) => (
-    <a href={to} className={className}>
-      {children}
-    </a>
-  ),
+  Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
 }))
-
 vi.mock('@/layouts/store/workspace-panel-store', () => ({
-  useWorkspacePanelActions: () => ({
-    resetForFlowRoot: mocks.resetForFlowRoot,
-  }),
+  useWorkspacePanelActions: () => ({ resetForFlowRoot: mocks.resetForFlowRoot }),
 }))
-
 vi.mock('@/lib/i18n/provider', async () => {
-  const actual = await vi.importActual<typeof import('@/lib/i18n/messages')>('@/lib/i18n/messages')
-
-  return {
-    useI18n: () => ({
-      locale: mocks.locale,
-      setLocale: vi.fn(),
-      messages: actual.getTranslations(mocks.locale),
-    }),
-  }
+  const { getTranslations } = await vi.importActual<typeof import('@/lib/i18n/messages')>('@/lib/i18n/messages')
+  return { useI18n: () => ({ locale: mocks.locale, messages: getTranslations(mocks.locale) }) }
 })
 
-describe('FlowEmptyShell', () => {
+describe('Test dashboard', () => {
   beforeEach(() => {
-    mocks.resetForFlowRoot.mockReset()
+    mocks.listRecentRuns.mockReset().mockResolvedValue([])
     mocks.locale = 'en'
   })
 
-  it('renders a centered workspace banner and scenario sidebar shell', () => {
-    render(<FlowEmptyShell />)
+  it('filters failed runs without counting stopped tests as failures and keeps measured zero', async () => {
+    const finishedAt = Date.UTC(2026, 1, 12, 12)
+    mocks.listRecentRuns.mockResolvedValue([
+      { id: 3, scenarioId: 'stop', scenarioName: 'Manual stop', finishedAt, execution: 'stopped', passed: false, asr: null, p95: null, mos: null },
+      { id: 2, scenarioId: 'ivr', scenarioName: 'IVR timeout', finishedAt, execution: 'completed', passed: false, asr: 0, p95: null, mos: null },
+      { id: 1, scenarioId: 'pbx', scenarioName: 'PBX check', finishedAt, execution: 'completed', passed: true, asr: 100, p95: 14, mos: null },
+    ])
+    render(<FlowEmptyShell view="results" />)
+    const table = await screen.findByRole('table', { name: 'Recent SIP tests' })
+    const missed = within(table).getByRole('row', { name: /IVR timeout/ })
+    expect(within(missed).getByText('0%')).toBeVisible()
+    expect(within(table).getByRole('row', { name: /Manual stop/ })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: /Failed runs/ }))
 
-    expect(screen.getByText('Scenario Tree')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Design SIP dialogs with less visual noise.' })).toBeInTheDocument()
-    expect(screen.getByText('Scenario')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Notices' })).toBeInTheDocument()
-    expect(screen.getByText('External notice feed')).toBeInTheDocument()
-    expect(screen.getByText('Release notes')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'View all' })).toHaveAttribute('href', '/flow/notices')
-    expect(screen.getByTestId('home-notice-scroll')).toHaveAttribute('data-slot', 'scroll-area')
-    expect(screen.getByTestId('home-notice-scroll')).toHaveClass('h-48')
-    expect(screen.getByTestId('flow-sidebar-shell')).toHaveStyle({ width: FLOW_WORKSPACE_SIDEBAR_WIDTH })
-    expect(mocks.resetForFlowRoot).toHaveBeenCalledTimes(1)
+    expect(within(table).getByRole('row', { name: /IVR timeout/ })).toBeVisible()
+    expect(within(table).queryByRole('row', { name: /Manual stop|PBX check/ })).not.toBeInTheDocument()
   })
 
-  it('renders core home copy in Korean when Korean locale is selected', () => {
+  it('offers a configured next step in Korean when no run has been saved', async () => {
     mocks.locale = 'ko'
+    render(<FlowEmptyShell view="results" />)
+    expect(screen.getByRole('heading', { name: '최근 SIP 테스트' })).toBeVisible()
+    expect(await screen.findByText('아직 저장된 테스트가 없습니다.')).toBeVisible()
+    expect(screen.getByRole('link', { name: 'PBX 설정' })).toHaveAttribute('href', '/settings/sip')
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
 
-    render(<FlowEmptyShell />)
-
-    expect(screen.getByRole('heading', { name: 'SIP 통화 흐름을 더 명확하게 설계하세요.' })).toBeInTheDocument()
-    expect(screen.getByText('시나리오')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '전체 보기' })).toHaveAttribute('href', '/flow/notices')
+  it('distinguishes a load failure from an empty history and can retry', async () => {
+    mocks.listRecentRuns.mockRejectedValueOnce(new Error('db unavailable'))
+    render(<FlowEmptyShell view="results" />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load recent tests.')
+    expect(screen.queryByText('No saved tests yet.')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('No saved tests yet.')).toBeVisible()
   })
 })

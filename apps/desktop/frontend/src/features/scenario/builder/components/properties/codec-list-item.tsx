@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { GripVertical } from 'lucide-react';
+import { useI18n } from '@/lib/i18n/provider';
+import { DEFAULT_CODECS } from '../../types/scenario';
 import { cn } from '@/lib/utils';
 
 interface CodecListItemProps {
@@ -14,7 +16,31 @@ const CODEC_PAYLOAD_TYPES: Record<string, number> = {
   PCMA: 8,
 };
 
-export function CodecListItem({ codec, index, onMove }: CodecListItemProps) {
+export function CodecPriority({ codecs, onChange }: { codecs?: string[]; onChange: (codecs: string[]) => void }) {
+  const { messages } = useI18n();
+  const order = codecs?.length ? codecs : DEFAULT_CODECS;
+
+  function moveCodec(fromIndex: number, toIndex: number) {
+    if (fromIndex < 0 || fromIndex >= order.length) return;
+    const next = [...order];
+    const [codec] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, codec);
+    onChange(next);
+  }
+
+  return (
+    <section className="space-y-3">
+      <h4 className="text-base font-semibold text-foreground">{messages.sipInstanceProperties.codecsTitle}</h4>
+      <div className="space-y-2">
+        {order.map((codec, index) => (
+          <CodecListItem key={codec} codec={codec} index={index} onMove={moveCodec} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function CodecListItem({ codec, index, onMove }: CodecListItemProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
 
@@ -63,15 +89,14 @@ export function CodecListItem({ codec, index, onMove }: CodecListItemProps) {
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
       className={cn(
-        'nodrag flex items-center gap-2 px-3 py-2 border rounded-md cursor-move transition-all',
-        'bg-background hover:bg-accent/50',
+        'nodrag flex cursor-grab items-center gap-2 border-b px-1 py-1.5 text-sm last:border-b-0 active:cursor-grabbing',
         isDragging && 'opacity-50',
-        isDragOver && 'bg-accent'
+        isDragOver ? 'bg-accent outline-1 outline-ring' : 'hover:bg-muted'
       )}
     >
-      <GripVertical className="w-4 h-4 text-muted-foreground" />
+      <GripVertical aria-hidden="true" className="size-4 text-muted-foreground" />
       <span className="flex-1 font-medium">{codec}</span>
-      <span className="text-xs text-muted-foreground">({payloadType})</span>
+      <span className="text-xs tabular-nums text-muted-foreground">({payloadType})</span>
     </div>
   );
 }

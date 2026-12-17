@@ -14,7 +14,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLElement &&
     (target.isContentEditable ||
-      ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+      target.closest('input, textarea, select, [role=combobox], [role=checkbox], [role=listbox]') !== null)
   );
 }
 
@@ -34,7 +34,7 @@ function isFlowShortcutTarget(target: EventTarget | null): boolean {
   return activeElement instanceof Node && flowRoot.contains(activeElement);
 }
 
-export function useKeyBinding() {
+export function useKeyBinding(readOnly = false) {
   const { scenarioId: currentScenarioId } = useCurrentFlowScenario();
   const { messages } = useI18n();
   const editorCopy = messages.flowEditor;
@@ -45,12 +45,14 @@ export function useKeyBinding() {
   const { canDelete, deleteSelected } = useDelete();
 
   useShortcut(['Meta+a', 'Control+a'], () => {
+    if (readOnly || document.querySelector('[role=dialog],[role=menu]')) return;
     setSelectedNode(null);
     selectAll();
   });
 
   useEffect(() => {
     const handleKeyDown = async (event: KeyboardEvent) => {
+      if (readOnly || event.defaultPrevented || document.querySelector('[role=dialog],[role=menu]')) return;
       const key = event.key.toLowerCase();
       const hasModifier = event.ctrlKey || event.metaKey;
       const isEditable = isEditableTarget(event.target);
@@ -121,6 +123,7 @@ export function useKeyBinding() {
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [
+    readOnly,
     canDelete,
     copy,
     currentScenarioId,

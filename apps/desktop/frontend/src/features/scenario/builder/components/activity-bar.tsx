@@ -1,4 +1,5 @@
 import { Component, FolderTree } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 interface ActivityIconProps {
@@ -11,13 +12,16 @@ interface ActivityIconProps {
 
 function ActivityIcon({ icon: Icon, isActive, onClick, title, disabled }: ActivityIconProps) {
   return (
-    <button
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
       onClick={onClick}
       title={title}
       disabled={disabled}
       className={cn(
         'relative flex h-8 w-8 items-center justify-center rounded-lg transition-colors',
-        disabled && 'opacity-40 cursor-not-allowed',
+        disabled && 'cursor-not-allowed disabled:opacity-40',
         !disabled && isActive && 'bg-background text-foreground shadow-sm',
         !disabled && !isActive && 'text-muted-foreground hover:bg-background/80 hover:text-foreground',
       )}
@@ -25,8 +29,8 @@ function ActivityIcon({ icon: Icon, isActive, onClick, title, disabled }: Activi
       {isActive && (
         <div className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r bg-primary" />
       )}
-      <Icon className="h-3.5 w-3.5" />
-    </button>
+      <Icon className="size-3.5" />
+    </Button>
   )
 }
 

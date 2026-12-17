@@ -1,5 +1,6 @@
 import { Play, Square, ToggleLeft } from 'lucide-react';
 import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
 import {
   useExecutionActiveScenarioId,
   useExecutionActions,
@@ -98,19 +99,21 @@ export function ExecutionToolbar() {
       </div>
 
       {/* Run / Stop toggle */}
-      <button
+      <Button
+        type="button"
+        size="custom"
         onClick={handleToggle}
         disabled={(!currentScenarioId && status !== 'running') || (status === 'running' && !isCurrentScenarioRunning)}
-        className={`flex items-center gap-1 px-3 py-1 text-sm text-white rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+        className={`gap-1 rounded px-3 py-1 text-white disabled:cursor-not-allowed ${
           isCurrentScenarioRunning
             ? 'bg-red-600 hover:bg-red-700'
             : 'bg-green-600 hover:bg-green-700'
         }`}
         title={isCurrentScenarioRunning ? 'Stop current scenario' : 'Run current scenario'}
       >
-        {isCurrentScenarioRunning ? <Square size={14} /> : <Play size={14} />}
+        {isCurrentScenarioRunning ? <Square className="size-3.5" /> : <Play className="size-3.5" />}
         {isCurrentScenarioRunning ? 'Stop' : 'Run'}
-      </button>
+      </Button>
 
       {/* Status badge */}
       <span className={`text-xs px-2 py-0.5 rounded-full ${statusStyles[status]}`}>

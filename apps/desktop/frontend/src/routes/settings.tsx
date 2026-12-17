@@ -1,16 +1,9 @@
-import { Outlet, createFileRoute, useLocation } from '@tanstack/react-router';
+import { Outlet, createFileRoute } from '@tanstack/react-router';
 import { SettingsLayout } from '@/layouts/settings-layout';
 
 function SettingsRouteComponent() {
-  const location = useLocation();
-  const activeTab = location.pathname.endsWith('/general')
-    ? 'general'
-    : location.pathname.endsWith('/sip')
-        ? 'sip'
-        : null;
-
   return (
-    <SettingsLayout activeTab={activeTab}>
+    <SettingsLayout>
       <Outlet />
     </SettingsLayout>
   );

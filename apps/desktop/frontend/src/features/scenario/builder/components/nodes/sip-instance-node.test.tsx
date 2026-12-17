@@ -1,252 +1,157 @@
-// @vitest-environment jsdom
-
-import type { ReactNode } from 'react';
+import { ReactFlowProvider, type Edge, type Node } from '@xyflow/react';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
+import { getTranslations } from '@/lib/i18n/messages';
+import type { SipInstanceNodeData } from '../../types/scenario';
 import { SipInstanceNode } from './sip-instance-node';
-
-interface MockNodeShellProps {
-  status?: 'running' | 'completed' | 'failed' | 'error' | null;
-  title: string;
-  icon?: ReactNode;
-  children?: ReactNode;
-  tone?: 'sipInstance' | 'command' | 'event';
-  selected?: boolean;
-  showTargetHandle?: boolean;
-  headerBadge?: ReactNode;
-}
+import { StartPoolNode } from './start-pool-node';
 
 const state = {
   validationErrors: [] as Array<{ nodeId: string }>,
-  nodes: [] as any[],
-  edges: [] as any[],
-  nodeStates: {} as Record<string, { nodeId: string; status: string; startedAt?: number; completedAt?: number }>,
-  instanceStates: {} as Record<string, { instanceId: string; phase: 'register'; status: string; startedAt?: number; completedAt?: number }>,
-  nodeShellProps: [] as MockNodeShellProps[],
-  sipInstances: [
-    {
-      id: 'pbx-1',
-      name: 'HQ SIP',
-      host: 'pbx.example.com',
-      port: '5070',
-    },
-  ],
+  nodes: [] as Node[],
+  edges: [] as Edge[],
+  nodeStates: {} as Record<string, { status: string }>,
+  instanceStates: {} as Record<string, { status: string }>,
+  activeScenarioId: 'scenario-1',
+  actionLogs: [{ instanceId: 'pool', message: 'Phone Pool call 1' }],
+  sipInstances: [{ id: 'pbx-1', name: 'HQ SIP', host: 'pbx.example.com', port: '5070', transport: 'UDP' }],
 };
 
 vi.mock('../../store/flow-editor-context', () => ({
+  useFlowEditorLoadedScenarioId: () => 'scenario-1',
   useFlowEditorValidationErrors: () => state.validationErrors,
   useFlowEditorNodes: () => state.nodes,
   useFlowEditorEdges: () => state.edges,
 }));
-
 vi.mock('@/features/execution/store/execution-store', () => ({
   useExecutionNodeStates: () => state.nodeStates,
   useExecutionInstanceStates: () => state.instanceStates,
-  useExecutionInstanceState: (instanceId: string) => state.instanceStates[instanceId],
+  useExecutionStore: (select: (current: typeof state) => unknown) => select(state),
 }));
+vi.mock('@/features/settings/store/app-settings-store', () => ({ usePbxInstances: () => state.sipInstances }));
+vi.mock('@/lib/i18n/provider', () => ({ useI18n: () => ({ locale: 'en', messages: getTranslations('en') }) }));
+vi.mock('../limit-handle', () => ({ LimitHandle: () => null }));
 
-vi.mock('@/features/settings/store/app-settings-store', () => ({
-  usePbxInstances: () => state.sipInstances,
-}));
+const props = { selected: false, dragging: false, draggable: true, selectable: true, deletable: true,
+  isConnectable: true, positionAbsoluteX: 0, positionAbsoluteY: 0, zIndex: 0 };
+const phone = { label: '4300', dn: '4300', register: true, color: '#000', pbxInstanceId: 'pbx-1' };
 
-vi.mock('./node-shell', () => ({
-  NodeShell: (props: MockNodeShellProps) => {
-    state.nodeShellProps.push(props);
+function card(data: SipInstanceNodeData, type: 'phone' | 'sipInstance' | 'trunk' = 'phone') {
+  return <ReactFlowProvider><SipInstanceNode {...props} id="sip-1" type={type} data={data} /></ReactFlowProvider>;
+}
 
-    return (
-      <div>
-        <div>{props.title}</div>
-        <div data-testid="node-icon">{props.icon}</div>
-        {props.children}
-      </div>
-    );
-  },
-}));
-
-describe('SipInstanceNode', () => {
+describe('Start node summaries', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     state.validationErrors = [];
     state.nodes = [];
     state.edges = [];
     state.nodeStates = {};
     state.instanceStates = {};
-    state.nodeShellProps = [];
+    state.activeScenarioId = 'scenario-1';
   });
 
-  it('still forwards sip instance tone and neutral selection through the shared shell', () => {
-    const { container } = render(
-      <SipInstanceNode
-        {...({
-          id: 'sip-1',
-          type: 'sipInstance',
-          selected: true,
-          data: {
-            label: '4300',
-            dn: '4300',
-            pbxInstanceId: 'pbx-1',
-            register: false,
-            codecs: ['PCMU'],
-          },
-        } as any)}
-      />
-    );
-
-    expect(container.querySelector('.lucide-phone')).toBeInTheDocument();
-    expect(state.nodeShellProps[0]).toEqual(
-      expect.objectContaining({
-        title: 'Phone',
-        tone: 'sipInstance',
-        selected: true,
-        showTargetHandle: false,
-      })
-    );
-    expect(screen.getByText('HQ SIP')).toBeInTheDocument();
-    expect(screen.getByText('pbx.example.com:5070')).toBeInTheDocument();
-    expect(screen.getByText('Registrar')).toBeInTheDocument();
-    expect(screen.getByText('Endpoint')).toBeInTheDocument();
-    expect(screen.getByText('Register')).toBeInTheDocument();
-    expect(screen.queryByText('Auth')).not.toBeInTheDocument();
-    expect(screen.queryByText('Register On')).not.toBeInTheDocument();
-    expect(screen.queryByText('Auth Off')).not.toBeInTheDocument();
-  });
-
-  it('renders register and auth summary badges with distinct colors only when enabled', () => {
-    render(
-      <SipInstanceNode
-        {...({
-          id: 'sip-1',
-          type: 'sipInstance',
-          selected: false,
-          data: {
-            label: '4300',
-            dn: '4300',
-            pbxInstanceId: 'pbx-1',
-            register: true,
-            registerAuth: true,
-          },
-        } as any)}
-      />
-    );
-
-    expect(screen.getByText('Register')).toHaveClass('border-primary/20', 'bg-primary/[0.08]', 'text-[var(--accent-text)]');
-    expect(screen.getByText('Auth')).toHaveClass('border-[#d2d2d7]', 'bg-[#fafafc]', 'text-[#6e6e73]');
-    expect(screen.queryByText('Register Off')).not.toBeInTheDocument();
-    expect(screen.queryByText('Auth On')).not.toBeInTheDocument();
-  });
-
-  it('stays neutral when registration is enabled but no instance runtime state exists yet', () => {
-    state.nodes = [
-      { id: 'sip-1', type: 'sipInstance', data: { dn: '100' } },
-      { id: 'sip-2', type: 'sipInstance', data: { dn: '200' } },
-      { id: 'cmd-1', type: 'command', data: { command: 'Answer' } },
-      { id: 'cmd-2', type: 'command', data: { command: 'Answer' } },
-    ];
-    state.edges = [
-      { id: 'edge-1', source: 'sip-1', target: 'cmd-1' },
-      { id: 'edge-2', source: 'sip-2', target: 'cmd-2' },
-    ];
-    state.nodeStates = {
-      'cmd-2': {
-        nodeId: 'cmd-2',
-        status: 'running',
-        startedAt: 100,
-      },
+  it('distinguishes a WebSocket listener from a phone registering with a PBX', () => {
+    const data = {
+      label: 'WebSocket · 101', dn: '101', wsPeerDn: '202', wsWebRTC: true, register: false, color: '#000',
+      useCustomLocalEndpoint: true, localIp: '127.0.0.1', localPort: '9443', pbxTransport: 'WSS', wsPath: '/edge',
+      tlsCertFile: '/cert.pem', tlsKeyFile: '/key.pem', codecs: ['PCMU'],
     };
-
-    render(
-      <SipInstanceNode
-        {...({
-          id: 'sip-1',
-          type: 'sipInstance',
-          selected: false,
-          data: {
-            label: '100',
-            dn: '100',
-            register: true,
-          },
-        } as any)}
-      />
-    );
-
-    expect(state.nodeShellProps[0]?.status).toBeNull();
+    const { rerender } = render(card(data));
+    expect(screen.getByText('wss://127.0.0.1:9443/edge')).toBeVisible();
+    expect(screen.getByText(/101.*202.*WebRTC/)).toBeVisible();
+    expect(screen.queryByText(/Registrar|Registering|No SIP settings|key.pem/)).toBeNull();
+    state.instanceStates['sip-1'] = { status: 'running' };
+    rerender(card(data));
+    expect(screen.getByText('Waiting for handset')).toBeVisible();
+    state.instanceStates['sip-1'].status = 'completed';
+    rerender(card(data));
+    expect(screen.getByText('Handset registered')).toBeVisible();
+    state.instanceStates = {};
+    rerender(card({ ...data, wsPeerDn: '' }));
+    expect(screen.getByText('WebSocket server')).toBeVisible();
+    expect(screen.queryByText(/HQ SIP|Registering/)).toBeNull();
   });
 
-  it('uses register runtime state ahead of downstream chain failures when registration is enabled', () => {
+  it('identifies both dynamic call legs as local instead of missing PBX profiles', () => {
+    const source = { label: 'Caller · 100', ani: '100', register: false, color: '#2178dd', loopbackPeerId: 'peer', pbxHost: '127.0.0.1' };
+    const peer = { label: 'Receiver · 200', register: false, color: '#15aa88', pbxHost: '127.0.0.1' };
     state.nodes = [
-      { id: 'sip-1', type: 'sipInstance', data: { dn: '100' } },
-      { id: 'cmd-1', type: 'command', data: { command: 'Answer' } },
+      { id: 'caller', type: 'trunk', data: source, position: { x: 0, y: 0 } },
+      { id: 'peer', type: 'trunk', data: peer, position: { x: 0, y: 120 } },
+    ];
+    render(<ReactFlowProvider>
+      <SipInstanceNode {...props} type="trunk" id="caller" data={source} />
+      <SipInstanceNode {...props} type="trunk" id="peer" data={peer} />
+    </ReactFlowProvider>);
+    expect(screen.getByText('Caller · 100')).toBeVisible();
+    expect(screen.getByText('Receiver · 200')).toBeVisible();
+    expect(screen.getAllByText('Loopback · UDP')).toHaveLength(2);
+    expect(screen.queryByText('No SIP settings')).toBeNull();
+  });
+
+  it('shows the effective registrar and authentication state without exposing credentials', () => {
+    const { rerender } = render(card({ ...phone, register: false }, 'sipInstance'));
+    expect(screen.getByText('Phone')).toBeVisible();
+    expect(screen.getByText(/DN.*4300/)).toBeVisible();
+    expect(screen.getByText(/HQ SIP/)).toBeVisible();
+    expect(screen.getByTitle(/pbx\.example\.com:5070/)).toBeVisible();
+    expect(screen.queryByText(/Auth/)).toBeNull();
+    rerender(card({ ...phone, registerAuth: true, authPassword: 'private' }));
+    expect(screen.getByText(/Auth/)).toBeVisible();
+    expect(screen.queryByText(/private/)).toBeNull();
+  });
+
+  it('keeps phone registration independent of other chains and downstream failures', () => {
+    state.nodes = [
+      { id: 'sip-1', type: 'phone', data: phone, position: { x: 0, y: 0 } },
+      { id: 'cmd-1', type: 'command', data: { command: 'Answer' }, position: { x: 240, y: 0 } },
     ];
     state.edges = [{ id: 'edge-1', source: 'sip-1', target: 'cmd-1' }];
-    state.nodeStates = {
-      'cmd-1': {
-        nodeId: 'cmd-1',
-        status: 'failed',
-        completedAt: 200,
-      },
-    };
-    state.instanceStates = {
-      'sip-1': {
-        instanceId: 'sip-1',
-        phase: 'register',
-        status: 'completed',
-        startedAt: 100,
-        completedAt: 120,
-      },
-    };
-
-    render(
-      <SipInstanceNode
-        {...({
-          id: 'sip-1',
-          type: 'sipInstance',
-          selected: false,
-          data: {
-            label: '100',
-            dn: '100',
-            register: true,
-          },
-        } as any)}
-      />
-    );
-
-    expect(state.nodeShellProps[0]?.status).toBe('completed');
+    state.nodeStates = { 'cmd-2': { status: 'running' } };
+    const { rerender } = render(card(phone));
+    expect(screen.queryByText(/Active|Registering|Registered/)).toBeNull();
+    state.nodeStates = { 'cmd-1': { status: 'failed' } };
+    state.instanceStates = { 'sip-1': { status: 'completed' } };
+    rerender(card(phone));
+    expect(screen.getByText('Registered')).toBeVisible();
+    expect(screen.queryByText('Failed')).toBeNull();
   });
 
-  it('falls back to assigned chain status for trunks because registration is disabled', () => {
+  it('shows the assigned call outcome for a trunk, not a registration result', () => {
+    const trunk = { label: 'trunk', ani: '07012345678', register: false, color: '#000' };
     state.nodes = [
-      { id: 'sip-1', type: 'trunk', data: { label: 'trunk', ani: '07012345678' } },
-      { id: 'cmd-1', type: 'command', data: { command: 'Answer' } },
+      { id: 'sip-1', type: 'trunk', data: trunk, position: { x: 0, y: 0 } },
+      { id: 'cmd', type: 'command', data: { command: 'Answer' }, position: { x: 240, y: 0 } },
     ];
-    state.edges = [{ id: 'edge-1', source: 'sip-1', target: 'cmd-1' }];
-    state.nodeStates = {
-      'cmd-1': {
-        nodeId: 'cmd-1',
-        status: 'completed',
-        completedAt: 200,
-      },
-    };
+    state.edges = [{ id: 'edge-1', source: 'sip-1', target: 'cmd' }];
+    state.nodeStates = { cmd: { status: 'completed' } };
+    render(card(trunk, 'trunk'));
+    expect(screen.getByText('Done')).toBeVisible();
+    expect(screen.getByText(/ANI.*07012345678/)).toBeVisible();
+    expect(screen.queryByText(/Register|Auth/)).toBeNull();
+  });
 
-    render(
-      <SipInstanceNode
-        {...({
-          id: 'sip-1',
-          type: 'trunk',
-          selected: false,
-          data: {
-            label: 'trunk',
-            ani: '07012345678',
-            register: false,
-          },
-        } as any)}
-      />
-    );
+  it('identifies an independent UAS without showing stale caller targets on the card or tooltip', () => {
+    render(<ReactFlowProvider><StartPoolNode {...props} id="pool" type="phonePool" data={{
+      label: 'Phone Pool', startDn: '5000', endDn: '5099', color: '#000', register: true, poolRole: 'uas', startPaused: true,
+      cps: 8, maxCall: 100, concurrencyCall: 20,
+    }} /></ReactFlowProvider>);
+    expect(screen.getByText(/UAS/)).toBeVisible();
+    expect(screen.getByText(/manual/i)).toBeVisible();
+    expect(screen.queryByText(/CPS|1\/100/)).toBeNull();
+    expect(screen.queryByTitle(/Concurrent calls|1\/100/)).toBeNull();
+  });
 
-    expect(state.nodeShellProps[0]?.status).toBe('completed');
-    expect(screen.getByText('ANI')).toBeInTheDocument();
-    expect(screen.getByText('07012345678')).toBeInTheDocument();
-    expect(screen.queryByText('Register')).not.toBeInTheDocument();
-    expect(screen.queryByText('Auth')).not.toBeInTheDocument();
+  it('uses the initial load stage and excludes attempts from a different scenario with the same pool id', () => {
+    const pool = () => <ReactFlowProvider><StartPoolNode {...props} id="pool" type="phonePool" data={{
+      label: 'Phone Pool', startDn: '101', endDn: '109', color: '#000', register: false, cps: 2, maxCall: 40,
+      loadPlan: { stages: [{ seconds: 5, cps: 6, concurrent: 10 }] },
+    }} /></ReactFlowProvider>;
+    const { rerender } = render(pool());
+    expect(screen.getByText(/101.*109/)).toBeVisible();
+    expect(screen.getByText(/6 CPS.*1\/40/)).toBeVisible();
+    state.activeScenarioId = 'scenario-2';
+    rerender(pool());
+    expect(screen.queryByText(/1\/40/)).toBeNull();
   });
 });

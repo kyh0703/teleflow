@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="sip-wss" content="wss://{{.WSSAddress}}/">
+<meta name="media-addresses" content="{{.MediaAddresses}}">
+{{if .Gateway}}<meta name="gateway" content="external">{{end}}
+<title>TeleFlow WebRTC check</title>
+<script type="module" src="browser.js"></script>
+</head>
+<body>
+<h1>TeleFlow {{if .Gateway}}gateway{{else}}same-host{{end}} WebRTC check</h1>
+<pre id="status">Checking SIP WSS and WebRTC media…</pre>
+</body>
+</html>

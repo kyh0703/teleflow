@@ -4,7 +4,7 @@ import { useFlowEditorActions, useFlowEditorSelectedNodeId } from '../store/flow
 
 export function useSelect() {
   const { getNodes, setNodes, getEdges, setEdges } = useReactFlow<Node, Edge>();
-  const { setSelectedNode } = useFlowEditorActions();
+  const { setSelectedNode, onNodesChange, onEdgesChange } = useFlowEditorActions();
   const selectedNodeId = useFlowEditorSelectedNodeId();
 
   const selectAll = useCallback(() => {
@@ -16,15 +16,12 @@ export function useSelect() {
   const selectNode = useCallback(
     (id: string) => {
       setSelectedNode(id);
-      setNodes((nodes) =>
-        nodes.map((node) => ({
-          ...node,
-          selected: node.id === id,
-        }))
-      );
-      setEdges((edges) => edges.map((edge) => ({ ...edge, selected: false })));
+      const nodes = getNodes().filter(node => Boolean(node.selected) !== (node.id === id));
+      const edges = getEdges().filter(edge => edge.selected);
+      if (nodes.length) onNodesChange(nodes.map(node => ({ type: 'select', id: node.id, selected: node.id === id })));
+      if (edges.length) onEdgesChange(edges.map(edge => ({ type: 'select', id: edge.id, selected: false })));
     },
-    [setEdges, setNodes, setSelectedNode]
+    [getEdges, getNodes, onEdgesChange, onNodesChange, setSelectedNode]
   );
 
   const unselectNode = useCallback(

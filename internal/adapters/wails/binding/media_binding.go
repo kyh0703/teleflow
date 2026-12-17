@@ -10,6 +10,7 @@ import (
 	"github.com/go-audio/wav"
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"teleflow/internal/adapters/audio"
 	"teleflow/internal/adapters/wails/logbridge"
 )
 
@@ -145,16 +146,24 @@ func validateAudioFormat(filePath string) *WAVValidationResult {
 		return validateWAVFormat(filePath)
 	case ".pcm":
 		return validateRawPCMFormat(filePath)
+	case ".mp3":
+		file, err := os.Open(filePath)
+		if err != nil {
+			return &WAVValidationResult{Error: fmt.Sprintf("Cannot open MP3: %v", err)}
+		}
+		defer file.Close()
+		if _, err := audio.NewMP3PCM(file); err != nil {
+			return &WAVValidationResult{Error: fmt.Sprintf("Invalid MP3: %v", err)}
+		}
+		return &WAVValidationResult{Valid: true, Details: "MP3 decoded to 8 kHz mono 16-bit PCM during playback"}
 	default:
 		return &WAVValidationResult{
 			Valid: false,
-			Error: "Unsupported audio file type: use .wav or .pcm",
+			Error: "Unsupported audio file type: use .mp3, .wav or .pcm",
 		}
 	}
 }
 
-// ValidateWAVFile validates WAV or raw PCM audio files (Wails binding wrapper).
-// The name is kept for Wails binding compatibility.
 func (m *MediaBinding) ValidateWAVFile(filePath string) (*WAVValidationResult, error) {
 	message := fmt.Sprintf("Validating audio file: %s", filePath)
 	logbridge.RuntimeInfo(m.ctx, message)
@@ -177,7 +186,7 @@ func (m *MediaBinding) SelectWAVFile() (string, error) {
 
 	selected, err := app.Dialog.OpenFile().
 		SetTitle("Select Audio File").
-		AddFilter("Audio (*.wav, *.pcm)", "*.wav;*.pcm").
+		AddFilter("Audio (*.mp3, *.wav, *.pcm)", "*.mp3;*.wav;*.pcm").
 		PromptForSingleSelection()
 
 	if err != nil {

@@ -1,186 +1,65 @@
 import type { NodeProps } from '@xyflow/react';
-import {
-  Bell,
-  PhoneMissed,
-  BellRing,
-  PhoneCall,
-  Clock,
-  Pause,
-  Play,
-  ArrowRightLeft,
-  Ear,
-} from 'lucide-react';
-import { Input } from '@/components/ui/input';
-import { normalizeIncomingMatchMode, type EventNode as EventNodeType } from '../../types/scenario';
-import { useFlowEditorActions, useFlowEditorValidationErrors } from '../../store/flow-editor-context';
-import { useExecutionNodeState } from '@/features/execution/store/execution-store';
-import { usesInlineEventEditor } from '../../lib/command-number';
-import { formatEventLabel, normalizeEventName } from '../../lib/event-label';
+import { useExecutionNodeState, useExecutionStepProgress } from '@/features/execution/store/execution-store';
+import { useI18n } from '@/lib/i18n/provider';
+import { getResponseCodeLabel } from '../../lib/command-number';
 import { DEFAULT_INLINE_EVENT_TIMEOUT_MS } from '../../lib/event-defaults';
+import { formatEventLabel } from '../../lib/event-label';
+import { useFlowEditorLoadedScenarioId } from '../../store/flow-editor-context';
+import { normalizeIncomingMatchMode, type EventNode as EventNodeType } from '../../types/scenario';
+import { nodeMessages } from './node-messages';
 import { NodeShell } from './node-shell';
-
-const EVENT_ICONS = {
-  Incoming: Bell,
-  Disconnected: PhoneMissed,
-  Alerted: BellRing,
-  Connected: PhoneCall,
-  Timeout: Clock,
-  Held: Pause,
-  Retrieved: Play,
-  Transferred: ArrowRightLeft,
-  DtmfReceived: Ear,
-} as const;
-
-function getExecutionState(status?: string): 'running' | 'completed' | 'failed' | null {
-  switch (status) {
-    case 'running':
-      return 'running';
-    case 'completed':
-      return 'completed';
-    case 'failed':
-      return 'failed';
-    default:
-      return null;
-  }
-}
-
-function getEventSummary(data: EventNodeType['data']): string | null {
-  const eventName = normalizeEventName(data.event);
-
-  switch (eventName) {
-    case 'Timeout':
-      return data.timeout ? `Wait ${data.timeout}ms` : 'Waiting for timeout';
-    case 'DtmfReceived':
-      return data.expectedDigit ? `Expect ${data.expectedDigit}` : 'Expect any digit';
-    case 'Incoming':
-      return normalizeIncomingMatchMode(data.matchMode, data.number) === 'caller_number' && data.number
-        ? `Wait for caller ${data.number}`
-        : 'Wait for any caller';
-    default:
-      return null;
-  }
-}
-
-function normalizeTimeoutValue(value: string): number | undefined {
-  const nextTimeout = Number.parseInt(value, 10);
-  return Number.isNaN(nextTimeout) ? undefined : Math.max(1, nextTimeout);
-}
+import { duration, stepIcon } from './step-presentation';
 
 export function EventNode({ data, id, selected }: NodeProps<EventNodeType>) {
-  const eventName = normalizeEventName(data.event);
-  const Icon = EVENT_ICONS[eventName as keyof typeof EVENT_ICONS] ?? Bell;
-  const { updateNodeData } = useFlowEditorActions();
-  const validationErrors = useFlowEditorValidationErrors();
-  const hasError = validationErrors.some((error) => error.nodeId === id);
-  const nodeExecState = useExecutionNodeState(id);
-  const usesInlineEditor = usesInlineEventEditor(eventName);
-  const timeoutValue = data.timeout ?? DEFAULT_INLINE_EVENT_TIMEOUT_MS;
-  const incomingMatchMode = normalizeIncomingMatchMode(data.matchMode, data.number);
-  const details = [data.callId ? { label: 'Call ID', value: data.callId } : null].filter(Boolean) as Array<{
-    label: string;
-    value: string;
-  }>;
-  const detailRows = details.length > 0 ? (
-    <div className="space-y-2">
-      {details.map((detail) => (
-        <div key={detail.label} className="flex items-center justify-between gap-3 text-xs">
-          <span className="text-muted-foreground">{detail.label}</span>
-          <span className="max-w-[132px] truncate font-medium text-card-foreground" title={detail.value}>
-            {detail.value}
-          </span>
-        </div>
-      ))}
-    </div>
-  ) : null;
-  const inlineEditor =
-    eventName === 'Timeout' ? (
-      <div className="space-y-2">
-        <div className="text-[11px] font-medium uppercase text-muted-foreground">Timeout (ms)</div>
-        <Input
-          aria-label="Timeout delay"
-          type="number"
-          min={1}
-          value={timeoutValue}
-          onChange={(event) => {
-            updateNodeData(id, {
-              timeout: normalizeTimeoutValue(event.target.value),
-            });
-          }}
-          className="nodrag nopan border-border bg-card text-sm shadow-none dark:bg-[#2a2a2d]"
-        />
-      </div>
-    ) : eventName === 'Incoming' ? (
-      <div className="space-y-3">
-        <div className="space-y-2">
-          <div className="text-[11px] font-medium uppercase text-muted-foreground">Caller Filter</div>
-          <select
-            aria-label="Incoming match mode"
-            value={incomingMatchMode}
-            onChange={(event) => {
-              updateNodeData(id, {
-                matchMode: event.target.value,
-              });
-            }}
-            className="nodrag nopan flex h-9 w-full rounded-md border border-border bg-card px-3 text-sm shadow-none outline-none dark:bg-[#2a2a2d]"
-          >
-            <option value="any_caller">Any</option>
-            <option value="caller_number">Specific</option>
-          </select>
-        </div>
-        {incomingMatchMode === 'caller_number' ? (
-          <div className="space-y-2">
-            <div className="text-[11px] font-medium uppercase text-muted-foreground">Caller Number</div>
-            <Input
-              aria-label="Incoming caller number"
-              value={data.number ?? ''}
-              onChange={(event) => {
-                updateNodeData(id, {
-                  matchMode: 'caller_number',
-                  number: event.target.value,
-                });
-              }}
-              className="nodrag nopan border-border bg-card text-sm shadow-none dark:bg-[#2a2a2d]"
-            />
-          </div>
-        ) : null}
-        <div className="space-y-2">
-          <div className="text-[11px] font-medium uppercase text-muted-foreground">Timeout (ms)</div>
-          <Input
-            aria-label="Incoming delay"
-            type="number"
-            min={1}
-            value={timeoutValue}
-            onChange={(event) => {
-              updateNodeData(id, {
-                timeout: normalizeTimeoutValue(event.target.value),
-              });
-            }}
-            className="nodrag nopan border-border bg-card text-sm shadow-none dark:bg-[#2a2a2d]"
-          />
-        </div>
-      </div>
-    ) : null;
-  const body =
-    usesInlineEditor ? (
-      <div className="space-y-3">
-        {inlineEditor}
-        {detailRows}
-      </div>
-    ) : (
-      detailRows
-    );
+  const { locale, messages: { pendingCall, scenarioTree } } = useI18n();
+  const { summary, event: copy, panel, sip } = nodeMessages[locale];
+  const scenarioId = useFlowEditorLoadedScenarioId();
+  const execution = useExecutionNodeState(id, scenarioId);
+  const progress = useExecutionStepProgress(id, scenarioId);
+  const name = formatEventLabel(data.event);
+  const Icon = stepIcon('event', name);
+  const call = data.callId || panel.currentCall;
+  const timeout = data.timeout ?? DEFAULT_INLINE_EVENT_TIMEOUT_MS;
+  let value: string;
+  let detail = data.timeout ? `${call} · ${duration(data.timeout)}` : call;
+
+  switch (name) {
+    case 'Timeout':
+      value = `${summary.delay} · ${duration(timeout)}`;
+      detail = data.measureRtp ? copy.measureRtp : call;
+      break;
+    case 'Incoming': {
+      const specific = normalizeIncomingMatchMode(data.matchMode, data.number) === 'caller_number';
+      const caller = specific ? data.number || sip.notSet : summary.anyCaller;
+      value = data.calledNumber ? `${caller} → ${data.calledNumber}` : caller;
+      detail = `${call} · ${duration(timeout)}`;
+      break;
+    }
+    case 'Disconnected':
+      value = data.waitForPeerHangup ? summary.peer : data.requireCancel ? pendingCall.waitForCancel
+        : getResponseCodeLabel(data.expectedRejectCode) ?? 'BYE';
+      if (data.waitForPeerHangup) detail = data.measureRtp ? copy.measureRtp : call;
+      break;
+    case 'DtmfReceived':
+      value = data.expectedDigit || copy.anyDigit;
+      detail = `${duration(timeout)} · ${scenarioTree.createModal.dtmfModes[data.dtmfMode ?? 'rtp']}`;
+      break;
+    case 'Alerted': value = data.requireRinging ? pendingCall.waitForRinging : summary.provisional; break;
+    case 'Connected': value = summary.connected; break;
+    case 'ReInviteReceived':
+      value = summary.reInvite;
+      detail = `${call} · ${duration(timeout)}`;
+      break;
+    case 'Held': value = summary.held; break;
+    case 'Retrieved': value = summary.retrieved; break;
+    case 'Transferred': value = summary.transferred; break;
+    default: value = name;
+  }
 
   return (
     <NodeShell
-      nodeId={id}
-      title={formatEventLabel(data.event)}
-      icon={<Icon className="h-4 w-4" />}
-      tone="event"
-      selected={selected}
-      status={nodeExecState?.status ? getExecutionState(nodeExecState.status) : hasError ? 'error' : null}
-      summary={usesInlineEditor ? null : getEventSummary(data)}
-    >
-      {body}
-    </NodeShell>
+      nodeId={id} data={data} title={name} icon={<Icon className="size-4" />} tone="event"
+      selected={selected} status={execution?.status} progress={progress} summary={value} detail={detail}
+    />
   );
 }

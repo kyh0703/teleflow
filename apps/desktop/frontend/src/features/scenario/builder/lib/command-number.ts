@@ -1,13 +1,7 @@
 import type { Node } from '@xyflow/react';
 
-import type { CommandNodeData } from '../types/scenario';
-import { isPhoneNodeType } from '../types/scenario';
+import { isPhoneNodeType, isStartSourceNodeType, type CommandNodeData, type ScenarioNode } from '../types/scenario';
 
-const NUMBER_COMMANDS = new Set(['MakeCall', 'BlindTransfer']);
-const REJECT_COMMAND_ALIASES = new Set(['Reject', 'Respond']);
-const INLINE_EDITOR_COMMANDS = new Set(['MakeCall', 'BlindTransfer', 'SendDTMF', 'Reject', 'Respond']);
-const INLINE_EDITOR_EVENTS = new Set(['Timeout', 'Incoming']);
-const COMMANDS_WITHOUT_PROPERTIES_PANEL = new Set(['Ringing']);
 const RESPONSE_CODE_OPTIONS = [
   { code: 400, reasonPhrase: 'Bad Request' },
   { code: 401, reasonPhrase: 'Unauthorized' },
@@ -94,24 +88,12 @@ export function getCommandDisplayNumber(data: CommandNodeData): string | null {
   return null;
 }
 
-export function isNumberFirstCommand(command: string): boolean {
-  return NUMBER_COMMANDS.has(command);
-}
-
-export function isContextOnlyCommand(command: string): boolean {
-  return command === 'Answer' || command === 'Release' || command === 'Hold' || command === 'Retrieve';
-}
-
 export function isRejectCommand(command: string): boolean {
-  return REJECT_COMMAND_ALIASES.has(command);
+  return command === 'Reject' || command === 'Respond';
 }
 
 export function getCanonicalCommandName(command: string): string {
   return isRejectCommand(command) ? 'Reject' : command;
-}
-
-export function usesInlineCommandEditor(command: string): boolean {
-  return INLINE_EDITOR_COMMANDS.has(command);
 }
 
 export function getResponseCodeLabel(responseCode: number | undefined): string | null {
@@ -124,8 +106,8 @@ export function getResponseCodeLabel(responseCode: number | undefined): string |
   return `${normalizedResponseCode} ${reasonPhrase}`;
 }
 
-export function getResponseCodeSuggestions(): string[] {
-  return [...RESPONSE_CODE_SUGGESTIONS];
+export function getResponseCodeSuggestions(): readonly string[] {
+  return RESPONSE_CODE_SUGGESTIONS;
 }
 
 export function parseResponseCodeInput(value: string): number | undefined {
@@ -142,37 +124,8 @@ export function parseResponseCodeInput(value: string): number | undefined {
   return parseInt(match[1], 10);
 }
 
-export function usesInlineEventEditor(event: string): boolean {
-  return INLINE_EDITOR_EVENTS.has(event);
-}
-
-export function commandHasPropertiesPanel(command: string): boolean {
-  return (
-    !isContextOnlyCommand(command) &&
-    !usesInlineCommandEditor(command) &&
-    !COMMANDS_WITHOUT_PROPERTIES_PANEL.has(command)
-  );
-}
-
-export function commandHasPropertiesNumberField(command: string): boolean {
-  return isNumberFirstCommand(command) && !usesInlineCommandEditor(command);
-}
-
-export function nodeHasPropertiesPanel(node: Node | undefined): boolean {
-  if (!node) {
-    return false;
-  }
-
-  if (node.type === 'event') {
-    return false;
-  }
-
-  if (node.type !== 'command') {
-    return true;
-  }
-
-  const command = typeof node.data?.command === 'string' ? node.data.command : '';
-  return commandHasPropertiesPanel(command);
+export function nodeHasPropertiesPanel(node: Node | undefined): node is ScenarioNode {
+  return node?.type === 'command' || node?.type === 'event' || isStartSourceNodeType(node?.type);
 }
 
 export function normalizeCommandNumberUpdate(number: string): Pick<CommandNodeData, 'number' | 'targetUri' | 'targetUser' | 'targetHost'> {

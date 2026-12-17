@@ -26,9 +26,9 @@ dev_mode:
       - "*.go"
     git: true
   executes:
-    - cmd: wails3 task build DEV=true
+    - cmd: task build DEV=true
       type: blocking
-    - cmd: wails3 task dev:frontend
+    - cmd: task dev:frontend
       type: background
-    - cmd: wails3 task run
+    - cmd: task run
       type: primary

@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"sync"
 	"time"
+
+	"teleflow/internal/core/execution/domain"
+	"teleflow/internal/core/execution/ports"
 )
 
 // Tx is the common execution unit for bounded transaction pools.
@@ -201,91 +204,186 @@ func (p RegisterTxPool) KeepAlive(ctx context.Context, interval time.Duration, t
 	return errCh
 }
 
-// CallTxPool launches call transactions with CPS pacing and a fixed worker
-// count. The transaction Run method should hold the worker until its active call
-// slot can be released.
+type loadTarget struct {
+	cps, concurrency int
+}
+
+type loadUpdate struct {
+	action string
+	value  int
+	target loadTarget
+	reply  chan error
+}
+
+type LoadControl struct {
+	limit    loadTarget
+	updates  chan loadUpdate
+	done     chan struct{}
+	onChange func(cps, concurrency int)
+}
+
+func NewLoadControl(maxCPS, maxConcurrency int, onChange func(cps, concurrency int)) *LoadControl {
+	return &LoadControl{
+		limit: loadTarget{maxCPS, maxConcurrency}, updates: make(chan loadUpdate),
+		done: make(chan struct{}), onChange: onChange,
+	}
+}
+
+func (c *LoadControl) SetLoad(cps, concurrency int) error {
+	if cps < 1 || cps > c.limit.cps {
+		return fmt.Errorf("CPS must be between 1 and %d", c.limit.cps)
+	}
+	if concurrency < 1 || concurrency > c.limit.concurrency {
+		return fmt.Errorf("concurrency must be between 1 and %d", c.limit.concurrency)
+	}
+	return c.update(loadUpdate{target: loadTarget{cps, concurrency}})
+}
+
+func (c *LoadControl) Control(action string, value int) error {
+	switch action {
+	case "pause", "resume", "drain", "total":
+		return c.update(loadUpdate{action: action, value: value})
+	default:
+		return errors.New("unknown pool control action")
+	}
+}
+
+func (c *LoadControl) update(change loadUpdate) error {
+	change.reply = make(chan error)
+	select {
+	case <-c.done:
+		return errors.New("pool is no longer scheduling calls")
+	case c.updates <- change:
+		return <-change.reply
+	}
+}
+
+type LoadState struct {
+	Stage      int
+	Planned    int
+	Paused     bool
+	Draining   bool
+	StopReason string
+}
+
 type CallTxPool struct {
-	CPS     int
-	Max     int
-	Workers int
+	StartPaused   bool
+	CPS           int
+	Max           int
+	Workers       int
+	Control       *LoadControl
+	Plan          *domain.LoadPlan
+	MaxTotal      int
+	ValidateTotal func(int) error
+	Reserve       func(index int, now time.Time) time.Duration
+	Sample        func() ports.PoolLoadSample
+	OnState       func(LoadState)
 }
 
 func (p CallTxPool) Run(ctx context.Context, newTx func(callIndex int) (Tx, error)) error {
-	if p.Max <= 0 {
-		return nil
-	}
-	if p.CPS <= 0 {
-		p.CPS = 1
-	}
-	if p.Workers <= 0 {
-		p.Workers = 1
-	}
-	if newTx == nil {
-		return fmt.Errorf("call tx factory is nil")
-	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
-
-	runCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
-	jobs := make(chan Tx)
-	runErrCh := make(chan error, 1)
-	go func() {
-		defer close(runErrCh)
-		runErrCh <- Runner{Workers: p.Workers}.Run(runCtx, jobs)
-	}()
-
-	interval := time.Second / time.Duration(p.CPS)
-	if interval <= 0 {
-		interval = time.Nanosecond
+	runCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	s := callSchedule{
+		CallTxPool: p,
+		LoadState:  LoadState{Planned: p.Max},
+		target:     loadTarget{max(p.CPS, 1), max(p.Workers, 1)},
 	}
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-
-	for callIndex := 0; callIndex < p.Max; callIndex++ {
-		if callIndex > 0 {
-			select {
-			case <-runCtx.Done():
-				close(jobs)
-				err := <-runErrCh
-				return firstNonNil(err, runCtx.Err())
-			case err := <-runErrCh:
-				close(jobs)
-				return err
-			case <-ticker.C:
-			}
-		}
-
-		tx, err := newTx(callIndex)
-		if err != nil {
-			close(jobs)
-			cancel()
-			<-runErrCh
-			return err
-		}
-
-		select {
-		case <-runCtx.Done():
-			close(jobs)
-			err := <-runErrCh
-			return firstNonNil(err, runCtx.Err())
-		case err := <-runErrCh:
-			close(jobs)
-			return err
-		case jobs <- tx:
+	completed := make(chan struct{})
+	err := s.schedule(runCtx, cancel, completed, newTx)
+	for range s.active {
+		<-completed
+		if err == nil && ctx.Err() == nil {
+			err = s.checkThresholds()
 		}
 	}
-
-	close(jobs)
-	return <-runErrCh
+	if err != nil {
+		return err
+	}
+	return context.Cause(runCtx)
 }
 
-func firstNonNil(errs ...error) error {
-	for _, err := range errs {
-		if err != nil {
+func (s *callSchedule) schedule(ctx context.Context, cancel context.CancelCauseFunc, completed chan struct{}, newTx func(int) (Tx, error)) error {
+	var updates <-chan loadUpdate
+	if s.Control != nil {
+		updates = s.Control.updates
+		defer close(s.Control.done)
+	}
+	if s.Max > 0 && newTx == nil {
+		return errors.New("call tx factory is nil")
+	}
+	now := time.Now()
+	if err := s.initialize(now); err != nil {
+		return err
+	}
+	if s.StartPaused {
+		if updates == nil {
+			return errors.New("manual start requires pool control")
+		}
+		s.Paused = true
+		s.pauseStart = now
+		s.publish()
+	}
+	var timer *time.Timer
+	for s.next < s.Planned && !s.Draining && ctx.Err() == nil {
+		if err := s.checkThresholds(); err != nil {
 			return err
+		}
+		now := time.Now()
+		if !s.Paused && !s.advance(now) {
+			break
+		}
+		select {
+		case change := <-updates:
+			change.reply <- s.apply(change)
+			continue
+		case <-completed:
+			s.active--
+			continue
+		case <-ctx.Done():
+			return nil
+		default:
+		}
+		wait := s.wait(now)
+		if wait == 0 {
+			tx, err := newTx(s.next)
+			if err != nil {
+				cancel(err)
+				break
+			}
+			s.next++
+			s.last = time.Now()
+			if tx != nil {
+				s.active++
+				go func() {
+					if err := errors.Join(tx.Run(ctx), tx.Close()); err != nil {
+						cancel(err)
+					}
+					completed <- struct{}{}
+				}()
+			}
+			continue
+		}
+		var ready <-chan time.Time
+		if wait > 0 {
+			if timer == nil {
+				timer = time.NewTimer(wait)
+				defer timer.Stop()
+			} else {
+				timer.Reset(wait)
+			}
+			ready = timer.C
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-completed:
+			s.active--
+		case change := <-updates:
+			change.reply <- s.apply(change)
+		case <-ready:
 		}
 	}
 	return nil

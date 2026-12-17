@@ -1,3 +1,4 @@
+import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const runtimeListeners = new Map<string, (payload: any) => void>();
@@ -14,7 +15,7 @@ vi.mock('@wailsio/runtime', () => ({
 }));
 
 import { EXECUTION_EVENTS } from '../types/execution';
-import { useExecutionStore } from './execution-store';
+import { useExecutionStore, useExecutionInstanceStates, useExecutionNodeState, useExecutionNodeStates } from './execution-store';
 
 describe('execution-store', () => {
   beforeEach(() => {
@@ -34,6 +35,92 @@ describe('execution-store', () => {
       scenarioError: null,
       lastRunResult: null,
     }));
+  });
+
+  it('does not show a different handset scenario as registered when its template IDs match', () => {
+    const { actions } = useExecutionStore.getState();
+    actions.startListening();
+    runtimeListeners.get(EXECUTION_EVENTS.STARTED)?.({ scenarioId: 'incoming', timestamp: 1 });
+    runtimeListeners.get(EXECUTION_EVENTS.INSTANCE_STATE)?.({ instanceId: 'ws-phone', phase: 'register', newState: 'completed', timestamp: 2 });
+    runtimeListeners.get(EXECUTION_EVENTS.NODE_STATE)?.({ nodeId: 'release', newState: 'completed', timestamp: 3 });
+    runtimeListeners.get(EXECUTION_EVENTS.COMPLETED)?.({ scenarioId: 'incoming', timestamp: 4 });
+    const { result, rerender } = renderHook((id: string) => ({
+      phone: useExecutionInstanceStates(id)['ws-phone']?.status,
+      step: useExecutionNodeState('release', id)?.status,
+      progress: useExecutionNodeStates(id).release?.status,
+    }), { initialProps: 'outgoing' });
+    expect(result.current).toEqual({ phone: undefined, step: undefined, progress: undefined });
+    rerender('incoming');
+    expect(result.current).toEqual({ phone: 'completed', step: 'completed', progress: 'completed' });
+  });
+
+  it('keeps traffic per leg and prevents stale samples from restarting a finished leg', () => {
+    useExecutionStore.getState().actions.startListening();
+    const start = (logRunId: string) => runtimeListeners.get(EXECUTION_EVENTS.STARTED)?.({ scenarioId: 's', logRunId });
+    start('one');
+    const sample = { sipCallId: 'wire', instanceId: 'alice', timestamp: 100, logRunId: 'one', sent: 4, received: 0, rxActive: true, rxEnabled: true, final: false };
+    const emit = (patch: Partial<typeof sample>) => runtimeListeners.get('scenario:rtp-traffic')?.({ data: { ...sample, ...patch } });
+    emit({});
+    emit({ timestamp: 600, received: 11, sent: 20 });
+    emit({ timestamp: 200, received: 1 });
+    emit({ instanceId: 'bob', received: 4 });
+    const points = () => Object.values(useExecutionStore.getState().rtpTraffic);
+    expect(points()).toMatchObject([{ sent: 20, received: 11, rxSince: 600 }, { received: 4 }]);
+    emit({ timestamp: 1300, final: true, received: 18 });
+    emit({ timestamp: 1400, received: 22 });
+    expect(points()[0]).toMatchObject({ received: 18, final: true });
+    runtimeListeners.get(EXECUTION_EVENTS.COMPLETED)?.({ scenarioId: 's', timestamp: 1500 });
+    start('two');
+    emit({ timestamp: 1800 });
+    expect(points()).toEqual([]);
+  });
+
+  it('keeps snapshots by wire Call-ID, ignores unrelated runs and does not invent missing metrics', () => {
+    useExecutionStore.getState().actions.startListening();
+    const start = (logRunId: string) => runtimeListeners.get(EXECUTION_EVENTS.STARTED)?.({ data: { logRunId, scenarioId: 's', timestamp: 0 } });
+    const point = { instanceId: 'alice', logRunId: 'run1', sipCallId: 'a', callId: 'primary', rtpStartedAt: 100, timestamp: 350,
+      rtpTrend: { received: 9, lost: 1, expectedForLoss: 10, jitterMs: 0, mos: null } };
+    start('run1');
+    const progress = runtimeListeners.get('scenario:rtp-trend');
+    progress?.({ data: point });
+    progress?.({ data: { ...point, sipCallId: 'b' } });
+    progress?.({ data: { ...point, sipCallId: undefined } });
+    runtimeListeners.get('scenario:rtp-quality')?.({ data: {
+      instanceId: 'alice', logRunId: 'run1', sipCallId: 'a', callId: 'primary', rtpStartedAt: 100, timestamp: 600,
+      rtpQuality: { received: 24, lost: 1, expectedForLoss: 25, jitterMs: 2, mos: 3.9 },
+    } });
+    runtimeListeners.get(EXECUTION_EVENTS.COMPLETED)?.({ scenarioId: 's', timestamp: 700 });
+    const saved = useExecutionStore.getState().rtpByCall;
+    expect(Object.keys(saved)).toHaveLength(2);
+    expect(saved[':a']).toEqual([
+      { instanceId: 'alice', startedAt: 100, at: 350, received: 9, lost: 1, lossPercent: 10, jitterMs: 0, mos: null, final: false },
+      { instanceId: 'alice', startedAt: 100, at: 600, received: 24, lost: 1, lossPercent: 4, jitterMs: 2, mos: 3.9, final: true },
+    ]);
+    start('run2');
+    progress?.({ data: point });
+    expect(useExecutionStore.getState().rtpByCall).toEqual({});
+    progress?.({ data: { ...point, logRunId: 'run2', rtpTrend: { received: 1, lost: 0, expectedForLoss: 0 } } });
+    expect(useExecutionStore.getState().rtpByCall[':a'][0].lossPercent).toBeNull();
+  });
+
+  it('retains brief loss, jitter and MOS excursions separately for each receiver when live history rolls over', () => {
+    useExecutionStore.getState().actions.startListening();
+    runtimeListeners.get('scenario:started')?.({ scenarioId: 'test', logRunId: 'live' });
+    const progress = runtimeListeners.get('scenario:rtp-trend');
+    for (let i = 0; i < 500; i++) {
+      for (const [index, instanceId] of ['a', 'b'].entries()) {
+        progress?.({
+          instanceId, sipCallId: 'line', logRunId: 'live', timestamp: 1000 + i * 250, rtpStartedAt: 1000,
+          rtpTrend: { received: 99, expectedForLoss: 100, lost: i === 1 ? 12 + index : 1, jitterMs: i === 3 ? 32 + index : 1, mos: i === 5 ? 2 + index : 4 },
+        });
+      }
+    }
+    const retained = useExecutionStore.getState().rtpByCall[':line'];
+    expect(retained.length).toBeLessThanOrEqual(600);
+    for (const instanceId of ['a', 'b']) {
+      const times = retained.filter((point) => point.instanceId === instanceId).map((point) => point.at);
+      expect(times).toEqual(expect.arrayContaining([1000, 1250, 1750, 2250, 125750]));
+    }
   });
 
   it('returns to idle and preserves the last completed run summary when the scenario completes', () => {
@@ -433,6 +520,21 @@ describe('execution-store', () => {
       callId: 'call-1',
     });
     expect(next.registerMessages).toEqual([]);
+  });
+
+  it('keeps the action summary in the log without inventing a third INVITE after a retransmit', () => {
+    const { actions } = useExecutionStore.getState();
+    const invite = {
+      timestamp: 100, nodeId: 'incoming', instanceId: 'receiver', level: 'info' as const,
+      sipMessage: { direction: 'received' as const, method: 'INVITE', callId: 'wire-call' },
+    };
+    actions.addActionLog({ ...invite, source: 'sip', message: 'SIP received INVITE', sequence: 10 });
+    actions.addActionLog({ ...invite, source: 'sip', message: 'SIP received INVITE', sequence: 11 });
+    actions.addActionLog({ ...invite, source: 'action', message: 'Incoming event received', sequence: 12 });
+    const { actionLogs, callMessages, sipMessages } = useExecutionStore.getState();
+    expect(actionLogs.at(-1)?.sipMessage?.callId).toBe('wire-call');
+    expect(callMessages.map((log) => log.sequence)).toEqual([10, 11]);
+    expect(sipMessages.map((log) => log.sequence)).toEqual([10, 11]);
   });
 
   it('preserves raw SIP text on action logs and timeline streams', () => {

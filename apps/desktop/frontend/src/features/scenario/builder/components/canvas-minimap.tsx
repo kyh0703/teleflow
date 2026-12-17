@@ -1,76 +1,74 @@
-import { MiniMap, type Node } from '@xyflow/react';
+import { useState } from 'react';
+import { MiniMap, useStore, type Node } from '@xyflow/react';
+import { ChevronUp, Map, Spline, Square } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { useI18n } from '@/lib/i18n/provider';
+import { nodeFill } from '../lib/node-category-theme';
 
-type CanvasMinimapProps = {
-  resolvedTheme?: string;
-};
-
-const LIGHT_MINIMAP_STYLE = {
-  bgColor: 'transparent',
-  maskColor: 'rgba(255, 255, 255, 0.18)',
-  maskStrokeColor: 'rgba(0, 0, 0, 0.16)',
-  nodeColor: '#d2d2d7',
-  nodeStrokeColor: '#6e6e73',
-};
-
-const DARK_MINIMAP_STYLE = {
-  bgColor: 'transparent',
-  maskColor: 'rgba(0, 0, 0, 0.42)',
-  maskStrokeColor: 'rgba(255, 255, 255, 0.22)',
-  nodeBaseColor: '#3a3a3c',
-  nodeBaseStrokeColor: '#86868b',
-};
-
-function getMiniMapNodeColor(node: Node, resolvedTheme?: string) {
-  const isDark = resolvedTheme === 'dark';
-
-  switch (node.type) {
-    case 'sipInstance':
-    case 'phone':
-    case 'trunk':
-    case 'phonePool':
-    case 'trunkPool':
-      return isDark ? '#3a3a3c' : '#ffffff';
-    case 'command':
-      return isDark ? '#424245' : '#ededf2';
-    case 'event':
-      return isDark ? '#303033' : '#f5f5f7';
-    default:
-      return isDark ? DARK_MINIMAP_STYLE.nodeBaseColor : LIGHT_MINIMAP_STYLE.nodeColor;
-  }
+interface CanvasMinimapProps {
+  nodeCount: number;
+  edgeCount: number;
+  onFocus: (nodeId: string) => void;
 }
 
-function getMiniMapNodeStrokeColor(node: Node, resolvedTheme?: string) {
-  const isDark = resolvedTheme === 'dark';
-
-  switch (node.type) {
-    case 'sipInstance':
-    case 'phone':
-    case 'trunk':
-    case 'phonePool':
-    case 'trunkPool':
-      return isDark ? '#86868b' : '#d2d2d7';
-    case 'command':
-      return isDark ? '#a1a1a6' : '#c7c7cc';
-    case 'event':
-      return isDark ? '#6e6e73' : '#d2d2d7';
-    default:
-      return isDark ? DARK_MINIMAP_STYLE.nodeBaseStrokeColor : LIGHT_MINIMAP_STYLE.nodeStrokeColor;
-  }
+function nodeColor(node: Node) {
+  return node.selected ? 'var(--flow-active)' : nodeFill(node.type);
 }
 
-export function CanvasMinimap({ resolvedTheme }: CanvasMinimapProps) {
-  const minimapStyle = resolvedTheme === 'dark' ? DARK_MINIMAP_STYLE : LIGHT_MINIMAP_STYLE;
+export function CanvasMinimap({ nodeCount, edgeCount, onFocus }: CanvasMinimapProps) {
+  const { locale } = useI18n();
+  const [open, setOpen] = useState<boolean>();
+  const compact = useStore(({ width, height }) => width < 560 || height < 420);
+  if (compact) return null;
+
+  const expanded = open ?? nodeCount >= 8;
+  const ko = locale === 'ko';
+  const label = expanded ? (ko ? '미니맵 숨기기' : 'Hide minimap') : ko ? '미니맵 표시' : 'Show minimap';
+  const summary = ko ? `노드 ${nodeCount}개, 연결 ${edgeCount}개` : `Nodes: ${nodeCount}, connections: ${edgeCount}`;
 
   return (
-    <MiniMap
-      bgColor={minimapStyle.bgColor}
-      maskColor={minimapStyle.maskColor}
-      maskStrokeColor={minimapStyle.maskStrokeColor}
-      nodeColor={(node) => getMiniMapNodeColor(node, resolvedTheme)}
-      nodeStrokeColor={(node) => getMiniMapNodeStrokeColor(node, resolvedTheme)}
-      nodeBorderRadius={12}
-      pannable
-      zoomable
-    />
+    <div className="scenario-glass nodrag nopan nowheel absolute top-3.5 right-3.5 z-[6] overflow-hidden rounded-[14px] p-1 text-muted-foreground">
+      <Button
+        className="rounded-[9px] aria-expanded:w-full aria-expanded:justify-between aria-expanded:px-2"
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        title={label}
+        aria-label={label}
+        aria-description={summary}
+        aria-expanded={expanded}
+        onClick={() => setOpen(!expanded)}
+      >
+        {expanded ? (
+          <>
+            <span className="flex items-center gap-1.5 text-xs tabular-nums" aria-hidden="true">
+              <Square className="size-3" />
+              {nodeCount}
+              <Spline className="ml-2 size-3.5" />
+              {edgeCount}
+            </span>
+            <ChevronUp aria-hidden="true" />
+          </>
+        ) : (
+          <Map aria-hidden="true" />
+        )}
+      </Button>
+      {expanded && (
+        <MiniMap
+          position="top-right"
+          ariaLabel={ko ? '시나리오 미니맵' : 'Scenario minimap'}
+          bgColor="transparent"
+          maskColor="color-mix(in srgb, var(--muted) 64%, transparent)"
+          maskStrokeColor="var(--flow-active-border)"
+          nodeColor={nodeColor}
+          nodeStrokeColor="var(--flow-edge)"
+          nodeBorderRadius={12}
+          style={{ position: 'static', margin: 0, width: 156, height: 80 }}
+          pannable
+          zoomable
+          onNodeClick={(_, node) => onFocus(node.id)}
+        />
+      )}
+    </div>
   );
 }

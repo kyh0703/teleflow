@@ -4,17 +4,60 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/emiago/sipgo/sip"
 	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
 	appexecution "teleflow/internal/app/execution"
-	executionports "teleflow/internal/core/execution/ports"
 	scenariodomain "teleflow/internal/core/scenario/domain"
+	"teleflow/internal/version"
 )
+
+func setTestProBuild(t *testing.T) {
+	t.Helper()
+	key, date := version.LicensePublicKey, version.ReleaseDate
+	t.Cleanup(func() { version.LicensePublicKey, version.ReleaseDate = key, date })
+	version.LicensePublicKey = "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+	version.ReleaseDate = "2026-12-12"
+}
+
+func TestProRunWithoutLicenseLeavesDataUntouched(t *testing.T) {
+	setTestProBuild(t)
+	dir := t.TempDir()
+	t.Setenv("TELEFLOW_LICENSE_FILE", filepath.Join(dir, "missing.tfl"))
+
+	var stdout, stderr bytes.Buffer
+	cli := newCLI(&stdout, &stderr)
+	cli.defaultDBPath = func() (string, error) {
+		return "", errors.New("a denied run must not resolve the default database")
+	}
+	if code := cli.execute([]string{"run", "lab"}); code != exitFailure || !strings.Contains(stderr.String(), "TeleFlow Pro license") {
+		t.Errorf("run returned %d without a license error: %s", code, stderr.String())
+	}
+
+	stderr.Reset()
+	dbPath := filepath.Join(dir, "scenario.db")
+	if code := cli.execute([]string{"run", "lab", "--db", dbPath}); code != exitFailure || !strings.Contains(stderr.String(), "TeleFlow Pro license") {
+		t.Errorf("run with explicit paths returned %d without a license error: %s", code, stderr.String())
+	}
+	files, err := os.ReadDir(dir)
+	if err != nil || len(files) != 0 {
+		t.Fatalf("denied run wrote data: %v (%v)", files, err)
+	}
+
+	if code := cli.execute([]string{"--help"}); code != exitSuccess {
+		t.Fatalf("license denial also blocked help: %d", code)
+	}
+}
 
 func TestParseCommandListFlags(t *testing.T) {
 	cfg, err := parseCommand([]string{"list", "--json", "--db", "/tmp/scenarios.db"})
@@ -139,6 +182,78 @@ func TestExecuteRunCompletesSavedScenario(t *testing.T) {
 	}
 }
 
+func TestExecuteRunTimeoutIncludesInitialRegister(t *testing.T) {
+	registrar, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer registrar.Close()
+	dbPath := filepath.Join(t.TempDir(), "scenarios.db")
+	repo, err := scenariosqlite.NewRepository(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	flow := fmt.Sprintf(`{"nodes":[{"id":"phone","type":"sipInstance","data":{"dn":"100","register":true,"pbxHost":"127.0.0.1","pbxPort":"%d"}}],"edges":[]}`, registrar.LocalAddr().(*net.UDPAddr).Port)
+	scenario, err := repo.CreateScenarioWithFlowData(t.Context(), "default", "Waiting for registrar", flow)
+	if closeErr := repo.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stopRegistrar := make(chan struct{})
+	received := make(chan error, 1)
+	go func() {
+		var packet [4096]byte
+		n, source, err := registrar.ReadFromUDP(packet[:])
+		if err != nil {
+			received <- err
+			return
+		}
+		msg, err := sip.NewParser().ParseSIP(packet[:n])
+		req, ok := msg.(*sip.Request)
+		if err != nil || !ok || req.Method != sip.REGISTER {
+			received <- fmt.Errorf("expected initial REGISTER, got %v", err)
+			return
+		}
+		received <- nil
+		select {
+		case <-time.After(500 * time.Millisecond):
+			res := sip.NewResponseFromRequest(req, sip.StatusServiceUnavailable, "Service Unavailable", nil)
+			_, _ = registrar.WriteToUDP([]byte(res.String()), source)
+		case <-stopRegistrar:
+		}
+	}()
+	defer close(stopRegistrar)
+
+	reportPath := filepath.Join(t.TempDir(), "report.json")
+	var stdout, stderr bytes.Buffer
+	code := newCLI(&stdout, &stderr).execute([]string{"run", scenario.ID, "--db", dbPath, "--no-log-db", "--timeout", "150ms", "--report-json", reportPath})
+	if code != 124 {
+		t.Fatalf("exit %d while initial REGISTER had no response before its deadline; want 124: %s", code, stderr.String())
+	}
+	select {
+	case err := <-received:
+		if err != nil {
+			t.Fatal(err)
+		}
+	default:
+		t.Fatal("deadline test did not reach the registrar")
+	}
+	raw, err := os.ReadFile(reportPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result runReport
+	if err := json.Unmarshal(raw, &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Execution != "timed_out" || result.Result != "FAIL" {
+		t.Fatalf("expected timed-out report, got %+v", result)
+	}
+}
+
 func TestRunWaitsForTerminalCompletedEvent(t *testing.T) {
 	runner := &fakeRunner{
 		start: func(r *fakeRunner, scenarioID string) error {
@@ -210,14 +325,63 @@ func TestRunTimeoutMapsToExit124AndStops(t *testing.T) {
 	}
 }
 
+func TestRunTimeoutIsSharedByStartupAndExecution(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		started := time.Now()
+		runner := &fakeRunner{start: func(r *fakeRunner, id string) error {
+			time.Sleep(80 * time.Millisecond)
+			go func() {
+				select {
+				case <-time.After(50 * time.Millisecond):
+					r.emit(appexecution.EventCompleted, map[string]any{"scenarioId": id})
+				case <-r.ctx.Done():
+				}
+			}()
+			return nil
+		}}
+		code := runScenarioWithRunner(runner, runOptions{
+			scenarioID: "scenario-1", timeout: 100 * time.Millisecond, timeoutSet: true,
+			out: &bytes.Buffer{}, errOut: &bytes.Buffer{},
+		})
+		if elapsed := time.Since(started); code != 124 || elapsed != 100*time.Millisecond {
+			t.Fatalf("run returned %d after %s; want 124 at the original 100ms deadline", code, elapsed)
+		}
+	})
+}
+
+func TestRunInterruptDuringStartupMapsToExit130(t *testing.T) {
+	ctx, interrupt := context.WithCancel(t.Context())
+	defer interrupt()
+	runner := &fakeRunner{start: func(r *fakeRunner, _ string) error {
+		interrupt()
+		if r.ctx == nil {
+			return errors.New("runner received no cancellation context")
+		}
+		<-r.ctx.Done()
+		return r.ctx.Err()
+	}}
+	var stderr bytes.Buffer
+	code := runScenarioWithRunner(runner, runOptions{
+		scenarioID: "scenario-1", parent: ctx, out: &bytes.Buffer{}, errOut: &stderr,
+	})
+	if code != 130 {
+		t.Fatalf("interrupted startup returned %d, want 130: %s", code, stderr.String())
+	}
+}
+
 type fakeRunner struct {
 	mu      sync.Mutex
-	emitter executionports.EventEmitter
+	emitter appexecution.EventEmitter
 	stops   int
+	ctx     context.Context
 	start   func(*fakeRunner, string) error
 }
 
-func (r *fakeRunner) SetEventEmitter(emitter executionports.EventEmitter) {
+func (r *fakeRunner) SetContext(ctx context.Context) {
+	r.ctx = ctx
+}
+
+func (r *fakeRunner) SetEventEmitter(emitter appexecution.EventEmitter) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.emitter = emitter
@@ -243,29 +407,7 @@ func (r *fakeRunner) emit(eventName string, data map[string]interface{}) {
 	emitter := r.emitter
 	r.mu.Unlock()
 	if emitter != nil {
-		emitter.Emit(fakeEvent(eventName, data))
-	}
-}
-
-func fakeEvent(eventName string, data map[string]interface{}) executionports.Event {
-	switch eventName {
-	case appexecution.EventStarted:
-		scenarioID, _ := data["scenarioId"].(string)
-		return executionports.ScenarioLifecycleEvent{Event: executionports.EventStarted, ScenarioID: scenarioID}
-	case appexecution.EventCompleted:
-		scenarioID, _ := data["scenarioId"].(string)
-		return executionports.ScenarioLifecycleEvent{Event: executionports.EventCompleted, ScenarioID: scenarioID}
-	case appexecution.EventFailed:
-		errMsg, _ := data["error"].(string)
-		return executionports.ScenarioLifecycleEvent{Event: executionports.EventFailed, Error: errMsg}
-	case appexecution.EventStopped:
-		return executionports.ScenarioLifecycleEvent{Event: executionports.EventStopped}
-	case appexecution.EventActionLog:
-		level, _ := data["level"].(string)
-		message, _ := data["message"].(string)
-		return executionports.ActionLogEvent{Level: level, Message: message}
-	default:
-		return executionports.ScenarioLifecycleEvent{Event: executionports.EventName(eventName)}
+		emitter.Emit(eventName, data)
 	}
 }
 

@@ -1,28 +1,30 @@
 import { createPersistStore } from '@/lib/store';
 
-type WorkspaceConsoleTab = 'log' | 'timeline';
-export type WorkspaceLeftPanel = 'scenario' | 'palette' | 'closed';
+export type WorkspaceLeftPanel = 'scenario' | 'closed';
 
 interface WorkspacePanelStoreState {
+  navigationCollapsed: boolean | null;
   isConsoleOpen: boolean;
   consolePanelSize: number;
-  consoleTab: WorkspaceConsoleTab;
+  sipFlow: { callId?: string } | null;
   leftPanel: WorkspaceLeftPanel;
   lastOpenedScenarioId: string | null;
   lastOpenedScenarioName: string | null;
+  favoriteScenarioIds: string[];
 }
 
 interface WorkspacePanelStoreActions {
+  setNavigationCollapsed: (collapsed: boolean) => void;
   toggleConsole: () => void;
   setConsoleOpen: (open: boolean) => void;
   setConsolePanelSize: (size: number) => void;
-  setBottomTab: (tab: WorkspaceConsoleTab) => void;
   showExecutionLog: () => void;
-  showExecutionTimeline: () => void;
+  showExecutionTimeline: (callId?: string) => void;
+  closeSipFlow: () => void;
   toggleLeftPanel: (panel: Exclude<WorkspaceLeftPanel, 'closed'>) => void;
-  setLeftPanel: (panel: WorkspaceLeftPanel) => void;
   resetForFlowRoot: () => void;
   setLastOpenedScenario: (id: string | null, name: string | null) => void;
+  setScenarioFavorite: (id: string, favorite: boolean) => void;
 }
 
 type WorkspacePanelStore = WorkspacePanelStoreState & {
@@ -31,13 +33,16 @@ type WorkspacePanelStore = WorkspacePanelStoreState & {
 
 export const useWorkspacePanelStore = createPersistStore<WorkspacePanelStore>(
   (set) => ({
+    navigationCollapsed: null,
     isConsoleOpen: false,
     consolePanelSize: 33,
-    consoleTab: 'log',
-    leftPanel: 'scenario',
+    sipFlow: null,
+    leftPanel: 'closed',
     lastOpenedScenarioId: null,
     lastOpenedScenarioName: null,
+    favoriteScenarioIds: [],
     actions: {
+      setNavigationCollapsed: (collapsed) => set({ navigationCollapsed: collapsed }),
       toggleConsole: () => {
         set((state) => {
           state.isConsoleOpen = !state.isConsoleOpen;
@@ -53,37 +58,20 @@ export const useWorkspacePanelStore = createPersistStore<WorkspacePanelStore>(
           state.consolePanelSize = size;
         });
       },
-      setBottomTab: (tab) => {
-        set((state) => {
-          state.consoleTab = tab;
-        });
-      },
-      showExecutionLog: () => {
-        set((state) => {
-          state.isConsoleOpen = true;
-          state.consoleTab = 'log';
-        });
-      },
-      showExecutionTimeline: () => {
-        set((state) => {
-          state.isConsoleOpen = true;
-          state.consoleTab = 'timeline';
-        });
-      },
+      showExecutionLog: () => set({ isConsoleOpen: true, sipFlow: null }),
+      showExecutionTimeline: (callId) => set({ sipFlow: { callId } }),
+      closeSipFlow: () => set({ sipFlow: null }),
       toggleLeftPanel: (panel) => {
         set((state) => {
           state.leftPanel = state.leftPanel === panel ? 'closed' : panel;
         });
       },
-      setLeftPanel: (panel) => {
+      resetForFlowRoot: () => set({ isConsoleOpen: false }),
+      setScenarioFavorite: (id, favorite) => {
         set((state) => {
-          state.leftPanel = panel;
-        });
-      },
-      resetForFlowRoot: () => {
-        set((state) => {
-          state.isConsoleOpen = false;
-          state.leftPanel = 'scenario';
+          const index = state.favoriteScenarioIds.indexOf(id);
+          if (favorite && index === -1) state.favoriteScenarioIds.push(id);
+          if (!favorite && index !== -1) state.favoriteScenarioIds.splice(index, 1);
         });
       },
       setLastOpenedScenario: (id, name) => {
@@ -96,16 +84,25 @@ export const useWorkspacePanelStore = createPersistStore<WorkspacePanelStore>(
   }),
   {
     name: 'workspace-layout-store',
+    version: 3,
+    migrate: (stored) => ({
+      ...stored as Partial<WorkspacePanelStoreState>,
+      isConsoleOpen: false,
+      leftPanel: 'closed',
+    }),
     partialize: (state) => ({
-      isConsoleOpen: state.isConsoleOpen,
+      navigationCollapsed: state.navigationCollapsed,
       consolePanelSize: state.consolePanelSize,
-      consoleTab: state.consoleTab,
       leftPanel: state.leftPanel,
       lastOpenedScenarioId: state.lastOpenedScenarioId,
       lastOpenedScenarioName: state.lastOpenedScenarioName,
+      favoriteScenarioIds: state.favoriteScenarioIds,
     }),
   }
 );
+
+export const useNavigationCollapsed = () =>
+  useWorkspacePanelStore((state) => state.navigationCollapsed);
 
 export const useWorkspaceConsoleOpen = () =>
   useWorkspacePanelStore((state) => state.isConsoleOpen);
@@ -113,8 +110,8 @@ export const useWorkspaceConsoleOpen = () =>
 export const useWorkspaceConsolePanelSize = () =>
   useWorkspacePanelStore((state) => state.consolePanelSize);
 
-export const useWorkspaceConsoleTab = () =>
-  useWorkspacePanelStore((state) => state.consoleTab);
+export const useWorkspaceSipFlow = () =>
+  useWorkspacePanelStore((state) => state.sipFlow);
 
 export const useWorkspaceLeftPanel = () =>
   useWorkspacePanelStore((state) => state.leftPanel);
@@ -124,6 +121,9 @@ export const useWorkspaceLastOpenedScenarioId = () =>
 
 export const useWorkspaceLastOpenedScenarioName = () =>
   useWorkspacePanelStore((state) => state.lastOpenedScenarioName);
+
+export const useFavoriteScenarioIds = () =>
+  useWorkspacePanelStore((state) => state.favoriteScenarioIds);
 
 export const useWorkspacePanelActions = () =>
   useWorkspacePanelStore((state) => state.actions);

@@ -1,13 +1,28 @@
 import { Outlet, createRootRoute } from '@tanstack/react-router';
+import { useEffect } from 'react';
+import { useExecutionActions } from '@/features/execution/store/execution-store';
 import { Toaster } from '@/components/ui/sonner';
 import { AppStatusFooter } from '@/layouts/app-status-footer';
+import { listenPhone } from '@/features/phone/phone-session';
+import { VoiceProvider } from '@/features/phone/voice-controls';
+import { useOperatorAlerts } from '@/features/phone/use-operator-alerts';
+import { CaptureIndicator } from '@/features/pcap/capture-save-controls';
 
 function RootComponent() {
+  const { startListening, stopListening } = useExecutionActions();
+  useEffect(listenPhone, []);
+  useOperatorAlerts();
+  useEffect(() => {
+    startListening();
+    return stopListening;
+  }, [startListening, stopListening]);
+
   return (
     <>
       <div className="flex h-screen w-screen flex-col overflow-hidden bg-background text-foreground">
+        <CaptureIndicator />
         <div className="min-h-0 flex-1 overflow-hidden">
-          <Outlet />
+          <VoiceProvider><Outlet /></VoiceProvider>
         </div>
         <AppStatusFooter />
       </div>

@@ -1,293 +1,123 @@
-import { useState } from 'react';
 import type { NodeProps } from '@xyflow/react';
-import { Phone, PhoneIncoming, BellRing, PhoneOff, Volume2, Hash, Pause, Play, ArrowRightLeft } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { toast } from 'sonner';
-import type { CommandNode as CommandNodeType } from '../../types/scenario';
-import { useFlowEditorActions, useFlowEditorValidationErrors } from '../../store/flow-editor-context';
-import {
-  getCanonicalCommandName,
-  getCommandDisplayNumber,
-  getResponseCodeLabel,
-  getResponseCodeSuggestions,
-  isRejectCommand,
-  normalizeCommandNumberUpdate,
-  parseResponseCodeInput,
-  usesInlineCommandEditor,
-} from '../../lib/command-number';
-import { useExecutionNodeState } from '@/features/execution/store/execution-store';
+import { useExecutionNodeState, useExecutionStepProgress } from '@/features/execution/store/execution-store';
+import { useI18n } from '@/lib/i18n/provider';
+import { getCanonicalCommandName, getCommandDisplayNumber, getResponseCodeLabel } from '../../lib/command-number';
+import { isTemplateMakeCall } from '../../lib/role-template';
+import { useFlowEditorEdges, useFlowEditorLoadedScenarioId, useFlowEditorNodes } from '../../store/flow-editor-context';
+import { getBuiltinAudio, type CommandNode as CommandNodeType } from '../../types/scenario';
+import { DEFAULT_PLAY_AUDIO_TIMEOUT } from '../properties/command-properties-shared';
+import { nodeMessages } from './node-messages';
 import { NodeShell } from './node-shell';
-import { NumberCombobox } from '../properties/number-combobox';
-import { SelectWAVFile } from '../../../../../../bindings/teleflow/internal/adapters/wails/binding/mediabinding';
-
-const COMMAND_ICONS = {
-  MakeCall: Phone,
-  Answer: PhoneIncoming,
-  Ringing: BellRing,
-  Reject: BellRing,
-  Respond: BellRing,
-  Release: PhoneOff,
-  PlayAudio: Volume2,
-  SendDTMF: Hash,
-  Hold: Pause,
-  Retrieve: Play,
-  BlindTransfer: ArrowRightLeft,
-  MuteTransfer: ArrowRightLeft,
-} as const;
-
-function getPlayAudioPlaybackModeLabel(playbackMode?: CommandNodeType['data']['playbackMode']): string {
-  return playbackMode === 'loop' ? 'Loop' : 'User input timeout';
-}
-
-function normalizeDtmfDigits(value: string): string {
-  return value.replace(/[^0-9*#A-Da-d]/g, '').toUpperCase();
-}
-
-function normalizeDtmfInterval(value: string): number {
-  const parsed = parseInt(value, 10);
-  if (Number.isNaN(parsed)) {
-    return 100;
-  }
-
-  return Math.max(50, Math.min(1000, parsed));
-}
-
-function getExecutionState(status?: string): 'running' | 'completed' | 'failed' | null {
-  switch (status) {
-    case 'running':
-      return 'running';
-    case 'completed':
-      return 'completed';
-    case 'failed':
-      return 'failed';
-    default:
-      return null;
-  }
-}
-
-function getCommandSummary(data: CommandNodeType['data']): string | null {
-  if (isRejectCommand(data.command)) {
-    return getResponseCodeLabel(data.responseCode);
-  }
-
-  switch (data.command) {
-    case 'MakeCall':
-      return getCommandDisplayNumber(data);
-    case 'Ringing':
-      return null;
-    case 'PlayAudio':
-      return data.filePath?.split(/[\\/]/).pop() ?? null;
-    case 'SendDTMF':
-      return data.digits ? `Digits ${data.digits}` : null;
-    case 'BlindTransfer':
-      return getCommandDisplayNumber(data);
-    case 'MuteTransfer':
-      return 'Consult transfer';
-    default:
-      return null;
-  }
-}
+import { commandTitle, duration, stepIcon } from './step-presentation';
 
 export function CommandNode({ data, id, selected }: NodeProps<CommandNodeType>) {
-  const Icon = COMMAND_ICONS[data.command as keyof typeof COMMAND_ICONS] ?? Phone;
-  const { updateNodeData } = useFlowEditorActions();
-  const validationErrors = useFlowEditorValidationErrors();
-  const hasError = validationErrors.some((error) => error.nodeId === id);
-  const nodeExecState = useExecutionNodeState(id);
-  const canonicalCommand = getCanonicalCommandName(data.command);
-  const isReject = isRejectCommand(data.command);
-  const displayNumber = getCommandDisplayNumber(data) ?? '';
-  const [responseCodeInput, setResponseCodeInput] = useState(() => getResponseCodeLabel(data.responseCode) ?? '');
-  const playAudioPlaybackModeLabel = getPlayAudioPlaybackModeLabel(data.playbackMode);
-  const usesInlineEditor = usesInlineCommandEditor(data.command);
-  const showsInlineBodyEditor = usesInlineEditor || data.command === 'Ringing';
-  const responseCodeSuggestions = getResponseCodeSuggestions();
-  const parsedResponseCodeInput = parseResponseCodeInput(responseCodeInput);
-  const selectedResponseCodeSuggestion =
-    parsedResponseCodeInput !== undefined ? getResponseCodeLabel(parsedResponseCodeInput) : null;
-  const [isSelectingAudioFile, setIsSelectingAudioFile] = useState(false);
+  const {
+    locale,
+    messages: { audioSource, pendingCall, pbxConnection, poolRole, scenarioTree },
+  } = useI18n();
+  const { command: copy, summary, playback, panel, sip } = nodeMessages[locale];
+  const scenarioId = useFlowEditorLoadedScenarioId();
+  const execution = useExecutionNodeState(id, scenarioId);
+  const progress = useExecutionStepProgress(id, scenarioId);
+  const nodes = useFlowEditorNodes();
+  const edges = useFlowEditorEdges();
+  const command = getCanonicalCommandName(data.command);
+  const Icon = stepIcon('command', command);
+  const call = data.callId || panel.currentCall;
+  let value: string;
+  let detail = data.timeout ? `${call} · ${duration(data.timeout)}` : call;
 
-  const handleResponseCodeChange = (nextValue: string) => {
-    setResponseCodeInput(nextValue);
-    updateNodeData(id, { responseCode: parseResponseCodeInput(nextValue) });
-  };
-
-  const handleResponseCodeInputChange = (nextValue: string) => {
-    setResponseCodeInput(nextValue);
-
-    const nextResponseCode = parseResponseCodeInput(nextValue);
-    if (nextValue.trim() === '' || nextResponseCode !== undefined) {
-      updateNodeData(id, { responseCode: nextResponseCode });
-    }
-  };
-
-  const handleSelectRingingFile = async () => {
-    setIsSelectingAudioFile(true);
-    try {
-      const filePath = await SelectWAVFile();
-      if (!filePath) {
-        return;
+  switch (command) {
+    case 'MakeCall':
+    case 'BlindTransfer':
+      value = command === 'MakeCall' && isTemplateMakeCall(id, nodes, edges)
+        ? poolRole.targetAtRun
+        : getCommandDisplayNumber(data) || summary.missingNumber;
+      break;
+    case 'Answer':
+      value =
+        data.answerTrigger === 'immediate'
+          ? copy.immediate
+          : data.answerTrigger === 'notify-talk'
+            ? summary.notify
+            : data.answerTrigger === 'auto-answer-header'
+              ? summary.autoHeader
+              : summary.auto;
+      detail = data.answerTrigger === 'immediate' ? call : `${call} · ${duration(data.timeout ?? 10000)}`;
+      break;
+    case 'Ringing':
+    case 'PlayAudio': {
+      const voice = getBuiltinAudio(data.builtinAudio);
+      const file = typeof data.filePath === 'string' ? data.filePath.split(/[\\/]/).pop() : undefined;
+      value = voice
+        ? audioSource.voices[voice.id]
+        : file || (command === 'Ringing' ? summary.noEarlyMedia : summary.missingAudio);
+      if (command === 'PlayAudio') {
+        detail =
+          data.playbackMode === 'loop'
+            ? `${playback.loop} · ${duration(data.timeout ?? DEFAULT_PLAY_AUDIO_TIMEOUT)}`
+            : data.playbackMode === 'until_bye'
+              ? playback.peer
+              : playback.once;
       }
-
-      updateNodeData(id, { filePath });
-      toast.success('Early media file selected');
-    } catch (err: any) {
-      toast.error(`Invalid audio file: ${err?.message || err}`);
-    } finally {
-      setIsSelectingAudioFile(false);
+      break;
     }
-  };
+    case 'Cancel':
+      value = pendingCall.cancel;
+      detail = `${call} · ${duration(data.timeout ?? 5000)}`;
+      break;
+    case 'Reject':
+      value = getResponseCodeLabel(data.responseCode) ?? summary.missingResponse;
+      break;
+    case 'SendDTMF':
+      value = data.digits || summary.missingDigits;
+      detail = `${data.intervalMs ?? 100} ms · ${scenarioTree.createModal.dtmfModes[data.dtmfMode ?? 'rtp']}`;
+      break;
+    case 'ReferCall':
+    case 'AcceptRefer':
+      value =
+        command === 'ReferCall'
+          ? `${data.referRecipient || '—'} → ${data.number || '—'}`
+          : data.number || summary.missingNumber;
+      detail = `${call} · ${duration(data.timeout ?? 10000)}`;
+      break;
+    case 'MuteTransfer':
+      value = `${data.primaryCallId || '—'} → ${data.consultCallId || '—'}`;
+      detail = copy.consultTransfer;
+      break;
+    case 'UpdateWANIP':
+      value = data.wanIp || sip.notSet;
+      detail = panel.wanIp;
+      break;
+    case 'Release':
+      value = summary.end;
+      break;
+    case 'Hold':
+      value = summary.hold;
+      break;
+    case 'Retrieve':
+      value = summary.resume;
+      break;
+    default:
+      value = command;
+  }
 
-  const details = [
-    data.callId ? { label: 'Call ID', value: data.callId } : null,
-    data.command === 'PlayAudio' ? { label: 'Mode', value: playAudioPlaybackModeLabel } : null,
-    data.timeout
-      ? {
-          label: data.command === 'PlayAudio' ? (data.playbackMode === 'loop' ? 'Loop For' : 'Input Timeout') : 'Timeout',
-          value: `${data.timeout}ms`,
-        }
-      : null,
-    data.primaryCallId ? { label: 'Primary', value: data.primaryCallId } : null,
-    data.consultCallId ? { label: 'Consult', value: data.consultCallId } : null,
-  ].filter(Boolean) as Array<{ label: string; value: string }>;
-  const detailRows = details.length > 0 ? (
-    <div className="space-y-2">
-      {details.map((detail) => (
-        <div key={detail.label} className="flex items-center justify-between gap-3 text-xs">
-          <span className="text-muted-foreground">{detail.label}</span>
-          <span className="max-w-[132px] truncate font-medium text-card-foreground" title={detail.value}>
-            {detail.value}
-          </span>
-        </div>
-      ))}
-    </div>
-  ) : null;
-  const inlineEditor =
-    data.command === 'MakeCall' || data.command === 'BlindTransfer' ? (
-      <div className="space-y-2">
-        <div className="text-[11px] font-medium uppercase text-muted-foreground">Number</div>
-        <Input
-          aria-label={`${data.command} number`}
-          value={displayNumber}
-          onChange={(event) => updateNodeData(id, normalizeCommandNumberUpdate(event.target.value))}
-          className="nodrag nopan border-border bg-card text-sm shadow-none dark:bg-[#2a2a2d]"
-        />
-      </div>
-    ) : isReject ? (
-      <NumberCombobox
-        id={`${id}-responseCode`}
-        label="Response Code"
-        ariaLabel="Response Code"
-        value={selectedResponseCodeSuggestion}
-        inputValue={responseCodeInput}
-        suggestions={responseCodeSuggestions}
-        onChange={handleResponseCodeChange}
-        onInputChange={handleResponseCodeInputChange}
-        placeholder="486 or 603"
-        description="Allowed: failure responses 400-699."
-        emptyMessage="No response codes found."
-        inputClassName="w-full nodrag nopan border-border bg-card text-sm shadow-none dark:bg-[#2a2a2d]"
-        showTrigger={false}
-      />
-    ) : data.command === 'SendDTMF' ? (
-      <>
-        <div className="space-y-2">
-          <div className="text-[11px] font-medium uppercase text-muted-foreground">Digits</div>
-          <Input
-            aria-label="SendDTMF digits"
-            value={data.digits ?? ''}
-            onChange={(event) => updateNodeData(id, { digits: normalizeDtmfDigits(event.target.value) })}
-            placeholder="1234*#"
-            maxLength={20}
-            className="nodrag nopan border-border bg-card text-sm shadow-none dark:bg-[#2a2a2d]"
-          />
-          <p className="text-xs text-muted-foreground">Valid: 0-9, *, #, A-D (max 20 digits)</p>
-        </div>
-        <div className="space-y-2">
-          <div className="text-[11px] font-medium uppercase text-muted-foreground">Interval</div>
-          <Input
-            aria-label="SendDTMF interval"
-            type="number"
-            value={data.intervalMs ?? 100}
-            onChange={(event) => updateNodeData(id, { intervalMs: normalizeDtmfInterval(event.target.value) })}
-            min={50}
-            max={1000}
-            step={10}
-            className="nodrag nopan border-border bg-card text-sm shadow-none dark:bg-[#2a2a2d]"
-          />
-          <p className="text-xs text-muted-foreground">Delay between each digit (min: 50ms, default: 100ms)</p>
-        </div>
-      </>
-    ) : data.command === 'Ringing' ? (
-      <div className="space-y-2">
-        <div className="text-[11px] font-medium uppercase text-muted-foreground">Early Media</div>
-        {data.filePath ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" title={data.filePath} className="max-w-[160px] truncate">
-              {data.filePath.split(/[\\/]/).pop()}
-            </Badge>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="nodrag nopan h-8 px-2"
-              onClick={() => {
-                void handleSelectRingingFile();
-              }}
-              disabled={isSelectingAudioFile}
-            >
-              Change
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="nodrag nopan h-8 px-2"
-              onClick={() => updateNodeData(id, { filePath: undefined })}
-            >
-              Clear
-            </Button>
-          </div>
-        ) : (
-          <Button
-            type="button"
-            size="sm"
-            className="nodrag nopan h-8"
-            onClick={() => {
-              void handleSelectRingingFile();
-            }}
-            disabled={isSelectingAudioFile}
-          >
-            {isSelectingAudioFile ? 'Selecting...' : 'Select File'}
-          </Button>
-        )}
-        <p className="text-xs text-muted-foreground">Optional WAV or raw PCM file for early media.</p>
-      </div>
-    ) : null;
-
-  const body =
-    showsInlineBodyEditor ? (
-      <div className="space-y-3">
-        {inlineEditor}
-        {detailRows}
-      </div>
-    ) : (
-      detailRows
-    );
+  if ((command === 'MakeCall' || command === 'Answer') && data.recordAudio)
+    detail = `${pbxConnection.recordAudio} · ${detail}`;
 
   return (
     <NodeShell
       nodeId={id}
-      title={isReject ? canonicalCommand : data.label}
-      icon={<Icon className="h-4 w-4" />}
+      data={data}
+      title={data.label?.length > 14 ? command : commandTitle(data)}
+      description={data.label}
+      icon={<Icon className="size-4" />}
       tone="command"
       selected={selected}
-      status={nodeExecState?.status ? getExecutionState(nodeExecState.status) : hasError ? 'error' : null}
-      summary={usesInlineEditor ? null : getCommandSummary(data)}
-    >
-      {body}
-    </NodeShell>
+      status={execution?.status}
+      progress={progress}
+      summary={value}
+      detail={detail}
+    />
   );
 }

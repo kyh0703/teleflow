@@ -7,6 +7,7 @@ import {
   type PersistOptions,
 } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
+import { workspaceStorageKey } from '@/features/workspaces/storage';
 
 export const createStore = <T extends object>(
   initializer: StateCreator<
@@ -50,6 +51,9 @@ export const createPersistStore = <T extends object>(
     ]
   >(
     immer(
-      subscribeWithSelector(devtools(persist(initializer, options), options))
+      subscribeWithSelector(devtools(persist(initializer, {
+        ...options,
+        name: workspaceStorageKey(options.name),
+      }), options))
     )
   );

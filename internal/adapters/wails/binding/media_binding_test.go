@@ -123,9 +123,27 @@ func TestValidateAudioFormat_RawPCMFileMustAlignToFrameSize(t *testing.T) {
 	}
 }
 
+func TestValidateAudioFormat_MP3(t *testing.T) {
+	for _, name := range []string{"stereo.mp3", "mono.MP3"} {
+		result := validateAudioFormat(filepath.Join("..", "..", "audio", "testdata", name))
+		if !result.Valid || !strings.Contains(result.Details, "MP3") {
+			t.Fatalf("%s: %+v", name, result)
+		}
+	}
+	for _, content := range []string{"", "not audio", "ID3\x04\x00\x00\x00\x00\x00\x08metadata", "\xff\xfb\x90\x64"} {
+		path := filepath.Join(t.TempDir(), "invalid.mp3")
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if result := validateAudioFormat(path); result.Valid || !strings.Contains(result.Error, "MP3") {
+			t.Errorf("malformed MP3 accepted or not diagnosed: %+v", result)
+		}
+	}
+}
+
 func TestValidateAudioFormat_UnsupportedExtension(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "audio.mp3")
+	path := filepath.Join(dir, "audio.aac")
 	if err := os.WriteFile(path, []byte("not supported"), 0644); err != nil {
 		t.Fatalf("failed to create unsupported test file: %v", err)
 	}
@@ -134,8 +152,10 @@ func TestValidateAudioFormat_UnsupportedExtension(t *testing.T) {
 	if result.Valid {
 		t.Error("expected Valid=false for unsupported audio extension")
 	}
-	if result.Error == "" || !strings.Contains(result.Error, ".wav or .pcm") {
-		t.Errorf("expected error mentioning .wav or .pcm, got: %s", result.Error)
+	for _, ext := range []string{".wav", ".pcm", ".mp3"} {
+		if !strings.Contains(result.Error, ext) {
+			t.Errorf("unsupported format error omits %s: %s", ext, result.Error)
+		}
 	}
 }
 

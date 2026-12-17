@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { toast } from 'sonner';
 import {
   useFlowEditorActions,
@@ -12,21 +12,39 @@ import { START_SOURCE_TITLE } from '../types/scenario';
 import { formatMessage } from '@/lib/i18n/messages';
 import { useI18n } from '@/lib/i18n/provider';
 
-export function useValidation() {
+export function useValidation(live = false) {
   const nodes = useFlowEditorNodes();
   const edges = useFlowEditorEdges();
-  const { messages } = useI18n();
+  const { locale, messages } = useI18n();
   const copy = messages.flowEditor.validation;
   const pbxInstances = usePbxInstances();
   const validationErrors = useFlowEditorValidationErrors();
   const { setValidationErrors } = useFlowEditorActions();
+
+  useEffect(() => {
+    if (!live) return;
+    const timer = window.setTimeout(() => {
+      setValidationErrors(validateScenario(nodes, edges, {
+        locale, pbxInstances, pbxConnection: messages.pbxConnection, sipHeaders: messages.sipHeaders, audioSource: messages.audioSource,
+        poolRole: messages.poolRole,
+      }));
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [live, nodes, edges, locale, pbxInstances, messages, setValidationErrors]);
 
   /**
    * Run validation and store errors in the store.
    * Returns the array of validation errors.
    */
   const validate = (): ValidationError[] => {
-    const errors = validateScenario(nodes, edges, { pbxInstances });
+    const errors = validateScenario(nodes, edges, {
+      locale,
+      pbxInstances,
+      pbxConnection: messages.pbxConnection,
+      sipHeaders: messages.sipHeaders,
+      audioSource: messages.audioSource,
+      poolRole: messages.poolRole,
+    });
     setValidationErrors(errors);
     return errors;
   };
@@ -35,12 +53,15 @@ export function useValidation() {
    * Run validation, store errors, and show toast notifications.
    * Returns true if valid (no errors), false otherwise.
    */
-  const validateAndNotify = (): boolean => {
+  const validateAndNotify = (onInvalid?: (nodeId: string) => void): boolean => {
     const errors = validate();
 
     if (errors.length === 0) {
       return true;
     }
+
+    const firstNode = errors.find(error => error.nodeId)?.nodeId;
+    if (firstNode) onInvalid?.(firstNode);
 
     // Group errors by type
     const errorsByType = errors.reduce(
@@ -112,6 +133,7 @@ export function useValidation() {
   return {
     validate,
     validateAndNotify,
+    validationErrors,
     errorNodeIds,
   };
 }

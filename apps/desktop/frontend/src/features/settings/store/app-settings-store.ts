@@ -1,27 +1,50 @@
+import { produce } from 'immer';
 import { createPersistStore } from '@/lib/store';
 import type { AppLocale } from '@/lib/i18n/types';
+import {
+  getPbxNatSettings,
+  getPbxPort,
+  getPbxSecuritySettings,
+  getPbxWebSocketPath,
+  type REGISTRATION_POLICIES,
+  SIP_TRANSPORTS,
+  type PbxNatSettings,
+  type PbxSecuritySettings,
+} from '../pbx-profile';
 
-export type SIPTransport = 'UDP' | 'TCP';
+export type SIPTransport = (typeof SIP_TRANSPORTS)[number];
 
-export interface PbxInstanceSettings {
+export interface PbxInstanceSettings extends PbxSecuritySettings, PbxNatSettings {
   id: string;
   name: string;
   host: string;
   port: string;
   transport: SIPTransport;
+  wsPath?: string;
   registerInterval: string;
+  registrationPolicy?: (typeof REGISTRATION_POLICIES)[number];
+  secondaryId?: string;
+  manualFailback?: boolean;
+}
+
+export interface PbxCatalog {
+  localProfiles: PbxInstanceSettings[];
+  revision?: string;
+  phase: 'loading' | 'ready' | 'saving' | 'error';
+  reload: () => void;
+  save: (previous: string, profiles: PbxInstanceSettings[], publish: boolean) => Promise<PbxInstanceSettings[]>;
 }
 
 interface AppSettingsStoreState {
   locale: AppLocale;
   pbxInstances: PbxInstanceSettings[];
+  pbxCatalog?: PbxCatalog;
   actions: {
     setLocale: (locale: AppLocale) => void;
     addPbxInstance: (
       initialValues?: Partial<Omit<PbxInstanceSettings, 'id'>>
     ) => PbxInstanceSettings;
     updatePbxInstance: (id: string, patch: Partial<Omit<PbxInstanceSettings, 'id'>>) => void;
-    removePbxInstance: (id: string) => void;
   };
 }
 
@@ -33,29 +56,52 @@ function createId(): string {
   return `pbx-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function createEmptyPbxInstance(index: number): PbxInstanceSettings {
-  return {
-    id: createId(),
-    name: `SIP ${index + 1}`,
-    host: '',
-    port: '5060',
-    transport: 'UDP',
-    registerInterval: '300',
-  };
-}
-
-function normalizePbxInstance(
+export function normalizePbxInstance(
   instance: Partial<PbxInstanceSettings> | undefined,
   index: number
 ): PbxInstanceSettings {
+  const requestedTransport = instance?.transport?.trim().toUpperCase();
+  const transport = SIP_TRANSPORTS.find((option) => option === requestedTransport) ?? 'UDP';
   return {
     id: instance?.id || createId(),
     name: instance?.name || `SIP ${index + 1}`,
     host: instance?.host || '',
-    port: instance?.port || '5060',
-    transport: instance?.transport === 'TCP' ? 'TCP' : 'UDP',
+    port: getPbxPort(instance?.port, transport),
+    transport,
+    wsPath: getPbxWebSocketPath(instance?.wsPath, transport),
     registerInterval: instance?.registerInterval || '300',
+    ...(instance?.registrationPolicy !== undefined && { registrationPolicy: instance.registrationPolicy }),
+    ...(instance?.registrationPolicy !== 'single' && instance?.secondaryId !== undefined && {
+      secondaryId: instance.secondaryId, manualFailback: instance.manualFailback === true,
+    }),
+    ...getPbxSecuritySettings(transport, instance ?? {}),
+    ...getPbxNatSettings(instance ?? {}),
   };
+}
+
+export function editPbxInstance(
+  profiles: PbxInstanceSettings[], id: string, patch: Partial<Omit<PbxInstanceSettings, 'id'>>
+) {
+  return produce(profiles, draft => {
+    const target = draft.find(instance => instance.id === id);
+    if (!target) return;
+
+    const { transport, host, port, wsPath } = target;
+    Object.assign(target, patch);
+    if (target.registrationPolicy === 'single') {
+      delete target.secondaryId;
+      delete target.manualFailback;
+    }
+    target.port = getPbxPort(target.port, target.transport, patch.port === undefined ? transport : undefined);
+    target.wsPath = getPbxWebSocketPath(target.wsPath, target.transport);
+    Object.assign(target, getPbxSecuritySettings(target.transport, target));
+    Object.assign(target, getPbxNatSettings(target));
+    if (host !== target.host || port !== target.port || wsPath !== target.wsPath || transport !== target.transport) {
+      for (const profile of draft) {
+        if (profile.secondaryId === id) delete profile.secondaryId;
+      }
+    }
+  });
 }
 
 export const useAppSettingsStore = createPersistStore<AppSettingsStoreState>(
@@ -70,13 +116,7 @@ export const useAppSettingsStore = createPersistStore<AppSettingsStoreState>(
       },
       addPbxInstance: (initialValues) => {
         const index = get().pbxInstances.length;
-        const instance = normalizePbxInstance(
-          {
-            ...createEmptyPbxInstance(index),
-            ...initialValues,
-          },
-          index
-        );
+        const instance = normalizePbxInstance(initialValues, index);
 
         set((state) => {
           state.pbxInstances.push(instance);
@@ -85,24 +125,7 @@ export const useAppSettingsStore = createPersistStore<AppSettingsStoreState>(
         return instance;
       },
       updatePbxInstance: (id, patch) => {
-        set((state) => {
-          const target = state.pbxInstances.find(
-            (instance: PbxInstanceSettings) => instance.id === id
-          );
-
-          if (!target) {
-            return;
-          }
-
-          Object.assign(target, patch);
-        });
-      },
-      removePbxInstance: (id) => {
-        set((state) => {
-          state.pbxInstances = state.pbxInstances.filter(
-            (instance: PbxInstanceSettings) => instance.id !== id
-          );
-        });
+        set({ pbxInstances: editPbxInstance(get().pbxInstances, id, patch) });
       },
     },
   }),
@@ -133,7 +156,7 @@ export const useAppSettingsStore = createPersistStore<AppSettingsStoreState>(
                 {
                   name: state.name ?? 'SIP 1',
                   host: state.pbxHost ?? '',
-                  port: state.pbxPort ?? '5060',
+                  port: state.pbxPort,
                   transport: state.transport ?? 'UDP',
                   registerInterval: state.registerInterval ?? '300',
                 },
@@ -146,14 +169,22 @@ export const useAppSettingsStore = createPersistStore<AppSettingsStoreState>(
 
       return {
         locale: state.locale === 'ko' ? 'ko' : 'en',
-        pbxInstances: Array.isArray(state.pbxInstances)
-          ? state.pbxInstances.map((instance, index) => normalizePbxInstance(instance, index))
-          : [],
+        pbxInstances: state.pbxInstances,
       } satisfies Partial<AppSettingsStoreState>;
+    },
+    merge: (stored, current) => {
+      if (!stored || typeof stored !== 'object') return current;
+      const profiles = 'pbxInstances' in stored && Array.isArray(stored.pbxInstances)
+        ? stored.pbxInstances.map(normalizePbxInstance) : [];
+      return {
+        ...current,
+        locale: 'locale' in stored && stored.locale === 'ko' ? 'ko' : 'en',
+        pbxInstances: current.pbxCatalog ? current.pbxInstances : profiles,
+      };
     },
     partialize: (state) => ({
       locale: state.locale,
-      pbxInstances: state.pbxInstances,
+      pbxInstances: state.pbxCatalog?.localProfiles ?? state.pbxInstances,
     }),
   }
 );

@@ -1,14 +1,19 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AppSidebar } from './app-sidebar'
+import { AppSidebar as Navigation } from './app-sidebar'
+
+function AppSidebar() {
+  return <Navigation />
+}
 
 const mocks = vi.hoisted(() => ({
   pathname: '/flow/scenario-1',
   toggleConsole: vi.fn(),
   toggleLeftPanel: vi.fn(),
-  setLeftPanel: vi.fn(),
+  navigationCollapsed: null as boolean | null,
+  setNavigationCollapsed: vi.fn(),
   navigate: vi.fn(),
-  leftPanel: 'scenario' as 'scenario' | 'palette' | 'closed',
+  leftPanel: 'scenario' as 'scenario' | 'closed',
   locale: 'en' as 'en' | 'ko',
 }))
 
@@ -19,13 +24,14 @@ vi.mock('@tanstack/react-router', () => ({
 
 vi.mock('./store/workspace-panel-store', () => ({
   useWorkspaceConsoleOpen: () => false,
+  useNavigationCollapsed: () => mocks.navigationCollapsed,
   useWorkspaceLeftPanel: () => mocks.leftPanel,
   useWorkspaceLastOpenedScenarioId: () => 'scenario-1',
   useWorkspaceLastOpenedScenarioName: () => 'Scenario 1',
   useWorkspacePanelActions: () => ({
     toggleConsole: mocks.toggleConsole,
     toggleLeftPanel: mocks.toggleLeftPanel,
-    setLeftPanel: mocks.setLeftPanel,
+    setNavigationCollapsed: mocks.setNavigationCollapsed,
   }),
 }))
 
@@ -69,57 +75,40 @@ describe('AppSidebar', () => {
     mocks.locale = 'en'
     mocks.toggleConsole.mockReset()
     mocks.toggleLeftPanel.mockReset()
-    mocks.setLeftPanel.mockReset()
+    mocks.navigationCollapsed = null
+    mocks.setNavigationCollapsed.mockReset()
     mocks.navigate.mockReset()
   })
 
-  it('keeps the footer controls at the bottom on flow routes', () => {
-    const { container } = render(<AppSidebar />)
-
-    const aside = container.querySelector('aside')
-    const footerGroup = aside?.lastElementChild as HTMLElement
-    const consoleButton = screen.getByLabelText('Console')
-    const settingsLink = screen.getByLabelText('Settings')
-
-    expect(footerGroup.firstElementChild).toBe(consoleButton)
-    expect(footerGroup.lastElementChild).toBe(settingsLink)
-    expect(screen.queryByLabelText('Application status')).toBeNull()
+  it('shows compact captions and expands to the full navigation labels', () => {
+    const { rerender } = render(<AppSidebar />)
+    expect(screen.getByRole('button', { name: 'Performance testing' })).toHaveTextContent('Load')
+    fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
+    expect(mocks.setNavigationCollapsed).toHaveBeenCalledWith(false)
+    mocks.navigationCollapsed = false
+    rerender(<AppSidebar />)
+    expect(screen.getByText('Settings')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
+    expect(mocks.setNavigationCollapsed).toHaveBeenCalledWith(true)
   })
 
-  it('uses a light app chrome rail in light mode and reserves the black rail for dark mode', () => {
-    const { container } = render(<AppSidebar />)
-
-    const aside = container.querySelector('aside')
-
-    expect(aside).toHaveClass('bg-[#f5f5f7]', 'text-[#1d1d1f]', 'dark:bg-black/80')
-    expect(aside).not.toHaveClass('bg-black/80')
-    expect(screen.getByLabelText('Console')).toHaveClass('text-[#6e6e73]', 'dark:text-white/58')
-  })
-
-  it('keeps only the console and settings buttons in the sidebar footer on settings routes', () => {
-    mocks.pathname = '/settings/general'
-
-    const { container } = render(<AppSidebar />)
-
-    const aside = container.querySelector('aside')
-    const footerGroup = aside?.lastElementChild as HTMLElement
-
-    expect(screen.getByLabelText('Console')).toBeTruthy()
-    expect(footerGroup.childElementCount).toBe(2)
-    expect(footerGroup.firstElementChild).toBe(screen.getByLabelText('Console'))
-    expect(footerGroup.lastElementChild).toBe(screen.getByLabelText('Settings'))
-    expect(screen.queryByText('v0.1.0')).toBeNull()
-  })
-
-  it('treats /flow root as an active workspace for the left panel buttons', () => {
-    mocks.pathname = '/flow'
-    mocks.leftPanel = 'palette'
-
+  it('distinguishes the scenario library from the active editor drawer', () => {
     render(<AppSidebar />)
-
-    expect(screen.getByLabelText('Components').className).toContain('bg-primary')
-    expect(screen.getByLabelText('Tree').className).not.toContain('bg-primary')
+    expect(screen.getByRole('button', { name: 'Scenario list' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: 'Scenarios' })).toHaveAttribute('aria-current', 'page')
   })
+
+  it.each(['/flow', '/flow/scenario-1', '/settings/general', '/settings/sip'])(
+    'keeps settings reachable without a separate theme menu on %s',
+    (pathname) => {
+      mocks.pathname = pathname
+      render(<AppSidebar />)
+
+      expect(screen.getByRole('button', { name: 'Settings' })).toBeVisible()
+      expect(screen.queryByRole('button', { name: 'Default theme' })).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('Components')).not.toBeInTheDocument()
+    },
+  )
 
   it('uses Korean labels for icon-only navigation buttons when Korean locale is selected', () => {
     mocks.locale = 'ko'
@@ -128,7 +117,7 @@ describe('AppSidebar', () => {
 
     expect(screen.getByLabelText('TeleFlow 홈')).toBeInTheDocument()
     expect(screen.getByLabelText('시나리오 목록')).toBeInTheDocument()
-    expect(screen.getByLabelText('컴포넌트')).toBeInTheDocument()
+    expect(screen.queryByLabelText('기본 테마')).not.toBeInTheDocument()
     expect(screen.getByLabelText('콘솔')).toBeInTheDocument()
     expect(screen.getByLabelText('설정')).toBeInTheDocument()
   })

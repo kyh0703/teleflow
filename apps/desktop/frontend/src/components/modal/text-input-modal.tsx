@@ -54,6 +54,7 @@ function TextInputModal({
 
         <Input
           ref={inputRef}
+          aria-label={title}
           value={value}
           placeholder={placeholder}
           onChange={(event) => {

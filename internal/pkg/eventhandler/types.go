@@ -5,16 +5,17 @@ import "time"
 type SIPEventType string
 
 const (
-	SIPEventIncoming     SIPEventType = "Incoming"
-	SIPEventDisconnected SIPEventType = "Disconnected"
-	SIPEventAlerted      SIPEventType = "Alerted"
-	SIPEventConnected    SIPEventType = "Connected"
-	SIPEventTimeout      SIPEventType = "Timeout"
-	SIPEventDTMFReceived SIPEventType = "DtmfReceived"
-	SIPEventHeld         SIPEventType = "Held"
-	SIPEventRetrieved    SIPEventType = "Retrieved"
-	SIPEventTransferred  SIPEventType = "Transferred"
-	SIPEventNotify       SIPEventType = "Notify"
+	SIPEventIncoming         SIPEventType = "Incoming"
+	SIPEventDisconnected     SIPEventType = "Disconnected"
+	SIPEventAlerted          SIPEventType = "Alerted"
+	SIPEventConnected        SIPEventType = "Connected"
+	SIPEventTimeout          SIPEventType = "Timeout"
+	SIPEventDTMFReceived     SIPEventType = "DtmfReceived"
+	SIPEventHeld             SIPEventType = "Held"
+	SIPEventRetrieved        SIPEventType = "Retrieved"
+	SIPEventTransferred      SIPEventType = "Transferred"
+	SIPEventReInviteReceived SIPEventType = "ReInviteReceived"
+	SIPEventNotify           SIPEventType = "Notify"
 )
 
 type Event struct {

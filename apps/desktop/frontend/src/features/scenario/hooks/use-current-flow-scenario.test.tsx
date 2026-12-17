@@ -20,6 +20,15 @@ describe('useCurrentFlowScenario', () => {
     routeState.searchStr = '';
   });
 
+  it('opens the scheduled test again on a fresh navigation to the same flow', () => {
+    routeState.searchStr = '?testWorkspace=120';
+    const { result, rerender } = renderHook(() => useCurrentFlowScenario());
+    expect(result.current.testWorkspace).toBe('120');
+    routeState.searchStr = '?testWorkspace=135';
+    rerender();
+    expect(result.current.testWorkspace).toBe('135');
+  });
+
   it('returns scenario state for /flow/$id routes', () => {
     routeState.pathname = '/flow/scenario-1';
     routeState.searchStr = '?name=Scenario%201';
@@ -34,8 +43,8 @@ describe('useCurrentFlowScenario', () => {
     });
   });
 
-  it('does not treat /flow/notices as a scenario route', () => {
-    routeState.pathname = '/flow/notices';
+  it.each(['notices', 'dashboard', 'monitor', 'sdp', 'pcap'])('never loads or autosaves the %s workspace as a scenario', (page) => {
+    routeState.pathname = `/flow/${page}`;
 
     const { result } = renderHook(() => useCurrentFlowScenario());
 

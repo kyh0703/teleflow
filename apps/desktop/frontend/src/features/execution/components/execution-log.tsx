@@ -1,247 +1,144 @@
-import { useEffect, useRef, useState } from 'react';
-import {
-  useExecutionActionLogs,
-  useExecutionLastRunResult,
-  useExecutionStatus,
-} from '../store/execution-store';
-import type { ActionLog, ActionLogSource } from '../types/execution';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { CircleAlert, CircleX, Info, Logs, Pause, Play, Search, SearchX, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { InputGroup, InputGroupInput } from '@/components/ui/input-group';
+import { formatMessage } from '@/lib/i18n/messages';
+import { useI18n } from '@/lib/i18n/provider';
+import { cn } from '@/lib/utils';
+import { useExecutionStatus, useExecutionStore } from '../store/execution-store';
+import type { ActionLog } from '../types/execution';
+import { ConsoleLogEntry, matchesLog } from './console-log-entry';
+import { getEffectiveCallId } from './execution-timeline-model';
 
-const logLevelStyles: Record<string, string> = {
-  info: 'text-foreground',
-  warning: 'text-[#8a5a00] dark:text-[#ffd48a]',
-  error: 'text-destructive',
-};
+const filters = ['all', 'info', 'warning', 'error'] as const;
+const icons = { info: Info, warning: CircleAlert, error: CircleX };
+const inactive: ActionLog[] = [];
+type Filter = (typeof filters)[number];
+type PausePoint = { last?: ActionLog; manual: boolean };
 
-const sourceBadgeStyles: Record<ActionLogSource, string> = {
-  action: 'bg-primary/[0.10] text-[var(--accent-text)]',
-  backend: 'bg-[#ededf2] text-[#1d1d1f] dark:bg-[#2a2a2d] dark:text-white',
-  library: 'bg-[#ededf2] text-[#6e6e73] dark:bg-[#2a2a2d] dark:text-white/72',
-  sip: 'bg-primary/[0.10] text-[var(--accent-text)]',
-};
-
-const sourceBadgeLabels: Record<ActionLogSource, string> = {
-  action: 'ACTION',
-  backend: 'BACKEND',
-  library: 'LIB',
-  sip: 'SIP',
-};
-
-function formatTimestamp(timestamp: number): string {
-  try {
-    const date = new Date(timestamp);
-    const hours = date.getHours().toString().padStart(2, '0');
-    const minutes = date.getMinutes().toString().padStart(2, '0');
-    const seconds = date.getSeconds().toString().padStart(2, '0');
-    const ms = date.getMilliseconds().toString().padStart(3, '0');
-    return `${hours}:${minutes}:${seconds}.${ms}`;
-  } catch {
-    return String(timestamp);
+function selectLogs(logs: ActionLog[], query: string, level: Filter) {
+  const counts = { all: 0, info: 0, warning: 0, error: 0 };
+  const rows: ActionLog[] = !query && level === 'all' ? logs : [];
+  for (const log of logs) {
+    if (query && !matchesLog(log, query)) continue;
+    counts[log.level]++;
+    counts.all++;
+    if (rows !== logs && (level === 'all' || level === log.level)) rows.push(log);
   }
+  return { counts, rows };
 }
 
-function formatSIPDetails(log: ActionLog): string {
-  if (!log.sipMessage) {
-    return '';
-  }
-
-  const directionLabel = log.sipMessage.direction === 'sent' ? 'Send' : 'Recv';
-  const label =
-    log.sipMessage.messageType === 'response' && log.sipMessage.responseCode
-      ? `${log.sipMessage.responseCode}${log.sipMessage.reasonPhrase ? ` ${log.sipMessage.reasonPhrase}` : ''}`
-      : log.sipMessage.method || (log.sipMessage.responseCode ? String(log.sipMessage.responseCode) : '');
-
-  const parts = [
-    `[${directionLabel}]`,
-    label,
-    log.sipMessage.direction === 'sent' ? '->' : '<-',
-    log.sipMessage.callId ? `call=${log.sipMessage.callId}` : '',
-    log.sipMessage.note ? `note=${log.sipMessage.note}` : '',
-  ].filter(Boolean);
-
-  return parts.join(' ');
+interface ExecutionLogProps {
+  onOpenTimeline?: (callId: string) => void;
 }
 
-function resolveDisplaySource(log: ActionLog): ActionLogSource {
-  if (log.sipMessage && log.source === 'library') {
-    return 'sip';
-  }
-
-  return log.source;
-}
-
-function formatInstanceBadge(log: ActionLog): string {
-  return log.instanceLabel || log.instanceId || 'system';
-}
-
-export function ExecutionLog() {
-  const actionLogs = useExecutionActionLogs();
-  const lastRunResult = useExecutionLastRunResult();
-  const status = useExecutionStatus();
-  const endRef = useRef<HTMLDivElement>(null);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const [isAtBottom, setIsAtBottom] = useState(true);
-
-  // Log level filtering
-  const [activeFilters, setActiveFilters] = useState<Set<string>>(
-    new Set(['info', 'warning', 'error'])
-  );
-
-  const toggleFilter = (level: string) => {
-    setActiveFilters((prev) => {
-      const next = new Set(prev);
-      if (next.has(level)) {
-        next.delete(level);
-      } else {
-        next.add(level);
+export function ExecutionLog({ onOpenTimeline }: ExecutionLogProps) {
+  const { messages: { consoleInspector: copy } } = useI18n();
+  const running = useExecutionStatus() === 'running';
+  const logs = useExecutionStore((state) => state.actionLogs);
+  const calls = useExecutionStore((state) => onOpenTimeline ? state.callMessages : inactive);
+  const registers = useExecutionStore((state) => onOpenTimeline ? state.registerMessages : inactive);
+  const legacy = useExecutionStore((state) => onOpenTimeline && !calls.length && !registers.length ? state.sipMessages : inactive);
+  const available = useMemo(() => {
+    const ids = new Set<string>();
+    for (const stream of [calls, registers, legacy]) {
+      for (const message of stream) {
+        const id = getEffectiveCallId(message);
+        if (id) ids.add(id);
       }
-      return next;
-    });
-  };
-
-  // Filter logs based on active filters
-  const filteredLogs = actionLogs.filter((log) => activeFilters.has(log.level));
-  const lastRunSummary =
-    status !== 'running' && lastRunResult
-      ? lastRunResult.outcome === 'failed'
-        ? `Last failed${lastRunResult.failedNodeId ? ` at ${lastRunResult.failedNodeId}` : ''}${
-            lastRunResult.failureReason ? `: ${lastRunResult.failureReason}` : ''
-          }`
-        : 'Last completed'
-      : null;
-
-  // Check if user is at bottom (for smart auto-scroll)
-  const checkIfAtBottom = () => {
-    if (!scrollContainerRef.current) return;
-    const { scrollTop, scrollHeight, clientHeight } = scrollContainerRef.current;
-    setIsAtBottom(scrollHeight - scrollTop - clientHeight < 10);
-  };
-
-  // Auto-scroll to bottom when new logs arrive (only if user is at bottom)
-  useEffect(() => {
-    if (isAtBottom && endRef.current) {
-      endRef.current.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [actionLogs, isAtBottom]);
+    return ids;
+  }, [calls, registers, legacy]);
+  const [search, setSearch] = useState('');
+  const [level, setLevel] = useState<Filter>('all');
+  const [pause, setPause] = useState<PausePoint | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const viewport = useRef<HTMLOListElement>(null);
+  const query = search.trim().toLowerCase();
+  const { rows, counts } = useMemo(() => selectLogs(logs, query, level), [logs, query, level]);
+  const unread = pause ? logs.length - (pause.last ? logs.lastIndexOf(pause.last) + 1 : 0) : 0;
 
+  useLayoutEffect(() => {
+    const stream = viewport.current;
+    if (stream && !pause) stream.scrollTop = stream.scrollHeight;
+  }, [rows, pause]);
+
+  const FollowIcon = pause ? Play : Pause;
+  const followLabel = pause ? copy.resume : copy.pause;
+  const EmptyIcon = logs.length ? SearchX : Logs;
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between border-b border-border bg-[#f5f5f7] px-3 py-1 dark:bg-[#1d1d1f]">
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => toggleFilter('info')}
-              className={`px-1.5 py-0.5 text-[10px] rounded transition-colors ${
-                activeFilters.has('info')
-                  ? 'bg-primary text-white'
-                  : 'bg-[#ededf2] text-muted-foreground dark:bg-[#2a2a2d]'
-              }`}
-              title="Toggle info logs"
-            >
-              INFO
-            </button>
-            <button
-              onClick={() => toggleFilter('warning')}
-              className={`px-1.5 py-0.5 text-[10px] rounded transition-colors ${
-                activeFilters.has('warning')
-                  ? 'bg-[#6e6e73] text-white'
-                  : 'bg-[#ededf2] text-muted-foreground dark:bg-[#2a2a2d]'
-              }`}
-              title="Toggle warning logs"
-            >
-              WARN
-            </button>
-            <button
-              onClick={() => toggleFilter('error')}
-              className={`px-1.5 py-0.5 text-[10px] rounded transition-colors ${
-                activeFilters.has('error')
-                  ? 'bg-[#b42318] text-white'
-                  : 'bg-[#ededf2] text-muted-foreground dark:bg-[#2a2a2d]'
-              }`}
-              title="Toggle error logs"
-            >
-              ERROR
-            </button>
-          </div>
+    <div className="@container/log flex h-full min-h-0 flex-col" onKeyDown={(event) => {
+      if (event.key === 'f' && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        event.stopPropagation();
+        input.current?.focus();
+        input.current?.select();
+      }
+    }}>
+      <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border bg-muted/40 px-2 py-1.5 @min-[36rem]/log:px-3">
+        <div role="group" aria-label={copy.severity} className="flex max-w-full gap-0.5 overflow-x-auto @max-[25rem]/log:order-last @max-[25rem]/log:w-full">
+          {filters.map((filter) => {
+            const Icon = filter === 'all' ? null : icons[filter];
+            return (
+              <Button key={filter} type="button" variant="ghost" size="custom" aria-pressed={level === filter} title={copy.level[filter]}
+                onClick={() => setLevel(filter)}
+                className={cn('h-7 gap-1 border border-transparent px-1.5 text-xs text-muted-foreground hover:bg-accent focus-visible:ring-inset aria-pressed:border-primary/30 aria-pressed:bg-accent aria-pressed:text-[var(--accent-text)]',
+                  filter === 'warning' && 'aria-pressed:border-[var(--flow-event-ink)]/40 aria-pressed:bg-[var(--flow-event)] aria-pressed:text-[var(--flow-event-ink)]',
+                  filter === 'error' && 'aria-pressed:border-destructive/40 aria-pressed:bg-destructive/10 aria-pressed:text-destructive')}>
+                {Icon && <Icon aria-hidden="true" className={cn('size-3.5', filter === 'warning' && 'text-[var(--flow-event-ink)]', filter === 'error' && 'text-destructive')} />}
+                <span className={filter === 'all' ? undefined : '@max-[22rem]/log:sr-only @min-[25rem]/log:@max-[37rem]/log:sr-only'}>{copy.level[filter]}</span>{' '}
+                <span className="font-mono text-[11px] tabular-nums">{counts[filter]}</span>
+              </Button>
+            );
+          })}
         </div>
-        <div className="flex min-w-0 items-center gap-2">
-          {lastRunSummary ? (
-            <span
-              className={`max-w-[360px] truncate rounded border px-1.5 py-0.5 text-[10px] font-medium ${
-                lastRunResult?.outcome === 'failed'
-                  ? 'border-red-300 bg-red-50 text-red-800'
-                  : 'border-green-300 bg-green-50 text-green-800'
-              }`}
-              title={lastRunSummary}
-            >
-              {lastRunSummary}
-            </span>
-          ) : null}
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {filteredLogs.length} / {actionLogs.length} entries
-          </span>
+        <InputGroup className="ml-auto h-7 min-w-24 flex-1 gap-1.5 bg-background px-2 text-muted-foreground @min-[36rem]/log:max-w-96">
+          <Search aria-hidden="true" className="size-3.5 shrink-0" />
+          <InputGroupInput ref={input} type="search" aria-label={copy.search} aria-keyshortcuts="Control+f Meta+f" placeholder={copy.searchHint}
+            autoComplete="off" spellCheck={false} value={search} onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && !event.nativeEvent.isComposing && search) {
+                event.preventDefault();
+                event.stopPropagation();
+                setSearch('');
+              }
+            }}
+            className="h-full p-0 text-xs text-foreground md:text-xs [&::-webkit-search-cancel-button]:hidden" />
+          {search && <Button type="button" variant="ghost" size="custom" aria-label={copy.clearSearch} className="rounded hover:text-foreground"
+            onClick={() => { setSearch(''); input.current?.focus(); }}><X aria-hidden="true" className="size-4" /></Button>}
+        </InputGroup>
+        <Button type="button" variant={pause ? 'default' : 'ghost'} size="xs" title={followLabel} aria-label={followLabel}
+          aria-description={unread > 0 ? formatMessage(copy.unread, { count: unread }) : undefined}
+          onClick={() => setPause(pause ? null : { last: logs.at(-1), manual: true })}
+          className={cn('h-7 gap-1.5 rounded-md', !pause && 'text-[var(--accent-text)] hover:bg-accent')}>
+          <FollowIcon aria-hidden="true" className="size-3.5" />
+          <span className="@min-[25rem]/log:@max-[44rem]/log:sr-only @max-[19rem]/log:sr-only">{pause ? copy.paused : copy.following}</span>
+          {unread > 0 && <span className="font-mono tabular-nums">+{unread}</span>}
+        </Button>
+      </div>
+      {!rows.length ? (
+        <div className="flex min-h-0 flex-1 flex-wrap items-center justify-center gap-2 overflow-auto px-3 py-1 text-center text-xs text-muted-foreground">
+          <EmptyIcon aria-hidden="true" className="size-4 shrink-0" />
+          <span role="status">{logs.length ? copy.noResults : running ? copy.waitingLogs : copy.emptyLogs}</span>
+          {logs.length > 0 && <Button type="button" variant="link" size="custom" className="rounded text-xs underline underline-offset-2"
+            onClick={() => { setLevel('all'); setSearch(''); input.current?.focus(); }}>{copy.reset}</Button>}
         </div>
-      </div>
-      <div
-        ref={scrollContainerRef}
-        onScroll={checkIfAtBottom}
-        className="min-h-0 flex-1 overflow-y-auto p-2 text-left font-mono text-xs"
-      >
-        {filteredLogs.length === 0 ? (
-          <div className="flex h-full min-h-[120px] items-center justify-center py-3 text-left text-sm text-muted-foreground">
-            No execution logs yet.
-          </div>
-        ) : null}
-        {filteredLogs.map((log) => {
-          const displaySource = resolveDisplaySource(log);
-          const isSIPLog = displaySource === 'sip' && Boolean(log.sipMessage);
-
-          return (
-            <div
-              key={log.id}
-              className={`block w-full py-0.5 text-left ${logLevelStyles[log.level] || logLevelStyles.info}`}
-            >
-              <span className="text-muted-foreground">{formatTimestamp(log.timestamp)}</span>
-              {' '}
-              <span
-                className={`inline-block rounded px-1 py-px text-[10px] font-semibold ${
-                  sourceBadgeStyles[displaySource]
-                }`}
-              >
-                {sourceBadgeLabels[displaySource]}
-              </span>
-              {' '}
-              <span className="text-[var(--accent-text)]" title={log.instanceId || 'system'}>[{formatInstanceBadge(log)}]</span>
-              {!isSIPLog ? (
-                <>
-                  {' '}
-                  <span className="text-[#6e6e73] dark:text-white/68">[{log.nodeId || 'system'}]</span>
-                </>
-              ) : null}
-              {!isSIPLog && log.callId ? (
-                <>
-                  {' '}
-                  <span className="text-[#6e6e73] dark:text-white/68">[call:{log.callId}]</span>
-                </>
-              ) : null}
-              {' '}
-              {isSIPLog ? (
-                <span className="text-[var(--accent-text)]">{formatSIPDetails(log)}</span>
-              ) : (
-                <>
-                  {log.message}
-                  {log.sipMessage && (
-                    <span className="text-[var(--accent-text)]">
-                      {' '}
-                      {formatSIPDetails(log)}
-                    </span>
-                  )}
-                </>
-              )}
-            </div>
-          );
-        })}
-        <div ref={endRef} />
-      </div>
+      ) : (
+        <ol ref={viewport} aria-label={copy.logs} tabIndex={0}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          onScroll={(event) => {
+            const { scrollTop, scrollHeight, clientHeight } = event.currentTarget;
+            if (pause?.manual) return;
+            if (scrollHeight - scrollTop - clientHeight < 10) setPause(null);
+            else if (!pause) setPause({ last: logs.at(-1), manual: false });
+          }}>
+          {rows.map((log) => {
+            const callId = getEffectiveCallId(log);
+            return <ConsoleLogEntry key={log.sequence == null ? log.id : `${log.id}:${log.sequence}`} log={log}
+              onOpenTimeline={callId && available.has(callId) ? onOpenTimeline : undefined} />;
+          })}
+        </ol>
+      )}
     </div>
   );
 }

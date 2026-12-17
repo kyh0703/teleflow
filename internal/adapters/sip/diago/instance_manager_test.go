@@ -3,6 +3,7 @@ package diago
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"strconv"
@@ -110,40 +111,21 @@ func (r *inviteAuthRequester) snapshot() []*sip.Request {
 
 func TestAllocatePort_Sequential(t *testing.T) {
 	im := NewInstanceManager()
-	// 테스트 환경에서 포트 충돌 방지를 위해 높은 포트 사용
 	im.basePort = 15060
 	im.nextPort = 15060
 
-	// 첫 번째 포트 할당
-	port1, err := im.allocatePort("udp", "127.0.0.1")
-	if err != nil {
-		t.Fatalf("Failed to allocate first port: %v", err)
-	}
-	if port1 != 15060 {
-		t.Errorf("Expected first port to be 15060, got %d", port1)
-	}
-
-	// 두 번째 포트 할당 (15062 예상)
-	port2, err := im.allocatePort("udp", "127.0.0.1")
-	if err != nil {
-		t.Fatalf("Failed to allocate second port: %v", err)
-	}
-	if port2 != 15062 {
-		t.Errorf("Expected second port to be 15062, got %d", port2)
-	}
-
-	// 세 번째 포트 할당 (15064 예상)
-	port3, err := im.allocatePort("udp", "127.0.0.1")
-	if err != nil {
-		t.Fatalf("Failed to allocate third port: %v", err)
-	}
-	if port3 != 15064 {
-		t.Errorf("Expected third port to be 15064, got %d", port3)
-	}
-
-	// nextPort가 올바르게 업데이트되었는지 확인
-	if im.nextPort != 15066 {
-		t.Errorf("Expected nextPort to be 15066, got %d", im.nextPort)
+	for range 3 {
+		start := im.nextPort
+		port, err := im.allocatePort("udp", "127.0.0.1")
+		if err != nil {
+			t.Fatalf("allocate port from %d: %v", start, err)
+		}
+		if port < start || (port-start)%2 != 0 || port >= start+im.maxRetries*2 {
+			t.Fatalf("allocated port %d outside sequential candidates from %d", port, start)
+		}
+		if im.nextPort != port+2 {
+			t.Fatalf("next port = %d, want %d after allocating %d", im.nextPort, port+2, port)
+		}
 	}
 }
 
@@ -339,41 +321,41 @@ func TestCreateInstances_Basic(t *testing.T) {
 
 func TestManagedInstance_IncomingQueueFIFO(t *testing.T) {
 	inst := &ManagedInstance{
-		incomingCh: make(chan *diago.DialogServerSession, 4),
+		incomingCh: make(chan incomingCall, 4),
 	}
 
 	first := &diago.DialogServerSession{}
 	second := &diago.DialogServerSession{}
 
-	inst.incomingCh <- first
-	inst.incomingCh <- second
+	inst.incomingCh <- incomingCall{dialog: first}
+	inst.incomingCh <- incomingCall{dialog: second}
 
 	gotFirst := <-inst.incomingCh
 	gotSecond := <-inst.incomingCh
 
-	if gotFirst != first {
+	if gotFirst.dialog != first {
 		t.Fatal("expected first queued dialog to be received first")
 	}
-	if gotSecond != second {
+	if gotSecond.dialog != second {
 		t.Fatal("expected second queued dialog to be received second")
 	}
 }
 
 func TestForwardIncomingDialog_WaitsForDialogContextEnd(t *testing.T) {
 	dialog, _ := newTestInboundServerDialog(t, "4604", "4603", "incoming-forward-wait", nil)
-	incomingCh := make(chan *diago.DialogServerSession, 1)
+	incomingCh := make(chan incomingCall, 1)
 	serveCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		forwardIncomingDialog(serveCtx, incomingCh, dialog)
+		forwardIncomingDialog(serveCtx, incomingCh, nil, dialog)
 	}()
 
 	select {
 	case got := <-incomingCh:
-		if got != dialog {
+		if got.dialog != dialog || got.receivedAt.IsZero() {
 			t.Fatal("expected queued dialog to match original dialog")
 		}
 	case <-time.After(time.Second):
@@ -397,13 +379,13 @@ func TestForwardIncomingDialog_WaitsForDialogContextEnd(t *testing.T) {
 
 func TestForwardIncomingDialog_StopsOnServeContextCancel(t *testing.T) {
 	dialog, _ := newTestInboundServerDialog(t, "4604", "4603", "incoming-forward-cancel", nil)
-	incomingCh := make(chan *diago.DialogServerSession, 1)
+	incomingCh := make(chan incomingCall, 1)
 	serveCtx, cancel := context.WithCancel(context.Background())
 
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		forwardIncomingDialog(serveCtx, incomingCh, dialog)
+		forwardIncomingDialog(serveCtx, incomingCh, nil, dialog)
 	}()
 
 	select {
@@ -561,7 +543,7 @@ func TestCleanup_AllowsUnregisterTraceCallbacks(t *testing.T) {
 		method       string
 		responseCode int
 	}
-	im.SetSIPTraceHandler(func(instanceID, direction string, msg sip.Message, rawMessage ...string) {
+	im.SetSIPTraceHandler(func(_ time.Time, instanceID, direction string, msg sip.Message, wire sipTraceWire) {
 		trace := struct {
 			instanceID   string
 			direction    string
@@ -592,7 +574,7 @@ func TestCleanup_AllowsUnregisterTraceCallbacks(t *testing.T) {
 				"To: <sip:4603@pbx.local>",
 				"Call-ID: unregister-call-1",
 				"CSeq: 2 REGISTER",
-				"Contact: *",
+				"Contact: <sip:4603@127.0.0.1:15060>;expires=0",
 				"Expires: 0",
 				"Content-Length: 0",
 				"",
@@ -610,8 +592,8 @@ func TestCleanup_AllowsUnregisterTraceCallbacks(t *testing.T) {
 				"",
 			}, "\r\n")
 
-			im.handleSIPTrace("sent", "127.0.0.1:15060", []byte(rawRegister))
-			im.handleSIPTrace("received", "127.0.0.1:15060", []byte(rawResponse))
+			im.handleSIPTrace(time.Now(), "sent", sip.SocketInfo{Transport: "UDP", LocalAddr: "127.0.0.1:15060"}, []byte(rawRegister))
+			im.handleSIPTrace(time.Now(), "received", sip.SocketInfo{Transport: "UDP", LocalAddr: "127.0.0.1:15060"}, []byte(rawResponse))
 			return nil
 		},
 		close: func() error {
@@ -815,6 +797,69 @@ func TestStartServing_ReturnsErrorWhenListenerPortAlreadyInUse(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "failed to start listener") {
 		t.Fatalf("expected startup error wrapper, got %v", err)
+	}
+}
+
+func TestStartServingLetsReferSendImmediatelyFromUDPListener(t *testing.T) {
+	requireUDPNetworking(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	peer, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+
+	im := NewInstanceManager()
+	im.SetContext(ctx)
+	im.basePort = nextAvailableUDPPort(t)
+	im.nextPort = im.basePort
+	blockLog := make(chan struct{})
+	logger := slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{
+		ReplaceAttr: func(_ []string, attr slog.Attr) slog.Attr {
+			if attr.Key == slog.MessageKey && attr.Value.String() == "Listening on transport" {
+				select {
+				case <-blockLog:
+				case <-ctx.Done():
+				}
+			}
+			return attr
+		},
+	}))
+	im.SetLoggerFactory(func(context.Context, string) *slog.Logger { return logger })
+	if err := im.CreateInstances(&ExecutionGraph{Instances: map[string]*InstanceChain{
+		"phone": {Config: SipInstanceConfig{ID: "phone", DN: "100", UseCustomLocalEndpoint: true, LocalIP: "127.0.0.1"}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = im.Cleanup() })
+	defer close(blockLog)
+	inst, err := im.GetInstance("phone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := im.StartServing(ctx); err != nil {
+		t.Fatal(err)
+	}
+	uri := sip.Uri{Scheme: "sip", User: "200", Host: "127.0.0.1", Port: peer.LocalAddr().(*net.UDPAddr).Port}
+	contact := sip.Uri{Scheme: "sip", User: "100", Host: "127.0.0.1", Port: inst.Port}
+	client, err := inst.newRequestClient("udp", contact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	req := sip.NewRequest(sip.REFER, uri)
+	if err := client.WriteRequest(req); err != nil {
+		t.Fatalf("send immediately after listener startup: %v", err)
+	}
+	deadline, _ := ctx.Deadline()
+	if err := peer.SetReadDeadline(deadline); err != nil {
+		t.Fatal(err)
+	}
+	var b [2048]byte
+	_, from, err := peer.ReadFromUDP(b[:])
+	if err != nil || from.Port != inst.Port {
+		t.Fatalf("expected REFER from UDP listener port %d, got %v: %v", inst.Port, from, err)
 	}
 }
 
@@ -1025,7 +1070,7 @@ func TestBuildOutboundInviteOptions_UsesDNForFromAndContact(t *testing.T) {
 		Port: 15060,
 	}
 
-	opts, err := buildOutboundInviteOptions(inst)
+	opts, err := buildOutboundInviteOptions(t.Context(), inst)
 	if err != nil {
 		t.Fatalf("buildOutboundInviteOptions failed: %v", err)
 	}
@@ -1063,7 +1108,7 @@ func TestBuildOutboundInviteOptions_TrunkFallsBackToAnonymousIdentity(t *testing
 		Port: 15060,
 	}
 
-	opts, err := buildOutboundInviteOptions(inst)
+	opts, err := buildOutboundInviteOptions(t.Context(), inst)
 	if err != nil {
 		t.Fatalf("buildOutboundInviteOptions failed: %v", err)
 	}
@@ -1097,7 +1142,7 @@ func TestBuildOutboundInviteOptions_UsesRegisterAuthCredentialsWhenRegisterEnabl
 		Port: 15060,
 	}
 
-	opts, err := buildOutboundInviteOptions(inst)
+	opts, err := buildOutboundInviteOptions(t.Context(), inst)
 	if err != nil {
 		t.Fatalf("buildOutboundInviteOptions failed: %v", err)
 	}
@@ -1122,7 +1167,7 @@ func TestBuildOutboundInviteOptions_FallsBackToDNWhenAuthIDIsEmpty(t *testing.T)
 		Port: 15060,
 	}
 
-	opts, err := buildOutboundInviteOptions(inst)
+	opts, err := buildOutboundInviteOptions(t.Context(), inst)
 	if err != nil {
 		t.Fatalf("buildOutboundInviteOptions failed: %v", err)
 	}
@@ -1166,12 +1211,12 @@ func TestBuildOutboundInviteOptions_ReusesRegisterAuthForInviteChallenge(t *test
 		Port: 15060,
 	}
 
-	opts, err := buildOutboundInviteOptions(inst)
+	opts, err := buildOutboundInviteOptions(t.Context(), inst)
 	if err != nil {
 		t.Fatalf("buildOutboundInviteOptions failed: %v", err)
 	}
 
-	_, err = inst.UA.Invite(context.Background(), sip.Uri{Scheme: "sip", User: "4603", Host: "pbx.example.com"}, opts)
+	_, _, err = inst.UA.Invite(context.Background(), sip.Uri{Scheme: "sip", User: "4603", Host: "pbx.example.com"}, opts)
 	if err == nil {
 		t.Fatal("expected invite to stop on final non-success response")
 	}
@@ -1196,7 +1241,7 @@ func TestBuildOutboundInviteOptions_RequiresDN(t *testing.T) {
 		Port: 15060,
 	}
 
-	_, err := buildOutboundInviteOptions(inst)
+	_, err := buildOutboundInviteOptions(t.Context(), inst)
 	if err == nil {
 		t.Fatal("expected DN error")
 	}
@@ -1408,10 +1453,10 @@ func TestHandleSIPTrace_CapturesRegisterMessagesForKnownInstance(t *testing.T) {
 	var capturedRaw []string
 	var capturedInstanceID string
 	var capturedDirection string
-	im.SetSIPTraceHandler(func(instanceID, direction string, msg sip.Message, rawMessage ...string) {
+	im.SetSIPTraceHandler(func(_ time.Time, instanceID, direction string, msg sip.Message, wire sipTraceWire) {
 		captured = append(captured, msg)
-		if len(rawMessage) > 0 {
-			capturedRaw = append(capturedRaw, rawMessage[0])
+		if wire.raw != "" {
+			capturedRaw = append(capturedRaw, wire.raw)
 		}
 		capturedInstanceID = instanceID
 		capturedDirection = direction
@@ -1428,7 +1473,7 @@ func TestHandleSIPTrace_CapturesRegisterMessagesForKnownInstance(t *testing.T) {
 		"",
 		"",
 	}, "\r\n")
-	im.handleSIPTrace("sent", "127.0.0.1:15060", []byte(rawInvite))
+	im.handleSIPTrace(time.Now(), "sent", sip.SocketInfo{Transport: "UDP", LocalAddr: "127.0.0.1:15060"}, []byte(rawInvite))
 
 	if len(captured) != 1 {
 		t.Fatalf("expected one captured INVITE, got %d", len(captured))
@@ -1451,7 +1496,7 @@ func TestHandleSIPTrace_CapturesRegisterMessagesForKnownInstance(t *testing.T) {
 		"",
 		"",
 	}, "\r\n")
-	im.handleSIPTrace("sent", "127.0.0.1:15060", []byte(rawRegister))
+	im.handleSIPTrace(time.Now(), "sent", sip.SocketInfo{Transport: "UDP", LocalAddr: "127.0.0.1:15060"}, []byte(rawRegister))
 
 	if len(captured) != 2 {
 		t.Fatalf("expected REGISTER to be captured, got %d captured messages", len(captured))
@@ -1479,7 +1524,7 @@ func TestHandleSIPTrace_CapturesRegisterMessagesForKnownInstance(t *testing.T) {
 		"",
 		"",
 	}, "\r\n")
-	im.handleSIPTrace("received", "127.0.0.1:15060", []byte(rawRegisterResponse))
+	im.handleSIPTrace(time.Now(), "received", sip.SocketInfo{Transport: "UDP", LocalAddr: "127.0.0.1:15060"}, []byte(rawRegisterResponse))
 
 	if len(captured) != 3 {
 		t.Fatalf("expected REGISTER response to be captured, got %d captured messages", len(captured))

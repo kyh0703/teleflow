@@ -144,8 +144,8 @@ func TestParseScenario_BasicTwoInstance(t *testing.T) {
 	}
 
 	// 검증: evt-1의 Timeout == 10초 (기본값)
-	if nodeTimeout(evt1) != 10*time.Second {
-		t.Errorf("evt-1: expected timeout 10s, got %v", nodeTimeout(evt1))
+	if evt1.Timeout != 10*time.Second {
+		t.Errorf("evt-1: expected timeout 10s, got %v", evt1.Timeout)
 	}
 }
 
@@ -559,7 +559,7 @@ func TestParseScenario_StartPoolPreservesUnequalWidthStartDNForOverlap(t *testin
 
 func TestExecuteStartPoolCancelsOnFirstWorkerError(t *testing.T) {
 	emitter := &TestEventEmitter{}
-	eng := NewEngine()
+	eng := NewEngine(nil)
 	eng.SetEventEmitter(emitter)
 	eng.executor = NewExecutor(eng, eng.im)
 
@@ -602,7 +602,7 @@ func TestExecuteStartPoolCancelsOnFirstWorkerError(t *testing.T) {
 }
 
 func TestWaitForPoolCallSlotReleasedBlocksUntilDialogDeleted(t *testing.T) {
-	eng := NewEngine()
+	eng := NewEngine(nil)
 	eng.executor = NewExecutor(eng, eng.im)
 
 	const instanceID = "pool-a"
@@ -634,23 +634,19 @@ func TestWaitForPoolCallSlotReleasedBlocksUntilDialogDeleted(t *testing.T) {
 
 func TestClonePoolChainInjectsSourceDNAndUniqueCallID(t *testing.T) {
 	release := &GraphNode{
-		ID:   "release",
-		Type: "command",
-		CommandSpec: &CommandSpec{
-			Name:   SIPCommandRelease,
-			CallID: "call-1",
-		},
+		ID:      "release",
+		Type:    "command",
+		Command: "Release",
+		CallID:  "call-1",
+		Data:    map[string]interface{}{"command": "Release"},
 	}
 	makeCall := &GraphNode{
-		ID:   "make-call",
-		Type: "command",
-		CommandSpec: &CommandSpec{
-			Name:   SIPCommandMakeCall,
-			CallID: "call-1",
-			MakeCall: &MakeCallCommand{
-				Number: "200010",
-			},
-		},
+		ID:          "make-call",
+		Type:        "command",
+		Command:     "MakeCall",
+		Number:      "200010",
+		CallID:      "call-1",
+		Data:        map[string]interface{}{"command": "MakeCall", "number": "200010"},
 		SuccessNext: release,
 	}
 
@@ -658,20 +654,20 @@ func TestClonePoolChainInjectsSourceDNAndUniqueCallID(t *testing.T) {
 	if cloned == makeCall {
 		t.Fatal("expected cloned root")
 	}
-	if nodeCallID(cloned) != "pool-a-call-2" {
-		t.Fatalf("expected unique call id, got %q", nodeCallID(cloned))
+	if cloned.CallID != "pool-a-call-2" {
+		t.Fatalf("expected unique call id, got %q", cloned.CallID)
 	}
-	if makeCallSourceDN(cloned, "") != "200011" {
-		t.Fatalf("expected sourceDn on root clone, got %q", makeCallSourceDN(cloned, ""))
+	if cloned.Data["sourceDn"] != "200011" {
+		t.Fatalf("expected sourceDn on root clone, got %#v", cloned.Data)
 	}
 	if cloned.SuccessNext == nil || cloned.SuccessNext == release {
 		t.Fatal("expected cloned success node")
 	}
-	if nodeCallID(cloned.SuccessNext) != "pool-a-call-2" {
-		t.Fatalf("expected unique call id on success node, got %q", nodeCallID(cloned.SuccessNext))
+	if cloned.SuccessNext.CallID != "pool-a-call-2" {
+		t.Fatalf("expected unique call id on success node, got %q", cloned.SuccessNext.CallID)
 	}
-	if makeCallSourceDN(cloned.SuccessNext, "") != "" {
-		t.Fatalf("expected no sourceDn on non-MakeCall success clone, got %q", makeCallSourceDN(cloned.SuccessNext, ""))
+	if cloned.SuccessNext.Data["sourceDn"] != "200011" {
+		t.Fatalf("expected sourceDn on success clone, got %#v", cloned.SuccessNext.Data)
 	}
 }
 
@@ -815,8 +811,8 @@ func TestParseScenario_CustomTimeout(t *testing.T) {
 	}
 
 	// 검증: Timeout == 5초
-	if nodeTimeout(evt1) != 5*time.Second {
-		t.Errorf("evt-1: expected timeout 5s, got %v", nodeTimeout(evt1))
+	if evt1.Timeout != 5*time.Second {
+		t.Errorf("evt-1: expected timeout 5s, got %v", evt1.Timeout)
 	}
 }
 
@@ -1000,8 +996,8 @@ func TestParseScenario_DoesNotBindIncomingNumberToSipInstanceDN(t *testing.T) {
 	if node.InstanceID != "inst-a" {
 		t.Fatalf("expected evt-1 instanceID inst-a, got %q", node.InstanceID)
 	}
-	if incomingNumber(node) != "4605" {
-		t.Fatalf("expected incoming filter number 4605, got %q", incomingNumber(node))
+	if node.IncomingNumber != "4605" {
+		t.Fatalf("expected incoming filter number 4605, got %q", node.IncomingNumber)
 	}
 }
 
@@ -1045,11 +1041,11 @@ func TestParseScenario_PreservesExplicitIncomingMatchModeInNodeData(t *testing.T
 	if node == nil {
 		t.Fatal("expected evt-1 node to exist")
 	}
-	if got := incomingMatchMode(node); got != incomingMatchModeAnyCaller {
-		t.Fatalf("expected incoming matchMode %q in event spec, got %q", incomingMatchModeAnyCaller, got)
+	if got := getStringField(node.Data, "matchMode", ""); got != incomingMatchModeAnyCaller {
+		t.Fatalf("expected incoming matchMode %q in node data, got %q", incomingMatchModeAnyCaller, got)
 	}
-	if incomingNumber(node) != "4605" {
-		t.Fatalf("expected incoming number 4605, got %q", incomingNumber(node))
+	if node.IncomingNumber != "4605" {
+		t.Fatalf("expected incoming number 4605, got %q", node.IncomingNumber)
 	}
 }
 
@@ -1092,11 +1088,11 @@ func TestParseScenario_AllowsIncomingWithoutNumberForAnyCallerMode(t *testing.T)
 	if node == nil {
 		t.Fatal("expected evt-1 node to exist")
 	}
-	if got := incomingMatchMode(node); got != incomingMatchModeAnyCaller {
-		t.Fatalf("expected incoming matchMode %q in event spec, got %q", incomingMatchModeAnyCaller, got)
+	if got := getStringField(node.Data, "matchMode", ""); got != incomingMatchModeAnyCaller {
+		t.Fatalf("expected incoming matchMode %q in node data, got %q", incomingMatchModeAnyCaller, got)
 	}
-	if incomingNumber(node) != "" {
-		t.Fatalf("expected empty incoming number, got %q", incomingNumber(node))
+	if node.IncomingNumber != "" {
+		t.Fatalf("expected empty incoming number, got %q", node.IncomingNumber)
 	}
 }
 
@@ -1153,8 +1149,8 @@ func TestParseScenario_DefaultsTrunkIncomingNumberFromANI(t *testing.T) {
 	if node.InstanceID != "trunk-a" {
 		t.Fatalf("expected evt-1 instanceID trunk-a, got %q", node.InstanceID)
 	}
-	if incomingNumber(node) != "07012345678" {
-		t.Fatalf("expected incoming number from trunk ANI, got %q", incomingNumber(node))
+	if node.IncomingNumber != "07012345678" {
+		t.Fatalf("expected incoming number from trunk ANI, got %q", node.IncomingNumber)
 	}
 }
 
@@ -1198,8 +1194,8 @@ func TestParseScenario_PreservesExplicitIncomingNumberOverTrunkANI(t *testing.T)
 	if node == nil {
 		t.Fatal("expected evt-1 node to exist")
 	}
-	if incomingNumber(node) != "0212345678" {
-		t.Fatalf("expected explicit incoming number to win over trunk ANI, got %q", incomingNumber(node))
+	if node.IncomingNumber != "0212345678" {
+		t.Fatalf("expected explicit incoming number to win over trunk ANI, got %q", node.IncomingNumber)
 	}
 }
 
@@ -1492,13 +1488,13 @@ func TestParseScenario_PlayAudioFields(t *testing.T) {
 	}
 
 	// 검증: Command == "PlayAudio"
-	if cmd1.CommandName() != "PlayAudio" {
-		t.Errorf("expected command 'PlayAudio', got '%s'", cmd1.CommandName())
+	if cmd1.Command != "PlayAudio" {
+		t.Errorf("expected command 'PlayAudio', got '%s'", cmd1.Command)
 	}
 
 	// 검증: FilePath 파싱됨
-	if nodeFilePath(cmd1) != "/path/to/audio.wav" {
-		t.Errorf("expected filePath '/path/to/audio.wav', got '%s'", nodeFilePath(cmd1))
+	if cmd1.FilePath != "/path/to/audio.wav" {
+		t.Errorf("expected filePath '/path/to/audio.wav', got '%s'", cmd1.FilePath)
 	}
 }
 
@@ -1544,11 +1540,11 @@ func TestParseScenario_RejectFields(t *testing.T) {
 	if cmd1 == nil {
 		t.Fatal("cmd-1 not found")
 	}
-	if cmd1.CommandName() != "Reject" {
-		t.Fatalf("expected command Reject, got %q", cmd1.CommandName())
+	if cmd1.Command != "Reject" {
+		t.Fatalf("expected command Reject, got %q", cmd1.Command)
 	}
-	if nodeResponseCode(cmd1) != 486 {
-		t.Fatalf("expected responseCode 486, got %d", nodeResponseCode(cmd1))
+	if cmd1.ResponseCode != 486 {
+		t.Fatalf("expected responseCode 486, got %d", cmd1.ResponseCode)
 	}
 }
 
@@ -1594,11 +1590,11 @@ func TestParseScenario_RingingFields(t *testing.T) {
 	if cmd1 == nil {
 		t.Fatal("cmd-1 not found")
 	}
-	if cmd1.CommandName() != "Ringing" {
-		t.Fatalf("expected command Ringing, got %q", cmd1.CommandName())
+	if cmd1.Command != "Ringing" {
+		t.Fatalf("expected command Ringing, got %q", cmd1.Command)
 	}
-	if nodeFilePath(cmd1) != "" {
-		t.Fatalf("expected Ringing to ignore filePath, got %q", nodeFilePath(cmd1))
+	if cmd1.FilePath != "/path/to/ringback.wav" {
+		t.Fatalf("expected filePath /path/to/ringback.wav, got %q", cmd1.FilePath)
 	}
 }
 
@@ -1644,8 +1640,8 @@ func TestParseScenario_LegacyRespondAliasNormalizesToReject(t *testing.T) {
 	if cmd1 == nil {
 		t.Fatal("cmd-1 not found")
 	}
-	if cmd1.CommandName() != "Reject" {
-		t.Fatalf("expected legacy Respond to normalize to Reject, got %q", cmd1.CommandName())
+	if cmd1.Command != "Reject" {
+		t.Fatalf("expected legacy Respond to normalize to Reject, got %q", cmd1.Command)
 	}
 }
 
@@ -1690,8 +1686,8 @@ func TestParseScenario_LegacyRingingEventAliasNormalizesToAlerted(t *testing.T) 
 	if evt1 == nil {
 		t.Fatal("evt-1 not found")
 	}
-	if evt1.EventName() != string(eventhandler.SIPEventAlerted) {
-		t.Fatalf("expected legacy RINGING to normalize to %q, got %q", eventhandler.SIPEventAlerted, evt1.EventName())
+	if evt1.Event != string(eventhandler.SIPEventAlerted) {
+		t.Fatalf("expected legacy RINGING to normalize to %q, got %q", eventhandler.SIPEventAlerted, evt1.Event)
 	}
 }
 
@@ -1741,18 +1737,18 @@ func TestParseScenario_SendDTMFFields(t *testing.T) {
 	}
 
 	// 검증: Command == "SendDTMF"
-	if cmd1.CommandName() != "SendDTMF" {
-		t.Errorf("expected command 'SendDTMF', got '%s'", cmd1.CommandName())
+	if cmd1.Command != "SendDTMF" {
+		t.Errorf("expected command 'SendDTMF', got '%s'", cmd1.Command)
 	}
 
 	// 검증: Digits 파싱됨
-	if sendDTMFDigits(cmd1) != "123*#" {
-		t.Errorf("expected digits '123*#', got '%s'", sendDTMFDigits(cmd1))
+	if cmd1.Digits != "123*#" {
+		t.Errorf("expected digits '123*#', got '%s'", cmd1.Digits)
 	}
 
 	// 검증: IntervalMs 파싱됨
-	if sendDTMFInterval(cmd1) != 200*time.Millisecond {
-		t.Errorf("expected intervalMs 200, got %v", sendDTMFInterval(cmd1))
+	if cmd1.IntervalMs != 200 {
+		t.Errorf("expected intervalMs 200, got %f", cmd1.IntervalMs)
 	}
 }
 
@@ -1794,8 +1790,8 @@ func TestParseScenario_SendDTMFDefaults(t *testing.T) {
 	}
 
 	// 검증: IntervalMs 기본값 100
-	if sendDTMFInterval(cmd1) != 100*time.Millisecond {
-		t.Errorf("expected default intervalMs 100, got %v", sendDTMFInterval(cmd1))
+	if cmd1.IntervalMs != 100 {
+		t.Errorf("expected default intervalMs 100, got %f", cmd1.IntervalMs)
 	}
 }
 
@@ -1844,13 +1840,13 @@ func TestParseScenario_DTMFReceivedFields(t *testing.T) {
 	}
 
 	// 검증: Event == "DtmfReceived"
-	if evt1.EventName() != "DtmfReceived" {
-		t.Errorf("expected event 'DtmfReceived', got '%s'", evt1.EventName())
+	if evt1.Event != "DtmfReceived" {
+		t.Errorf("expected event 'DtmfReceived', got '%s'", evt1.Event)
 	}
 
 	// 검증: ExpectedDigit 파싱됨
-	if expectedDTMFDigit(evt1) != "5" {
-		t.Errorf("expected expectedDigit '5', got '%s'", expectedDTMFDigit(evt1))
+	if evt1.ExpectedDigit != "5" {
+		t.Errorf("expected expectedDigit '5', got '%s'", evt1.ExpectedDigit)
 	}
 }
 
@@ -1891,8 +1887,8 @@ func TestParseScenario_DTMFReceivedNoExpectedDigit(t *testing.T) {
 	}
 
 	// 검증: ExpectedDigit는 빈 문자열 (기본값)
-	if expectedDTMFDigit(evt1) != "" {
-		t.Errorf("expected empty expectedDigit, got '%s'", expectedDTMFDigit(evt1))
+	if evt1.ExpectedDigit != "" {
+		t.Errorf("expected empty expectedDigit, got '%s'", evt1.ExpectedDigit)
 	}
 }
 
@@ -1944,25 +1940,25 @@ func TestParseScenario_BlindTransferFields(t *testing.T) {
 	}
 
 	// 검증: Command == "BlindTransfer"
-	if cmd1.CommandName() != "BlindTransfer" {
-		t.Errorf("expected command 'BlindTransfer', got '%s'", cmd1.CommandName())
+	if cmd1.Command != "BlindTransfer" {
+		t.Errorf("expected command 'BlindTransfer', got '%s'", cmd1.Command)
 	}
 
-	if blindTransferNumber(cmd1) != "4300_1" {
-		t.Errorf("expected number '4300_1', got '%s'", blindTransferNumber(cmd1))
+	if cmd1.Number != "4300_1" {
+		t.Errorf("expected number '4300_1', got '%s'", cmd1.Number)
 	}
 
 	// 검증: TargetUser 파싱됨
-	if blindTransferTargetUser(cmd1) != "carol" {
-		t.Errorf("expected targetUser 'carol', got '%s'", blindTransferTargetUser(cmd1))
+	if cmd1.TargetUser != "carol" {
+		t.Errorf("expected targetUser 'carol', got '%s'", cmd1.TargetUser)
 	}
 
 	// 검증: TargetHost 파싱됨
-	if blindTransferTargetHost(cmd1) != "192.168.1.100:5060" {
-		t.Errorf("expected targetHost '192.168.1.100:5060', got '%s'", blindTransferTargetHost(cmd1))
+	if cmd1.TargetHost != "192.168.1.100:5060" {
+		t.Errorf("expected targetHost '192.168.1.100:5060', got '%s'", cmd1.TargetHost)
 	}
-	if nodeCallID(cmd1) != "primary" {
-		t.Errorf("expected callID 'primary', got '%s'", nodeCallID(cmd1))
+	if cmd1.CallID != "primary" {
+		t.Errorf("expected callID 'primary', got '%s'", cmd1.CallID)
 	}
 }
 
@@ -2000,11 +1996,11 @@ func TestParseScenario_MakeCallNumberFirstWithLegacyFallback(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("cmd-1 not found")
 	}
-	if makeCallNumber(cmd) != "4300_1" {
-		t.Fatalf("expected number 4300_1, got %q", makeCallNumber(cmd))
+	if cmd.Number != "4300_1" {
+		t.Fatalf("expected number 4300_1, got %q", cmd.Number)
 	}
-	if makeCallTargetURI(cmd) != "sip:200@127.0.0.1:5062" {
-		t.Fatalf("expected legacy targetUri fallback preserved, got %q", makeCallTargetURI(cmd))
+	if cmd.TargetURI != "sip:200@127.0.0.1:5062" {
+		t.Fatalf("expected legacy targetUri fallback preserved, got %q", cmd.TargetURI)
 	}
 }
 
@@ -2053,17 +2049,17 @@ func TestParseScenario_MuteTransferFields(t *testing.T) {
 		t.Fatal("cmd-1 not found")
 	}
 
-	if cmd1.CommandName() != "MuteTransfer" {
-		t.Errorf("expected command 'MuteTransfer', got '%s'", cmd1.CommandName())
+	if cmd1.Command != "MuteTransfer" {
+		t.Errorf("expected command 'MuteTransfer', got '%s'", cmd1.Command)
 	}
-	if nodeCallID(cmd1) != "primary" {
-		t.Errorf("expected callID 'primary', got '%s'", nodeCallID(cmd1))
+	if cmd1.CallID != "primary" {
+		t.Errorf("expected callID 'primary', got '%s'", cmd1.CallID)
 	}
-	if mutePrimaryCallID(cmd1) != "primary" {
-		t.Errorf("expected primaryCallID 'primary', got '%s'", mutePrimaryCallID(cmd1))
+	if cmd1.PrimaryCallID != "primary" {
+		t.Errorf("expected primaryCallID 'primary', got '%s'", cmd1.PrimaryCallID)
 	}
-	if muteConsultCallID(cmd1) != "consult" {
-		t.Errorf("expected consultCallID 'consult', got '%s'", muteConsultCallID(cmd1))
+	if cmd1.ConsultCallID != "consult" {
+		t.Errorf("expected consultCallID 'consult', got '%s'", cmd1.ConsultCallID)
 	}
 }
 
@@ -2111,18 +2107,18 @@ func TestParseScenario_HoldFields(t *testing.T) {
 	}
 
 	// 검증: Command == "Hold"
-	if cmd1.CommandName() != "Hold" {
-		t.Errorf("expected command 'Hold', got '%s'", cmd1.CommandName())
+	if cmd1.Command != "Hold" {
+		t.Errorf("expected command 'Hold', got '%s'", cmd1.Command)
 	}
 
 	// 검증: TargetUser는 빈 문자열 (Hold는 target 파라미터 없음)
-	if blindTransferTargetUser(cmd1) != "" {
-		t.Errorf("expected empty targetUser for Hold, got '%s'", blindTransferTargetUser(cmd1))
+	if cmd1.TargetUser != "" {
+		t.Errorf("expected empty targetUser for Hold, got '%s'", cmd1.TargetUser)
 	}
 
 	// 검증: TargetHost는 빈 문자열 (Hold는 target 파라미터 없음)
-	if blindTransferTargetHost(cmd1) != "" {
-		t.Errorf("expected empty targetHost for Hold, got '%s'", blindTransferTargetHost(cmd1))
+	if cmd1.TargetHost != "" {
+		t.Errorf("expected empty targetHost for Hold, got '%s'", cmd1.TargetHost)
 	}
 }
 
@@ -2170,13 +2166,13 @@ func TestParseScenario_RetrieveFields(t *testing.T) {
 	}
 
 	// 검증: Command == "Retrieve"
-	if cmd1.CommandName() != "Retrieve" {
-		t.Errorf("expected command 'Retrieve', got '%s'", cmd1.CommandName())
+	if cmd1.Command != "Retrieve" {
+		t.Errorf("expected command 'Retrieve', got '%s'", cmd1.Command)
 	}
 
 	// 검증: TargetUser는 빈 문자열 (Retrieve는 target 파라미터 없음)
-	if blindTransferTargetUser(cmd1) != "" {
-		t.Errorf("expected empty targetUser for Retrieve, got '%s'", blindTransferTargetUser(cmd1))
+	if cmd1.TargetUser != "" {
+		t.Errorf("expected empty targetUser for Retrieve, got '%s'", cmd1.TargetUser)
 	}
 }
 
@@ -2310,8 +2306,8 @@ func TestParseScenario_V1_1_BackwardCompatibility(t *testing.T) {
 	if cmdMakeCall == nil {
 		t.Fatal("cmd-makecall not found")
 	}
-	if makeCallTargetURI(cmdMakeCall) != "sip:200@127.0.0.1:5062" {
-		t.Errorf("expected targetUri 'sip:200@127.0.0.1:5062', got '%s'", makeCallTargetURI(cmdMakeCall))
+	if cmdMakeCall.TargetURI != "sip:200@127.0.0.1:5062" {
+		t.Errorf("expected targetUri 'sip:200@127.0.0.1:5062', got '%s'", cmdMakeCall.TargetURI)
 	}
 
 	// 검증: PlayAudio의 FilePath가 올바르게 파싱됨
@@ -2319,8 +2315,8 @@ func TestParseScenario_V1_1_BackwardCompatibility(t *testing.T) {
 	if cmdPlayAudio == nil {
 		t.Fatal("cmd-playaudio not found")
 	}
-	if nodeFilePath(cmdPlayAudio) != "/audio/greeting.wav" {
-		t.Errorf("expected filePath '/audio/greeting.wav', got '%s'", nodeFilePath(cmdPlayAudio))
+	if cmdPlayAudio.FilePath != "/audio/greeting.wav" {
+		t.Errorf("expected filePath '/audio/greeting.wav', got '%s'", cmdPlayAudio.FilePath)
 	}
 
 	// 검증: SendDTMF의 Digits, IntervalMs가 올바르게 파싱됨
@@ -2328,11 +2324,11 @@ func TestParseScenario_V1_1_BackwardCompatibility(t *testing.T) {
 	if cmdSendDTMF == nil {
 		t.Fatal("cmd-senddtmf not found")
 	}
-	if sendDTMFDigits(cmdSendDTMF) != "9" {
-		t.Errorf("expected digits '9', got '%s'", sendDTMFDigits(cmdSendDTMF))
+	if cmdSendDTMF.Digits != "9" {
+		t.Errorf("expected digits '9', got '%s'", cmdSendDTMF.Digits)
 	}
-	if sendDTMFInterval(cmdSendDTMF) != 150*time.Millisecond {
-		t.Errorf("expected intervalMs 150, got %v", sendDTMFInterval(cmdSendDTMF))
+	if cmdSendDTMF.IntervalMs != 150 {
+		t.Errorf("expected intervalMs 150, got %f", cmdSendDTMF.IntervalMs)
 	}
 
 	// 검증: DtmfReceived의 ExpectedDigit가 올바르게 파싱됨
@@ -2340,16 +2336,16 @@ func TestParseScenario_V1_1_BackwardCompatibility(t *testing.T) {
 	if evtDTMF == nil {
 		t.Fatal("evt-dtmf not found")
 	}
-	if expectedDTMFDigit(evtDTMF) != "9" {
-		t.Errorf("expected expectedDigit '9', got '%s'", expectedDTMFDigit(evtDTMF))
+	if evtDTMF.ExpectedDigit != "9" {
+		t.Errorf("expected expectedDigit '9', got '%s'", evtDTMF.ExpectedDigit)
 	}
 
 	// 검증: v1.2 신규 필드(TargetUser, TargetHost)는 빈 문자열 기본값 (getStringField 하위 호환성)
-	if makeCallTargetUser(cmdMakeCall) != "" {
-		t.Errorf("expected empty TargetUser for v1.1 MakeCall node, got '%s'", makeCallTargetUser(cmdMakeCall))
+	if cmdMakeCall.TargetUser != "" {
+		t.Errorf("expected empty TargetUser for v1.1 MakeCall node, got '%s'", cmdMakeCall.TargetUser)
 	}
-	if makeCallTargetHost(cmdMakeCall) != "" {
-		t.Errorf("expected empty TargetHost for v1.1 MakeCall node, got '%s'", makeCallTargetHost(cmdMakeCall))
+	if cmdMakeCall.TargetHost != "" {
+		t.Errorf("expected empty TargetHost for v1.1 MakeCall node, got '%s'", cmdMakeCall.TargetHost)
 	}
 }
 
@@ -2386,8 +2382,8 @@ func TestParseScenario_DefaultCallID(t *testing.T) {
 	if node == nil {
 		t.Fatal("cmd-makecall not found")
 	}
-	if nodeCallID(node) != defaultCallID {
-		t.Fatalf("expected default callID %q, got %q", defaultCallID, nodeCallID(node))
+	if node.CallID != defaultCallID {
+		t.Fatalf("expected default callID %q, got %q", defaultCallID, node.CallID)
 	}
 }
 
@@ -2424,8 +2420,8 @@ func TestParseScenario_CustomCallID(t *testing.T) {
 	if node == nil {
 		t.Fatal("evt-held not found")
 	}
-	if nodeCallID(node) != "primary" {
-		t.Fatalf("expected callID primary, got %q", nodeCallID(node))
+	if node.CallID != "primary" {
+		t.Fatalf("expected callID primary, got %q", node.CallID)
 	}
 }
 

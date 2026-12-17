@@ -17,6 +17,7 @@ const actions = {
 let nextNodeIndex = 0;
 
 vi.mock('@xyflow/react', () => ({
+  MarkerType: {ArrowClosed:'arrowclosed'},
   useReactFlow: () => ({
     getEdges: () => state.edges,
   }),

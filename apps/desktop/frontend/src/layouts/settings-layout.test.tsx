@@ -6,11 +6,12 @@ const mocks = vi.hoisted(() => ({
   isConsoleOpen: false,
   consolePanelSize: 33,
   setConsolePanelSize: vi.fn(),
-  setBottomTab: vi.fn(),
   locale: 'en' as 'en' | 'ko',
 }))
 
 vi.mock('@tanstack/react-router', () => ({
+  useLocation: () => ({ pathname: '/settings/general' }),
+  useNavigate: () => vi.fn(),
   Link: ({ children, to, className }: any) => (
     <a href={to} className={className}>
       {children}
@@ -27,10 +28,9 @@ vi.mock('@/components/ui/resizable', () => ({
 vi.mock('./store/workspace-panel-store', () => ({
   useWorkspaceConsoleOpen: () => mocks.isConsoleOpen,
   useWorkspaceConsolePanelSize: () => mocks.consolePanelSize,
-  useWorkspaceConsoleTab: () => 'log',
+  useWorkspaceSipFlow: () => null,
   useWorkspacePanelActions: () => ({
     setConsolePanelSize: mocks.setConsolePanelSize,
-    setBottomTab: mocks.setBottomTab,
     toggleConsole: vi.fn(),
   }),
 }))
@@ -47,37 +47,18 @@ vi.mock('@/features/execution/components/execution-timeline', () => ({
   ExecutionTimeline: () => <div>Execution Timeline</div>,
 }))
 
+vi.mock('@/features/scenario/hooks/use-current-flow-scenario', () => ({
+  useCurrentFlowScenario: () => ({ scenarioId: null, scenarioName: null }),
+}))
+
 vi.mock('./app-sidebar', () => ({
   AppSidebar: () => <aside>Sidebar</aside>,
 }))
 
-vi.mock('@/lib/i18n/provider', () => ({
-  useI18n: () => ({
-    messages: {
-      settingsLayout: {
-        title: mocks.locale === 'en' ? 'Settings' : '설정',
-        tabs: {
-          general: 'General',
-          sip: 'SIP',
-        },
-        titles: {
-          general: 'General',
-          sip: mocks.locale === 'en' ? 'SIP Settings' : 'SIP 설정',
-        },
-        emptySelection:
-          mocks.locale === 'en'
-            ? 'Select a settings category on the left.'
-            : '왼쪽에서 설정 카테고리를 선택해 주세요.',
-      },
-      flowConsole: {
-        tabs: {
-          log: mocks.locale === 'en' ? 'Log' : '로그',
-          timeline: mocks.locale === 'en' ? 'Timeline' : '타임라인',
-        },
-      },
-    },
-  }),
-}))
+vi.mock('@/lib/i18n/provider', async () => {
+  const { getTranslations } = await vi.importActual<typeof import('@/lib/i18n/messages')>('@/lib/i18n/messages')
+  return { useI18n: () => ({ locale: mocks.locale, messages: getTranslations(mocks.locale) }) }
+})
 
 describe('SettingsLayout', () => {
   beforeEach(() => {
@@ -85,45 +66,31 @@ describe('SettingsLayout', () => {
     mocks.consolePanelSize = 33
     mocks.locale = 'en'
     mocks.setConsolePanelSize.mockReset()
-    mocks.setBottomTab.mockReset()
   })
 
   it('renders settings content without the console when closed', () => {
-    const { getByText, getAllByText, queryByText } = render(
-      <SettingsLayout activeTab="general">
+    const { getByText, queryByText } = render(
+      <SettingsLayout>
         <div>Settings Content</div>
       </SettingsLayout>
     )
 
     expect(getByText('Settings Content')).toBeTruthy()
-    expect(getAllByText('General').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('navigation', { name: 'Settings' })).not.toBeInTheDocument()
     expect(queryByText('Execution Log')).toBeNull()
   })
 
-  it('renders the shared console panel when open', () => {
+  it('does not show the editor console on settings pages', () => {
     mocks.isConsoleOpen = true
-
-    const { getByText } = render(
-      <SettingsLayout activeTab="general">
-        <div>Settings Content</div>
-      </SettingsLayout>
-    )
-
-    expect(getByText('Settings Content')).toBeTruthy()
-    expect(getByText('Execution Log')).toBeTruthy()
-    expect(getByText('Log')).toBeTruthy()
-    expect(getByText('Timeline')).toBeTruthy()
+    render(<SettingsLayout><div>Settings Content</div></SettingsLayout>)
+    expect(screen.queryByText('Execution Log')).not.toBeInTheDocument()
   })
 
-  it('renders the localized SIP title for the active tab', () => {
+  it('shows the PBX screen without an extra SIP tab or banner', () => {
     mocks.locale = 'ko'
-
-    const { getByRole } = render(
-      <SettingsLayout activeTab="sip">
-        <div>Settings Content</div>
-      </SettingsLayout>
-    )
-
-    expect(getByRole('heading', { name: 'SIP 설정' })).toBeTruthy()
+    render(<SettingsLayout><h1>PBX 설정</h1></SettingsLayout>)
+    expect(screen.getByRole('heading', { name: 'PBX 설정' })).toBeVisible()
+    expect(screen.queryByRole('banner')).toBeNull()
+    expect(screen.queryByText('SIP 설정')).toBeNull()
   })
 })

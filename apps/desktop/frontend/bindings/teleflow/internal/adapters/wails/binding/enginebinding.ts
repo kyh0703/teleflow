@@ -10,12 +10,66 @@
 // @ts-ignore: Unused imports
 import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as diago$0 from "../../sip/diago/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as execution$0 from "../../../app/execution/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as sipcheck$0 from "../../../app/execution/sipcheck/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as testhistory$0 from "../../../app/execution/testhistory/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as testsuite$0 from "../../../app/execution/testsuite/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as monitoralerts$0 from "../../../app/monitoralerts/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as templates$0 from "../../../app/scenario/templates/models.js";
+
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as $models from "./models.js";
+
+export function CheckPbxCertificate(profile: diago$0.PBXProbeProfile): $CancellablePromise<diago$0.PBXCertificateResult> {
+    return $Call.ByID(1913583873, profile).then(($result: any) => {
+        return $$createType0($result);
+    });
+}
+
+export function CheckPbxConnection(profile: diago$0.PBXProbeProfile): $CancellablePromise<diago$0.PBXProbeResult> {
+    return $Call.ByID(450929234, profile).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+export function ControlPool(runID: string, poolID: string, action: string, value: number): $CancellablePromise<void> {
+    return $Call.ByID(557827271, runID, poolID, action, value);
+}
+
+export function GetMonitorAlertSettings(): $CancellablePromise<monitoralerts$0.Settings> {
+    return $Call.ByID(678766193).then(($result: any) => {
+        return $$createType2($result);
+    });
+}
+
+export function GetSoakStatus(): $CancellablePromise<execution$0.SoakStatus> {
+    return $Call.ByID(817475088).then(($result: any) => {
+        return $$createType3($result);
+    });
+}
+
 /**
  * GetSupportedCommands returns backend-supported command names.
  */
 export function GetSupportedCommands(): $CancellablePromise<string[]> {
     return $Call.ByID(103649124).then(($result: any) => {
-        return $$createType0($result);
+        return $$createType4($result);
     });
 }
 
@@ -24,7 +78,7 @@ export function GetSupportedCommands(): $CancellablePromise<string[]> {
  */
 export function GetSupportedEvents(): $CancellablePromise<string[]> {
     return $Call.ByID(657672523).then(($result: any) => {
-        return $$createType0($result);
+        return $$createType4($result);
     });
 }
 
@@ -42,11 +96,97 @@ export function IsRunning(): $CancellablePromise<boolean> {
     return $Call.ByID(1567203795);
 }
 
+export function ListScenarioTestRuns(scenarioID: string, before: number): $CancellablePromise<testhistory$0.Page> {
+    return $Call.ByID(3105575532, scenarioID, before).then(($result: any) => {
+        return $$createType5($result);
+    });
+}
+
+export function PhoneCommand(instanceID: string, action: string, value: string): $CancellablePromise<void> {
+    return $Call.ByID(1700017521, instanceID, action, value);
+}
+
+export function PhoneMicrophone(instanceID: string, sipCallID: string, microphone: boolean, speaker: boolean): $CancellablePromise<void> {
+    return $Call.ByID(3926896800, instanceID, sipCallID, microphone, speaker);
+}
+
+export function PhonePCM(instanceID: string, sipCallID: string, pcm: string): $CancellablePromise<void> {
+    return $Call.ByID(2294365828, instanceID, sipCallID, pcm);
+}
+
 /**
  * Ping returns "pong" for connectivity testing
  */
 export function Ping(): $CancellablePromise<string> {
     return $Call.ByID(1004903636);
+}
+
+export function PreflightDesk(): $CancellablePromise<$models.DeskResources> {
+    return $Call.ByID(3887661318).then(($result: any) => {
+        return $$createType6($result);
+    });
+}
+
+export function RunDeskTest(name: string, flow: string, expectations: string[], runID: string): $CancellablePromise<testhistory$0.Outcome> {
+    return $Call.ByID(2174534696, name, flow, expectations, runID).then(($result: any) => {
+        return $$createType7($result);
+    });
+}
+
+export function RunScenarioTest(scenarioID: string, expectations: string[], gate: string, runID: string): $CancellablePromise<testhistory$0.Outcome> {
+    return $Call.ByID(4228883039, scenarioID, expectations, gate, runID).then(($result: any) => {
+        return $$createType7($result);
+    });
+}
+
+export function RunScenarioTestSuite(suiteID: string, items: testsuite$0.Item[]): $CancellablePromise<testsuite$0.Summary> {
+    return $Call.ByID(1451880033, suiteID, items).then(($result: any) => {
+        return $$createType8($result);
+    });
+}
+
+export function RunScheduledScenarioTest(scenarioID: string, expectations: string[], gate: string, runID: string, approvedFlowSHA256: string): $CancellablePromise<testhistory$0.Outcome> {
+    return $Call.ByID(362939550, scenarioID, expectations, gate, runID, approvedFlowSHA256).then(($result: any) => {
+        return $$createType7($result);
+    });
+}
+
+export function SaveDeskConfiguration(content: string): $CancellablePromise<string> {
+    return $Call.ByID(445179750, content);
+}
+
+export function SaveMonitorAlertSettings(enabled: boolean, provider: string, endpoint: string): $CancellablePromise<monitoralerts$0.Settings> {
+    return $Call.ByID(667296364, enabled, provider, endpoint).then(($result: any) => {
+        return $$createType2($result);
+    });
+}
+
+export function SaveScenarioTestReport(scenarioName: string, logRunID: string, result: sipcheck$0.Result): $CancellablePromise<string> {
+    return $Call.ByID(671972545, scenarioName, logRunID, result);
+}
+
+export function SaveSuiteComparisonReport(content: string): $CancellablePromise<string> {
+    return $Call.ByID(29301592, content);
+}
+
+export function SelectPhoneRegistrar(instanceID: string, secondary: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2322518135, instanceID, secondary);
+}
+
+export function SendLiveDTMF(instanceID: string, sipCallID: string, digits: string, mode: string): $CancellablePromise<void> {
+    return $Call.ByID(3599991731, instanceID, sipCallID, digits, mode);
+}
+
+export function SendMonitorAlert(kind: string, runID: string, at: number): $CancellablePromise<void> {
+    return $Call.ByID(1961795458, kind, runID, at);
+}
+
+export function SetPoolLoad(runID: string, poolID: string, cps: number, concurrency: number): $CancellablePromise<void> {
+    return $Call.ByID(232381538, runID, poolID, cps, concurrency);
+}
+
+export function StartPhone(lines: templates$0.Request[]): $CancellablePromise<void> {
+    return $Call.ByID(3669250572, lines);
 }
 
 /**
@@ -56,6 +196,20 @@ export function StartScenario(scenarioID: string): $CancellablePromise<void> {
     return $Call.ByID(2114979194, scenarioID);
 }
 
+export function StartSoak(request: templates$0.SoakRequest): $CancellablePromise<execution$0.SoakStatus> {
+    return $Call.ByID(259546806, request).then(($result: any) => {
+        return $$createType3($result);
+    });
+}
+
+export function StopMonitoredTest(runID: string): $CancellablePromise<void> {
+    return $Call.ByID(2802470863, runID);
+}
+
+export function StopPhone(): $CancellablePromise<void> {
+    return $Call.ByID(2472823824);
+}
+
 /**
  * StopScenario stops the running scenario
  */
@@ -63,5 +217,25 @@ export function StopScenario(): $CancellablePromise<void> {
     return $Call.ByID(2241685542);
 }
 
+export function StopScenarioTestSuite(suiteID: string): $CancellablePromise<void> {
+    return $Call.ByID(2893816698, suiteID);
+}
+
+export function StopSoak(runID: string): $CancellablePromise<void> {
+    return $Call.ByID(2545756114, runID);
+}
+
+export function TestMonitorAlert(): $CancellablePromise<void> {
+    return $Call.ByID(2074111740);
+}
+
 // Private type creation functions
-const $$createType0 = $Create.Array($Create.Any);
+const $$createType0 = diago$0.PBXCertificateResult.createFrom;
+const $$createType1 = diago$0.PBXProbeResult.createFrom;
+const $$createType2 = monitoralerts$0.Settings.createFrom;
+const $$createType3 = execution$0.SoakStatus.createFrom;
+const $$createType4 = $Create.Array($Create.Any);
+const $$createType5 = testhistory$0.Page.createFrom;
+const $$createType6 = $models.DeskResources.createFrom;
+const $$createType7 = testhistory$0.Outcome.createFrom;
+const $$createType8 = testsuite$0.Summary.createFrom;

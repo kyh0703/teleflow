@@ -12,6 +12,10 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as testsuite$0 from "../../../app/execution/testsuite/models.js";
+
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
 /**
@@ -60,6 +64,14 @@ export function RenameScenario(id: string, newName: string): $CancellablePromise
  */
 export function SaveScenario(id: string, flowData: string): $CancellablePromise<void> {
     return $Call.ByID(4055175623, id, flowData);
+}
+
+export function SaveScenarioCIBundle(id: string, expectations: string[], gate: string): $CancellablePromise<string> {
+    return $Call.ByID(255978183, id, expectations, gate);
+}
+
+export function SaveScenarioCISuite(items: testsuite$0.Item[]): $CancellablePromise<string> {
+    return $Call.ByID(3463429473, items);
 }
 
 // Private type creation functions

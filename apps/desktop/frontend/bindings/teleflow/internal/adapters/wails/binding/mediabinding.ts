@@ -22,10 +22,6 @@ export function SelectWAVFile(): $CancellablePromise<string> {
     return $Call.ByID(265355604);
 }
 
-/**
- * ValidateWAVFile validates WAV or raw PCM audio files (Wails binding wrapper).
- * The name is kept for Wails binding compatibility.
- */
 export function ValidateWAVFile(filePath: string): $CancellablePromise<$models.WAVValidationResult | null> {
     return $Call.ByID(1332399138, filePath).then(($result: any) => {
         return $$createType1($result);

@@ -95,7 +95,7 @@ export function UpdateSettingsCard() {
   };
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card dark:bg-[#242426]">
+    <div className="overflow-hidden rounded-xl border border-border bg-card">
       <div className="space-y-4 px-5 py-5">
         <div className="space-y-1.5 text-left">
           <h3 className="text-base font-semibold text-foreground">{copy.title}</h3>
@@ -108,7 +108,7 @@ export function UpdateSettingsCard() {
             onChange={(event) => setManifestURL(event.target.value)}
             placeholder={copy.placeholder}
             aria-label={copy.inputLabel}
-            className="border-border bg-[#fafafc] shadow-none dark:bg-[#2a2a2d]"
+            className="border-border bg-card shadow-none"
           />
           <div className="flex shrink-0 gap-2">
             <Button type="button" variant="outline" onClick={handleSave} disabled={isSaving || isChecking}>
@@ -122,7 +122,7 @@ export function UpdateSettingsCard() {
           </div>
         </div>
 
-        <div className="grid gap-2 rounded-lg border border-border bg-[#f5f5f7] p-3 text-xs text-muted-foreground dark:bg-[#1d1d1f] sm:grid-cols-2">
+        <div className="grid gap-2 rounded-lg border border-border bg-muted/50 p-3 text-xs text-muted-foreground sm:grid-cols-2">
           <div>
             <span className="font-medium text-foreground">{copy.appVersion}</span> {state?.appVersion || '-'}
           </div>

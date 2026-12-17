@@ -1,39 +1,33 @@
-import { useEffect, useState } from 'react';
-import { GetAppVersion } from '../../bindings/teleflow/internal/adapters/wails/binding/updatebinding';
-
-const COPYRIGHT_LABEL = '© TeleFlow';
+import { Check, Loader2 } from 'lucide-react';
+import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
+import { useScenarioSaveStatus } from '@/features/scenario/store/scenario-store';
+import { WorkspaceBar } from '@/features/workspaces/workspace-bar';
+import { useI18n } from '@/lib/i18n/provider';
 
 export function AppStatusFooter() {
-  const [appVersion, setAppVersion] = useState('');
-
-  useEffect(() => {
-    let cancelled = false;
-    void GetAppVersion()
-      .then((version) => {
-        if (!cancelled) {
-          setAppVersion(version);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setAppVersion('');
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const versionLabel = appVersion ? `v${appVersion}` : 'v-';
+  const { scenarioId, scenarioName } = useCurrentFlowScenario();
+  const { messages } = useI18n();
+  const status = useScenarioSaveStatus();
 
   return (
     <footer
       aria-label="Application status"
-      title={`${versionLabel} · Copyright TeleFlow`}
-      className="flex h-5 shrink-0 items-center justify-between gap-3 border-t border-border bg-background/95 px-3 text-[10px] font-light leading-none text-muted-foreground/75"
+      className="flex min-h-6 shrink-0 items-center gap-3 bg-sidebar px-4 pb-1 text-[11px] text-sidebar-foreground empty:hidden [&_button_svg]:text-current [&_button:hover]:text-foreground"
     >
-      <span className="min-w-0 truncate">{COPYRIGHT_LABEL}</span>
-      <span className="shrink-0 tabular-nums">{versionLabel}</span>
+      <WorkspaceBar />
+      {scenarioId && (
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-medium" title={scenarioName ?? undefined}>
+            {scenarioName || messages.flowHome.scenario}
+          </span>
+          <span role="status" className="inline-flex shrink-0 items-center gap-1">
+            {status === 'saving' ? <Loader2 aria-hidden className="size-3 motion-safe:animate-spin" />
+              : status === 'modified' ? <span className="size-1.5 rounded-full bg-primary" />
+              : <Check aria-hidden className="size-3" />}
+            {messages.scenarioTree.saveStatuses[status]}
+          </span>
+        </div>
+      )}
     </footer>
   );
 }

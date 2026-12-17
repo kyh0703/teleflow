@@ -18,6 +18,8 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
+    "incremental": true,
+    "tsBuildInfoFile": "./node_modules/.cache/teleflow.tsbuildinfo",
     "jsx": "react-jsx",
     "baseUrl": ".",
     "paths": {

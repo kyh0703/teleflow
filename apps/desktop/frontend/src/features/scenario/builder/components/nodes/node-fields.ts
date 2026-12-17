@@ -1,0 +1,1 @@
+export const nodeSelectClass = 'h-9 w-full min-w-0 truncate rounded-md border border-input bg-card px-2.5 text-sm font-normal text-card-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:opacity-50';
