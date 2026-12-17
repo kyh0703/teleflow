@@ -10,7 +10,7 @@ import { useBuiltInChecks } from '@/features/execution/hooks/use-built-in-checks
 import { useExecutionStatus } from '@/features/execution/store/execution-store';
 import { FirstCallGuide } from '@/features/scenario/components/first-call-guide';
 import { ScenarioSuiteActions } from '@/features/scenario/components/scenario-suite-actions';
-import { type PbxInstanceSettings, usePbxInstances } from '@/features/settings/store/app-settings-store';
+import { type PbxInstanceSettings, useAppSettingsStore, usePbxInstances } from '@/features/settings/store/app-settings-store';
 import { useFavoriteScenarioIds, useWorkspaceLastOpenedScenarioId } from '@/layouts/store/workspace-panel-store';
 import { formatMessage } from '@/lib/i18n/messages';
 import { useI18n } from '@/lib/i18n/provider';
@@ -149,6 +149,8 @@ export function TestDashboard() {
   const list = useQuery({ queryKey: ['dashboard', 'scenarios'], queryFn: () => ListScenarios() }, queryClient);
   const scenarios = list.isError ? null : list.data;
   const profiles = usePbxInstances();
+  const pbxPhase = useAppSettingsStore(state => state.pbxCatalog?.phase);
+  const pbxSettled = pbxPhase !== 'loading' && pbxPhase !== 'saving';
   const hasPbx = profiles.length > 0;
   const running = useExecutionStatus() === 'running';
   const checks = useBuiltInChecks();
@@ -156,19 +158,23 @@ export function TestDashboard() {
   const rules = starter && checks?.get(starter.id);
   const dashboard = useQuery({
     queryKey: ['dashboard', 'tests', hours],
-    queryFn: async () => {
-      const data = await GetTestDashboard(hours);
-      const firstRun = !hasPbx && !data.recent.length && !(await ListRecentTestRuns()).length;
-      return { data, firstRun };
-    },
+    queryFn: () => GetTestDashboard(hours),
+  }, queryClient);
+  const data = dashboard.data;
+  const hasHistory = !!data?.recent.length;
+  const needsOnboarding = !!data && !hasHistory && !hasPbx && pbxSettled;
+  const recentRuns = useQuery({
+    queryKey: ['recent-runs'],
+    queryFn: () => ListRecentTestRuns(),
+    enabled: needsOnboarding,
   }, queryClient);
   const refresh = () => {
     void list.refetch();
     void dashboard.refetch();
   };
-  const data = dashboard.data?.data;
-  const hasHistory = !!data?.recent.length;
-  const firstRun = (dashboard.data?.firstRun ?? false) && !hasPbx;
+  const pbxSettling = !!data && !hasHistory && !hasPbx && !pbxSettled;
+  const onboardingPending = pbxSettling || (needsOnboarding && recentRuns.isPending);
+  const firstRun = needsOnboarding && recentRuns.isSuccess && recentRuns.data.length === 0;
   return <div className="operator-surface @container/dashboard h-full min-w-0 overflow-y-auto">
     <header className="operator-bar">
       <div className="mx-auto flex w-full max-w-[1360px] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 @min-[45rem]/dashboard:px-5">
@@ -201,9 +207,9 @@ export function TestDashboard() {
               className="h-7 cursor-pointer px-2.5 text-[13px] text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:font-semibold aria-pressed:text-[var(--accent-text)] aria-pressed:shadow-sm">{copy[key]}</Button>)}
           </div>}
         </div>
-        {dashboard.isPending && <p role="status" className="border-t px-4 py-3 text-[13px] text-muted-foreground">{copy.loading}</p>}
+        {(dashboard.isPending || onboardingPending) && <p role="status" className="border-t px-4 py-3 text-[13px] text-muted-foreground">{copy.loading}</p>}
         {dashboard.isError && <LoadError message={copy.loadError} onRetry={() => void dashboard.refetch()} />}
-        {data && !hasHistory && !firstRun && <EmptyActivity local={!hasPbx && !!rules} />}
+        {data && !hasHistory && !firstRun && !onboardingPending && <EmptyActivity local={!hasPbx && !!rules} />}
         {data && hasHistory && <div className={cn('grid min-w-0 grid-cols-1 border-t', data.failures.length > 0 && split)}>
           {data.passed + data.failed > 0 && <TestMetrics data={data} />}
           <FailureList data={data} />
