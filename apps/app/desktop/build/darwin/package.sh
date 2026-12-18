@@ -3,7 +3,7 @@ set -euo pipefail
 binary=$1
 output=$2
 version=$3
-repo=$(cd -- "$(dirname -- "$0")/../../../.." && pwd -P)
+repo=$(cd -- "$(dirname -- "$0")/../../../../.." && pwd -P)
 config="$repo/apps/app/desktop/build/config.yml"
 identifier=$(awk -F '"' '$1 ~ /^[[:space:]]*productIdentifier:[[:space:]]*$/ { print $2; exit }' "$config")
 if [[ ! $identifier =~ ^[A-Za-z0-9.-]+$ ]]; then
