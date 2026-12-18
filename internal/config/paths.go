@@ -80,5 +80,9 @@ func ScenarioDBPath() (string, error) {
 }
 
 func LogDBPath() (string, error) {
-	return databasePath("logs.db")
+	dir, err := LogDirectory()
+	if err != nil {
+		return "", err
+	}
+	return databasePathIn(dir, "logs.db")
 }

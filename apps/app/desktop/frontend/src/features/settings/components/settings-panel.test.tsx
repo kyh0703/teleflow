@@ -15,13 +15,17 @@ const mocks = vi.hoisted(() => ({
   showConfirmModal: vi.fn<(...args: any[]) => Promise<boolean>>(),
   showPbxSettingsModal: vi.fn<(...args: any[]) => Promise<any>>(),
   toastSuccess: vi.fn(),
+  toastError: vi.fn(),
   getStorage: vi.fn(),
   setRetention: vi.fn(),
   clearAll: vi.fn(),
+  getLogDirectory: vi.fn(),
+  setLogDirectory: vi.fn(),
+  openFile: vi.fn(),
   checkConnection: vi.fn(),
 }))
 
-vi.mock('@/features/logs/api', () => ({ logApi: { getStorage: mocks.getStorage, setRetention: mocks.setRetention, clearAll: mocks.clearAll } }))
+vi.mock('@/features/logs/api', () => ({ logApi: { getStorage: mocks.getStorage, setRetention: mocks.setRetention, clearAll: mocks.clearAll, getLogDirectory: mocks.getLogDirectory, setLogDirectory: mocks.setLogDirectory } }))
 
 vi.mock('../../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding', () => ({
   CheckPbxConnection: mocks.checkConnection,
@@ -52,9 +56,15 @@ vi.mock('./pbx-settings-modal', () => ({
   showPbxSettingsModal: mocks.showPbxSettingsModal,
 }))
 
+vi.mock('@wailsio/runtime', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@wailsio/runtime')>()),
+  Dialogs: { OpenFile: mocks.openFile },
+}))
+
 vi.mock('sonner', () => ({
   toast: {
     success: mocks.toastSuccess,
+    error: mocks.toastError,
   },
 }))
 
@@ -89,6 +99,10 @@ describe('SettingsPanel delete confirmation', () => {
     mocks.showConfirmModal.mockReset()
     mocks.showPbxSettingsModal.mockReset()
     mocks.toastSuccess.mockReset()
+    mocks.toastError.mockReset()
+    mocks.getLogDirectory.mockReset().mockResolvedValue('/logs')
+    mocks.setLogDirectory.mockReset()
+    mocks.openFile.mockReset()
   })
 
   it('keeps retention and bulk deletion out of PBX setup', () => {
@@ -134,6 +148,31 @@ describe('SettingsPanel delete confirmation', () => {
     render(<RunLogSettings />)
     await screen.findByLabelText('최대 크기(GB)')
     expect(mocks.getStorage).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the log directory and switches it to the chosen folder', async () => {
+    mocks.getLogDirectory.mockResolvedValueOnce('/logs/backup')
+    mocks.setLogDirectory.mockResolvedValueOnce('/logs/new')
+    mocks.getStorage.mockResolvedValueOnce({ bytes: 0, runs: 0, pinned: 0, retention: { days: 30, maxBytes: 2147483648, storeRaw: true } })
+    mocks.openFile.mockResolvedValueOnce('/logs/new')
+    const revision = useRunLogStore.getState().revision
+    render(<RunLogSettings />)
+    expect(await screen.findByText('/logs/backup')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '폴더 선택' }))
+    await waitFor(() => expect(mocks.setLogDirectory).toHaveBeenCalledWith('/logs/new'))
+    expect(await screen.findByText('/logs/new')).toBeInTheDocument()
+    expect(useRunLogStore.getState().revision).toBe(revision + 1)
+  })
+
+  it('keeps the current log directory and reports a failure when switching fails', async () => {
+    mocks.getLogDirectory.mockResolvedValueOnce('/logs/backup')
+    mocks.openFile.mockResolvedValueOnce('/logs/new')
+    mocks.setLogDirectory.mockRejectedValueOnce(new Error('permission denied'))
+    render(<RunLogSettings />)
+    expect(await screen.findByText('/logs/backup')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '폴더 선택' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('로그 저장 위치를 변경하지 못했습니다')
+    expect(screen.getByText('/logs/backup')).toBeInTheDocument()
   })
 
   it('replaces storage controls with the translated unavailable message', async () => {
@@ -200,16 +239,17 @@ describe('SettingsPanel delete confirmation', () => {
     render(<SettingsPanel />)
     const search = screen.getByRole('searchbox')
     fireEvent.change(search, { target: { value: 'front' } })
-    const front = within(screen.getByRole('row', { name: /Front/ }))
-    fireEvent.click(front.getByRole('button', { name: 'Front' }))
-    expect(mocks.checkConnection).not.toHaveBeenCalled()
+    const front = within(screen.getByRole('listitem', { name: /Front/ }))
     expect(screen.queryByText(/127\.0\.0\.1:8080/)).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /OPTIONS/ }))
-    expect(await front.findByText(/SIP 200/)).toBeVisible()
+    fireEvent.click(front.getByRole('button', { name: /OPTIONS/ }))
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled())
+    expect(mocks.toastSuccess.mock.calls[0][0]).toContain('Front')
+    expect(mocks.toastSuccess.mock.calls[0][0]).toContain('SIP 200')
     expect(mocks.checkConnection).toHaveBeenCalledTimes(1)
     expect(mocks.checkConnection).toHaveBeenCalledWith({ host: '127.0.0.1', port: 5060, transport: 'WS', wsPath: '/pbx/sip' })
+    expect(mocks.checkConnection).not.toHaveBeenCalledWith(expect.objectContaining({ port: 8080 }))
     fireEvent.change(search, { target: { value: 'recovery' } })
-    expect(within(screen.getByRole('row', { name: /Recovery/ })).getByRole('status')).toHaveTextContent('미확인')
+    expect(within(screen.getByRole('listitem', { name: /Recovery/ })).getByRole('button', { name: /OPTIONS/ })).toBeEnabled()
   })
 
   it('identifies the profiles that would lose their backup before deleting it', async () => {
@@ -221,7 +261,7 @@ describe('SettingsPanel delete confirmation', () => {
     ]
     mocks.showConfirmModal.mockResolvedValueOnce(false)
     render(<SettingsPanel />)
-    fireEvent.click(within(screen.getByRole('row', { name: /Recovery/ })).getByLabelText('SIP 인스턴스 삭제'))
+    fireEvent.click(within(screen.getByRole('listitem', { name: /Recovery/ })).getByLabelText('SIP 인스턴스 삭제'))
     const [warning] = mocks.showConfirmModal.mock.calls[0]
     expect(warning).toContain('Recovery')
     expect(warning).toContain('Trunk A')
@@ -233,7 +273,6 @@ describe('SettingsPanel delete confirmation', () => {
     mocks.pbxInstances = [{ ...mocks.pbxInstances[0], registrationPolicy: 'standby', secondaryId: 'gone' }]
     render(<SettingsPanel />)
     expect(screen.getByRole('button', { name: /OPTIONS/ })).toBeEnabled()
-    expect(screen.getByRole('status')).toHaveTextContent('미확인')
   })
 
   it('does not render call setup in PBX settings', () => {
@@ -245,97 +284,76 @@ describe('SettingsPanel delete confirmation', () => {
 
   it('does not delete when the user cancels the confirm modal', async () => {
     mocks.showConfirmModal.mockResolvedValue(false)
-
     render(<SettingsPanel />)
     expect(screen.getByText('PBX 설정')).toBeTruthy()
     fireEvent.click(screen.getByLabelText('SIP 인스턴스 삭제'))
-
-    await waitFor(() => {
-      expect(mocks.showConfirmModal).toHaveBeenCalled()
-    })
+    await waitFor(() => expect(mocks.showConfirmModal).toHaveBeenCalled())
     expect(mocks.removePbxInstance).not.toHaveBeenCalled()
   })
 
   it('deletes when the user confirms', async () => {
     mocks.showConfirmModal.mockResolvedValue(true)
-
     render(<SettingsPanel />)
     fireEvent.click(screen.getAllByLabelText('SIP 인스턴스 삭제')[0])
-
-    await waitFor(() => {
-      expect(mocks.removePbxInstance).toHaveBeenCalledWith('pbx-1')
-    })
+    await waitFor(() => expect(mocks.removePbxInstance).toHaveBeenCalledWith('pbx-1'))
   })
 
-  it('tests the selected saved profile only on request and distinguishes a refusal from no response', async () => {
+  it('tests the selected saved profile only on request and shows the refusal and latency as a toast', async () => {
     mocks.checkConnection.mockResolvedValueOnce({ status: 'responded', code: 403, elapsedMs: 34 })
     render(<SettingsPanel />)
-    const row = within(screen.getByRole('row', { name: /SIP 1/ }))
-    expect(row.getByRole('status')).toHaveTextContent('미확인')
+    const card = within(screen.getByRole('listitem', { name: /SIP 1/ }))
     expect(mocks.checkConnection).not.toHaveBeenCalled()
-    const check = row.getByRole('button', { name: /OPTIONS/ })
+    const check = card.getByRole('button', { name: /OPTIONS/ })
     fireEvent.click(check)
-    fireEvent.doubleClick(check)
-    await waitFor(() => expect(row.getByRole('status')).toHaveTextContent(/OPTIONS.*SIP 403/))
-    expect(row.getByRole('status')).toHaveTextContent('34 ms')
-    expect(row.getByRole('status')).toHaveTextContent(/거부/)
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalled())
+    const [title, options] = mocks.toastError.mock.calls[0]
+    expect(title).toContain('SIP 403')
+    expect(title).toContain('34 ms')
+    expect(options.description).toMatch(/거부/)
     expect(mocks.showPbxSettingsModal).not.toHaveBeenCalled()
     expect(mocks.checkConnection.mock.calls[0][0]).toStrictEqual({ host: '127.0.0.1', port: 5060, transport: 'UDP' })
   })
 
-  it('shows the actual WS endpoint and discards a late response after a path-only edit', async () => {
+  it('shows the actual WS endpoint and reports the response of the running check', async () => {
     const { promise, resolve } = Promise.withResolvers<unknown>()
     mocks.checkConnection.mockReturnValueOnce(promise)
     mocks.pbxInstances = [{ ...mocks.pbxInstances[0], transport: 'WS', port: '', wsPath: '/old' }]
-    const { rerender } = render(<SettingsPanel />)
-    const row = screen.getByRole('row', { name: /SIP 1/ })
-    expect(row).toHaveTextContent('127.0.0.1:80/old')
-    fireEvent.click(within(row).getByRole('button', { name: /OPTIONS/ }))
+    render(<SettingsPanel />)
+    const card = screen.getByRole('listitem', { name: /SIP 1/ })
+    expect(card).toHaveTextContent('127.0.0.1:80/old')
+    fireEvent.click(within(card).getByRole('button', { name: /OPTIONS/ }))
     expect(mocks.checkConnection.mock.calls[0][0]).toStrictEqual({ host: '127.0.0.1', transport: 'WS', port: 80, wsPath: '/old' })
-    mocks.pbxInstances = [{ ...mocks.pbxInstances[0], wsPath: '/new' }]
-    rerender(<SettingsPanel />)
     await act(async () => resolve({ status: 'responded', code: 200, elapsedMs: 10 }))
-    expect(row).toHaveTextContent('127.0.0.1:80/new')
-    expect(within(row).getByRole('status')).toHaveTextContent('미확인')
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled())
+    expect(mocks.toastSuccess.mock.calls[0][0]).toContain('SIP 200')
   })
 
-  it('discards a replaced profile’s late response at the same table index', async () => {
-    const { promise, resolve } = Promise.withResolvers<unknown>()
-    mocks.checkConnection.mockReturnValueOnce(promise)
-    const { rerender } = render(<SettingsPanel />)
-    fireEvent.click(screen.getByRole('button', { name: /OPTIONS/ }))
-    mocks.pbxInstances = [{ ...mocks.pbxInstances[0], id: 'different', name: 'Other' }]
-    rerender(<SettingsPanel />)
-    await act(async () => resolve({ status: 'responded', code: 200, elapsedMs: 10 }))
-    expect(screen.getByRole('status')).toHaveTextContent('미확인')
-    expect(screen.getByRole('status')).not.toHaveTextContent('SIP 200')
-  })
-
-  it('hides bridge errors and allows a retry with an actionable localized diagnosis', async () => {
+  it('hides bridge errors and reports a localized DNS diagnosis in a toast', async () => {
     mocks.checkConnection.mockRejectedValueOnce(new Error('unreadable: /home/operator/private.key'))
     mocks.checkConnection.mockResolvedValueOnce({ status: 'dns', code: 0, elapsedMs: 5 })
     render(<SettingsPanel />)
     const check = screen.getByRole('button', { name: /OPTIONS/ })
     fireEvent.click(check)
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/다시 시도/))
-    expect(screen.queryByText(/private.key/)).not.toBeInTheDocument()
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1))
+    expect(mocks.toastError.mock.calls[0][0]).toContain('OPTIONS 확인 실패')
+    expect(JSON.stringify(mocks.toastError.mock.calls[0])).not.toContain('private.key')
     fireEvent.click(check)
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/호스트 이름/))
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(2))
+    expect(mocks.toastError.mock.calls[1][0]).toContain('DNS 조회 실패')
   })
 
   it('tells the operator about a missing license instead of suggesting a network failure', async () => {
     mocks.checkConnection.mockResolvedValueOnce({ status: 'license', code: 0, elapsedMs: 0 })
     render(<SettingsPanel />)
     fireEvent.click(screen.getByRole('button', { name: /OPTIONS/ }))
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/라이선스/))
-    expect(screen.getByRole('status')).not.toHaveTextContent(/네트워크/)
-    expect(screen.getByRole('link', { name: '라이선스 관리' })).toHaveAttribute('href', '/settings/general')
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalled())
+    expect(mocks.toastError.mock.calls[0][0]).toContain('라이선스 필요')
+    expect(JSON.stringify(mocks.toastError.mock.calls[0])).not.toMatch(/네트워크|연결 실패/)
   })
 
-  it('renders SIP settings as readonly table rows', () => {
+  it('renders PBX profiles as cards without inline editing', () => {
     render(<SettingsPanel />)
-
-    expect(screen.getByText('SIP 1')).toBeTruthy()
+    expect(screen.getByRole('listitem', { name: 'SIP 1' })).toBeVisible()
     expect(screen.getByText('127.0.0.1')).toBeTruthy()
     expect(screen.getByText('5060')).toBeTruthy()
     expect(screen.getByText('UDP')).toBeTruthy()
@@ -344,7 +362,7 @@ describe('SettingsPanel delete confirmation', () => {
     expect(screen.queryByDisplayValue('127.0.0.1')).toBeNull()
   })
 
-  it('preloads the saved security and NAT settings when editing a PBX profile', async () => {
+  it('preloads the saved security settings and NAT values when editing a PBX profile', async () => {
     mocks.showPbxSettingsModal.mockResolvedValue(null)
     mocks.pbxInstances = [{
       id: 'pbx-1',
@@ -364,21 +382,13 @@ describe('SettingsPanel delete confirmation', () => {
       natMediaIp: '192.0.2.11',
       natSymmetricRtp: true,
     }]
-
     render(<SettingsPanel />)
-    const row = screen.getByText('SIP 1').closest('tr')
-    expect(row).toBeTruthy()
-
-    fireEvent.doubleClick(row!)
-
+    fireEvent.click(screen.getByRole('button', { name: 'PBX 수정: SIP 1' }))
     await waitFor(() => {
       expect(mocks.showPbxSettingsModal).toHaveBeenCalledWith({
-        copy: expect.objectContaining({
-          title: 'PBX 설정 수정',
-          nat: expect.objectContaining({ title: 'NAT 설정 (선택)' }),
-        }),
+        copy: expect.objectContaining({ title: 'PBX 설정 수정' }),
         profileId: 'pbx-1',
-        defaultValue: {
+        defaultValue: expect.objectContaining({
           name: 'SIP 1',
           host: 'sip.example.test',
           port: '5061',
@@ -394,13 +404,13 @@ describe('SettingsPanel delete confirmation', () => {
           natSipPort: '5090',
           natMediaIp: '192.0.2.11',
           natSymmetricRtp: true,
-        },
+        }),
       })
     })
     expect(mocks.updatePbxInstance).not.toHaveBeenCalled()
   })
 
-  it('updates the row only after double click modal confirmation', async () => {
+  it('updates the profile only after edit modal confirmation', async () => {
     const modalValue = {
       name: 'Edited SIP',
       host: '10.10.10.10',
@@ -409,43 +419,33 @@ describe('SettingsPanel delete confirmation', () => {
       registerInterval: '500',
     }
     mocks.showPbxSettingsModal.mockResolvedValue({ profile: modalValue })
-
     render(<SettingsPanel />)
-    const row = screen.getByText('SIP 1').closest('tr')
-    expect(row).toBeTruthy()
-
-    fireEvent.doubleClick(row!)
-
-    await waitFor(() => {
-      expect(mocks.updatePbxInstance).toHaveBeenCalledWith('pbx-1', modalValue)
-    })
+    fireEvent.click(screen.getByRole('button', { name: 'PBX 수정: SIP 1' }))
+    await waitFor(() => expect(mocks.updatePbxInstance).toHaveBeenCalledWith('pbx-1', modalValue))
   })
 
-  it('does not open the edit modal from the delete button', () => {
+  it('persists the OPTIONS monitoring toggle on a profile card', async () => {
+    mocks.updatePbxInstance.mockResolvedValue(undefined)
     render(<SettingsPanel />)
-
-    fireEvent.doubleClick(screen.getByLabelText('SIP 인스턴스 삭제'))
-
-    expect(mocks.showPbxSettingsModal).not.toHaveBeenCalled()
+    const card = within(screen.getByRole('listitem', { name: 'SIP 1' }))
+    const monitor = card.getByRole('switch', { name: 'OPTIONS 모니터링' })
+    expect(monitor).not.toBeChecked()
+    fireEvent.click(monitor)
+    await waitFor(() => expect(mocks.updatePbxInstance).toHaveBeenCalledWith('pbx-1', expect.objectContaining({ monitorEnabled: true })))
   })
 
-  it('keeps invalid addresses visible as readonly text', () => {
-    mocks.pbxInstances = [
-      {
-        id: 'pbx-1',
-        name: 'SIP 1',
-        host: '999.999.0.1',
-        port: '5060',
-        transport: 'UDP',
-        registerInterval: '300',
-      },
-    ]
-
+  it('keeps invalid addresses visible and disables OPTIONS', () => {
+    mocks.pbxInstances = [{
+      id: 'pbx-1',
+      name: 'SIP 1',
+      host: '999.999.0.1',
+      port: '5060',
+      transport: 'UDP',
+      registerInterval: '300',
+    }]
     render(<SettingsPanel />)
-
     expect(screen.getByText('999.999.0.1')).toBeTruthy()
     expect(screen.getByRole('button', { name: /OPTIONS/ })).toBeDisabled()
-    expect(within(screen.getByRole('table')).getByRole('status')).toHaveTextContent('설정 오류')
     expect(mocks.checkConnection).not.toHaveBeenCalled()
     expect(screen.queryByText('유효한 IPv4 주소 또는 DNS 이름을 입력해 주세요.')).toBeNull()
   })

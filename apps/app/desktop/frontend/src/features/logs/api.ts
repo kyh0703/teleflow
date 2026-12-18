@@ -1,4 +1,5 @@
 import * as binding from '../../../bindings/teleflow/internal/adapters/wails/binding/logbinding';
+import * as appBinding from '../../../bindings/teleflow/apps/app/desktop/app';
 
 import type { CallComparison, CallRTPPoint, CallSearch, CallHitPage, CompareFilter, Series, CallFilter, CallPage, EventFilter, EventPage, Retention, Run, RunDetail, RunFilter, RunPage, Storage } from '../../../bindings/teleflow/internal/app/runlog/models';
 
@@ -14,6 +15,8 @@ export const logApi = {
   listRuns: (filter: RunFilter): Promise<RunPage> => binding.ListLogRuns(filter),
   listCalls: (id: string, filter: CallFilter): Promise<CallPage> => binding.ListLogCalls(id, filter),
   getStorage: (): Promise<Storage> => binding.GetLogStorage(),
+  getLogDirectory: (): Promise<string> => appBinding.GetLogDirectory(),
+  setLogDirectory: (directory: string): Promise<string> => appBinding.SetLogDirectory(directory),
   setRetention: (retention: Retention): Promise<Storage> => binding.SetLogRetention(retention),
   clearAll: (): Promise<void> => binding.ClearLogs(),
   findRunByTestRun: async (testRunId: number): Promise<Run | null> => (await binding.ListLogRuns({ testRunId, limit: 1 })).runs[0] ?? null,

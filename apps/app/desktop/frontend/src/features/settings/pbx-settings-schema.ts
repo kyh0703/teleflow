@@ -31,6 +31,7 @@ export function createPbxSettingsSchema(copy?: PbxProfileCopy) {
     registerInterval: z.string().trim().refine((value) =>
       /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= maxSipExpires, copy?.connection.intervalInvalid),
     registrationPolicy: z.enum(REGISTRATION_POLICIES).optional(),
+    monitorEnabled: z.boolean().optional(),
     secondaryId: z.string().optional(),
     manualFailback: z.boolean().optional(),
     tlsServerName: z.string().trim().optional(),

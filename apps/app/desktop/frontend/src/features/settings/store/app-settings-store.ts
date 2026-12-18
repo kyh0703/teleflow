@@ -23,16 +23,16 @@ export interface PbxInstanceSettings extends PbxSecuritySettings, PbxNatSettings
   wsPath?: string;
   registerInterval: string;
   registrationPolicy?: (typeof REGISTRATION_POLICIES)[number];
+  monitorEnabled?: boolean;
   secondaryId?: string;
   manualFailback?: boolean;
 }
 
 export interface PbxCatalog {
-  localProfiles: PbxInstanceSettings[];
   revision?: string;
   phase: 'loading' | 'ready' | 'saving' | 'error';
   reload: () => void;
-  save: (previous: string, profiles: PbxInstanceSettings[], publish: boolean) => Promise<PbxInstanceSettings[]>;
+  save: (previous: string, profiles: PbxInstanceSettings[]) => Promise<PbxInstanceSettings[]>;
 }
 
 interface AppSettingsStoreState {
@@ -71,6 +71,7 @@ export function normalizePbxInstance(
     transport,
     wsPath: getPbxWebSocketPath(instance?.wsPath, transport),
     registerInterval: instance?.registerInterval || '300',
+    ...(instance?.monitorEnabled === true && { monitorEnabled: true }),
     ...(instance?.registrationPolicy !== undefined && { registrationPolicy: instance.registrationPolicy }),
     ...(instance?.registrationPolicy !== 'single' && instance?.secondaryId !== undefined && {
       secondaryId: instance.secondaryId, manualFailback: instance.manualFailback === true,
@@ -185,13 +186,13 @@ export const useAppSettingsStore = createPersistStore<AppSettingsStoreState>(
       return {
         ...current,
         locale: 'locale' in stored && stored.locale === 'ko' ? 'ko' : 'en',
-        pbxInstances: current.pbxCatalog ? current.pbxInstances : profiles,
+        pbxInstances: profiles,
         pbxDefaultSeeded: seeded,
       };
     },
     partialize: (state) => ({
       locale: state.locale,
-      pbxInstances: state.pbxCatalog?.localProfiles ?? state.pbxInstances,
+      pbxInstances: state.pbxInstances,
       pbxDefaultSeeded: state.pbxDefaultSeeded,
     }),
   }

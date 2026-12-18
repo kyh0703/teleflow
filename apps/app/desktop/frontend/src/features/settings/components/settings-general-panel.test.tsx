@@ -6,6 +6,8 @@ import { getTranslations } from '@/lib/i18n/messages';
 vi.mock('@/features/logs/api', () => ({
   logApi: {
     getStorage: async () => ({ bytes: 0, runs: 0, pinned: 0, retention: { days: 30, maxBytes: 1073741824, storeRaw: true } }),
+    getLogDirectory: async () => '/logs',
+    setLogDirectory: async (directory: string) => directory,
   },
 }));
 
@@ -20,6 +22,11 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/features/settings/components/license-panel', () => ({
   LicensePanel: () => <section aria-label="License" />,
+}));
+
+vi.mock('@wailsio/runtime', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@wailsio/runtime')>()),
+  Dialogs: { OpenFile: async () => '' },
 }));
 
 vi.mock('next-themes', () => ({

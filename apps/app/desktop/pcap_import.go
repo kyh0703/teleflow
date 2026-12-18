@@ -141,11 +141,10 @@ func (a *App) PCAPAudio(token string, index int) (pcapimport.Playback, error) {
 		return pcapimport.Playback{}, errors.New("pcap: stale")
 	}
 	a.clearPCAPAudio()
-	dir, err := config.WorkspaceDir()
+	dir, err := config.RecordingsDir()
 	if err != nil {
 		return pcapimport.Playback{}, errors.New("pcap: unavailable")
 	}
-	dir = filepath.Join(dir, "recordings")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return pcapimport.Playback{}, errors.New("pcap: unavailable")
 	}
