@@ -28,7 +28,6 @@ const profileCopy = {
     search: 'Name, address or transport',
     noMatch: 'No matching PBX profiles.',
     clear: 'Clear search',
-    next: 'Create a call scenario from the scenario list and choose a saved PBX profile.',
     legacySetup: 'Legacy pairing. New calls use only this address.',
     legacy: {
       convert: 'Saving switches this profile to a single PBX and removes its legacy pairing and failover settings. The other PBX profile is not deleted.',
@@ -53,7 +52,6 @@ const profileCopy = {
     search: '이름, 주소 또는 전송 방식',
     noMatch: '일치하는 PBX가 없습니다.',
     clear: '검색 지우기',
-    next: '시나리오 목록에서 저장된 PBX 프로필로 통화 시나리오를 만드세요.',
     legacySetup: '이전 버전의 이중화 설정이 있습니다. 새 통화는 이 주소만 사용합니다.',
     legacy: {
       convert: '저장하면 단일 PBX로 전환하고 기존 이중화 및 장애 전환 설정을 삭제합니다. 다른 PBX 프로필은 삭제하지 않습니다.',
@@ -236,11 +234,7 @@ export function SettingsPanel() {
           </div>
         ) : (
           <>
-            <div className="grid gap-1 text-xs leading-5 text-muted-foreground @min-[52rem]:grid-cols-2 @min-[52rem]:gap-5">
-              <p id="pbx-options-scope">{connection.scope}</p>
-              <p id="pbx-setup-hint">{text.next}</p>
-            </div>
-            <ul aria-labelledby="pbx-heading" aria-describedby="pbx-options-scope" className="grid min-w-0 gap-3 @min-[44rem]:grid-cols-2">
+            <ul aria-labelledby="pbx-heading" className="grid min-w-0 gap-3 @min-[44rem]:grid-cols-2">
               {visibleRows.map(({ profile, valid, port, path }) => {
                 const name = profile.name || copy.unnamedInstance;
                 const expanded = false;
