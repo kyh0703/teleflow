@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { SettingsLink } from '@/features/settings/components/settings-link';
-import { Activity, ArrowRight, ChevronRight, CircleAlert, History, PhoneCall, Star } from 'lucide-react';
+import { ArrowRight, ChevronRight, CircleAlert, History, Star } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import queryClient from '@/lib/query-client';
@@ -176,19 +176,6 @@ export function TestDashboard() {
   const onboardingPending = pbxSettling || (needsOnboarding && recentRuns.isPending);
   const firstRun = needsOnboarding && recentRuns.isSuccess && recentRuns.data.length === 0;
   return <div className="operator-surface @container/dashboard h-full min-w-0 overflow-y-auto">
-    <header className="operator-bar">
-      <div className="mx-auto flex w-full max-w-[1360px] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 @min-[45rem]/dashboard:px-5">
-        <h1 className="mr-auto text-xl font-semibold tracking-tight">{copy.dashboard}</h1>
-        {(running || hasPbx || hasHistory) && <Link to="/flow/monitor" className={cn(linkStyle, 'flex-wrap gap-1.5', running && 'rounded-md bg-accent px-2 py-1.5')}>
-          <Activity aria-hidden="true" className="size-4" />
-          {running && <span className="font-semibold">{copy.runActive} ·</span>}
-          {copy.openMonitor}
-        </Link>}
-        {hasPbx && <Button asChild size="sm" variant="outline" className="h-auto min-h-8 max-w-full text-[13px] whitespace-normal">
-          <SettingsLink section="pbx"><PhoneCall aria-hidden="true" />{copy.registeredCall}</SettingsLink>
-        </Button>}
-      </div>
-    </header>
     <div className="mx-auto grid w-full max-w-[1360px] grid-cols-1 gap-3 px-3 pt-3 pb-6 @min-[45rem]/dashboard:px-5 @min-[45rem]/dashboard:pt-4">
       {hasPbx && <OperatorOverview />}
       <div className={firstRun ? 'contents' : 'operator-panel min-w-0'}>

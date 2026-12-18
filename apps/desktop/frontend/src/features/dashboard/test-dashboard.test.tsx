@@ -60,11 +60,12 @@ function catalog(phase: 'loading' | 'ready' | 'error', profiles = [] as typeof o
   });
 }
 
-it('shows the dashboard header immediately and keeps the layout while tests load', async () => {
+it('starts directly with content without a dashboard header and keeps the layout while tests load', async () => {
   const pending = Promise.withResolvers<typeof snapshot>();
   api.dashboard.mockReturnValueOnce(pending.promise);
-  render(<TestDashboard />);
-  expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  const { container } = render(<TestDashboard />);
+  expect(container.querySelector('.operator-bar')).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Dashboard' })).toBeNull();
   expect(screen.getByText('Loading test activity…')).toBeVisible();
   pending.resolve(snapshot);
   expect(await screen.findByText('Pass rate')).toBeVisible();
@@ -157,7 +158,6 @@ it('waits for PBX profiles to settle before showing onboarding with an empty his
   act(() => catalog('ready', [officeProfile]));
   expect(await screen.findByText('No tests in this period')).toBeVisible();
   expect(screen.queryByRole('link', { name: /Set up PBX/ })).not.toBeInTheDocument();
-  expect(screen.getByRole('link', { name: /Create a registered call/ })).toBeVisible();
 });
 
 it('shows onboarding after a settled empty catalog with no recent runs', async () => {
@@ -181,7 +181,7 @@ it('shows onboarding after the last PBX is removed instead of keeping a cached s
   expect(screen.queryByText('No tests in this period')).not.toBeInTheDocument();
 });
 
-it('offers a registered call from saved PBX settings even with no test history', async () => {
+it('shows saved PBX settings without a dashboard header shortcut', async () => {
   vi.spyOn(appSettings, 'usePbxInstances').mockReturnValue([
     { id: 'office', name: 'Office', host: 'pbx.example.com', port: '5060', transport: 'UDP', registerInterval: '300' },
   ]);
@@ -189,7 +189,7 @@ it('offers a registered call from saved PBX settings even with no test history',
   api.history.mockResolvedValueOnce([]);
   render(<TestDashboard />);
   expect(await screen.findByText('No tests in this period')).toBeVisible();
-  expect(screen.getByRole('link', { name: /Create a registered call/ })).toHaveAttribute('href', '/settings/sip');
+  expect(screen.queryByRole('link', { name: /Create a registered call/ })).toBeNull();
   expect(screen.getByText('Office')).toBeVisible();
   expect(screen.queryByLabelText(/Alice.*100.*Bob.*200/)).toBeNull();
 });
