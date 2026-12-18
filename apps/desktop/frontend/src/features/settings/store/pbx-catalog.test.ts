@@ -80,6 +80,17 @@ describe('Workspace PBX profiles', () => {
     expect(api.SavePBXProfiles).not.toHaveBeenCalled();
   });
 
+  it('offers one localhost PBX profile by default when the workspace has no saved profiles', async () => {
+    api.GetPBXProfiles.mockResolvedValue('');
+    const view = await start();
+    expect(view.current.catalog.phase).toBe('ready');
+    expect(view.current.profiles).toEqual([
+      expect.objectContaining({ name: 'Local PBX', host: 'localhost', port: '5060', transport: 'UDP', registerInterval: '300' }),
+    ]);
+    expect(view.current.catalog.local).toBe(true);
+    expect(api.SavePBXProfiles).not.toHaveBeenCalled();
+  });
+
   it('keeps local edits private until publication and removes only the published local copy', async () => {
     useAppSettingsStore.setState({ pbxInstances: [primary] });
     api.GetPBXProfiles.mockResolvedValue('');

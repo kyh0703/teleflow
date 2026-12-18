@@ -38,6 +38,7 @@ export interface PbxCatalog {
 interface AppSettingsStoreState {
   locale: AppLocale;
   pbxInstances: PbxInstanceSettings[];
+  pbxDefaultSeeded: boolean;
   pbxCatalog?: PbxCatalog;
   actions: {
     setLocale: (locale: AppLocale) => void;
@@ -108,6 +109,7 @@ export const useAppSettingsStore = createPersistStore<AppSettingsStoreState>(
   (set, get) => ({
     locale: 'en',
     pbxInstances: [],
+    pbxDefaultSeeded: false,
     actions: {
       setLocale: (locale) => {
         set((state) => {
@@ -150,6 +152,7 @@ export const useAppSettingsStore = createPersistStore<AppSettingsStoreState>(
 
         return {
           locale: state.locale === 'ko' ? 'ko' : 'en',
+          pbxDefaultSeeded: true,
           pbxInstances: hasLegacyValues
             ? [
               normalizePbxInstance(
@@ -176,15 +179,20 @@ export const useAppSettingsStore = createPersistStore<AppSettingsStoreState>(
       if (!stored || typeof stored !== 'object') return current;
       const profiles = 'pbxInstances' in stored && Array.isArray(stored.pbxInstances)
         ? stored.pbxInstances.map(normalizePbxInstance) : [];
+      const seeded = 'pbxDefaultSeeded' in stored && typeof stored.pbxDefaultSeeded === 'boolean'
+        ? stored.pbxDefaultSeeded
+        : profiles.length > 0;
       return {
         ...current,
         locale: 'locale' in stored && stored.locale === 'ko' ? 'ko' : 'en',
         pbxInstances: current.pbxCatalog ? current.pbxInstances : profiles,
+        pbxDefaultSeeded: seeded,
       };
     },
     partialize: (state) => ({
       locale: state.locale,
       pbxInstances: state.pbxCatalog?.localProfiles ?? state.pbxInstances,
+      pbxDefaultSeeded: state.pbxDefaultSeeded,
     }),
   }
 );

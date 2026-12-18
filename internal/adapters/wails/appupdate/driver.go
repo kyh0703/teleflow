@@ -15,10 +15,31 @@ import (
 
 const Repository = "kyh0703/teleflow"
 
-var ErrUnavailable = errors.New("auto-update is not configured")
+var (
+	ErrUnavailable     = errors.New("auto-update is not configured")
+	ErrMissingChecksum = errors.New("update release is missing the SHA256SUMS digest")
+)
+
+func requireChecksum(release *updater.Release) error {
+	if release == nil {
+		return nil
+	}
+	if release.Verification == nil || release.Verification.DigestAlgo != "sha256" || len(release.Verification.Digest) == 0 {
+		return ErrMissingChecksum
+	}
+	return nil
+}
+
+func providerConfig() github.Config {
+	return github.Config{
+		Repository:    Repository,
+		AssetMatcher:  AssetMatcher,
+		ChecksumAsset: "SHA256SUMS",
+	}
+}
 
 func Configure(target *updater.Updater, currentVersion string) error {
-	provider, err := github.New(github.Config{Repository: Repository, AssetMatcher: AssetMatcher})
+	provider, err := github.New(providerConfig())
 	if err != nil {
 		return err
 	}
@@ -119,10 +140,14 @@ func (d *Driver) Check(ctx context.Context) (*ports.Release, error) {
 		return nil, err
 	}
 	release, err := target.Check(ctx)
-	d.setRelease(release)
 	if err != nil {
 		return nil, err
 	}
+	if err := requireChecksum(release); err != nil {
+		d.setRelease(nil)
+		return nil, err
+	}
+	d.setRelease(release)
 	if release == nil {
 		return nil, nil
 	}

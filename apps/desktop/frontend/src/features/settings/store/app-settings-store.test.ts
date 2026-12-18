@@ -39,6 +39,11 @@ function readStoredProfile() {
 }
 
 describe('PBX profile persistence', () => {
+  it('does not restore the default localhost profile after the user clears every shared profile', async () => {
+    localStorage.setItem('teleflow-app-settings', JSON.stringify({ version: 2, state: { locale: 'en', pbxInstances: [] } }));
+    await useAppSettingsStore.persist.rehydrate();
+    expect(useAppSettingsStore.getState().pbxInstances).toEqual([]);
+  });
   it('limits rehydrated browser profiles to shareable settings before any new write', async () => {
     localStorage.setItem('teleflow-app-settings', JSON.stringify({
       version: 2,

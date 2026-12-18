@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UpdateSettingsCard } from './update-settings-card';
 import {
@@ -30,6 +30,20 @@ const copy = {
   close: 'Close',
   releaseNotes: 'Release notes',
 };
+
+const wailsEvents = vi.hoisted(() => ({
+  handlers: new Map<string, (event: { data: unknown }) => void>(),
+}));
+
+vi.mock('@wailsio/runtime', async (original) => ({
+  ...(await original<typeof import('@wailsio/runtime')>()),
+  Events: {
+    On(name: string, handler: (event: { data: unknown }) => void) {
+      wailsEvents.handlers.set(name, handler);
+      return () => { wailsEvents.handlers.delete(name); };
+    },
+  },
+}));
 
 const baseState: UpdateState = {
   appVersion: '0.1.0',
@@ -139,6 +153,34 @@ describe('UpdateSettingsCard', () => {
     const closeButtons = screen.getAllByRole('button', { name: 'Close' });
     fireEvent.click(closeButtons[closeButtons.length - 1]);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('shows download progress from updater events and marks the update ready when staged', async () => {
+    const pending = Promise.withResolvers<UpdateState>();
+    vi.mocked(CheckForUpdates).mockResolvedValue(availableState);
+    vi.mocked(DownloadUpdate).mockImplementation((() => pending.promise) as unknown as typeof DownloadUpdate);
+    vi.mocked(GetUpdateStatus).mockResolvedValue({ ...availableState, status: 'ready' });
+    render(<UpdateSettingsCard />);
+
+    await screen.findByText('0.1.0');
+    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }));
+    await screen.findByRole('button', { name: 'Download update' });
+    fireEvent.click(screen.getByRole('button', { name: 'Download update' }));
+    await waitFor(() => expect(DownloadUpdate).toHaveBeenCalledTimes(1));
+
+    act(() => {
+      wailsEvents.handlers.get('wails:updater:download-progress')?.({ data: { written: 45, total: 100 } });
+    });
+    const progress = await screen.findByRole('progressbar');
+    expect(progress).toHaveAttribute('aria-valuenow', '45');
+    expect(screen.getByText('45%')).toBeVisible();
+
+    await act(async () => {
+      wailsEvents.handlers.get('wails:updater:update-ready')?.({ data: { version: '0.2.0' } });
+      await Promise.resolve();
+    });
+    expect(await screen.findByRole('button', { name: 'Restart and update' })).toBeVisible();
+    pending.resolve({ ...availableState, status: 'ready' });
   });
 
   it('keeps the last update error visible in the modal', async () => {

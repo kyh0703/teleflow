@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { Events } from '@wailsio/runtime';
 import queryClient from '@/lib/query-client';
 import { Download, RefreshCw, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -12,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Progress } from '@/components/ui/progress';
 import { Switch } from '@/components/ui/switch';
 import { useI18n } from '@/lib/i18n/provider';
 import {
@@ -59,6 +61,29 @@ export function UpdateSettingsCard() {
   }, queryClient);
   const state = statusQuery.data ?? null;
   const [open, setOpen] = useState(false);
+  const [progress, setProgress] = useState<{ written: number; total: number } | null>(null);
+  useEffect(() => {
+    const off = [
+      Events.On('wails:updater:download-progress', ({ data }) => {
+        const update = data as { written?: number; total?: number } | null;
+        if (update?.total && update.total > 0) setProgress({ written: update.written ?? 0, total: update.total });
+      }),
+      Events.On('wails:updater:download-started', () => setProgress({ written: 0, total: 0 })),
+      Events.On('wails:updater:update-ready', () => {
+        setProgress(null);
+        void statusQuery.refetch();
+      }),
+      Events.On('wails:updater:error', ({ data }) => {
+        setProgress(null);
+        const info = data as { message?: string } | null;
+        if (info?.message) toast.error(info.message);
+        void statusQuery.refetch();
+      }),
+      Events.On('wails:updater:update-available', () => { void statusQuery.refetch(); }),
+      Events.On('wails:updater:no-update', () => { void statusQuery.refetch(); }),
+    ];
+    return () => { off.forEach(stop => stop()); };
+  }, [statusQuery]);
   const check = useMutation({
     mutationFn: () => CheckForUpdates(),
     onSuccess: nextState => { if (nextState) queryClient.setQueryData(statusKey, nextState); },
@@ -84,7 +109,10 @@ export function UpdateSettingsCard() {
     check.mutate();
   };
   const handleAutoUpdate = (enabled: boolean) => autoUpdate.mutate(enabled);
-  const handleDownload = () => download.mutate();
+  const handleDownload = () => {
+    setProgress({ written: 0, total: 0 });
+    download.mutate(undefined, { onSettled: () => setProgress(null) });
+  };
   const handleRestart = () => restart.mutate();
 
   const checking = check.isPending || state?.status === 'checking';
@@ -92,6 +120,7 @@ export function UpdateSettingsCard() {
   const ready = state?.status === 'ready';
   const downloading = download.isPending || ['downloading', 'verifying', 'installing'].includes(state?.status ?? '');
   const busy = checking || downloading || restart.isPending;
+  const percent = progress?.total ? Math.min(100, Math.round((progress.written / progress.total) * 100)) : null;
 
   return (
     <>
@@ -137,6 +166,12 @@ export function UpdateSettingsCard() {
             <p role={state?.status === 'error' ? 'alert' : 'status'} className={state?.status === 'error' ? 'text-destructive' : 'text-foreground'}>
               {statusText(state, copy)}
             </p>
+            {progress && (
+              <div className="space-y-1">
+                <Progress value={percent ?? 0} aria-label={copy.statusDownloading} />
+                {percent != null && <p className="text-right text-xs tabular-nums text-muted-foreground">{percent}%</p>}
+              </div>
+            )}
             {state?.releaseNotes && (
               <div className="space-y-1">
                 <p className="text-xs font-medium text-muted-foreground">{copy.releaseNotes}</p>
