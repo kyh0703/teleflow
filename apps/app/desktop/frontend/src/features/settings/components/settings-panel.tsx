@@ -1,4 +1,4 @@
-import { ChevronRight, Network, Pencil, Phone, Plus, Search, Server, Trash2 } from 'lucide-react';
+import { ChevronRight, Network, Pencil, Plus, Search, Server, Trash2 } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { shallow } from 'zustand/shallow';
@@ -21,7 +21,6 @@ import { PbxConnection, testPbxConnection, type PbxCheck } from './pbx-connectio
 import { usePbxInstances, type PbxInstanceSettings } from '../store/app-settings-store';
 import { usePbxCatalog } from '../store/pbx-catalog';
 import { showPbxSettingsModal } from './pbx-settings-modal';
-import { PbxCallSetup } from './pbx-call-setup';
 
 type SessionCheck = { profile: PbxInstanceSettings; check: PbxCheck };
 
@@ -41,7 +40,7 @@ const profileCopy = {
     search: 'Name, address or transport',
     noMatch: 'No matching PBX profiles.',
     clear: 'Clear search',
-    next: 'Set up a call to create a scenario. Run it to test registration (REGISTER) and calling.',
+    next: 'Create a call scenario from the scenario list and choose a saved PBX profile.',
     legacySetup: 'Legacy pairing. New calls use only this address.',
     legacy: {
       convert: 'Saving switches this profile to a single PBX and removes its legacy pairing and failover settings. The other PBX profile is not deleted.',
@@ -66,7 +65,7 @@ const profileCopy = {
     search: '이름, 주소 또는 전송 방식',
     noMatch: '일치하는 PBX가 없습니다.',
     clear: '검색 지우기',
-    next: '통화 설정에서 시나리오를 만든 뒤 실행하면 단말 등록(REGISTER)과 통화를 확인할 수 있습니다.',
+    next: '시나리오 목록에서 저장된 PBX 프로필로 통화 시나리오를 만드세요.',
     legacySetup: '이전 버전의 이중화 설정이 있습니다. 새 통화는 이 주소만 사용합니다.',
     legacy: {
       convert: '저장하면 단일 PBX로 전환하고 기존 이중화 및 장애 전환 설정을 삭제합니다. 다른 PBX 프로필은 삭제하지 않습니다.',
@@ -87,24 +86,22 @@ export function SettingsPanel() {
   const connection = messages.pbxConnection;
   const text = profileCopy[locale];
   const [checks, setChecks] = useState<Record<string, SessionCheck | undefined>>({});
-  const [callProfile, setCallProfile] = useState<PbxInstanceSettings | null>(null);
   const [query, setQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string>();
-  const setupAction = useRef<HTMLButtonElement>(null);
+  const savedProfileAction = useRef<HTMLButtonElement>(null);
   const focusAfterSave = useRef<string>();
 
   useEffect(() => {
-    if (!callProfile && focusAfterSave.current === expandedId && setupAction.current) {
+    if (focusAfterSave.current === expandedId && savedProfileAction.current) {
       focusAfterSave.current = undefined;
-      setupAction.current.focus();
+      savedProfileAction.current.focus();
     }
-  }, [pbxInstances, callProfile, expandedId]);
+  }, [pbxInstances, expandedId]);
 
-  function revealSavedProfile(profile: PbxInstanceSettings, setupCall: boolean) {
+  function revealSavedProfile(profile: PbxInstanceSettings) {
     focusAfterSave.current = profile.id;
     setQuery('');
     setExpandedId(profile.id);
-    if (setupCall) setCallProfile(profile);
   }
 
   function currentCheck(profile: PbxInstanceSettings) {
@@ -175,8 +172,8 @@ export function SettingsPanel() {
     const instance = await catalog.addPbxInstance(submission.profile);
     if (!instance) return;
     if (submission.check) changeCheck(instance, () => submission.check);
-    revealSavedProfile(instance, submission.setupCall);
-    if (!submission.setupCall) toast.success(copy.addSuccess);
+    revealSavedProfile(instance);
+    toast.success(copy.addSuccess);
   };
 
   const handleRemoveInstance = async (instance: PbxInstanceSettings) => {
@@ -208,7 +205,7 @@ export function SettingsPanel() {
     const profile = await catalog.updatePbxInstance(id, submission.profile);
     if (!profile) return;
     changeCheck(profile, () => submission.check);
-    revealSavedProfile(profile, submission.setupCall);
+    revealSavedProfile(profile);
   };
 
   function probe(profile: PbxInstanceSettings) {
@@ -275,7 +272,7 @@ export function SettingsPanel() {
                   <TableHead className="h-8 w-[17%]">{copy.addModal.nameLabel}</TableHead>
                   <TableHead className="h-8">{copy.addModal.addressLabel}</TableHead>
                   <TableHead className="h-8 w-[35%]">{connection.heading}</TableHead>
-                  <TableHead className="h-8 w-48"><span className="sr-only">{connection.setup}</span></TableHead>
+                  <TableHead className="h-8 w-20"><span className="sr-only">{connection.edit}</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className="@max-[52rem]:block">
@@ -292,6 +289,7 @@ export function SettingsPanel() {
                       >
                         <TableCell className="@max-[52rem]:pb-1 @max-[20rem]:col-span-2">
                           <Button
+                            ref={expanded ? savedProfileAction : undefined}
                             id={`pbx-name-${profile.id}`}
                             type="button"
                             variant="ghost"
@@ -325,12 +323,6 @@ export function SettingsPanel() {
                         </TableCell>
                         <TableCell className="pl-0 @max-[52rem]:col-start-2 @max-[52rem]:row-start-1 @max-[52rem]:pb-1 @max-[20rem]:col-span-2 @max-[20rem]:row-start-auto @max-[20rem]:p-3">
                           <div className="flex items-center justify-end gap-1" onDoubleClick={event => event.stopPropagation()}>
-                            <Button ref={expanded ? setupAction : undefined} type="button" size="sm"
-                              variant={expanded || visibleRows.length === 1 ? 'default' : 'outline'}
-                              disabled={!valid} aria-label={`${connection.setup}: ${name}`} aria-describedby="pbx-setup-hint"
-                              onClick={() => setCallProfile(profile)}>
-                              <Phone aria-hidden="true" />{connection.setup}
-                            </Button>
                             <Button type="button" variant="ghost" size="icon-sm" disabled={!editable} aria-label={`${connection.edit}: ${name}`}
                               title={connection.edit} onClick={() => void handleEditInstance(profile, check)}>
                               <Pencil aria-hidden="true" />
@@ -365,7 +357,6 @@ export function SettingsPanel() {
           </>
         )}
       </section>
-      {callProfile && <PbxCallSetup profile={callProfile} onClose={() => setCallProfile(null)} />}
     </div>
   );
 }

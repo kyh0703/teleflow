@@ -39,7 +39,7 @@ export type PbxSettingsModalCopy = {
 
 type ScenarioCreateKind =
   | 'empty' | 'local-dtmf' | 'local-transfer' | 'local-hold-resume' | 'local-prack' | 'local-session-timer'
-  | 'ws-incoming' | 'ws-outgoing' | 'ivr-handoff' | 'busy-failover' | 'no-answer-failover' | 'trunk-load';
+  | 'ws-incoming' | 'ws-outgoing' | 'pbx-outgoing' | 'pbx-incoming' | 'ivr-handoff' | 'busy-failover' | 'no-answer-failover' | 'trunk-load';
 
 export type ScenarioCreateModalCopy = {
   title: string;
@@ -359,6 +359,8 @@ export const translations = {
           'local-session-timer': 'Local session timer',
           'ws-incoming': 'Answer registered handset',
           'ws-outgoing': 'Call registered handset',
+          'pbx-outgoing': 'Call through a saved PBX',
+          'pbx-incoming': 'Receive through a saved PBX',
           'ivr-handoff': 'IVR handoff',
           'busy-failover': 'Busy failover',
           'no-answer-failover': 'No-answer failover',
@@ -373,6 +375,8 @@ export const translations = {
           'local-session-timer': 'Uses real SIP timers of at least 90 seconds. Enter SESSION TX INVITE ON caller in SIP Test. Raise the receiver minimum above the caller proposal and add RETRY422 to check renegotiation. If you skip refreshes, use SESSION RX INVITE ON receiver EXPIRES.',
           'ws-incoming': 'After registration, dial your number from the handset. TeleFlow answers the call and hangs up after one second.',
           'ws-outgoing': 'TeleFlow calls the handset as soon as it registers and hangs up one second after you answer.',
+          'pbx-outgoing': 'Registers the extension on a saved PBX profile and calls the destination when you run the scenario.',
+          'pbx-incoming': 'Registers the extension on a saved PBX profile and answers a call to it when you run the scenario.',
           'ivr-handoff': 'Use a dedicated test extension and route on a lab PBX. After sending the digit, the test checks that a real inbound call reaches the extension.',
           'busy-failover': 'Configure your lab PBX to route the target number to the primary extension and redirect busy calls to the backup extension. The primary returns SIP 486 Busy Here; the test requires the redirected call to reach the backup.',
           'no-answer-failover': 'Configure your lab PBX to route the target number to the primary extension and redirect unanswered calls to the backup extension. The primary sends SIP 180 Ringing without answering. The backup must receive the redirected call after at least the minimum ring time.',
@@ -1247,6 +1251,8 @@ export const translations = {
           'local-session-timer': '로컬 세션 갱신',
           'ws-incoming': '단말 등록 후 전화 받기',
           'ws-outgoing': '단말 등록 후 전화 걸기',
+          'pbx-outgoing': '저장된 PBX로 발신',
+          'pbx-incoming': '저장된 PBX로 착신',
           'ivr-handoff': 'IVR 연결 확인',
           'busy-failover': '통화 중 우회',
           'no-answer-failover': '무응답 우회',
@@ -1261,6 +1267,8 @@ export const translations = {
           'local-session-timer': '최소 90초의 실제 SIP 타이머를 사용합니다. SIP 테스트에 SESSION TX INVITE ON caller를 입력하세요. 수신 측 최소 간격을 발신 제안보다 높이고 RETRY422를 붙이면 재협상도 검사합니다. 갱신을 생략할 경우 SESSION RX INVITE ON receiver EXPIRES를 사용하세요.',
           'ws-incoming': '등록한 단말에서 내 번호로 전화하세요. TeleFlow가 전화를 받고 1초 뒤에 끊습니다.',
           'ws-outgoing': '단말이 등록되면 TeleFlow가 바로 전화를 겁니다. 단말에서 전화를 받으면 1초 뒤에 끊습니다.',
+          'pbx-outgoing': '저장된 PBX 프로필의 내선으로 등록한 뒤 시나리오를 실행하면 상대 번호로 전화를 겁니다.',
+          'pbx-incoming': '저장된 PBX 프로필의 내선으로 등록한 뒤 시나리오를 실행하면 이 번호로 온 전화를 받습니다.',
           'ivr-handoff': '테스트용 PBX의 전용 내선과 라우트를 사용하세요. DTMF를 보낸 뒤 해당 내선에 실제 수신 전화가 도착하는지 확인합니다.',
           'busy-failover': '테스트용 PBX에서 대상 번호로 걸려 온 전화를 기본 내선으로 보내고, 통화 중이면 대체 내선으로 전환하도록 미리 설정하세요. 기본 내선은 SIP 486 Busy Here를 반환하며, PBX가 전환한 전화가 대체 내선에 도착해야 합니다.',
           'no-answer-failover': '테스트용 PBX에서 대상 번호로 걸려 온 전화를 기본 내선으로 보내고, 무응답이면 대체 내선으로 전환하도록 미리 설정하세요. 기본 내선은 SIP 180 Ringing을 보낸 뒤 전화를 받지 않습니다. 최소 벨 울림 시간이 지난 뒤 대체 내선에 전화가 도착해야 합니다.',

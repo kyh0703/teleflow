@@ -2,7 +2,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getTranslations } from '@/lib/i18n/messages'
-import { chooseOption } from '@/test/choose-option'
 import type { PbxInstanceSettings } from '../store/app-settings-store'
 import { SettingsPanel } from './settings-panel'
 import { RunLogSettings } from './run-log-settings'
@@ -20,15 +19,16 @@ const mocks = vi.hoisted(() => ({
   setRetention: vi.fn(),
   clearAll: vi.fn(),
   checkConnection: vi.fn(),
-  createCall: vi.fn(),
-  selectAudio: vi.fn(),
-  navigate: vi.fn(),
 }))
 
 vi.mock('@/features/logs/api', () => ({ logApi: { getStorage: mocks.getStorage, setRetention: mocks.setRetention, clearAll: mocks.clearAll } }))
 
 vi.mock('../../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding', () => ({
   CheckPbxConnection: mocks.checkConnection,
+}))
+
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ to, children, ...props }: { to: string; children: string }) => <a href={to} {...props}>{children}</a>,
 }))
 
 vi.mock('../store/app-settings-store', () => ({
@@ -46,19 +46,6 @@ vi.mock('../store/pbx-catalog', () => ({
 
 vi.mock('@/components/modal/confirm-modal', () => ({
   showConfirmModal: mocks.showConfirmModal,
-}))
-
-vi.mock('../../../../bindings/teleflow/internal/adapters/wails/binding/mediabinding', () => ({
-  SelectWAVFile: mocks.selectAudio,
-}))
-
-vi.mock('../../../../bindings/teleflow/apps/app/desktop/app', () => ({
-  CreateScenarioFromTemplate: mocks.createCall,
-}))
-
-vi.mock('@tanstack/react-router', () => ({
-  useNavigate: () => mocks.navigate,
-  Link: ({ to, children }: { to: string; children: string }) => <a href={to}>{children}</a>,
 }))
 
 vi.mock('./pbx-settings-modal', () => ({
@@ -85,8 +72,6 @@ describe('SettingsPanel delete confirmation', () => {
     mocks.setRetention.mockReset()
     mocks.clearAll.mockReset().mockResolvedValue(undefined)
     mocks.checkConnection.mockReset()
-    mocks.navigate.mockReset()
-    mocks.createCall.mockReset()
     mocks.addPbxInstance.mockReset()
     useRunLogStore.setState({ request: null, revision: 0 })
     mocks.pbxInstances = [
@@ -215,7 +200,6 @@ describe('SettingsPanel delete confirmation', () => {
     render(<SettingsPanel />)
     const search = screen.getByRole('searchbox')
     fireEvent.change(search, { target: { value: 'front' } })
-    expect(screen.queryByRole('button', { name: '통화 설정: Recovery' })).toBeNull()
     const front = within(screen.getByRole('row', { name: /Front/ }))
     fireEvent.click(front.getByRole('button', { name: 'Front' }))
     expect(mocks.checkConnection).not.toHaveBeenCalled()
@@ -226,7 +210,6 @@ describe('SettingsPanel delete confirmation', () => {
     expect(mocks.checkConnection).toHaveBeenCalledWith({ host: '127.0.0.1', port: 5060, transport: 'WS', wsPath: '/pbx/sip' })
     fireEvent.change(search, { target: { value: 'recovery' } })
     expect(within(screen.getByRole('row', { name: /Recovery/ })).getByRole('status')).toHaveTextContent('미확인')
-    expect(mocks.createCall).not.toHaveBeenCalled()
   })
 
   it('identifies the profiles that would lose their backup before deleting it', async () => {
@@ -249,235 +232,15 @@ describe('SettingsPanel delete confirmation', () => {
   it('keeps a valid endpoint usable when its legacy backup no longer exists', () => {
     mocks.pbxInstances = [{ ...mocks.pbxInstances[0], registrationPolicy: 'standby', secondaryId: 'gone' }]
     render(<SettingsPanel />)
-    expect(screen.getByRole('button', { name: '통화 설정: SIP 1' })).toBeEnabled()
     expect(screen.getByRole('button', { name: /OPTIONS/ })).toBeEnabled()
     expect(screen.getByRole('status')).toHaveTextContent('미확인')
   })
 
-  it.each(['pbx-outgoing', 'pbx-incoming'])('uses only the selected endpoint and credentials for %s on a legacy profile', async kind => {
-    const primary = mocks.pbxInstances[0]
-    mocks.pbxInstances = [
-      { ...primary, registrationPolicy: 'active-active', secondaryId: 'second', manualFailback: true },
-      { ...primary, id: 'second', name: 'SIP 2', port: '5070', registerInterval: '90' },
-    ]
-    mocks.createCall.mockResolvedValueOnce('single')
+  it('does not render call setup in PBX settings', () => {
     render(<SettingsPanel />)
-    fireEvent.click(screen.getByRole('button', { name: '통화 설정: SIP 1' }))
-    const dialog = within(await screen.findByRole('dialog'))
-    fireEvent.change(dialog.getByLabelText('내 번호 (DN)'), { target: { value: '0100' } })
-    if (kind === 'pbx-incoming') fireEvent.click(dialog.getByLabelText('착신'))
-    else fireEvent.change(dialog.getByLabelText('상대 번호'), { target: { value: '200' } })
-    fireEvent.change(dialog.getByLabelText('인증 비밀번호'), { target: { value: 'test-secret' } })
-    const submit = dialog.getByRole('button', { name: '시나리오 만들기' })
-    expect(submit).toBeEnabled()
-    expect(dialog.getByText(/127\.0\.0\.1:5060/)).toBeVisible()
-    expect(dialog.queryByText(/127\.0\.0\.1:5070/)).toBeNull()
-    expect(dialog.queryByRole('checkbox', { name: /두 PBX.*인증 정보/ })).toBeNull()
-    fireEvent.click(submit)
-    await waitFor(() => expect(mocks.createCall).toHaveBeenCalledWith(expect.objectContaining({
-      kind, extension: '0100', authId: '0100', authPassword: 'test-secret', pbxPort: 5060,
-      pbxInstanceId: 'pbx-1', registrationPolicy: 'single', registerIntervalSeconds: 300,
-    })))
-    const request = mocks.createCall.mock.calls[0][0]
-    for (const key of ['secondaryId', 'secondaryHost', 'secondaryPort', 'secondaryRegisterIntervalSeconds', 'manualFailback']) {
-      expect(request).not.toHaveProperty(key)
-    }
-    expect(mocks.updatePbxInstance).not.toHaveBeenCalled()
-  })
-
-  it('blocks a credentialed call setup when the selected PBX moves during entry', async () => {
-    const { rerender } = render(<SettingsPanel />)
-    fireEvent.click(screen.getByRole('button', { name: '통화 설정: SIP 1' }))
-    const dialog = within(await screen.findByRole('dialog'))
-    fireEvent.change(dialog.getByLabelText('내 번호 (DN)'), { target: { value: '100' } })
-    fireEvent.change(dialog.getByLabelText('상대 번호'), { target: { value: '200' } })
-    fireEvent.change(dialog.getByLabelText('인증 비밀번호'), { target: { value: 'test-secret' } })
-    const submit = dialog.getByRole('button', { name: '시나리오 만들기' })
-    expect(submit).toBeEnabled()
-    mocks.pbxInstances = [{ ...mocks.pbxInstances[0], host: 'other.example.test' }]
-    rerender(<SettingsPanel />)
-    expect(submit).toBeDisabled()
-    expect(dialog.getByRole('alert')).toHaveTextContent(/변경/)
-    fireEvent.click(submit)
-    expect(mocks.createCall).not.toHaveBeenCalled()
-  })
-
-  it('continues with the newly saved WSS profile, not the first PBX, and waits for explicit creation', async () => {
-    const profile: PbxInstanceSettings = {
-      id: 'branch', name: 'Branch', host: 'sip.example.test', port: '8443', transport: 'WSS', wsPath: '/sip',
-      tlsCertFile: '/test.pem', tlsKeyFile: '/test.key', natSipIp: '192.0.2.15', natSipPort: '5090',
-      natSymmetricRtp: true, registerInterval: '600',
-    }
-    mocks.showPbxSettingsModal.mockResolvedValueOnce({ profile, setupCall: true })
-    mocks.addPbxInstance.mockImplementationOnce(async () => {
-      mocks.pbxInstances = [...mocks.pbxInstances, profile]
-      return profile
-    })
-    mocks.createCall.mockResolvedValueOnce('registered-call')
-    render(<SettingsPanel />)
-    fireEvent.click(screen.getByRole('button', { name: '추가' }))
-    const dialog = within(await screen.findByRole('dialog'))
-    expect(dialog.getByText(/sip.example.test:8443\/sip/)).toBeVisible()
-    expect(mocks.createCall).not.toHaveBeenCalled()
-    expect(mocks.checkConnection).not.toHaveBeenCalled()
-    fireEvent.change(dialog.getByLabelText('내 번호 (DN)'), { target: { value: '0100' } })
-    fireEvent.change(dialog.getByLabelText('상대 번호'), { target: { value: '200' } })
-    fireEvent.change(dialog.getByLabelText('인증 비밀번호'), { target: { value: 'test-secret' } })
-    fireEvent.click(dialog.getByRole('button', { name: '시나리오 만들기' }))
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({
-      to: '/flow/$id', params: { id: 'registered-call' }, search: { name: 'Branch · 0100 → 200' },
-    }))
-    expect(mocks.createCall).toHaveBeenCalledWith(expect.objectContaining({
-      kind: 'pbx-outgoing', extension: '0100', authId: '0100', authPassword: 'test-secret',
-      callDurationSeconds: 30, measureRtp: true, warnRtp: true,
-      targetNumber: '200', pbxInstanceId: 'branch', pbxHost: 'sip.example.test', pbxPort: 8443,
-      transport: 'WSS', wsPath: '/sip', tlsCertFile: '/test.pem', tlsKeyFile: '/test.key',
-      registerIntervalSeconds: 600, natSipIp: '192.0.2.15', natSipPort: '5090', natSymmetricRtp: true,
-    }))
-    expect(mocks.checkConnection).not.toHaveBeenCalled()
-  })
-
-  it.each([['10초', 10], ['30초', 30], ['1분', 60], ['5분', 300]])('uses %s for the connected call without disabling measurement when warnings are off', async (label, seconds) => {
-    mocks.createCall.mockResolvedValueOnce('timed')
-    render(<SettingsPanel />)
-    fireEvent.click(screen.getByRole('button', { name: '통화 설정: SIP 1' }))
-    const dialog = within(await screen.findByRole('dialog'))
-    fireEvent.change(dialog.getByLabelText('내 번호 (DN)'), { target: { value: '4000' } })
-    fireEvent.change(dialog.getByLabelText('상대 번호'), { target: { value: '5000' } })
-    fireEvent.click(dialog.getByLabelText(label))
-    fireEvent.click(dialog.getByLabelText('RTP 수신 중단 경고'))
-    fireEvent.click(dialog.getByRole('button', { name: '시나리오 만들기' }))
-    await waitFor(() => expect(mocks.createCall).toHaveBeenCalledWith(expect.objectContaining({
-      callDurationSeconds: seconds, measureRtp: true, warnRtp: false,
-    })))
-  })
-
-  it.each(['발신', '착신'])('waits for peer BYE on %s with no hidden custom time limit', async direction => {
-    mocks.createCall.mockResolvedValueOnce('peer')
-    render(<SettingsPanel />)
-    fireEvent.click(screen.getByRole('button', { name: '통화 설정: SIP 1' }))
-    const dialog = within(await screen.findByRole('dialog'))
-    fireEvent.change(dialog.getByLabelText('내 번호 (DN)'), { target: { value: '4000' } })
-    fireEvent.change(dialog.getByLabelText('상대 번호'), { target: { value: '5000' } })
-    fireEvent.click(dialog.getByLabelText(direction))
-    fireEvent.click(dialog.getByLabelText('직접 입력'))
-    fireEvent.change(dialog.getByLabelText('통화 유지 시간(초)'), { target: { value: '45' } })
-    fireEvent.click(dialog.getByLabelText('상대방이 끊을 때까지'))
-    expect(dialog.queryByLabelText('통화 유지 시간(초)')).toBeNull()
-    fireEvent.click(dialog.getByRole('button', { name: '시나리오 만들기' }))
-    await waitFor(() => expect(mocks.createCall).toHaveBeenCalledWith(expect.objectContaining({
-      waitForPeerHangup: true, measureRtp: true, warnRtp: true,
-    })))
-    expect(mocks.createCall.mock.calls[0][0]).not.toHaveProperty('callDurationSeconds')
-  })
-
-  it('sends only the final audio selection and retains peer-controlled hangup', async () => {
-    mocks.createCall.mockResolvedValueOnce('audio')
-    mocks.selectAudio.mockResolvedValueOnce('/tmp/test.MP3')
-    render(<SettingsPanel />)
-    fireEvent.click(screen.getByRole('button', { name: '통화 설정: SIP 1' }))
-    const dialog = within(await screen.findByRole('dialog'))
-    fireEvent.change(dialog.getByLabelText('내 번호 (DN)'), { target: { value: '4000' } })
-    fireEvent.click(dialog.getByLabelText('착신'))
-    fireEvent.click(dialog.getByLabelText('상대방이 끊을 때까지'))
-    expect(dialog.getByLabelText('통화 녹취')).not.toBeChecked()
-    fireEvent.click(dialog.getByLabelText('통화 녹취'))
-    fireEvent.click(dialog.getByLabelText('통화 중 음성 반복 송출'))
-    fireEvent.click(dialog.getByRole('button', { name: '선택 해제' }))
-    expect(dialog.getByRole('button', { name: '시나리오 만들기' })).toBeDisabled()
-    fireEvent.click(dialog.getByRole('button', { name: '파일 선택' }))
-    await waitFor(() => expect(dialog.getByRole('combobox', { name: '재생할 음성' })).toHaveTextContent('test.MP3'))
-    fireEvent.click(dialog.getByRole('button', { name: '시나리오 만들기' }))
-    await waitFor(() => expect(mocks.createCall).toHaveBeenCalledWith(expect.objectContaining({
-      kind: 'pbx-incoming', waitForPeerHangup: true, audioPath: '/tmp/test.MP3', measureRtp: true, recordAudio: true,
-    })))
-    expect(mocks.createCall.mock.calls[0][0]).not.toHaveProperty('builtinAudio')
-  })
-
-  it.each([true, false])('creates the timed PBX call with audio enabled=%s', async enabled => {
-    mocks.createCall.mockResolvedValueOnce('timed')
-    render(<SettingsPanel />)
-    fireEvent.click(screen.getByRole('button', { name: '통화 설정: SIP 1' }))
-    const dialog = within(await screen.findByRole('dialog'))
-    fireEvent.change(dialog.getByLabelText('내 번호 (DN)'), { target: { value: '4000' } })
-    fireEvent.change(dialog.getByLabelText('상대 번호'), { target: { value: '5000' } })
-    const toggle = dialog.getByLabelText('통화 중 음성 반복 송출')
-    fireEvent.click(toggle)
-    await chooseOption(dialog.getByRole('combobox', { name: '재생할 음성' }), '한국어 숫자 세기 (1~5)')
-    if (!enabled) fireEvent.click(toggle)
-    fireEvent.click(dialog.getByRole('button', { name: '시나리오 만들기' }))
-    await waitFor(() => expect(mocks.createCall).toHaveBeenCalledTimes(1))
-    const request = mocks.createCall.mock.calls[0][0]
-    expect(request.builtinAudio).toBe(enabled ? 'count-ko' : undefined)
-    expect(request.audioPath).toBeUndefined()
-    expect(request.callDurationSeconds).toBe(30)
-  })
-
-  it('validates custom seconds and disables warnings when the incoming call is not measured', async () => {
-    mocks.createCall.mockResolvedValueOnce('custom')
-    render(<SettingsPanel />)
-    fireEvent.click(screen.getByRole('button', { name: '통화 설정: SIP 1' }))
-    const dialog = within(await screen.findByRole('dialog'))
-    fireEvent.change(dialog.getByLabelText('내 번호 (DN)'), { target: { value: '4000' } })
-    fireEvent.click(dialog.getByLabelText('착신'))
-    fireEvent.click(dialog.getByLabelText('직접 입력'))
-    const duration = dialog.getByLabelText('통화 유지 시간(초)')
-    const submit = dialog.getByRole('button', { name: '시나리오 만들기' })
-    for (const invalid of ['', '0', '-2', '1.5', '86401']) {
-      fireEvent.change(duration, { target: { value: invalid } })
-      expect(submit).toBeDisabled()
-    }
-    for (const valid of ['1', '86400', '95']) {
-      fireEvent.change(duration, { target: { value: valid } })
-      expect(submit).toBeEnabled()
-    }
-    fireEvent.click(dialog.getByLabelText('수신 RTP 측정'))
-    expect(dialog.getByLabelText('RTP 수신 중단 경고')).toBeDisabled()
-    expect(dialog.getByLabelText('RTP 수신 중단 경고')).not.toBeChecked()
-    fireEvent.click(submit)
-    await waitFor(() => expect(mocks.createCall).toHaveBeenCalledWith(expect.objectContaining({
-      kind: 'pbx-incoming', callDurationSeconds: 95, measureRtp: false, warnRtp: false,
-    })))
-  })
-
-  it('drops an old outbound number on incoming calls and retries navigation without duplicating a scenario', async () => {
-    mocks.createCall.mockResolvedValueOnce('incoming')
-    mocks.navigate.mockRejectedValueOnce(new Error('router failed'))
-    render(<SettingsPanel />)
-    fireEvent.click(screen.getByRole('button', { name: '통화 설정: SIP 1' }))
-    const dialog = within(await screen.findByRole('dialog'))
-    fireEvent.change(dialog.getByLabelText('내 번호 (DN)'), { target: { value: '001' } })
-    fireEvent.change(dialog.getByLabelText('상대 번호'), { target: { value: '123' } })
-    fireEvent.click(dialog.getByLabelText('착신'))
-    expect(dialog.queryByLabelText('상대 번호')).toBeNull()
-    fireEvent.click(dialog.getByRole('button', { name: '시나리오 만들기' }))
-    expect(await dialog.findByRole('alert')).toHaveTextContent('저장')
-    expect(mocks.createCall.mock.calls[0][0]).toMatchObject({ kind: 'pbx-incoming', extension: '001' })
-    expect(mocks.createCall.mock.calls[0][0]).not.toHaveProperty('targetNumber')
-    expect(mocks.createCall.mock.calls[0][0]).not.toHaveProperty('authPassword')
-    fireEvent.click(dialog.getByRole('button', { name: '시나리오 열기' }))
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledTimes(2))
-    expect(mocks.createCall).toHaveBeenCalledTimes(1)
-  })
-
-  it('keeps the form editable and credentials out of errors when creation fails', async () => {
-    mocks.createCall.mockRejectedValueOnce(new Error('test-secret'))
-    render(<SettingsPanel />)
-    fireEvent.click(screen.getByRole('button', { name: '통화 설정: SIP 1' }))
-    const dialog = within(await screen.findByRole('dialog'))
-    fireEvent.change(dialog.getByLabelText('내 번호 (DN)'), { target: { value: '100' } })
-    fireEvent.change(dialog.getByLabelText('상대 번호'), { target: { value: 'sip:200@other.test' } })
-    const submit = dialog.getByRole('button', { name: '시나리오 만들기' })
-    expect(submit).toBeDisabled()
-    fireEvent.change(dialog.getByLabelText('상대 번호'), { target: { value: '200' } })
-    fireEvent.change(dialog.getByLabelText('인증 ID'), { target: { value: 'user' } })
-    expect(submit).toBeDisabled()
-    fireEvent.change(dialog.getByLabelText('인증 비밀번호'), { target: { value: 'test-secret' } })
-    fireEvent.click(submit)
-    expect(await dialog.findByRole('alert')).not.toHaveTextContent('test-secret')
-    expect(dialog.getByLabelText('내 번호 (DN)')).toHaveValue('100')
-    expect(submit).toBeEnabled()
-    expect(mocks.navigate).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: '통화 설정: SIP 1' })).toBeNull()
+    expect(screen.getByRole('button', { name: /OPTIONS/ })).toBeEnabled()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('does not delete when the user cancels the confirm modal', async () => {

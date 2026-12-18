@@ -262,18 +262,6 @@ describe('PbxSettingsModal', () => {
     expect(checkConnection).toHaveBeenLastCalledWith({ host: 'second.test', port: 5091, transport: 'UDP' });
   });
 
-  it('offers setup after saving without sending OPTIONS or registering on submit', async () => {
-    const onClose = vi.fn()
-    render(<PbxSettingsModal copy={copy} defaultValue={{ ...defaultValue, host: 'pbx.example.test' }} onClose={onClose} />)
-    const next = screen.getByRole('button', { name: 'Save and set up call' })
-    await waitFor(() => expect(next).toBeEnabled())
-    fireEvent.click(next)
-    await waitFor(() => expect(onClose).toHaveBeenCalledWith(expect.objectContaining({
-      setupCall: true, profile: expect.objectContaining({ host: 'pbx.example.test' }),
-    })))
-    expect(checkConnection).not.toHaveBeenCalled()
-  })
-
   it('returns the confirmed PBX settings', async () => {
     const onClose = vi.fn();
 
@@ -639,7 +627,7 @@ describe('Workspace PBX profile lifecycle', () => {
     expect(screen.getByRole('row', { name: /Local/ })).toBeVisible();
   });
 
-  it('reveals a newly saved profile outside the filter and puts call setup in keyboard reach without sending SIP', async () => {
+  it('reveals a newly saved profile outside the filter and keeps it in keyboard reach without sending SIP', async () => {
     const { addPbxInstance } = useAppSettingsStore.getState().actions;
     addPbxInstance({ name: 'Local', host: '127.0.0.1' });
     addPbxInstance({ name: 'Office', host: 'office.test' });
@@ -652,8 +640,8 @@ describe('Workspace PBX profile lifecycle', () => {
     const save = add.getByRole('button', { name: 'Save' });
     await waitFor(() => expect(save).toBeEnabled());
     fireEvent.click(save);
-    const setup = await screen.findByRole('button', { name: 'Set up call: Branch' });
-    await waitFor(() => expect(setup).toHaveFocus());
+    const profile = await screen.findByRole('button', { name: 'Branch' });
+    await waitFor(() => expect(profile).toHaveFocus());
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(checkConnection).not.toHaveBeenCalled();
   });
@@ -676,7 +664,6 @@ describe('Workspace PBX profile lifecycle', () => {
     expect(edit.queryByRole('combobox', { name: copy.connection.registrationPolicy })).toBeNull();
     expect(edit.getByRole('alert')).toHaveTextContent(/pairing/i);
     expect(edit.getByRole('button', { name: 'Save' })).toBeDisabled();
-    expect(edit.getByRole('button', { name: copy.connection.saveAndSetup })).toBeDisabled();
     fireEvent.click(edit.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(serverProfiles).toBe(saved);
