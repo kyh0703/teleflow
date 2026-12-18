@@ -99,7 +99,6 @@ export function SettingsPanel() {
       addressPlaceholder: copy.addressPlaceholder,
       addressValidationMessage: copy.addressValidationMessage,
       endpointPlaceholder: copy.endpointPlaceholder,
-      endpointHint: copy.endpointHint,
       security: copy.security,
       nat: copy.nat,
       connection: messages.pbxConnection,

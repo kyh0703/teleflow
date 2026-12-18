@@ -23,7 +23,6 @@ export type PbxSettingsModalCopy = {
   addressPlaceholder: string;
   addressValidationMessage: string;
   endpointPlaceholder: string;
-  endpointHint: string;
   security: Record<
     'title' | 'fileHint' | 'chooseFileLabel' | 'filePickerError' |
     'certFileLabel' | 'keyFileLabel' | 'caFileLabel' | 'caFileHint' |
@@ -150,7 +149,6 @@ export const translations = {
       addressPlaceholder: 'pbx.example.com',
       addressValidationMessage: 'Enter a valid IPv4 address or DNS name.',
       endpointPlaceholder: 'pbx.example.com:5060',
-      endpointHint: 'Enter the PBX address as host:port. Leave the port off to use the default for the protocol.',
       security: {
         title: 'TLS settings',
         fileHint: 'Choose local PEM files or enter their paths. Only the paths are saved.',
@@ -1050,7 +1048,6 @@ export const translations = {
       addressPlaceholder: 'pbx.example.com',
       addressValidationMessage: '유효한 IPv4 주소 또는 DNS 이름을 입력해 주세요.',
       endpointPlaceholder: 'pbx.example.com:5060',
-      endpointHint: 'PBX 주소를 host:port 형식으로 입력하세요. 포트를 생략하면 프로토콜의 기본 포트를 사용합니다.',
       security: {
         title: 'TLS 설정',
         fileHint: '이 컴퓨터에서 PEM 파일을 선택하거나 경로를 입력하세요. 경로만 저장합니다.',
@@ -1923,11 +1920,10 @@ export const translations = {
     addressPlaceholder: string;
     addressValidationMessage: string;
     endpointPlaceholder: string;
-    endpointHint: string;
-    security: PbxSettingsModalCopy['security'];
+      security: PbxSettingsModalCopy['security'];
     nat: PbxSettingsModalCopy['nat'];
     addSuccess: string;
-    addModal: Omit<PbxSettingsModalCopy, 'addressPlaceholder' | 'addressValidationMessage' | 'endpointPlaceholder' | 'endpointHint' | 'security' | 'nat'>;
+    addModal: Omit<PbxSettingsModalCopy, 'addressPlaceholder' | 'addressValidationMessage' | 'endpointPlaceholder' | 'security' | 'nat'>;
     editModal: {
       title: string;
     };
