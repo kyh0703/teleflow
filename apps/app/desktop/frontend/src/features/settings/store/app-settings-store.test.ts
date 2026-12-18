@@ -29,13 +29,13 @@ const natSettings = {
 };
 
 afterEach(() => {
-  useAppSettingsStore.setState({ pbxInstances: [] });
+  useAppSettingsStore.setState({ pbxInstances: [], localPbxProfiles: [], pbxDefaultSeeded: false });
   useAppSettingsStore.persist.clearStorage();
 });
 
 function readStoredProfile() {
   const persisted = JSON.parse(localStorage.getItem('teleflow-app-settings') ?? '{}');
-  return persisted.state?.pbxInstances?.[0];
+  return persisted.state?.localPbxProfiles?.[0];
 }
 
 describe('PBX profile persistence', () => {
@@ -75,7 +75,7 @@ describe('PBX profile persistence', () => {
     });
 
     updatePbxInstance(primary.id, { registrationPolicy: 'single' });
-    const stored = JSON.parse(localStorage.getItem('teleflow-app-settings') ?? '').state.pbxInstances[1];
+    const stored = JSON.parse(localStorage.getItem('teleflow-app-settings') ?? '').state.localPbxProfiles[1];
     expect(stored).not.toHaveProperty('secondaryId');
     expect(stored).not.toHaveProperty('manualFailback');
   });

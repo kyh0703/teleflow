@@ -75,17 +75,45 @@ describe('Workspace PBX profiles', () => {
     expect(api.SavePBXProfiles).not.toHaveBeenCalled();
   });
 
-  it('saves one localhost PBX profile to the workspace when the workspace has no saved profiles', async () => {
+  it('keeps persisted local profiles when a shared workspace list loads', async () => {
+    useAppSettingsStore.getState().actions.addPbxInstance({ name: 'Private', host: 'private.test' });
+    api.GetPBXProfiles.mockResolvedValue(original);
+    const view = await start();
+    expect(view.current.profiles.map(profile => profile.host)).toEqual(['primary.test', 'backup.test']);
+    const stored = JSON.parse(localStorage.getItem('teleflow-app-settings') ?? '{}').state;
+    expect(stored.localPbxProfiles).toEqual([expect.objectContaining({ name: 'Private', host: 'private.test' })]);
+    expect(stored.pbxInstances).toBeUndefined();
+    expect(localStorage.getItem('teleflow-app-settings')).not.toMatch(/primary\.test|backup\.test/);
+    expect(api.SavePBXProfiles).not.toHaveBeenCalled();
+  });
+
+  it('does not upload private local profiles when the workspace is empty and keeps local edits local', async () => {
+    useAppSettingsStore.getState().actions.addPbxInstance({ name: 'Private', host: 'private.test' });
     api.GetPBXProfiles.mockResolvedValue('');
-    let saved = '';
-    api.SavePBXProfiles.mockImplementation(async (_, __, profiles) => { saved = profiles; return profiles; });
+    const view = await start();
+    expect(view.current.profiles.map(profile => profile.host)).toEqual(['private.test']);
+    expect(api.SavePBXProfiles).not.toHaveBeenCalled();
+    const privateId = view.current.profiles[0].id;
+    await act(async () => { await view.current.catalog.addPbxInstance(backup); });
+    await act(async () => {
+      await view.current.catalog.updatePbxInstance(privateId, { ...view.current.profiles[0], host: 'changed.test' });
+    });
+    expect(api.SavePBXProfiles).not.toHaveBeenCalled();
+    const stored = JSON.parse(localStorage.getItem('teleflow-app-settings') ?? '{}').state;
+    expect(stored.localPbxProfiles.map((profile: { host: string }) => profile.host).sort()).toEqual(['backup.test', 'changed.test']);
+  });
+
+  it('creates one browser-local localhost PBX profile without uploading it when the workspace is empty', async () => {
+    api.GetPBXProfiles.mockResolvedValue('');
     const view = await start();
     expect(view.current.catalog.phase).toBe('ready');
     expect(view.current.profiles).toEqual([
       expect.objectContaining({ name: 'Local PBX', host: 'localhost', port: '5060', transport: 'UDP', registerInterval: '300' }),
     ]);
-    expect(api.SavePBXProfiles).toHaveBeenCalledOnce();
-    expect(JSON.parse(saved)[0]).toMatchObject({ name: 'Local PBX', host: 'localhost' });
+    expect(api.SavePBXProfiles).not.toHaveBeenCalled();
+    const stored = JSON.parse(localStorage.getItem('teleflow-app-settings') ?? '{}').state;
+    expect(stored.localPbxProfiles[0]).toMatchObject({ name: 'Local PBX', host: 'localhost' });
+    expect(stored.pbxInstances).toBeUndefined();
   });
 
   it('saves local edits directly to the workspace profile list', async () => {
