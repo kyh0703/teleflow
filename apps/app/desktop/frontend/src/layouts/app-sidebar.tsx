@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { useI18n } from '@/lib/i18n/provider';
 import { cn } from '@/lib/utils';
 import { LiveCaptureDialog } from '@/features/logs/components/live-capture-dialog';
-import { useExecutionStatus } from '@/features/execution/store/execution-store';
+import { useExecutionActiveScenarioId, useExecutionStatus } from '@/features/execution/store/execution-store';
 import { usePersistFlowSession } from '@/features/scenario/hooks/use-persist-flow-session';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
 import { openSettings, useSettingsModal } from '@/features/settings/store/settings-modal-store';
@@ -59,6 +59,7 @@ export function AppSidebar() {
     }
   }, [isFlowScenarioRoute, scenarioId, scenarioName, lastId, lastName, setLastOpenedScenario]);
   const running = useExecutionStatus() === 'running';
+  const activeExecutionId = useExecutionActiveScenarioId();
   const collapsed = useNavigationCollapsed() ?? true;
   const results = isFlowRoot && (location.search?.view === 'results' || location.search?.view === 'logs');
   const Collapse = collapsed ? PanelLeftOpen : PanelLeftClose;
@@ -105,7 +106,7 @@ export function AppSidebar() {
   }
 
   function page(to: Page, title: string, Icon: LucideIcon, active = location.pathname === to, reports = false) {
-    const live = to === '/flow/soak' && running;
+    const live = to === '/flow/soak' && running && activeExecutionId !== 'operator-phone';
     return <NavButton compact={collapsed} label={title} caption={reports ? (ko ? '실행 로그' : 'Logs') : captions[to]} aria-current={active ? 'page' : undefined} onClick={() => void go(to, reports)}>
       <Icon aria-hidden="true" className="size-4 shrink-0" />
       {!collapsed && <span className="truncate">{title}</span>}
