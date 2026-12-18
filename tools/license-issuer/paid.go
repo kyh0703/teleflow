@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"teleflow/internal/app/license"
-	"teleflow/internal/app/sales"
+	"teleflow/internal/core/license"
+	"teleflow/internal/core/sales/domain"
 )
 
 func issuePaid(key ed25519.PrivateKey, receiptPath, releaseDate, outDir string, live bool) error {
@@ -39,25 +39,25 @@ func issuePaid(key ed25519.PrivateKey, receiptPath, releaseDate, outDir string, 
 	return nil
 }
 
-func readPaidReceipt(path string) (sales.Receipt, error) {
+func readPaidReceipt(path string) (domain.Receipt, error) {
 	info, err := os.Stat(path)
 	if err != nil {
-		return sales.Receipt{}, withoutPath(err)
+		return domain.Receipt{}, withoutPath(err)
 	}
 	if !info.Mode().IsRegular() {
-		return sales.Receipt{}, errors.New("expected a regular file")
+		return domain.Receipt{}, errors.New("expected a regular file")
 	}
-	if info.Size() > sales.MaxReceiptSize {
-		return sales.Receipt{}, errors.New("file exceeds maximum size")
+	if info.Size() > domain.MaxReceiptSize {
+		return domain.Receipt{}, errors.New("file exceeds maximum size")
 	}
 	file, err := os.Open(path)
 	if err != nil {
-		return sales.Receipt{}, withoutPath(err)
+		return domain.Receipt{}, withoutPath(err)
 	}
-	receipt, decodeErr := sales.DecodeReceipt(file)
+	receipt, decodeErr := domain.DecodeReceipt(file)
 	closeErr := withoutPath(file.Close())
 	if decodeErr != nil {
-		return sales.Receipt{}, errors.New("invalid Checkout receipt JSON or fields")
+		return domain.Receipt{}, errors.New("invalid Checkout receipt JSON or fields")
 	}
 	return receipt, closeErr
 }

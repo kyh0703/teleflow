@@ -4,10 +4,10 @@ vars:
   DESKTOP_APP_NAME: TeleFlow
   CLI_APP_NAME: teleflow
   BIN_DIR: bin
-  DESKTOP_DIR: apps/desktop
-  DESKTOP_FRONTEND_DIR: apps/desktop/frontend
-  DESKTOP_CONFIG: apps/desktop/build/config.yml
-  CLI_DIR: apps/cli
+  DESKTOP_DIR: apps/app/desktop
+  DESKTOP_FRONTEND_DIR: apps/app/desktop/frontend
+  DESKTOP_CONFIG: apps/app/desktop/build/config.yml
+  CLI_DIR: apps/app/cli
   WAILS_CLI: go run github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
   VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
   APP_VERSION:
@@ -304,6 +304,18 @@ tasks:
           --public "{{if eq .SANDBOX "true"}}$TELEFLOW_TEST_LICENSE_PUBLIC_KEY_FILE{{else}}$TELEFLOW_LICENSE_PUBLIC_KEY_FILE{{end}}" --release-date "$TELEFLOW_RELEASE_DATE"{{if eq .SANDBOX "true"}} --sandbox{{else}} --license-server "${TELEFLOW_LICENSE_SERVER_URL:-}"{{end}})" || exit $?
         task release:package RELEASE_OUTPUT="{{.BIN_DIR}}/release/pro{{if eq .SANDBOX "true"}}-sandbox{{end}}" RELEASE_SUFFIX="{{if eq .SANDBOX "true"}}-sandbox{{end}}" GO_LDFLAGS="{{.GO_LDFLAGS}} $metadata"
 
+  server:build:
+    desc: Builds the license/trial server and checkout webhook binaries.
+    summary: Builds the server products in apps/server into bin/server.
+    cmds:
+      - mkdir -p bin/server
+      - go build -ldflags "{{.GO_LDFLAGS}}" -o bin/server/license-server ./apps/server/license-server
+      - go build -ldflags "{{.GO_LDFLAGS}}" -o bin/server/checkout-webhook ./apps/server/checkout-webhook
+  server:test:
+    desc: Runs server product and adapter tests.
+    summary: Runs Go tests for apps/server, server use cases, and their adapters.
+    cmds:
+      - go test -race ./apps/server/... ./internal/core/trial/... ./internal/core/sales/... ./internal/core/license ./internal/app/trial ./internal/app/sales ./internal/adapters/http/trial ./internal/adapters/http/licenseportal ./internal/adapters/http/checkoutwebhook
   cli:install:
     desc: Installs the TeleFlow CLI into ~/.local/bin.
     summary: Builds the TeleFlow CLI and links it into ~/.local/bin. If ~/.local/bin is not on PATH but ~/bin is, links there too.

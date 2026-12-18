@@ -8,7 +8,7 @@ Run the following from the repository root. Use the same public key and official
 export TELEFLOW_LICENSE_SERVER_URL=https://licenses.example.com
 metadata="$(go run ./tools/license-issuer build-flags \
   --public "$TELEFLOW_LICENSE_PUBLIC_KEY_FILE" --release-date "$TELEFLOW_RELEASE_DATE")" || exit 1
-go build -ldflags "$metadata" -o bin/license-server ./apps/license-server
+go build -ldflags "$metadata" -o bin/license-server ./apps/server/license-server
 task release:pro
 bin/license-server -data /var/lib/teleflow -web apps/web/portal
 ```

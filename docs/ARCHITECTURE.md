@@ -6,7 +6,7 @@ TeleFlow는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는
 
 - Go 백엔드: application service, SIP runtime adapter, Wails 바인딩
 - React 프론트엔드: 시나리오 빌더, 실행 모니터, 설정/UI 상태
-- Apps 계층: `apps/desktop`은 Wails 데스크톱 앱, `apps/cli`는 CLI surface, `apps/web`은 향후 제품/판매/다운로드 웹 surface
+- Monorepo 경계: `apps/app`은 사용자 제품(데스크톱 앱 + CLI), `apps/server`는 서버 제품(라이선스/트라이얼 서버 + 체크아웃 웹훅), `apps/web`은 웹 제품(포털·판매/다운로드 surface)
 - 문서 계층: 제품 설명, 요구사항, 설계 근거, 실행 계획, 아카이브
 
 ## 기술 스택
@@ -54,8 +54,10 @@ TeleFlow는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는
 - **Execution Application Service**: `internal/app/execution`이 시나리오 실행 use case 진입점과 실행 이벤트 계약을 소유한다.
 - **SIP Runtime Adapter**: `internal/adapters/sip/diago`가 diago 기반 N개 SIP UA 인스턴스 관리와 Command/Event 실행을 담당한다.
 - **Wails Bindings**: 프론트엔드와 통신하는 Go 구조체. 구현은 `internal/adapters/wails/binding`이 소유한다.
-- **Desktop Entrypoint**: `apps/desktop`이 Wails 앱 시작점과 데스크톱 전용 build/frontend asset을 소유한다.
-- **CLI Entrypoint**: `apps/cli`가 CLI 실행 surface를 소유하고 application service와 저장소 adapter를 조립한다.
+- **Desktop Entrypoint**: `apps/app/desktop`이 Wails 앱 시작점과 데스크톱 전용 build/frontend asset을 소유한다.
+- **CLI Entrypoint**: `apps/app/cli`가 CLI 실행 surface를 소유하고 application service와 저장소 adapter를 조립한다.
+- **Server Entrypoints**: `apps/server/license-server`(트라이얼·라이선스 서버)와 `apps/server/checkout-webhook`(Stripe 웹훅 서버)는 composition root만 담당한다.
+- **Server Capabilities**: `internal/core/trial`, `internal/core/sales`, `internal/core/license`가 도메인/port를 소유하고, `internal/app/trial`, `internal/app/sales`가 use case를 오케스트레이션하며, `internal/adapters/http/*`, `sqlite/trial`, `smtp/trial`, `receipts`, `stripe`가 어댑터를 구현한다.
 - **Core Packages**: `internal/core`는 도메인 모델과 port 계약을 담는다. Wails, SQLite, diago 같은 기술 구현은 직접 import하지 않는다.
 - **Adapters**: `internal/adapters`는 Wails binding/event/logbridge, SQLite repository, SIP diago runtime 등 core port를 구현하거나 외부 framework와 연결하는 코드를 담는다. `in/out` 디렉터리는 강제하지 않고 기술명으로 구분한다.
 - **App Capabilities**: `internal/app`은 TeleFlow 앱 자체의 use case와 운영 기능을 담는다. `internal/app/execution`은 실행 use case, `internal/app/update`는 릴리스 manifest 확인과 업데이트 상태 저장을 소유한다.
@@ -73,8 +75,8 @@ TeleFlow는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는
 - **Scenario Builder**: XYFlow 기반 드래그앤드롭 시나리오 에디터
 - **Execution Monitor**: 실시간 메시지 애니메이션 + 로그/타임라인 패널
 - **Node Palette**: Command/Event 노드를 사이드바에서 캔버스로 드래그
-- **Desktop Frontend**: 현재 React 앱은 `apps/desktop/frontend`에 둔다.
-- **Web Surface**: `apps/web`은 추후 public website, sales/download/docs surface를 위해 예약한다.
+- **Desktop Frontend**: React 앱은 `apps/app/desktop/frontend`에 둔다.
+- **Web Surface**: `apps/web`이 포털·판매/다운로드 등 웹 surface를 소유한다.')
 
 ### Frontend Route / Workspace 계약
 
@@ -147,7 +149,7 @@ TeleFlow는 Wails 기반 데스크톱 애플리케이션이다. 주요 경계는
 ## Source Of Truth
 
 - 릴리스 버전: 루트 [../VERSION](../VERSION)
-- Desktop package metadata: `apps/desktop/build/config.yml`의 `info.version`은 루트 `VERSION`을 mirror하며 `task version:check`가 drift를 차단한다.
+- Desktop package metadata: `apps/app/desktop/build/config.yml`의 `info.version`은 루트 `VERSION`을 mirror하며 `task version:check`가 drift를 차단한다.
 - 현재 운영 상태: [STATE.md](STATE.md)
 - 릴리스/마일스톤 흐름: [ROADMAP.md](ROADMAP.md)
 - active version이 있으면 해당 `docs/vN/designs/`

@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"teleflow/internal/app/license"
+	"teleflow/internal/core/license"
 	"teleflow/internal/version"
 )
 

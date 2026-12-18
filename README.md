@@ -1054,8 +1054,9 @@ teleflow/
 ├── Taskfile.yml            # Wails v3 task 진입점
 ├── VERSION                 # desktop/CLI 공통 릴리스 버전
 ├── apps/
-│   ├── cli/                # TeleFlow CLI entrypoint
-│   ├── desktop/
+│   ├── app/
+│   │   ├── cli/            # TeleFlow CLI entrypoint
+│   │   ├── desktop/
 │   │   ├── app.go          # Wails service wiring
 │   │   ├── main.go         # Wails desktop entrypoint
 │   │   ├── build/          # Wails v3 dev/build metadata and icons
@@ -1067,7 +1068,10 @@ teleflow/
 │   │           │   └── settings/   # 설정 화면
 │   │           ├── layouts/        # flow/settings 레이아웃
 │   │           └── routes/         # TanStack Router 파일 라우트
-│   └── web/                # 제품/판매/다운로드 웹 surface 자리
+│   ├── server/
+│   │   ├── license-server/ # 트라이얼·라이선스 서버
+│   │   └── checkout-webhook/
+│   └── web/                # 포털/판매/다운로드 웹 surface
 ├── internal/
 │   ├── binding/            # Wails Go↔Frontend 바인딩
 │   ├── engine/             # SIP 시나리오 실행 엔진

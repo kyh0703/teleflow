@@ -49,7 +49,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 if [[ -z ${TELEFLOW_CLI:-} ]]; then
-  go build -mod=readonly -o "$work/teleflow" ./apps/cli
+  go build -mod=readonly -o "$work/teleflow" ./apps/app/cli
   cli=("$work/teleflow")
 fi
 CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -mod=readonly -o "$work/turn" ./tools/webrtc-gateway-check

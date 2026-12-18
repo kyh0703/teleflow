@@ -15,7 +15,7 @@ import (
 	"regexp"
 	"strconv"
 
-	"teleflow/internal/app/license"
+	"teleflow/internal/core/license"
 )
 
 const usage = `Usage: license-issuer <command> [flags]
