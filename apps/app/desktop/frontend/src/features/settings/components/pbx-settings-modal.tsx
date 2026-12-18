@@ -247,13 +247,11 @@ export function PbxSettingsModal({
               placeholder={copy.endpointPlaceholder}
               aria-required="true"
               aria-invalid={Boolean(endpointError)}
-              aria-describedby={endpointError ? 'pbx-modal-endpoint-error' : 'pbx-modal-endpoint-help'}
+              aria-describedby={endpointError ? 'pbx-modal-endpoint-error' : undefined}
               {...register('endpoint')}
             />
-            {endpointError ? (
+            {endpointError && (
               <p id="pbx-modal-endpoint-error" className="text-xs text-destructive" aria-live="polite">{endpointError}</p>
-            ) : (
-              <p id="pbx-modal-endpoint-help" className="text-xs text-muted-foreground">{copy.endpointHint}</p>
             )}
           </div>
 

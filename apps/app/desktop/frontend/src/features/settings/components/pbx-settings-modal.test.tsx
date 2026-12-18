@@ -71,7 +71,6 @@ const copy = {
   addressLabel: 'Address',
   portLabel: 'Port',
   endpointPlaceholder: 'pbx.example.com:5060',
-  endpointHint: 'Enter the PBX address as host:port.',
   transportLabel: 'Transport',
   registerIntervalLabel: 'Expires',
   addressPlaceholder: 'pbx.example.com',
@@ -137,6 +136,13 @@ describe('PbxSettingsModal', () => {
       host: 'pbx.example.test', port: '5070', transport: 'UDP',
     }));
     expect(onClose.mock.calls[0][0].profile.natSymmetricRtp).toBeUndefined();
+  });
+
+  it('omits the endpoint format hint because the placeholder shows host:port', () => {
+    render(<PbxSettingsModal copy={copy} defaultValue={defaultValue} onClose={vi.fn()} />);
+    expect(screen.getByLabelText('Address')).toHaveAttribute('placeholder', 'pbx.example.com:5060');
+    expect(screen.getByLabelText('Address')).not.toHaveAttribute('aria-describedby');
+    expect(screen.queryByText(/host:port/)).toBeNull();
   });
 
   it('uses the protocol default when the endpoint omits the port', async () => {
