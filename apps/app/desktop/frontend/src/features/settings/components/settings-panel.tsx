@@ -235,7 +235,7 @@ export function SettingsPanel() {
           </div>
         ) : (
           <>
-            <ul aria-labelledby="pbx-heading" className="grid min-w-0 gap-2">
+            <ul aria-labelledby="pbx-heading" className="grid min-w-0 gap-2 grid-cols-[repeat(auto-fill,minmax(17.5rem,1fr))]">
               {visibleRows.map(({ profile, valid, port, path }) => {
                 const name = profile.name || copy.unnamedInstance;
                 const expanded = false;
@@ -244,10 +244,10 @@ export function SettingsPanel() {
                   <li
                     key={profile.id}
                     aria-label={name}
-                    className="min-w-0 rounded-lg border bg-card px-3 py-2.5"
+                    className="group/card min-w-0 rounded-xl border bg-card p-3 shadow-xs transition-colors hover:border-foreground/20"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground" aria-hidden="true">
+                      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground" aria-hidden="true">
                         <Server className="size-4" />
                       </span>
                       <div className="min-w-0 flex-1">
@@ -285,7 +285,7 @@ export function SettingsPanel() {
                         </Button>
                       </div>
                     </div>
-                    <div className="mt-2 flex items-center gap-3 border-t pt-2 pl-10.5">
+                    <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t pt-2.5">
                       <Button
                         type="button"
                         variant="ghost"
