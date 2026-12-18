@@ -9,6 +9,7 @@ import { useI18n } from '@/lib/i18n/provider';
 import { cn } from '@/lib/utils';
 import { LiveCaptureDialog } from '@/features/logs/components/live-capture-dialog';
 import { useExecutionActiveScenarioId, useExecutionStatus } from '@/features/execution/store/execution-store';
+import { suiteRunPending, useSuiteRunStore } from '@/features/scenario/store/suite-run-store';
 import { usePersistFlowSession } from '@/features/scenario/hooks/use-persist-flow-session';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
 import { openSettings, useSettingsModal } from '@/features/settings/store/settings-modal-store';
@@ -58,7 +59,9 @@ export function AppSidebar() {
       setLastOpenedScenario(scenarioId, scenarioName);
     }
   }, [isFlowScenarioRoute, scenarioId, scenarioName, lastId, lastName, setLastOpenedScenario]);
-  const running = useExecutionStatus() === 'running';
+  const executionRunning = useExecutionStatus() === 'running';
+  const suiteRunning = useSuiteRunStore((state) => suiteRunPending(state.run));
+  const running = executionRunning || suiteRunning;
   const activeExecutionId = useExecutionActiveScenarioId();
   const collapsed = useNavigationCollapsed() ?? true;
   const results = isFlowRoot && (location.search?.view === 'results' || location.search?.view === 'logs');

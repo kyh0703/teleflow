@@ -4,6 +4,7 @@ import type * as WailsRuntime from '@wailsio/runtime';
 import { I18nProvider } from '@/lib/i18n/provider';
 import { chooseOption } from '@/test/choose-option';
 import { useRunLogStore } from '@/features/logs/store/run-log-store';
+import { useSuiteRunStore } from '../store/suite-run-store';
 import { Summary } from '../../../../bindings/teleflow/internal/app/execution/testsuite/models';
 import { ScenarioTestSuiteDialog } from './scenario-test-suite-dialog';
 
@@ -27,6 +28,7 @@ vi.mock('@wailsio/runtime', async (original) => ({
 
 beforeEach(() => {
   useRunLogStore.setState({ request: null, revision: 0 });
+  useSuiteRunStore.setState({ run: null, error: '' });
   const saved = new Map<string, string>();
   vi.stubGlobal('localStorage', { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value) });
   mocks.run.mockReset();
