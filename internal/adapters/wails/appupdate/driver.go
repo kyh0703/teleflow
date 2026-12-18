@@ -2,7 +2,9 @@ package appupdate
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"io"
 	"strings"
 	"sync"
 
@@ -24,10 +26,34 @@ func requireChecksum(release *updater.Release) error {
 	if release == nil {
 		return nil
 	}
-	if release.Verification == nil || release.Verification.DigestAlgo != "sha256" || len(release.Verification.Digest) == 0 {
+	if release.Verification == nil || release.Verification.DigestAlgo != "sha256" || len(release.Verification.Digest) != sha256.Size {
 		return ErrMissingChecksum
 	}
 	return nil
+}
+
+type checksumProvider struct {
+	inner updater.Provider
+}
+
+func (p checksumProvider) Name() string { return p.inner.Name() }
+
+func (p checksumProvider) Check(ctx context.Context, req updater.CheckRequest) (*updater.Release, error) {
+	release, err := p.inner.Check(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	if err := requireChecksum(release); err != nil {
+		return nil, err
+	}
+	return release, nil
+}
+
+func (p checksumProvider) Download(ctx context.Context, release *updater.Release, dst io.Writer, onProgress func(written, total int64)) error {
+	if err := requireChecksum(release); err != nil {
+		return err
+	}
+	return p.inner.Download(ctx, release, dst, onProgress)
 }
 
 func providerConfig() github.Config {
@@ -38,8 +64,16 @@ func providerConfig() github.Config {
 	}
 }
 
-func Configure(target *updater.Updater, currentVersion string) error {
+func newProvider() (updater.Provider, error) {
 	provider, err := github.New(providerConfig())
+	if err != nil {
+		return nil, err
+	}
+	return checksumProvider{inner: provider}, nil
+}
+
+func Configure(target *updater.Updater, currentVersion string) error {
+	provider, err := newProvider()
 	if err != nil {
 		return err
 	}
@@ -77,13 +111,24 @@ func AssetMatcher(req updater.CheckRequest, assets []github.ReleaseAsset) int {
 type Driver struct {
 	mu      sync.Mutex
 	release *ports.Release
+	target  *updater.Updater
 }
 
 func New() *Driver {
 	return &Driver{}
 }
 
+func newDriver(target *updater.Updater) *Driver {
+	return &Driver{target: target}
+}
+
 func (d *Driver) current() (*updater.Updater, error) {
+	if d.target != nil {
+		if d.target.State() == updater.StateUnconfigured {
+			return nil, ErrUnavailable
+		}
+		return d.target, nil
+	}
 	app := application.Get()
 	if app == nil || app.Updater == nil || app.Updater.State() == updater.StateUnconfigured {
 		return nil, ErrUnavailable
