@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, type ComponentPropsWithoutRef } from 'react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLocation, useNavigate } from '@tanstack/react-router';
-import { Activity, FileInput, FolderTree, Gauge, History, LayoutDashboard, Logs, Network, PanelLeftClose, PanelLeftOpen, Phone, PhoneIncoming, Play, Radio, Settings, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
+import { FileInput, FolderTree, Gauge, History, LayoutDashboard, Logs, Network, PanelLeftClose, PanelLeftOpen, Phone, PhoneIncoming, Play, Radio, Settings, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { usePhone } from '@/features/phone/phone-session';
 import { toast } from 'sonner';
@@ -36,7 +36,7 @@ const NavButton = forwardRef<HTMLButtonElement, NavButtonProps>(function NavButt
   </Tooltip>;
 });
 
-type Page = '/flow/dashboard' | '/flow/phone' | '/flow' | '/flow/monitor' | '/flow/soak' | '/flow/pcap' | '/settings/sip';
+type Page = '/flow/dashboard' | '/flow/phone' | '/flow' | '/flow/soak' | '/flow/pcap' | '/settings/sip';
 
 export function AppSidebar() {
   const { messages, locale } = useI18n();
@@ -71,7 +71,6 @@ export function AppSidebar() {
     '/flow/phone': ko ? '전화' : 'Phone',
     '/flow': ko ? '시나리오' : 'Flows',
     '/flow/soak': ko ? '성능 시험' : 'Load',
-    '/flow/monitor': ko ? '모니터' : 'Monitor',
     '/flow/pcap': 'PCAP',
     '/settings/sip': 'PBX',
   };
@@ -106,7 +105,7 @@ export function AppSidebar() {
   }
 
   function page(to: Page, title: string, Icon: LucideIcon, active = location.pathname === to, reports = false) {
-    const live = to === '/flow/monitor' && running;
+    const live = to === '/flow/soak' && running;
     return <NavButton compact={collapsed} label={title} caption={reports ? (ko ? '실행 로그' : 'Logs') : captions[to]} aria-current={active ? 'page' : undefined} onClick={() => void go(to, reports)}>
       <Icon aria-hidden="true" className="size-4 shrink-0" />
       {!collapsed && <span className="truncate">{title}</span>}
@@ -147,7 +146,6 @@ export function AppSidebar() {
       </NavButton>}
       {page('/flow/soak', deskLabel, Gauge)}
       {section(nav.analysis)}
-      {page('/flow/monitor', nav.monitor, Activity)}
       {page('/flow', messages.runLogs.title, Logs, results, true)}
       {section(nav.tools)}
       <LiveCaptureDialog trigger={<NavButton compact={collapsed} label={messages.liveCapture.title} caption={ko ? '캡처' : 'Capture'}>

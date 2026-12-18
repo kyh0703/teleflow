@@ -19,7 +19,6 @@ import { Route as SettingsGeneralRouteImport } from './routes/settings.general'
 import { Route as FlowSoakRouteImport } from './routes/flow.soak'
 import { Route as FlowPhoneRouteImport } from './routes/flow.phone'
 import { Route as FlowPcapRouteImport } from './routes/flow.pcap'
-import { Route as FlowMonitorRouteImport } from './routes/flow.monitor'
 import { Route as FlowDashboardRouteImport } from './routes/flow.dashboard'
 import { Route as FlowIdRouteImport } from './routes/flow.$id'
 
@@ -73,11 +72,6 @@ const FlowPcapRoute = FlowPcapRouteImport.update({
   path: '/pcap',
   getParentRoute: () => FlowRoute,
 } as any)
-const FlowMonitorRoute = FlowMonitorRouteImport.update({
-  id: '/monitor',
-  path: '/monitor',
-  getParentRoute: () => FlowRoute,
-} as any)
 const FlowDashboardRoute = FlowDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -95,7 +89,6 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRouteWithChildren
   '/flow/$id': typeof FlowIdRoute
   '/flow/dashboard': typeof FlowDashboardRoute
-  '/flow/monitor': typeof FlowMonitorRoute
   '/flow/pcap': typeof FlowPcapRoute
   '/flow/phone': typeof FlowPhoneRoute
   '/flow/soak': typeof FlowSoakRoute
@@ -108,7 +101,6 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/flow/$id': typeof FlowIdRoute
   '/flow/dashboard': typeof FlowDashboardRoute
-  '/flow/monitor': typeof FlowMonitorRoute
   '/flow/pcap': typeof FlowPcapRoute
   '/flow/phone': typeof FlowPhoneRoute
   '/flow/soak': typeof FlowSoakRoute
@@ -124,7 +116,6 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRouteWithChildren
   '/flow/$id': typeof FlowIdRoute
   '/flow/dashboard': typeof FlowDashboardRoute
-  '/flow/monitor': typeof FlowMonitorRoute
   '/flow/pcap': typeof FlowPcapRoute
   '/flow/phone': typeof FlowPhoneRoute
   '/flow/soak': typeof FlowSoakRoute
@@ -141,7 +132,6 @@ export interface FileRouteTypes {
     | '/settings'
     | '/flow/$id'
     | '/flow/dashboard'
-    | '/flow/monitor'
     | '/flow/pcap'
     | '/flow/phone'
     | '/flow/soak'
@@ -154,7 +144,6 @@ export interface FileRouteTypes {
     | '/'
     | '/flow/$id'
     | '/flow/dashboard'
-    | '/flow/monitor'
     | '/flow/pcap'
     | '/flow/phone'
     | '/flow/soak'
@@ -169,7 +158,6 @@ export interface FileRouteTypes {
     | '/settings'
     | '/flow/$id'
     | '/flow/dashboard'
-    | '/flow/monitor'
     | '/flow/pcap'
     | '/flow/phone'
     | '/flow/soak'
@@ -257,13 +245,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FlowPcapRouteImport
       parentRoute: typeof FlowRoute
     }
-    '/flow/monitor': {
-      id: '/flow/monitor'
-      path: '/monitor'
-      fullPath: '/flow/monitor'
-      preLoaderRoute: typeof FlowMonitorRouteImport
-      parentRoute: typeof FlowRoute
-    }
     '/flow/dashboard': {
       id: '/flow/dashboard'
       path: '/dashboard'
@@ -284,7 +265,6 @@ declare module '@tanstack/react-router' {
 interface FlowRouteChildren {
   FlowIdRoute: typeof FlowIdRoute
   FlowDashboardRoute: typeof FlowDashboardRoute
-  FlowMonitorRoute: typeof FlowMonitorRoute
   FlowPcapRoute: typeof FlowPcapRoute
   FlowPhoneRoute: typeof FlowPhoneRoute
   FlowSoakRoute: typeof FlowSoakRoute
@@ -294,7 +274,6 @@ interface FlowRouteChildren {
 const FlowRouteChildren: FlowRouteChildren = {
   FlowIdRoute: FlowIdRoute,
   FlowDashboardRoute: FlowDashboardRoute,
-  FlowMonitorRoute: FlowMonitorRoute,
   FlowPcapRoute: FlowPcapRoute,
   FlowPhoneRoute: FlowPhoneRoute,
   FlowSoakRoute: FlowSoakRoute,

@@ -1,8 +1,6 @@
 import { getEffectiveCallId } from '@/features/execution/components/execution-timeline-model';
 import { redactSip } from '@/features/execution/lib/redact-sip';
-import type {
-  ActionLog, InstanceExecutionState, NodeExecutionState, NodeExecutionStatus, SIPMessageDetail,
-} from '@/features/execution/types/execution';
+import type { ActionLog, SIPMessageDetail } from '@/features/execution/types/execution';
 
 type Volume = { sent: number; received: number };
 type WireLog = ActionLog & { sipMessage: SIPMessageDetail };
@@ -104,60 +102,4 @@ export function dialogMessages(streams: ActionLog[][], callId: string | null) {
     }
   }
   return messages.sort(traceOrder);
-}
-
-type Step = {
-  id: string;
-  registration: boolean;
-  state: NodeExecutionState | InstanceExecutionState;
-  title: string;
-  detail: string;
-};
-
-const priority: Record<NodeExecutionStatus, number> = { failed: 0, running: 1, pending: 2, completed: 3 };
-
-export interface Progress {
-  steps: Step[];
-  counts: Record<NodeExecutionStatus, number>;
-  errors: number;
-}
-
-export function summarizeSteps(
-  nodes: Record<string, NodeExecutionState>, instances: Record<string, InstanceExecutionState>, logs: ActionLog[],
-): Progress {
-  const labels = new Map<string, string>();
-  const activity = new Map<string, ActionLog>();
-  let errors = 0;
-  for (const log of logs) {
-    if (log.level === 'error') errors++;
-    if (log.instanceLabel) labels.set(log.instanceId, log.instanceLabel);
-    const node = nodes[log.nodeId];
-    if (!node || (node.startedAt != null && log.timestamp < node.startedAt)) continue;
-    const previous = activity.get(log.nodeId);
-    if (node.status === 'failed' && previous?.level === 'error' && log.level !== 'error') continue;
-    if (previous?.source === 'action' && log.source !== 'action' && log.level !== 'error') continue;
-    activity.set(log.nodeId, log);
-  }
-
-  const counts = { failed: 0, running: 0, pending: 0, completed: 0 };
-  const steps: Step[] = [];
-  for (const state of Object.values(nodes)) {
-    const id = state.nodeId;
-    const log = activity.get(id);
-    const instance = log && (log.instanceLabel || labels.get(log.instanceId) || log.instanceId);
-    const title = log?.source === 'sip' ? messageLabel(log) : log?.message.trim();
-    const detail = [instance, title && id].filter(Boolean).join(' · ');
-    steps.push({ id, registration: false, state, title: redactSip(title || id), detail: redactSip(detail) });
-    counts[state.status]++;
-  }
-  for (const state of Object.values(instances)) {
-    const id = state.instanceId;
-    const label = labels.get(id);
-    steps.push({ id, registration: true, state, title: `REGISTER · ${redactSip(label || id)}`, detail: label ? redactSip(id) : '' });
-    counts[state.status]++;
-  }
-  steps.sort(({ state: a }, { state: b }) =>
-    priority[a.status] - priority[b.status] || (b.completedAt ?? b.startedAt ?? 0) - (a.completedAt ?? a.startedAt ?? 0)
-  );
-  return { steps, counts, errors };
 }
