@@ -3,7 +3,7 @@ import { toast } from 'sonner';
 import { useI18n } from '@/lib/i18n/provider';
 import { getPbxPort, getPbxProfileLabel, getPbxWebSocketPath } from '../pbx-profile';
 import { describePbxCheck, probePbxConnection, type PbxCheck } from '../pbx-probe';
-import { usePbxInstances, type PbxInstanceSettings } from '../store/app-settings-store';
+import { useAppSettingsStore, usePbxInstances, type PbxInstanceSettings } from '../store/app-settings-store';
 
 export const PBX_MONITOR_INTERVAL_MS = 60_000;
 
@@ -27,9 +27,15 @@ export function usePbxMonitoring() {
   copyRef.current = copy;
   const statusRef = useRef(new Map<string, boolean>());
   const runningRef = useRef(new Set<string>());
+  const enabledKey = profiles
+    .filter((profile) => profile.monitorEnabled && profile.host.trim())
+    .map(probeKey)
+    .join('|');
 
   useEffect(() => {
-    const enabled = profiles.filter((profile) => profile.monitorEnabled && profile.host.trim());
+    const enabled = useAppSettingsStore.getState().pbxInstances.filter(
+      (profile) => profile.monitorEnabled && profile.host.trim(),
+    );
     const activeKeys = new Set(enabled.map(probeKey));
     for (const key of [...statusRef.current.keys()]) {
       if (!activeKeys.has(key)) statusRef.current.delete(key);
@@ -38,12 +44,17 @@ export function usePbxMonitoring() {
 
     async function run() {
       for (const profile of enabled) {
+        if (cancelled) return;
         const key = probeKey(profile);
         if (runningRef.current.has(key)) continue;
         runningRef.current.add(key);
-        const check = await probePbxConnection(profile);
-        runningRef.current.delete(key);
-        if (cancelled) continue;
+        let check: PbxCheck;
+        try {
+          check = await probePbxConnection(profile);
+        } finally {
+          runningRef.current.delete(key);
+        }
+        if (cancelled) return;
         const bad = failed(check);
         const previous = statusRef.current.get(key);
         statusRef.current.set(key, bad);
@@ -72,7 +83,7 @@ export function usePbxMonitoring() {
       window.clearInterval(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profiles.map(probeKey).join('|'), locale]);
+  }, [enabledKey, locale]);
 }
 
 export function describeMonitoredProfile(profile: PbxInstanceSettings) {

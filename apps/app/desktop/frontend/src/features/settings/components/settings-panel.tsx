@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { showConfirmModal } from '@/components/modal/confirm-modal';
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -77,7 +78,7 @@ export function SettingsPanel() {
   const [query, setQuery] = useState('');
   const [probingId, setProbingId] = useState<string>();
   const [focusTarget, setFocusTarget] = useState<string>();
-  const monitoring = useRef(new Set<string>());
+  const [monitoringId, setMonitoringId] = useState<string>();
 
   useEffect(() => {
     if (!focusTarget) return;
@@ -185,10 +186,10 @@ export function SettingsPanel() {
   }
 
   function toggleMonitoring(profile: PbxInstanceSettings, enabled: boolean) {
-    if (monitoring.current.has(profile.id)) return;
-    monitoring.current.add(profile.id);
-    void catalog.updatePbxInstance(profile.id, { ...profile, monitorEnabled: enabled ? true : undefined })
-      .finally(() => monitoring.current.delete(profile.id));
+    if (monitoringId) return;
+    setMonitoringId(profile.id);
+    void catalog.setMonitorEnabled(profile.id, enabled)
+      .finally(() => setMonitoringId(current => current === profile.id ? undefined : current));
   }
 
   return (
@@ -234,42 +235,44 @@ export function SettingsPanel() {
           </div>
         ) : (
           <>
-            <ul aria-labelledby="pbx-heading" className="grid min-w-0 gap-3 @min-[44rem]:grid-cols-2">
+            <ul aria-labelledby="pbx-heading" className="grid min-w-0 gap-2">
               {visibleRows.map(({ profile, valid, port, path }) => {
                 const name = profile.name || copy.unnamedInstance;
                 const expanded = false;
+                const savingMonitor = monitoringId === profile.id;
                 return (
                   <li
                     key={profile.id}
                     aria-label={name}
-                    className="min-w-0 rounded-xl border bg-card p-4"
+                    className="min-w-0 rounded-lg border bg-card px-3 py-2.5"
                   >
-                    <div className="flex min-w-0 items-start gap-2">
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground" aria-hidden="true">
+                        <Server className="size-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                           <Button
                             id={`pbx-name-${profile.id}`}
                             type="button"
                             variant="ghost"
                             size="custom"
                             aria-expanded={expanded}
-                            className="min-h-7 cursor-default justify-start gap-1 px-0 text-left text-sm font-semibold wrap-anywhere hover:bg-transparent hover:text-[var(--accent-text)] dark:hover:bg-transparent"
+                            className="min-h-6 cursor-default justify-start gap-1 px-0 text-left text-sm font-semibold wrap-anywhere hover:bg-transparent hover:text-[var(--accent-text)] dark:hover:bg-transparent"
                           >
                             {name}
                           </Button>
-                          <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium">{profile.transport}</span>
+                          <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium leading-4">{profile.transport}</span>
+                          <span className="text-[11px] text-muted-foreground tabular-nums">{profile.registerInterval || '-'} s</span>
                         </div>
-                        <p className="select-text font-mono text-[13px] wrap-anywhere">
+                        <p className="select-text truncate font-mono text-xs text-muted-foreground">
                           <span>{profile.host || '-'}</span>:<span>{port}</span>{path}
                         </p>
-                        <p className="text-xs wrap-anywhere text-muted-foreground tabular-nums">
-                          {copy.addModal.registerIntervalLabel} <span>{profile.registerInterval || '-'}</span> s
-                        </p>
                         {!isSingleRegistration(profile.registrationPolicy) && (
-                          <p className="text-xs wrap-anywhere whitespace-normal text-muted-foreground">{text.legacySetup}</p>
+                          <p className="text-[11px] wrap-anywhere whitespace-normal text-muted-foreground">{text.legacySetup}</p>
                         )}
                       </div>
-                      <div className="flex shrink-0 items-center gap-1">
+                      <div className="flex shrink-0 items-center gap-0.5">
                         <Button type="button" variant="ghost" size="icon-sm" disabled={!editable} aria-label={`${connection.edit}: ${name}`}
                           title={connection.edit} onClick={() => void handleEditInstance(profile)}>
                           <Pencil aria-hidden="true" />
@@ -282,29 +285,26 @@ export function SettingsPanel() {
                         </Button>
                       </div>
                     </div>
-                    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3">
+                    <div className="mt-2 flex items-center gap-3 border-t pt-2 pl-10.5">
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="ghost"
                         size="sm"
-                        className="text-xs"
+                        className="h-7 gap-1.5 px-1.5 text-xs text-muted-foreground hover:text-foreground"
                         disabled={!valid || probingId === profile.id}
                         aria-label={`${connection.check}: ${name}`}
                         onClick={() => probe(profile)}
                       >
-                        <Activity aria-hidden="true" />
+                        {probingId === profile.id ? <Spinner className="size-3.5" /> : <Activity aria-hidden="true" className="size-3.5" />}
                         {probingId === profile.id ? connection.checking : connection.check}
                       </Button>
-                      <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
-                        <div className="min-w-0 text-right">
-                          <Label htmlFor={`pbx-monitor-${profile.id}`} className="text-xs">{text.monitor}</Label>
-                          <p id={`pbx-monitor-${profile.id}-help`} className="text-[11px] leading-4 text-muted-foreground">{text.monitorHint}</p>
-                        </div>
+                      <div className="ml-auto flex items-center gap-2">
+                        <Label htmlFor={`pbx-monitor-${profile.id}`} className="text-xs font-normal text-muted-foreground">{text.monitor}</Label>
+                        {savingMonitor && <span role="status" aria-label={text.saving} className="inline-flex"><Spinner className="size-3.5 text-muted-foreground" /></span>}
                         <Switch
                           id={`pbx-monitor-${profile.id}`}
                           checked={profile.monitorEnabled === true}
-                          disabled={!editable}
-                          aria-describedby={`pbx-monitor-${profile.id}-help`}
+                          disabled={!editable || savingMonitor}
                           onCheckedChange={checked => toggleMonitoring(profile, checked)}
                         />
                       </div>

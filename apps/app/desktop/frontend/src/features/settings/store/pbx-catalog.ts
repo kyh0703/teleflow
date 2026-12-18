@@ -73,7 +73,7 @@ export function listenPbxProfiles(workspaceID: string) {
     }
   }
 
-  async function save(previous: string, profiles: PbxInstanceSettings[], publish = false) {
+  async function save(previous: string, profiles: PbxInstanceSettings[], publish = false, quiet = false) {
     if (catalog.phase !== 'ready' || previous !== catalog.revision) throw new Error(conflict);
     if (previous === '' && !publish && useAppSettingsStore.getState().localPbxPrivate) {
       useAppSettingsStore.setState({ localPbxProfiles: profiles, pbxInstances: profiles, pbxDefaultSeeded: true });
@@ -81,7 +81,7 @@ export function listenPbxProfiles(workspaceID: string) {
     }
     const payload = JSON.stringify(profilesSchema.parse(profiles));
     const id = ++request;
-    update({ phase: 'saving' });
+    if (!quiet) update({ phase: 'saving' });
     try {
       const revision = await runTransientMutation(['pbx-profiles', workspaceID], () => SavePBXProfiles(workspaceID, previous, payload));
       if (request !== id) throw new Error(conflict);
@@ -90,7 +90,7 @@ export function listenPbxProfiles(workspaceID: string) {
       return saved;
     } catch (error) {
       if (request === id) {
-        update({ phase: 'ready' });
+        if (!quiet) update({ phase: 'ready' });
         if (String(error).includes(conflict)) refreshAfterSave = true;
       }
       throw error;
@@ -118,11 +118,11 @@ export function usePbxCatalog() {
   const profiles = usePbxInstances();
   const [error, setError] = useState<'conflict' | 'saveFailed'>();
 
-  async function commit(next: PbxInstanceSettings[], publish = false) {
+  async function commit(next: PbxInstanceSettings[], publish = false, quiet = false) {
     if (catalog?.revision === undefined) return;
     setError(undefined);
     try {
-      return await catalog.save(catalog.revision, next, publish);
+      return await catalog.save(catalog.revision, next, publish, quiet);
     } catch (cause) {
       setError(String(cause).includes(conflict) ? 'conflict' : 'saveFailed');
     }
@@ -142,5 +142,22 @@ export function usePbxCatalog() {
       return saved?.find(item => item.id === id);
     },
     removePbxInstance: (id: string) => commit(profiles.filter(profile => profile.id !== id)),
+    setMonitorEnabled: async (id: string, enabled: boolean) => {
+      const currentProfiles = useAppSettingsStore.getState().pbxInstances;
+      const target = currentProfiles.find(profile => profile.id === id);
+      if (!target || catalog?.revision === undefined) return;
+      const next = currentProfiles.map(profile => profile.id === id
+        ? { ...target, monitorEnabled: enabled ? true : undefined }
+        : profile);
+      useAppSettingsStore.setState({ pbxInstances: next });
+      const saved = await commit(next, false, true);
+      if (!saved) {
+        const current = useAppSettingsStore.getState().pbxInstances;
+        const reverted = current.map(profile => profile.id === id ? target : profile);
+        useAppSettingsStore.setState({ pbxInstances: reverted });
+        return false;
+      }
+      return true;
+    },
   };
 }
