@@ -32,12 +32,14 @@ export interface PbxCatalog {
   revision?: string;
   phase: 'loading' | 'ready' | 'saving' | 'error';
   reload: () => void;
-  save: (previous: string, profiles: PbxInstanceSettings[]) => Promise<PbxInstanceSettings[]>;
+  save: (previous: string, profiles: PbxInstanceSettings[], publish?: boolean) => Promise<PbxInstanceSettings[]>;
 }
 
 interface AppSettingsStoreState {
   locale: AppLocale;
   pbxInstances: PbxInstanceSettings[];
+  localPbxProfiles: PbxInstanceSettings[];
+  localPbxPrivate: boolean;
   pbxDefaultSeeded: boolean;
   pbxCatalog?: PbxCatalog;
   actions: {
@@ -110,6 +112,8 @@ export const useAppSettingsStore = createPersistStore<AppSettingsStoreState>(
   (set, get) => ({
     locale: 'en',
     pbxInstances: [],
+    localPbxProfiles: [],
+    localPbxPrivate: false,
     pbxDefaultSeeded: false,
     actions: {
       setLocale: (locale) => {
@@ -118,17 +122,27 @@ export const useAppSettingsStore = createPersistStore<AppSettingsStoreState>(
         });
       },
       addPbxInstance: (initialValues) => {
-        const index = get().pbxInstances.length;
+        const index = get().localPbxProfiles.length;
         const instance = normalizePbxInstance(initialValues, index);
 
         set((state) => {
-          state.pbxInstances.push(instance);
+          state.localPbxProfiles.push(instance);
+          state.localPbxPrivate = true;
+          if (state.pbxCatalog?.revision === undefined || state.pbxCatalog.revision === '') {
+            state.pbxInstances = state.localPbxProfiles;
+          }
         });
 
         return instance;
       },
       updatePbxInstance: (id, patch) => {
-        set({ pbxInstances: editPbxInstance(get().pbxInstances, id, patch) });
+        set((state) => {
+          state.localPbxProfiles = editPbxInstance(state.localPbxProfiles, id, patch);
+          state.localPbxPrivate = true;
+          if (state.pbxCatalog?.revision === undefined || state.pbxCatalog.revision === '') {
+            state.pbxInstances = editPbxInstance(state.pbxInstances, id, patch);
+          }
+        });
       },
     },
   }),
@@ -151,23 +165,26 @@ export const useAppSettingsStore = createPersistStore<AppSettingsStoreState>(
           state.pbxHost || state.transport || state.pbxPort || state.name
         );
 
+        const local = hasLegacyValues
+          ? [
+            normalizePbxInstance(
+              {
+                name: state.name ?? 'SIP 1',
+                host: state.pbxHost ?? '',
+                port: state.pbxPort,
+                transport: state.transport ?? 'UDP',
+                registerInterval: state.registerInterval ?? '300',
+              },
+              0
+            ),
+          ]
+          : [];
         return {
           locale: state.locale === 'ko' ? 'ko' : 'en',
           pbxDefaultSeeded: true,
-          pbxInstances: hasLegacyValues
-            ? [
-              normalizePbxInstance(
-                {
-                  name: state.name ?? 'SIP 1',
-                  host: state.pbxHost ?? '',
-                  port: state.pbxPort,
-                  transport: state.transport ?? 'UDP',
-                  registerInterval: state.registerInterval ?? '300',
-                },
-                0
-              ),
-            ]
-            : [],
+          localPbxProfiles: local,
+          localPbxPrivate: local.length > 0,
+          pbxInstances: local,
         } satisfies Partial<AppSettingsStoreState>;
       }
 
@@ -178,21 +195,29 @@ export const useAppSettingsStore = createPersistStore<AppSettingsStoreState>(
     },
     merge: (stored, current) => {
       if (!stored || typeof stored !== 'object') return current;
-      const profiles = 'pbxInstances' in stored && Array.isArray(stored.pbxInstances)
-        ? stored.pbxInstances.map(normalizePbxInstance) : [];
+      const record = stored as { localPbxProfiles?: unknown; pbxInstances?: unknown; localPbxPrivate?: unknown };
+      const legacy = !('localPbxProfiles' in record) && Array.isArray(record.pbxInstances);
+      const rawLocal = Array.isArray(record.localPbxProfiles)
+        ? record.localPbxProfiles
+        : legacy && Array.isArray(record.pbxInstances) ? record.pbxInstances : [];
+      const local = rawLocal.map(normalizePbxInstance);
       const seeded = 'pbxDefaultSeeded' in stored && typeof stored.pbxDefaultSeeded === 'boolean'
         ? stored.pbxDefaultSeeded
-        : profiles.length > 0;
+        : local.length > 0;
+      const localPrivate = legacy || record.localPbxPrivate === true;
       return {
         ...current,
         locale: 'locale' in stored && stored.locale === 'ko' ? 'ko' : 'en',
-        pbxInstances: profiles,
+        localPbxProfiles: local,
+        localPbxPrivate: localPrivate,
+        pbxInstances: local,
         pbxDefaultSeeded: seeded,
       };
     },
     partialize: (state) => ({
       locale: state.locale,
-      pbxInstances: state.pbxInstances,
+      localPbxProfiles: state.localPbxProfiles,
+      localPbxPrivate: state.localPbxPrivate,
       pbxDefaultSeeded: state.pbxDefaultSeeded,
     }),
   }
