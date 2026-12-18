@@ -8,6 +8,7 @@ export type PbxCallKind = 'pbx-outgoing' | 'pbx-incoming';
 
 export type PbxCallTemplateState = {
   profileId: string;
+  selectedProfile: PbxInstanceSettings | null;
   extension: string;
   targetNumber: string;
   authId: string;
@@ -23,9 +24,10 @@ export type PbxCallTemplateState = {
 
 export type PbxCallTemplateIssue = 'dnInvalid' | 'destinationInvalid' | 'passwordMissing' | 'durationRange' | 'audioRequired';
 
-export function defaultPbxCallTemplate(profileId = ''): PbxCallTemplateState {
+export function defaultPbxCallTemplate(profile?: PbxInstanceSettings): PbxCallTemplateState {
   return {
-    profileId,
+    profileId: profile?.id ?? '',
+    selectedProfile: profile ?? null,
     extension: '',
     targetNumber: '',
     authId: '',
@@ -43,6 +45,27 @@ export function defaultPbxCallTemplate(profileId = ''): PbxCallTemplateState {
 export function pbxCallSeconds(state: Pick<PbxCallTemplateState, 'duration' | 'customSeconds'>) {
   if (state.duration === 'peer') return 'peer' as const;
   return Number(state.duration === 'custom' ? state.customSeconds : state.duration);
+}
+
+function endpointSettings(profile: PbxInstanceSettings) {
+  const transport = profile.transport;
+  return {
+    id: profile.id,
+    host: profile.host.trim(),
+    port: getPbxPort(profile.port, transport),
+    transport,
+    wsPath: getPbxWebSocketPath(profile.wsPath, transport) ?? '',
+    registerInterval: profile.registerInterval,
+    ...getPbxSecuritySettings(transport, profile),
+    ...getPbxNatSettings(profile),
+  };
+}
+
+export function samePbxEndpoint(a: PbxInstanceSettings | null, b: PbxInstanceSettings | null) {
+  if (!a || !b) return a === b;
+  const left = endpointSettings(a);
+  const right = endpointSettings(b);
+  return (Object.keys(left) as (keyof typeof left)[]).every(key => left[key] === right[key]);
 }
 
 export function validatePbxCallTemplate(direction: PbxCallDirection, state: PbxCallTemplateState): PbxCallTemplateIssue | undefined {
@@ -67,6 +90,7 @@ export function buildPbxCallTemplateRequest(
   const destination = state.targetNumber.trim();
   const seconds = pbxCallSeconds(state);
   const { transport, host } = profile;
+  const wsPath = getPbxWebSocketPath(profile.wsPath, transport);
   const kind: PbxCallKind = direction === 'outgoing' ? 'pbx-outgoing' : 'pbx-incoming';
   return {
     kind,
@@ -76,7 +100,7 @@ export function buildPbxCallTemplateRequest(
     pbxHost: host.trim(),
     pbxPort: Number(getPbxPort(profile.port, transport)),
     transport,
-    wsPath: getPbxWebSocketPath(profile.wsPath, transport),
+    ...(wsPath && { wsPath }),
     registrationPolicy: 'single',
     registerIntervalSeconds: Number(profile.registerInterval),
     ...(seconds === 'peer' ? { waitForPeerHangup: true } : { callDurationSeconds: seconds }),

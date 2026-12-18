@@ -20,7 +20,8 @@ import type { CreateScenarioFromTemplate } from '../../../../bindings/teleflow/a
 import { Field, selectClassName, WebSocketTemplateFields } from './scenario-fields';
 import { PbxCallTemplateFields } from './pbx-call-template-fields';
 import {
-  buildPbxCallTemplateRequest, defaultPbxCallTemplate, isPbxCallKind, validatePbxCallTemplate, type PbxCallTemplateState,
+  buildPbxCallTemplateRequest, defaultPbxCallTemplate, isPbxCallKind, samePbxEndpoint, validatePbxCallTemplate,
+  type PbxCallTemplateState,
 } from './pbx-call-template';
 import { usePbxInstances } from '@/features/settings/store/app-settings-store';
 
@@ -143,11 +144,34 @@ function CreateScenarioForm({ copy, onClose }: {
   const helpId = useId();
   const trimmedName = name.trim();
   const profiles = usePbxInstances();
-  const [pbxCall, setPbxCall] = useState<PbxCallTemplateState>(() => defaultPbxCallTemplate(profiles[0]?.id ?? ''));
+  const [pbxCall, setPbxCall] = useState<PbxCallTemplateState>(() => defaultPbxCallTemplate());
   const isPbxCall = isPbxCallKind(kind);
-  const pbxProfile = profiles.find(item => item.id === pbxCall.profileId) ?? profiles[0];
+  const pinnedProfile = pbxCall.selectedProfile;
+  const livePinnedProfile = pinnedProfile ? profiles.find(item => item.id === pinnedProfile.id) : undefined;
+  const pbxProfile = pinnedProfile && livePinnedProfile && samePbxEndpoint(pinnedProfile, livePinnedProfile)
+    ? livePinnedProfile : undefined;
+  const pbxProfileStale = isPbxCall && !!pinnedProfile && !pbxProfile;
   const pbxDirection = kind === 'pbx-outgoing' ? 'outgoing' as const : 'incoming' as const;
   const pbxCallValid = isPbxCall && !!pbxProfile && !validatePbxCallTemplate(pbxDirection, pbxCall);
+
+  const changeTemplateKind = (next: ScenarioKind) => {
+    setKind(next);
+    if (isPbxCallKind(next)) {
+      setPbxCall(current => {
+        if (current.selectedProfile) return current;
+        const first = profiles[0];
+        return { ...defaultPbxCallTemplate(first), extension: current.extension, targetNumber: current.targetNumber,
+          authId: current.authId, password: current.password, duration: current.duration, customSeconds: current.customSeconds,
+          measureRtp: current.measureRtp, warnRtp: current.warnRtp, repeatAudio: current.repeatAudio,
+          recordAudio: current.recordAudio, audio: current.audio };
+      });
+    }
+  };
+
+  const selectPbxProfile = (profileId: string) => {
+    const selected = profiles.find(item => item.id === profileId) ?? null;
+    setPbxCall(current => ({ ...current, profileId: selected?.id ?? '', selectedProfile: selected, authId: '', password: '' }));
+  };
   const isIvr = kind === 'ivr-handoff';
   const isLoad = kind === 'trunk-load';
   const isNoAnswer = kind === 'no-answer-failover';
@@ -160,7 +184,7 @@ function CreateScenarioForm({ copy, onClose }: {
       return;
     }
     if (isPbxCallKind(kind)) {
-      if (!pbxProfile || validatePbxCallTemplate(pbxDirection, pbxCall)) return;
+      if (!pbxProfile || pbxProfileStale || validatePbxCallTemplate(pbxDirection, pbxCall)) return;
       onClose(buildPbxCallTemplateRequest(pbxDirection, trimmedName, pbxCall, pbxProfile));
       return;
     }
@@ -187,7 +211,7 @@ function CreateScenarioForm({ copy, onClose }: {
             aria-label={copy.fields.kind}
             aria-describedby={helpId}
             value={kind}
-            onValueChange={(value) => setKind(value as ScenarioKind)}
+            onValueChange={(value) => changeTemplateKind(value as ScenarioKind)}
           >
             {Object.entries(copy.kinds).map(([value, label]) => value !== 'empty' && (
               <SelectOption key={value} value={value}>{label}</SelectOption>
@@ -198,7 +222,9 @@ function CreateScenarioForm({ copy, onClose }: {
           {copy.help[kind]}
         </p>
         {isWebSocketTemplate(kind) && <WebSocketTemplateFields />}
-        {isPbxCall && <PbxCallTemplateFields direction={pbxDirection} state={pbxCall} onChange={patch => setPbxCall(current => ({ ...current, ...patch }))} />}
+        {isPbxCall && <PbxCallTemplateFields direction={pbxDirection} state={pbxCall} profile={pbxProfile}
+          stale={pbxProfileStale} onSelectProfile={selectPbxProfile}
+          onChange={patch => setPbxCall(current => ({ ...current, ...patch }))} />}
         {(kind === 'local-transfer' || kind === 'local-hold-resume') && (
           <Field label={copy.fields.audioPath}>
             <Input name="audioPath" pattern=".*\S.*" required />
