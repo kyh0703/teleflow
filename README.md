@@ -79,6 +79,12 @@ task darwin:pkg
 
 앱 번들은 로컬 검증용 ad-hoc 서명만 사용하고 설치 파일 자체는 미서명입니다. 공개 배포 전에는 Developer ID Application·Installer 서명과 Apple 공증이 필요합니다.
 
+### 자동 업데이트
+
+앱은 GitHub Releases(`kyh0703/teleflow`)의 최신 릴리스를 확인해 같은 플랫폼·아키텍처의 `TeleFlow-<버전>-<OS>-<아키텍처>-update.zip`을 내려받습니다. 릴리스에는 `SHA256SUMS`가 함께 올라가고, 앱은 다운로드 파일의 SHA-256을 대조한 뒤에만 교체합니다. 릴리스 태그는 `v$(cat VERSION)` 형식이어야 하며 `.github/workflows/release.yml`이 태그 푸시에서 업데이트 ZIP·설치 패키지·체크섬을 생성해 GitHub Release로 게시합니다.
+
+설정(일반)에서 업데이트 확인, 다운로드 진행률, 다시 시작해 적용, 자동 업데이트 켜기/끄기를 제어합니다. 자동 업데이트가 켜져 있으면 시작 10초 뒤와 6시간마다 확인합니다.
+
 ## GUI·CLI에서 SIP 회귀 테스트
 
 ### 고객별 작업 공간

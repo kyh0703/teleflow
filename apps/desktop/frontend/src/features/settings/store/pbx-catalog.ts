@@ -39,9 +39,13 @@ export function listenPbxProfiles(workspaceID: string) {
   let request = 0;
   let refreshAfterSave = false;
 
-  function update(change: Partial<PbxCatalog>, pbxInstances = useAppSettingsStore.getState().pbxInstances) {
+  function update(
+    change: Partial<PbxCatalog>,
+    pbxInstances = useAppSettingsStore.getState().pbxInstances,
+    seeded = useAppSettingsStore.getState().pbxDefaultSeeded,
+  ) {
     catalog = { ...catalog, ...change };
-    useAppSettingsStore.setState({ pbxCatalog: catalog, pbxInstances });
+    useAppSettingsStore.setState({ pbxCatalog: catalog, pbxInstances, pbxDefaultSeeded: seeded });
   }
 
   async function reload() {
@@ -54,7 +58,17 @@ export function listenPbxProfiles(workspaceID: string) {
     try {
       const revision = await GetPBXProfiles(workspaceID);
       if (request !== id || (catalog.phase === 'ready' && revision === catalog.revision)) return;
-      const profiles = revision === '' ? catalog.localProfiles : readProfiles(revision, useAppSettingsStore.getState().pbxInstances);
+      const state = useAppSettingsStore.getState();
+      if (revision === '' && !catalog.localProfiles.length && !state.pbxDefaultSeeded) {
+        const profile = normalizePbxInstance(
+          { name: 'Local PBX', host: 'localhost', port: '5060', transport: 'UDP', registerInterval: '300' }, 0,
+        );
+        update({ phase: 'ready', revision, localProfiles: [profile] }, [profile], true);
+        return;
+      }
+      const profiles = revision === ''
+        ? (catalog.localProfiles.length ? catalog.localProfiles : state.pbxInstances)
+        : readProfiles(revision, state.pbxInstances);
       update({ phase: 'ready', revision }, profiles);
     } catch {
       if (request === id) update({ phase: 'error' });
@@ -64,7 +78,7 @@ export function listenPbxProfiles(workspaceID: string) {
   async function save(previous: string, profiles: PbxInstanceSettings[], publish: boolean) {
     if (catalog.phase !== 'ready' || previous !== catalog.revision) throw new Error(conflict);
     if (previous === '' && catalog.localProfiles.length && !publish) {
-      update({ localProfiles: profiles }, profiles);
+      update({ localProfiles: profiles }, profiles, true);
       return profiles;
     }
     const payload = JSON.stringify(profilesSchema.parse(profiles));
@@ -74,7 +88,7 @@ export function listenPbxProfiles(workspaceID: string) {
       const revision = await runTransientMutation(['pbx-profiles', workspaceID], () => SavePBXProfiles(workspaceID, previous, payload));
       if (request !== id) throw new Error(conflict);
       const saved = readProfiles(revision, useAppSettingsStore.getState().pbxInstances);
-      update({ phase: 'ready', revision, localProfiles: previous === '' ? [] : catalog.localProfiles }, saved);
+      update({ phase: 'ready', revision, localProfiles: previous === '' ? [] : catalog.localProfiles }, saved, true);
       return saved;
     } catch (error) {
       if (request === id) {
