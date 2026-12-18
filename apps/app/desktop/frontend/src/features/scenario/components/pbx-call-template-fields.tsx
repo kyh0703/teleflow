@@ -7,6 +7,7 @@ import { getPbxProfileLabel } from '@/features/settings/pbx-profile';
 import { usePbxInstances } from '@/features/settings/store/app-settings-store';
 import { useI18n } from '@/lib/i18n/provider';
 import { Field, selectClassName } from './scenario-fields';
+import type { PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
 import { pbxCallSeconds, validatePbxCallTemplate, type PbxCallDirection, type PbxCallTemplateState } from './pbx-call-template';
 
 const durations = [
@@ -16,16 +17,21 @@ const durations = [
 export function PbxCallTemplateFields({
   direction,
   state,
+  profile,
+  stale,
   onChange,
+  onSelectProfile,
 }: {
   direction: PbxCallDirection;
   state: PbxCallTemplateState;
+  profile: PbxInstanceSettings | undefined;
+  stale: boolean;
   onChange: (patch: Partial<PbxCallTemplateState>) => void;
+  onSelectProfile: (profileId: string) => void;
 }) {
   const { messages, locale } = useI18n();
   const copy = messages.pbxConnection;
   const profiles = usePbxInstances();
-  const profile = profiles.find(item => item.id === state.profileId) ?? profiles[0];
   const outgoing = direction === 'outgoing';
   const issue = validatePbxCallTemplate(direction, state);
   const seconds = pbxCallSeconds(state);
@@ -38,15 +44,18 @@ export function PbxCallTemplateFields({
   return (
     <div className="grid min-w-0 gap-3">
       <Field label={copy.pbxProfile}>
-        {profile ? (
+        {profiles.length > 0 ? (
           <SelectField className={selectClassName} name="pbxProfile" aria-label={copy.pbxProfile}
-            value={profile.id} onValueChange={value => onChange({ profileId: value })}>
+            value={!stale && profile ? profile.id : ''} placeholder={profile && !stale ? undefined : copy.pbxProfileReselect}
+            aria-invalid={stale} aria-describedby={stale ? 'pbx-profile-changed' : undefined}
+            onValueChange={onSelectProfile}>
             {profiles.map(item => <SelectOption key={item.id} value={item.id}>{getPbxProfileLabel(item)}</SelectOption>)}
           </SelectField>
         ) : (
           <p className="rounded-lg border bg-muted/50 px-3 py-2 text-xs leading-5 text-muted-foreground">{copy.pbxProfileMissing}</p>
         )}
       </Field>
+      {stale && <p id="pbx-profile-changed" role="alert" className="text-xs leading-5 text-destructive">{copy.pbxProfileChanged}</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={copy.dn}>
           <Input name="extension" inputMode="numeric" required value={state.extension} onChange={event => onChange({ extension: event.target.value })}
