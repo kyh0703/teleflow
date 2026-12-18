@@ -50,6 +50,8 @@ import { describeScenario } from '@/features/scenario/components/scenario-outlin
 import { poolPerformanceIssue } from '@/features/scenario/builder/lib/pool-load-plan';
 import { DeskSetup } from './desk-setup';
 import { LiveDesk } from './live-desk';
+import { SuiteMonitor } from '@/features/scenario/components/suite-monitor';
+import { suiteRunPending, useSuiteRunStore } from '@/features/scenario/store/suite-run-store';
 import { groupError, groupSize } from './group-input';
 import { compose, defaults, loadSetup, usesPeer, setupIssue, recordingTarget, withRecording, type Setup } from './plan';
 import { launch, useDeskSession, type RunSpec } from './session';
@@ -281,7 +283,17 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
       });
     }
   }
-  const externalMonitor = !run && !activeSoak && externalRunId && (
+  const suiteRun = useSuiteRunStore((state) => state.run);
+  const suiteMonitor = !run && !activeSoak && suiteRun && (
+    <SuiteMonitor
+      onBack={() => {
+        setExternalRunId('');
+        useSuiteRunStore.getState().reset();
+        useExecutionStore.getState().actions.reset({ clearInspection: true });
+      }}
+    />
+  );
+  const externalMonitor = !run && !activeSoak && !suiteRun && externalRunId && (
     <ScenarioMonitor
       scenarioId={externalRunId}
       scenarioName={catalog.data?.find((item) => item.id === externalRunId)?.name}
@@ -302,6 +314,7 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
         }}
       />
     );
+  if (suiteMonitor) return suiteMonitor;
   if (externalMonitor) return externalMonitor;
   if (live && !template) return live;
   return (

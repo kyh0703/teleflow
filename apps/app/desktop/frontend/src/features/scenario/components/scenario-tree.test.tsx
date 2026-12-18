@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import type * as WailsRuntime from '@wailsio/runtime'
 import type { PbxInstanceSettings } from '@/features/settings/store/app-settings-store'
 import { chooseOption } from '@/test/choose-option'
+import { useSuiteRunStore } from '../store/suite-run-store'
 
 import { ScenarioTree } from './scenario-tree'
 import { showCreateScenarioModal } from './create-scenario-modal'
@@ -279,6 +280,7 @@ describe('ScenarioTree flow persistence', () => {
     mocks.saveSuiteComparisonReport.mockReset()
     mocks.saveSuiteComparisonReport.mockResolvedValue('/reports/suite-comparison.html')
     suiteListeners.clear()
+    useSuiteRunStore.setState({ run: null, error: '' })
     mocks.showTextInputModal.mockReset()
     vi.mocked(showCreateScenarioModal).mockReset()
     mocks.locale = 'en'
@@ -873,7 +875,7 @@ describe('ScenarioTree flow persistence', () => {
     expect(mocks.saveScenario).not.toHaveBeenCalled()
   })
 
-  it('keeps the dialog open while stopping and shows which scenarios were not run', async () => {
+  it('lets the dialog close while stopping and keeps the suite result visible after reopening', async () => {
     const suite = Promise.withResolvers<Summary>()
     mocks.runScenarioTestSuite.mockReturnValueOnce(suite.promise)
     mocks.stopScenarioTestSuite.mockResolvedValueOnce(undefined)
@@ -888,21 +890,19 @@ describe('ScenarioTree flow persistence', () => {
     const [suiteId] = mocks.runScenarioTestSuite.mock.calls[0]
     expect(mocks.stopScenarioTestSuite).toHaveBeenCalledWith(suiteId)
     expect(dialog.getByText('Stopping suite…')).toBeVisible()
-    expect(dialog.getByRole('button', { name: 'Close' })).toBeDisabled()
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(screen.getByRole('dialog', { name: 'Test suite' })).toBeVisible()
+    fireEvent.click(dialog.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog', { name: 'Test suite' })).not.toBeInTheDocument()
 
     await act(async () => suite.resolve({ suiteId, stopped: true, results: [
       { scenarioId: 'scenario-1', state: 'stopped', outcome: { historyError: '', result: new Result({ execution: 'stopped' }) } },
       { scenarioId: 'scenario-2', state: 'not-run' },
     ] }))
-
+    const reopened = await openTestSuite()
+    fireEvent.click(reopened.getByRole('tab', { name: 'Run log' }))
     const [first, second] = suiteResultRows()
     expect(first.getByText('Stopped')).toBeVisible()
     expect(second.getByText('Not run')).toBeVisible()
-    expect(dialog.getByText('Suite stopped')).toBeVisible()
-    fireEvent.click(dialog.getByRole('button', { name: 'Close' }))
-    expect(screen.queryByRole('dialog', { name: 'Test suite' })).not.toBeInTheDocument()
+    expect(reopened.getByText('Suite stopped')).toBeVisible()
   })
 
   it('creates an empty scenario and saves the current one first', async () => {

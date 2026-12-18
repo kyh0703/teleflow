@@ -1,6 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { Events } from '@wailsio/runtime';
 import { Download, FlaskConical, ListChecks, Play, SlidersHorizontal, Square, TableProperties, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -9,39 +8,21 @@ import { Disclosure } from '@/components/ui/disclosure';
 import { Input } from '@/components/ui/input';
 import { SelectField, SelectOption } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
-import { CallCheckResults, ScenarioTestRuleHint } from '@/features/execution/components/scenario-test-rules';
-import { gateUnit } from '@/features/execution/components/gate-unit';
-import { formatMessage } from '@/lib/i18n/messages';
+import { ScenarioTestRuleHint } from '@/features/execution/components/scenario-test-rules';
 import { useI18n } from '@/lib/i18n/provider';
+import { formatMessage } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
-import { RunScenarioTestSuite, StopScenarioTestSuite } from '../../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding';
 import { SaveScenarioCISuite } from '../../../../bindings/teleflow/internal/adapters/wails/binding/scenariobinding';
-import type { Item, Step } from '../../../../bindings/teleflow/internal/app/execution/testsuite/models';
+import type { Item } from '../../../../bindings/teleflow/internal/app/execution/testsuite/models';
 import type { ScenarioListItem } from '../hooks/use-scenario-api';
+import { suiteRunPending, useSuiteRunStore } from '../store/suite-run-store';
+import { OrderedScenarioName, SuiteResults } from './suite-results';
 import { SuiteRunComparison } from './suite-run-comparison';
-import { loadSavedSuites, loadSuiteRuns, recordSuiteRun, storeSavedSuites, type SavedSuite, type Selection, type SuiteRunSnapshot } from './suite-storage';
+import { loadSavedSuites, loadSuiteRuns, storeSavedSuites, type SavedSuite, type Selection, type SuiteRunSnapshot } from './suite-storage';
 import { openRunLog } from '@/features/logs/store/run-log-store';
 
 type SavedScenario = Pick<ScenarioListItem, 'id' | 'name'>;
-
-type SuiteRun = { scenarios: readonly SavedScenario[]; steps: readonly (Step | undefined)[] } & (
-  | { id: string; phase: 'saving' | 'running' | 'stopping'; stopError?: string }
-  | { phase: 'complete' | 'stopped' }
-);
-
-type SuiteStepEvent = { suiteId: string; index: number; step: Step };
-
-const stepTones = {
-  queued: 'text-muted-foreground',
-  running: 'border-primary/30 text-[var(--accent-text)]',
-  passed: 'border-emerald-600/30 text-emerald-700 dark:text-emerald-300',
-  failed: 'border-destructive/30 text-destructive',
-  error: 'border-destructive/30 text-destructive',
-  stopped: 'text-muted-foreground',
-  'not-run': 'text-muted-foreground',
-};
 
 export function ScenarioTestSuiteDialog({ scenarios, builtInChecks, loading, engineRunning, persistFlowSession, verifyStoredEndpoints, onFinished }: {
   builtInChecks: ReadonlyMap<string, string> | null | undefined;
@@ -58,7 +39,6 @@ export function ScenarioTestSuiteDialog({ scenarios, builtInChecks, loading, eng
   const [open, setOpen] = useState(false);
   const [selection, setSelection] = useState<Selection[]>([]);
   const [view, setView] = useState<'settings' | 'log'>('settings');
-  const [run, setRun] = useState<SuiteRun | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportPath, setExportPath] = useState('');
   const [setupError, setSetupError] = useState('');
@@ -67,8 +47,14 @@ export function ScenarioTestSuiteDialog({ scenarios, builtInChecks, loading, eng
   const [suiteName, setSuiteName] = useState('');
   const [saveStatus, setSaveStatus] = useState('');
   const [comparison, setComparison] = useState<SuiteRunSnapshot[] | null>(null);
-  const pending = run !== null && 'id' in run;
-  const busy = pending || exporting;
+  const run = useSuiteRunStore((state) => state.run);
+  const runError = useSuiteRunStore((state) => state.error);
+  const startRun = useSuiteRunStore((state) => state.start);
+  const stopRun = useSuiteRunStore((state) => state.stop);
+  const resetRun = useSuiteRunStore((state) => state.reset);
+  const pending = suiteRunPending(run);
+  const exportingNow = exporting;
+  const busy = pending || exportingNow;
   const enabled = useMemo(() => selection.filter((item) => item.enabled), [selection]);
   const scenarioNames = useMemo(() => new Map(scenarios.map(({ id, name }) => [id, name])), [scenarios]);
   const starterSelection = useMemo(() => {
@@ -88,23 +74,18 @@ export function ScenarioTestSuiteDialog({ scenarios, builtInChecks, loading, eng
   const canRun = canSave && enabled.length > 0 && !engineRunning;
   const notice = hasUnavailable ? copy.removeUnavailable : missingChecks ? copy.missingChecks
     : selection.length && !enabled.length ? copy.noneEnabled : engineRunning ? copy.engineBusy : '';
-  const error = pending ? run.stopError : setupError;
+  const error = run?.stopError ? formatMessage(copy.stopFailed, { error: run.stopError })
+    : run?.comparisonFailed ? copy.storeComparisonFailed
+      : runError ? formatMessage(copy.runFailed, { error: runError })
+        : setupError;
 
   useEffect(() => {
     if (!open) return;
-    return Events.On('scenario:suite-step', ({ data }) => {
-      const update = data as SuiteStepEvent;
-      setRun((current) => {
-        if (!current || !('id' in current) || current.id !== update.suiteId) return current;
-        const steps = current.steps.slice();
-        steps[update.index] = update.step;
-        return { ...current, steps };
-      });
-    });
+    setView(suiteRunPending(useSuiteRunStore.getState().run) ? 'log' : 'settings');
   }, [open]);
 
   function changeOpen(next: boolean) {
-    if (!next && busy) return;
+    if (!next && exportingNow) return;
     setOpen(next);
     if (next) {
       try {
@@ -113,16 +94,14 @@ export function ScenarioTestSuiteDialog({ scenarios, builtInChecks, loading, eng
         setSavedSuites(null);
         setSetupError(copy.loadSuitesFailed);
       }
-    }
-    if (!next) {
-      loadSuite('');
-      setView('settings');
+    } else {
       setComparison(null);
+      setView('settings');
     }
   }
 
   function blockDismissal(event: Event) {
-    if (busy) event.preventDefault();
+    if (exportingNow) event.preventDefault();
   }
 
   function loadSuite(id: string, preset?: Selection[]) {
@@ -130,7 +109,7 @@ export function ScenarioTestSuiteDialog({ scenarios, builtInChecks, loading, eng
     setSuiteId(suite?.id ?? '');
     setSuiteName(suite?.name ?? '');
     changeSelection(suite?.selection ?? preset ?? []);
-    setRun(null);
+    if (!suiteRunPending(useSuiteRunStore.getState().run)) resetRun();
   }
 
   function changeSelection(next: Selection[]) {
@@ -219,48 +198,16 @@ export function ScenarioTestSuiteDialog({ scenarios, builtInChecks, loading, eng
 
   async function runSuite() {
     if (!canRun) return;
-    const id = crypto.getRandomValues(new Uint32Array(2)).join('-');
     const scenarios = selectedScenarios();
-    const initialRun: SuiteRun = { id, phase: 'saving', scenarios, steps: [] };
-    setRun(initialRun);
     setView('log');
     setSaveStatus('');
     setSetupError('');
-    try {
-      const items = await prepareSuite(scenarios);
-      setRun({ ...initialRun, phase: 'running' });
-      const summary = await RunScenarioTestSuite(id, items);
-      setRun({ phase: summary.stopped ? 'stopped' : 'complete', scenarios, steps: summary.results });
-      if (suiteId) {
-        try {
-          recordSuiteRun(suiteId, summary, items, scenarios);
-        } catch {
-          setSetupError(copy.storeComparisonFailed);
-        }
-      }
-    } catch (cause) {
-      setRun(run);
-      setView('settings');
-      setSetupError(formatMessage(copy.runFailed, { error: cause instanceof Error ? cause.message : String(cause) }));
-      return;
-    }
-    onFinished?.();
-  }
-
-  async function stopSuite() {
-    if (run?.phase !== 'running') return;
-    const id = run.id;
-    setRun((current) => current?.phase === 'running' && current.id === id
-      ? { ...current, phase: 'stopping', stopError: undefined }
-      : current);
-    try {
-      await StopScenarioTestSuite(id);
-    } catch (cause) {
-      const error = formatMessage(copy.stopFailed, { error: cause instanceof Error ? cause.message : String(cause) });
-      setRun((current) => current?.phase === 'stopping' && current.id === id
-        ? { ...current, phase: 'running', stopError: error }
-        : current);
-    }
+    await startRun({
+      savedSuiteId: suiteId,
+      scenarios,
+      prepare: () => prepareSuite(scenarios),
+      onFinished,
+    });
   }
 
   return (
@@ -354,7 +301,7 @@ export function ScenarioTestSuiteDialog({ scenarios, builtInChecks, loading, eng
               </TabsContent>
               <TabsContent value="log" className="flex-1 overflow-y-auto overscroll-contain">
                 {run ? (
-                  <SuiteResults selection={run.scenarios} steps={run.steps} onOpenLogs={busy ? undefined : (runId) => {
+                  <SuiteResults selection={run.scenarios} steps={run.steps} onOpenLogs={pending ? undefined : (runId) => {
                     changeOpen(false);
                     openRunLog({ runId });
                   }} />
@@ -374,13 +321,13 @@ export function ScenarioTestSuiteDialog({ scenarios, builtInChecks, loading, eng
               </div>
             )}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              {exporting && <span role="status" className="text-sm font-medium">{copy.exporting}</span>}
-              {!comparison && !exporting && run && (pending || view === 'log') && (
+              {exportingNow && <span role="status" className="text-sm font-medium">{copy.exporting}</span>}
+              {!comparison && !exportingNow && run && (pending || view === 'log') && (
                 <span role="status" className="text-sm font-medium">{copy.phase[run.phase]}</span>
               )}
               <div className="ml-auto flex flex-wrap gap-2">
                 <DialogClose asChild>
-                  <Button type="button" variant="outline" size="sm" disabled={busy}>{copy.close}</Button>
+                  <Button type="button" variant="outline" size="sm" disabled={exportingNow}>{copy.close}</Button>
                 </DialogClose>
                 {comparison && <Button type="button" size="sm" onClick={() => setComparison(null)}>{copy.backFromComparison}</Button>}
                 {!comparison && !busy && suiteId && (
@@ -395,7 +342,7 @@ export function ScenarioTestSuiteDialog({ scenarios, builtInChecks, loading, eng
                   <Play aria-hidden="true" /> {view === 'log' && run ? copy.runAgain : copy.run}
                 </Button>}
                 {(run?.phase === 'running' || run?.phase === 'stopping') && (
-                  <Button type="button" size="sm" variant="destructive" disabled={run.phase === 'stopping'} onClick={() => void stopSuite()}>
+                  <Button type="button" size="sm" variant="destructive" disabled={run.phase === 'stopping'} onClick={() => void stopRun()}>
                     <Square aria-hidden="true" /> {copy.stop}
                   </Button>
                 )}
@@ -508,100 +455,5 @@ function SuiteSetup({ scenarios, scenarioNames, loading, selection, enabledCount
         )}
       </section>
     </div>
-  );
-}
-
-function OrderedScenarioName({ index, name }: { index: number; name: string }) {
-  return (
-    <div className="flex min-w-0 items-start gap-2">
-      <span aria-hidden="true" className="grid min-w-5 shrink-0 place-items-center rounded-sm bg-muted px-1 text-xs leading-5 font-medium tabular-nums">{index + 1}</span>
-      <span className="min-w-0 text-sm font-medium break-words">{name}</span>
-    </div>
-  );
-}
-
-function SuiteResults({ selection, steps, onOpenLogs }: { selection: readonly SavedScenario[]; steps: readonly (Step | undefined)[]; onOpenLogs?: (runId: string) => void }) {
-  const { locale, messages } = useI18n();
-  const copy = messages.scenarioTree.suite;
-  return (
-    <Table aria-label={copy.results} className="min-w-[39rem] table-fixed">
-      <TableHeader>
-        <TableRow className="bg-muted/35 text-xs">
-          <TableHead scope="col">{copy.scenarioColumn}</TableHead>
-          <TableHead scope="col" className="w-24">{copy.statusColumn}</TableHead>
-          <TableHead scope="col" className="w-20 text-right">ASR</TableHead>
-          <TableHead scope="col" className="w-24 text-right">p95</TableHead>
-          <TableHead scope="col" className="w-32 text-center">{copy.logsColumn}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {selection.map(({ id, name }, index) => {
-          const step = steps[index];
-          const state = (step?.state ?? 'queued') as keyof typeof stepTones;
-          const result = step?.outcome?.result;
-          const metrics = result?.metrics;
-          const error = step?.error || result?.error;
-          const historyError = step?.outcome?.historyError;
-          const logRunId = step?.outcome?.logRunId;
-          return (
-            <TableRow key={id} aria-live="polite" aria-atomic="true" className="text-xs [&>td]:align-top">
-              <TableCell className="space-y-2 wrap-anywhere">
-                <OrderedScenarioName index={index} name={name} />
-                {error && <p className="pl-7 text-destructive">{error}</p>}
-                {state === 'failed' && result && <SuiteFailureDetails result={result} />}
-                {result && <CallCheckResults checks={result.callChecks} stopped={state === 'stopped'} className="ml-7" />}
-                {historyError && <p className="pl-7 text-destructive">{messages.scenarioTest.historySaveError}: {historyError}</p>}
-              </TableCell>
-              <TableCell>
-                <span className={cn('inline-block rounded-sm border border-border px-2 py-0.5 font-semibold', stepTones[state])}>{copy.states[state]}</span>
-              </TableCell>
-              <TableCell className="text-right leading-5 tabular-nums">
-                {metrics?.asr == null ? '—' : `${metrics.asr.toLocaleString(locale, { maximumFractionDigits: 2 })}%`}
-              </TableCell>
-              <TableCell className="text-right leading-5 tabular-nums">
-                {metrics?.p95 == null ? '—' : `${metrics.p95.toLocaleString(locale, { maximumFractionDigits: 2 })} ms`}
-              </TableCell>
-              <TableCell className="text-center">
-                {onOpenLogs && logRunId ? (
-                  <Button type="button" size="xs" variant="outline" onClick={() => onOpenLogs(logRunId)}>{messages.runLogs.openRun}</Button>
-                ) : '—'}
-              </TableCell>
-            </TableRow>
-          );
-        })}
-      </TableBody>
-    </Table>
-  );
-}
-
-function SuiteFailureDetails({ result }: { result: NonNullable<Step['outcome']>['result'] }) {
-  const { locale, messages } = useI18n();
-  const copy = messages.scenarioTest;
-  const checks = (result.checks ?? []).filter(({ passed }) => !passed);
-  const gates = (result.gates ?? []).filter(({ passed }) => !passed);
-  if (!checks.length && !gates.length) return null;
-
-  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 4 });
-  return (
-    <ul aria-label={copy.notMet} className="ml-7 space-y-1 border-l-2 border-destructive/35 pl-2 text-xs">
-      {checks.map((check, index) => (
-        <li key={`check-${index}`} className="flex flex-wrap items-baseline gap-x-2">
-          <code className="font-semibold">{check.method} {check.code}</code>
-          <span className="text-muted-foreground">{copy.observed}: {check.observedCodes?.length ? check.observedCodes.join(', ') : copy.noResponse}</span>
-        </li>
-      ))}
-      {gates.map((gate, index) => {
-        const unit = gateUnit(gate.metric);
-        return (
-          <li key={`gate-${index}`}>
-            <div className="flex flex-wrap items-baseline gap-x-2">
-              <code className="font-semibold">{gate.metric}{gate.operator}{number.format(gate.limit)}{unit}</code>
-              <span className="text-muted-foreground">{copy.observed}: {gate.actual == null ? copy.noSamples : `${number.format(gate.actual)}${unit}`}</span>
-            </div>
-            {gate.reason && <p className="text-muted-foreground break-words">{gate.reason}</p>}
-          </li>
-        );
-      })}
-    </ul>
   );
 }
