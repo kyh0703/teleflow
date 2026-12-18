@@ -44,7 +44,7 @@ func main() {
 			application.NewService(appService.captureBinding),
 		},
 		Assets: application.AssetOptions{
-			Handler: appService.recordings.Assets(application.AssetFileServerFS(assets)),
+			Handler: appService.recordings.Assets(spaAssets(assets)),
 		},
 		Server: application.ServerOptions{
 			WebSocketOriginPatterns: serverOriginPatterns(os.Getenv("TELEFLOW_PREVIEW_ORIGINS")),
