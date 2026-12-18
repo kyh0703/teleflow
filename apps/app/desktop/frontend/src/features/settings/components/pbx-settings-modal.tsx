@@ -1,6 +1,6 @@
 import { overlay } from 'overlay-kit';
 import { Dialogs } from '@wailsio/runtime';
-import { ArrowRight, FolderOpen, ShieldCheck } from 'lucide-react';
+import { FolderOpen, ShieldCheck } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -47,7 +47,6 @@ type ShowPbxSettingsModalOptions = {
 
 type PbxSubmission = {
   profile: PbxSettingsModalValue;
-  setupCall: boolean;
   check?: PbxCheck;
 };
 
@@ -144,10 +143,9 @@ export function PbxSettingsModal({
   const [showNat, setShowNat] = useState(() => Object.values(getPbxNatSettings(defaultValue)).some(Boolean));
   const natError = errors.natBindIp || errors.natMediaIp || errors.natSipIp || errors.natSipPort;
 
-  const handleConfirm = (draft: PbxSettingsModalValue, setupCall: boolean) => {
+  const handleConfirm = (draft: PbxSettingsModalValue) => {
     if (!canSave) return;
     onClose?.({
-      setupCall,
       profile: {
         name: draft.name.trim() || defaultValue.name,
         host: draft.host,
@@ -164,7 +162,7 @@ export function PbxSettingsModal({
   };
 
   return (
-    <form className="min-w-0" onSubmit={handleSubmit(draft => handleConfirm(draft, false))}>
+    <form className="min-w-0" onSubmit={handleSubmit(handleConfirm)}>
       <div className="space-y-3.5">
         <div className="grid min-w-0 gap-3 sm:grid-cols-6">
           <div className="min-w-0 space-y-1.5 sm:col-span-2">
@@ -433,11 +431,8 @@ export function PbxSettingsModal({
         <Button type="button" variant="ghost" className="mr-auto" onClick={() => onClose?.(null)}>
           {copy.cancelLabel}
         </Button>
-        <Button type="submit" variant="outline" disabled={!canSave}>
+        <Button type="submit" disabled={!canSave}>
           {copy.confirmLabel}
-        </Button>
-        <Button type="button" disabled={!canSave} onClick={handleSubmit(draft => handleConfirm(draft, true))}>
-          {copy.connection.saveAndSetup}<ArrowRight aria-hidden="true" />
         </Button>
       </div>
     </form>

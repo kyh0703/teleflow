@@ -4,7 +4,6 @@ import { type ReactNode, useEffect, useState } from 'react';
 import firstCall from '@/assets/call/first-call.mp4';
 import poster from '@/assets/call/first-call.png';
 import { Button } from '@/components/ui/button';
-import { formatMessage } from '@/lib/i18n/messages';
 import { useI18n } from '@/lib/i18n/provider';
 
 function LocalCallPreview() {
@@ -34,9 +33,9 @@ function LocalCallPreview() {
 }
 
 function PbxSetup() {
-  const { messages: { workspace: copy, pbxConnection } } = useI18n();
+  const { messages: { workspace: copy } } = useI18n();
   const steps = [
-    [copy.pbxStep, formatMessage(copy.pbxFlow, { action: pbxConnection.saveAndSetup })],
+    [copy.pbxStep, copy.pbxFlow],
     [copy.extensionStep, copy.extensionFlow],
     [copy.runStep, copy.registrationFlow],
   ];

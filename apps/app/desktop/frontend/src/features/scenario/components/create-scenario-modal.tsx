@@ -18,6 +18,11 @@ import {
 } from '@/features/settings/pbx-profile';
 import type { CreateScenarioFromTemplate } from '../../../../bindings/teleflow/apps/app/desktop/app';
 import { Field, selectClassName, WebSocketTemplateFields } from './scenario-fields';
+import { PbxCallTemplateFields } from './pbx-call-template-fields';
+import {
+  buildPbxCallTemplateRequest, defaultPbxCallTemplate, isPbxCallKind, validatePbxCallTemplate, type PbxCallTemplateState,
+} from './pbx-call-template';
+import { usePbxInstances } from '@/features/settings/store/app-settings-store';
 
 type ScenarioKind = keyof ScenarioCreateModalCopy['kinds'];
 type TemplateRequest = Parameters<typeof CreateScenarioFromTemplate>[0];
@@ -137,6 +142,12 @@ function CreateScenarioForm({ copy, onClose }: {
   const [name, setName] = useState('');
   const helpId = useId();
   const trimmedName = name.trim();
+  const profiles = usePbxInstances();
+  const [pbxCall, setPbxCall] = useState<PbxCallTemplateState>(() => defaultPbxCallTemplate(profiles[0]?.id ?? ''));
+  const isPbxCall = isPbxCallKind(kind);
+  const pbxProfile = profiles.find(item => item.id === pbxCall.profileId) ?? profiles[0];
+  const pbxDirection = kind === 'pbx-outgoing' ? 'outgoing' as const : 'incoming' as const;
+  const pbxCallValid = isPbxCall && !!pbxProfile && !validatePbxCallTemplate(pbxDirection, pbxCall);
   const isIvr = kind === 'ivr-handoff';
   const isLoad = kind === 'trunk-load';
   const isNoAnswer = kind === 'no-answer-failover';
@@ -144,9 +155,16 @@ function CreateScenarioForm({ copy, onClose }: {
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    onClose(kind === 'empty'
-      ? { kind, name: trimmedName }
-      : readTemplateRequest(kind, trimmedName, event.currentTarget));
+    if (kind === 'empty') {
+      onClose({ kind, name: trimmedName });
+      return;
+    }
+    if (isPbxCallKind(kind)) {
+      if (!pbxProfile || validatePbxCallTemplate(pbxDirection, pbxCall)) return;
+      onClose(buildPbxCallTemplateRequest(pbxDirection, trimmedName, pbxCall, pbxProfile));
+      return;
+    }
+    onClose(readTemplateRequest(kind, trimmedName, event.currentTarget));
   };
 
   return (
@@ -180,6 +198,7 @@ function CreateScenarioForm({ copy, onClose }: {
           {copy.help[kind]}
         </p>
         {isWebSocketTemplate(kind) && <WebSocketTemplateFields />}
+        {isPbxCall && <PbxCallTemplateFields direction={pbxDirection} state={pbxCall} onChange={patch => setPbxCall(current => ({ ...current, ...patch }))} />}
         {(kind === 'local-transfer' || kind === 'local-hold-resume') && (
           <Field label={copy.fields.audioPath}>
             <Input name="audioPath" pattern=".*\S.*" required />
@@ -349,7 +368,7 @@ function CreateScenarioForm({ copy, onClose }: {
       </Disclosure>
       <ModalAction>
         <Button type="button" variant="outline" onClick={() => onClose(null)}>{copy.cancelLabel}</Button>
-        <Button type="submit" disabled={!trimmedName}>{copy.confirmLabel}</Button>
+        <Button type="submit" disabled={!trimmedName || (isPbxCall && !pbxCallValid)}>{copy.confirmLabel}</Button>
       </ModalAction>
     </form>
   );
