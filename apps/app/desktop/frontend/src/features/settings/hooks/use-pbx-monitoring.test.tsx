@@ -75,6 +75,40 @@ describe('usePbxMonitoring', () => {
     expect(mocks.success).toHaveBeenCalledWith(expect.stringContaining('OPTIONS recovered'));
   });
 
+  it('stops probing after monitoring is switched off without remounting and resumes when switched on again', async () => {
+    mocks.probe.mockResolvedValue({ status: 'responded', code: 200, elapsedMs: 4 });
+    const enabled = profile();
+    useAppSettingsStore.setState({ pbxInstances: [enabled] });
+    renderHook(() => usePbxMonitoring());
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(mocks.probe).toHaveBeenCalledTimes(1);
+
+    act(() => useAppSettingsStore.setState({ pbxInstances: [{ ...enabled, monitorEnabled: false }] }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(PBX_MONITOR_INTERVAL_MS * 3); });
+    expect(mocks.probe).toHaveBeenCalledTimes(1);
+
+    act(() => useAppSettingsStore.setState({ pbxInstances: [enabled] }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(mocks.probe).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(PBX_MONITOR_INTERVAL_MS); });
+    expect(mocks.probe).toHaveBeenCalledTimes(3);
+  });
+
+  it('stops before probing the next profile once cancelled', async () => {
+    const first = profile({ id: 'a', name: 'A', host: 'a.test' });
+    const second = profile({ id: 'b', name: 'B', host: 'b.test' });
+    const pending = Promise.withResolvers<unknown>();
+    mocks.probe.mockReturnValueOnce(pending.promise);
+    useAppSettingsStore.setState({ pbxInstances: [first, second] });
+    const view = renderHook(() => usePbxMonitoring());
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(mocks.probe).toHaveBeenCalledTimes(1);
+    view.unmount();
+    await act(async () => { pending.resolve({ status: 'responded', code: 200, elapsedMs: 3 }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(mocks.probe).toHaveBeenCalledTimes(1);
+  });
+
   it('reports an immediate failure on the first probe', async () => {
     mocks.probe.mockResolvedValue({ status: 'responded', code: 503, elapsedMs: 9 });
     useAppSettingsStore.setState({ pbxInstances: [profile()] });

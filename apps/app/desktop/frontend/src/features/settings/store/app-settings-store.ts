@@ -32,7 +32,7 @@ export interface PbxCatalog {
   revision?: string;
   phase: 'loading' | 'ready' | 'saving' | 'error';
   reload: () => void;
-  save: (previous: string, profiles: PbxInstanceSettings[], publish?: boolean) => Promise<PbxInstanceSettings[]>;
+  save: (previous: string, profiles: PbxInstanceSettings[], publish?: boolean, quiet?: boolean) => Promise<PbxInstanceSettings[]>;
 }
 
 interface AppSettingsStoreState {

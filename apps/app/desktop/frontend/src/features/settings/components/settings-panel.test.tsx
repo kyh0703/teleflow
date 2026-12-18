@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   pbxInstances: [] as PbxInstanceSettings[],
   addPbxInstance: vi.fn(),
   updatePbxInstance: vi.fn(),
+  setMonitorEnabled: vi.fn(),
   removePbxInstance: vi.fn(),
   showConfirmModal: vi.fn<(...args: any[]) => Promise<boolean>>(),
   showPbxSettingsModal: vi.fn<(...args: any[]) => Promise<any>>(),
@@ -44,6 +45,7 @@ vi.mock('../store/pbx-catalog', () => ({
     phase: 'ready',
     addPbxInstance: mocks.addPbxInstance,
     updatePbxInstance: mocks.updatePbxInstance,
+    setMonitorEnabled: mocks.setMonitorEnabled,
     removePbxInstance: mocks.removePbxInstance,
   }),
 }))
@@ -96,6 +98,7 @@ describe('SettingsPanel delete confirmation', () => {
     ]
     mocks.removePbxInstance.mockReset()
     mocks.updatePbxInstance.mockReset()
+    mocks.setMonitorEnabled.mockReset().mockResolvedValue(true)
     mocks.showConfirmModal.mockReset()
     mocks.showPbxSettingsModal.mockReset()
     mocks.toastSuccess.mockReset()
@@ -357,7 +360,7 @@ describe('SettingsPanel delete confirmation', () => {
     expect(screen.getByText('127.0.0.1')).toBeTruthy()
     expect(screen.getByText('5060')).toBeTruthy()
     expect(screen.getByText('UDP')).toBeTruthy()
-    expect(screen.getByText('300')).toBeTruthy()
+    expect(screen.getByText('300 s')).toBeTruthy()
     expect(screen.queryByDisplayValue('SIP 1')).toBeNull()
     expect(screen.queryByDisplayValue('127.0.0.1')).toBeNull()
   })
@@ -424,14 +427,19 @@ describe('SettingsPanel delete confirmation', () => {
     await waitFor(() => expect(mocks.updatePbxInstance).toHaveBeenCalledWith('pbx-1', modalValue))
   })
 
-  it('persists the OPTIONS monitoring toggle on a profile card', async () => {
-    mocks.updatePbxInstance.mockResolvedValue(undefined)
+  it('saves the OPTIONS monitoring toggle quietly with a card spinner', async () => {
+    const pending = Promise.withResolvers<boolean>()
+    mocks.setMonitorEnabled.mockReturnValueOnce(pending.promise)
     render(<SettingsPanel />)
     const card = within(screen.getByRole('listitem', { name: 'SIP 1' }))
     const monitor = card.getByRole('switch', { name: 'OPTIONS 모니터링' })
     expect(monitor).not.toBeChecked()
     fireEvent.click(monitor)
-    await waitFor(() => expect(mocks.updatePbxInstance).toHaveBeenCalledWith('pbx-1', expect.objectContaining({ monitorEnabled: true })))
+    expect(mocks.setMonitorEnabled).toHaveBeenCalledWith('pbx-1', true)
+    expect(screen.queryByText('PBX 설정을 저장하는 중입니다.')).toBeNull()
+    expect(card.getByLabelText('PBX 설정을 저장하는 중입니다.')).toBeInTheDocument()
+    await act(async () => { pending.resolve(true) })
+    await waitFor(() => expect(within(screen.getByRole('listitem', { name: 'SIP 1' })).getByRole('switch', { name: 'OPTIONS 모니터링' })).not.toBeDisabled())
   })
 
   it('keeps invalid addresses visible and disables OPTIONS', () => {
