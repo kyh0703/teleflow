@@ -35,7 +35,8 @@ import { getPbxPort } from '@/features/settings/pbx-profile';
 import { isSingleRegistration } from '@/features/settings/pbx-redundancy';
 import { SoakPanel, useSoakActive } from '@/features/soak/soak-panel';
 import { PhoneWorkspace } from '@/features/phone/phone-workspace';
-import { useExecutionStatus } from '@/features/execution/store/execution-store';
+import { useExecutionActiveScenarioId, useExecutionStatus, useExecutionStore } from '@/features/execution/store/execution-store';
+import { ScenarioMonitor } from '@/features/execution/components/scenario-monitor';
 import { useBuiltInChecks } from '@/features/execution/hooks/use-built-in-checks';
 import { testWorkKey, useTestSchedule } from '@/features/execution/hooks/use-test-schedule';
 import { useScenarioApi } from '@/features/scenario/hooks/use-scenario-api';
@@ -74,6 +75,11 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
   const current = workspace.data?.workspaces.find((w) => w.id === workspace.data.activeId);
   const { run, error } = useDeskSession();
   const running = useExecutionStatus() === 'running';
+  const activeExecutionId = useExecutionActiveScenarioId();
+  const [externalRunId, setExternalRunId] = useState('');
+  useEffect(() => {
+    if (activeExecutionId && !/^(?:desk|soak|operator-phone)/.test(activeExecutionId)) setExternalRunId(activeExecutionId);
+  }, [activeExecutionId]);
   const busy = useIsMutating({ mutationKey: testWorkKey }) > 0;
   const scheduled = useTestSchedule((s) => !!s.active);
   const activeSoak = useSoakActive();
@@ -275,6 +281,17 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
       });
     }
   }
+  const externalMonitor = !run && !activeSoak && externalRunId && (
+    <ScenarioMonitor
+      scenarioId={externalRunId}
+      scenarioName={catalog.data?.find((item) => item.id === externalRunId)?.name}
+      running={running && activeExecutionId === externalRunId}
+      onBack={() => {
+        setExternalRunId('');
+        useExecutionStore.getState().actions.reset({ clearInspection: true });
+      }}
+    />
+  );
   const live = run && (
       <LiveDesk
         key={run.runId}
@@ -285,6 +302,7 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
         }}
       />
     );
+  if (externalMonitor) return externalMonitor;
   if (live && !template) return live;
   return (
     <>

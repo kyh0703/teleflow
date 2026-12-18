@@ -10,8 +10,8 @@ import { poolLoadCopy } from '@/features/execution/components/pool-load-messages
 import { redactSip } from '@/features/execution/lib/redact-sip';
 import type { ActionLog } from '@/features/execution/types/execution';
 import { RunLogCallLink } from '@/features/logs/components/run-log-call-link';
-import { summarizeTraffic } from './sip-traffic-model';
-import { SignalDistribution, TrafficSummary } from './sip-traffic';
+import { summarizeTraffic } from '@/features/execution/components/sip-traffic-model';
+import { SignalDistribution, TrafficSummary } from '@/features/execution/components/sip-traffic';
 import { EvidenceLinks, IncidentList, type Incident } from './incidents';
 import { trafficKey } from '@/features/execution/lib/rtp-traffic';
 import { formatMessage } from '@/lib/i18n/messages';
