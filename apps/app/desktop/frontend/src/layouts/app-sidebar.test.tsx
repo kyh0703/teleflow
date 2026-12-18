@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppSidebar as Navigation } from './app-sidebar'
 import { useSettingsModal } from '@/features/settings/store/settings-modal-store'
+import { useExecutionStore } from '@/features/execution/store/execution-store'
 
 function AppSidebar() {
   return <Navigation />
@@ -123,6 +124,25 @@ describe('AppSidebar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
     await waitFor(() => expect(useSettingsModal.getState().open).toBe(true))
     useSettingsModal.setState({ open: false })
+  })
+
+  it('does not expose a separate live monitor destination', () => {
+    render(<AppSidebar />)
+    expect(screen.queryByRole('button', { name: 'Live monitor' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Monitor' })).not.toBeInTheDocument()
+
+    mocks.locale = 'ko'
+    cleanup()
+    render(<AppSidebar />)
+    expect(screen.queryByRole('button', { name: '실시간 모니터' })).not.toBeInTheDocument()
+  })
+
+  it('marks Performance testing as live while a run is active', () => {
+    useExecutionStore.setState({ status: 'running' })
+    render(<AppSidebar />)
+    const load = screen.getByRole('button', { name: 'Performance testing' })
+    expect(within(load).getByRole('status', { name: 'Running' })).toBeVisible()
+    useExecutionStore.setState({ status: 'idle' })
   })
 
   it('uses Korean labels for icon-only navigation buttons when Korean locale is selected', () => {

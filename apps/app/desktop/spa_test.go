@@ -18,7 +18,7 @@ func testSPAAssets() fstest.MapFS {
 
 func TestSPAAssetsServeIndexForClientRoutes(t *testing.T) {
 	handler := spaAssets(testSPAAssets())
-	for _, target := range []string{"/", "/flow/dashboard", "/flow/builtin-check-direct-call", "/settings/sip", "/call-audio-missing", "/flow/monitor?window=1h"} {
+	for _, target := range []string{"/", "/flow/dashboard", "/flow/builtin-check-direct-call", "/settings/sip", "/call-audio-missing", "/flow/soak?scenarioId=x"} {
 		t.Run(target, func(t *testing.T) {
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodGet, target, nil)

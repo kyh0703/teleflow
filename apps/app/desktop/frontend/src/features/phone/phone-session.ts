@@ -3,7 +3,6 @@ import { create } from 'zustand';
 import { EXECUTION_EVENTS } from '@/features/execution/types/execution';
 import { useExecutionStore } from '@/features/execution/store/execution-store';
 import { redundancySettings, registrationTargets } from '@/features/settings/pbx-redundancy';
-import { observeProbe, type ProbeState } from './pbx-monitor';
 import { observeRegistrar, type Registrars } from './registrars';
 import {
   getPbxNatSettings,
@@ -83,19 +82,11 @@ export const usePhone = create<{
   lines: Record<string, Line>;
   profile?: PbxInstanceSettings;
   registrars: Registrars;
-  probes: ProbeState;
   selected: string;
-}>(() => ({ lines: {}, registrars: {}, probes: {}, selected: '' }));
+}>(() => ({ lines: {}, registrars: {}, selected: '' }));
 export function listenPhone() {
-  const clear = () => usePhone.setState({ lines: {}, profile: undefined, registrars: {}, probes: {}, selected: '' });
+  const clear = () => usePhone.setState({ lines: {}, profile: undefined, registrars: {}, selected: '' });
   const off = [
-    Events.On('scenario:pbx-monitor', ({ data }) => {
-      const { activeScenarioId, logRunId, status } = useExecutionStore.getState();
-      if (status !== 'running') return;
-      const current = usePhone.getState().probes;
-      const probes = observeProbe(current, data, activeScenarioId, logRunId);
-      if (probes !== current) usePhone.setState({ probes });
-    }),
     Events.On('scenario:registrar', (event) => {
       const state = usePhone.getState();
       const registrars = observeRegistrar(state.registrars, event.data, useExecutionStore.getState().rtpTraffic);

@@ -6,7 +6,7 @@ import {
 } from '@/features/execution/components/pool-load-monitor';
 import { trafficKey, type TrafficTrack } from '@/features/execution/lib/rtp-traffic';
 import type { ActionLog, ActionLogEvent, InstanceStateEvent } from '@/features/execution/types/execution';
-import { observeCalls, observeRegistrations, type Binding, type ObservedCall } from '@/features/monitor/call-board-signals';
+import { observeCalls, observeRegistrations, type Binding, type ObservedCall } from './call-board-signals';
 
 export type DeskGroup = {
   id: string;

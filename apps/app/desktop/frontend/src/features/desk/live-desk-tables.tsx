@@ -9,7 +9,7 @@ import { redactSip } from '@/features/execution/lib/redact-sip';
 import { trafficKey, trafficStatus, type TrafficTrack } from '@/features/execution/lib/rtp-traffic';
 import type { CallRTPPoint } from '@/features/logs/api';
 import { openRunLog } from '@/features/logs/store/run-log-store';
-import { callBoardMessages } from '@/features/monitor/call-board-messages';
+import { callBoardMessages } from './call-board-messages';
 import { mediaIssue } from '@/features/phone/operator-health';
 import { registrationMessages } from '@/features/phone/registration-messages';
 import { formatMessage } from '@/lib/i18n/messages';

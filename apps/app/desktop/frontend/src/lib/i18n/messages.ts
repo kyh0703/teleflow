@@ -1,6 +1,6 @@
 import { workspace } from '@/features/dashboard/workspace-messages';
 import { pcapImport } from '@/features/pcap/pcap-import-messages';
-import { monitor } from '@/features/monitor/monitor-messages';
+import { monitor } from '@/features/execution/monitor-messages';
 import { consoleInspector } from '@/features/execution/components/console-inspector-messages';
 import { failureDiagnosis } from '@/features/execution/components/failure-diagnosis-messages';
 import { audioSource } from '@/features/scenario/builder/lib/audio-source-messages';

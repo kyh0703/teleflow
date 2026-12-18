@@ -17,7 +17,7 @@ export function FlowLayout({ children }: FlowLayoutProps) {
   const { isFlowScenarioRoute } = useCurrentFlowScenario();
   const { setConsoleOpen } = useWorkspacePanelActions();
   const { pathname } = useLocation();
-  const allowConsole = isFlowScenarioRoute || pathname === '/flow/monitor';
+  const allowConsole = isFlowScenarioRoute;
 
   useEffect(() => () => setConsoleOpen(false), [pathname, setConsoleOpen]);
 
