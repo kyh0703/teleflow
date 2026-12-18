@@ -154,7 +154,11 @@ func WorkspaceDatabases(id string) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	logs, err := databasePathIn(dir, "logs.db")
+	logDir, err := logDirectoryIn(dir)
+	if err != nil {
+		return "", "", err
+	}
+	logs, err := databasePathIn(logDir, "logs.db")
 	return scenarios, logs, err
 }
 

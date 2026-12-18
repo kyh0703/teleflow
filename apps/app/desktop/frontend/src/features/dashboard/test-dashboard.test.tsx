@@ -56,7 +56,7 @@ const officeProfile = { id: 'office', name: 'Office', host: 'pbx.example.com', p
 function catalog(phase: 'loading' | 'ready' | 'error', profiles = [] as typeof officeProfile[] extends never[] ? any[] : any[]) {
   useAppSettingsStore.setState({
     pbxInstances: profiles,
-    pbxCatalog: { localProfiles: [], phase, reload: () => {}, save: async (_previous, next) => next },
+    pbxCatalog: { phase, reload: () => {}, save: async (_previous, next) => next },
   });
 }
 

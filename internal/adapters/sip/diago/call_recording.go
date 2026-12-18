@@ -4,7 +4,6 @@ import (
 	"errors"
 	"math"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/emiago/diago"
@@ -34,11 +33,10 @@ func startCallRecording(m *diago.DialogMedia) (*callRecording, error) {
 	if session == nil {
 		return nil, errors.New("recording requires an established RTP session")
 	}
-	root, err := config.WorkspaceDir()
+	dir, err := config.RecordingsDir()
 	if err != nil {
 		return nil, err
 	}
-	dir := filepath.Join(root, "recordings")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}

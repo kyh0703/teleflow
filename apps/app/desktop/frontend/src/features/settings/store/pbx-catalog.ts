@@ -31,11 +31,7 @@ function readProfiles(revision: string, current: PbxInstanceSettings[]) {
 }
 
 export function listenPbxProfiles(workspaceID: string) {
-  const initial = useAppSettingsStore.getState();
-  let catalog: PbxCatalog = {
-    localProfiles: initial.pbxCatalog?.localProfiles ?? initial.pbxInstances,
-    phase: 'loading', reload, save,
-  };
+  let catalog: PbxCatalog = { phase: 'loading', reload, save };
   let request = 0;
   let refreshAfterSave = false;
 
@@ -48,6 +44,15 @@ export function listenPbxProfiles(workspaceID: string) {
     useAppSettingsStore.setState({ pbxCatalog: catalog, pbxInstances, pbxDefaultSeeded: seeded });
   }
 
+  async function seed(revision: string) {
+    const profile = normalizePbxInstance(
+      { name: 'Local PBX', host: 'localhost', port: '5060', transport: 'UDP', registerInterval: '300' }, 0,
+    );
+    const saved = await runTransientMutation(['pbx-profiles', workspaceID], () =>
+      SavePBXProfiles(workspaceID, revision, JSON.stringify([profile])));
+    return { profile, revision: saved };
+  }
+
   async function reload() {
     if (catalog.phase === 'saving') {
       refreshAfterSave = true;
@@ -56,31 +61,26 @@ export function listenPbxProfiles(workspaceID: string) {
     const id = ++request;
     if (catalog.phase === 'error') update({ phase: 'loading' });
     try {
-      const revision = await GetPBXProfiles(workspaceID);
-      if (request !== id || (catalog.phase === 'ready' && revision === catalog.revision)) return;
+      let revision = await GetPBXProfiles(workspaceID);
+      if (request !== id) return;
+      if (catalog.phase === 'ready' && revision === catalog.revision) return;
       const state = useAppSettingsStore.getState();
-      if (revision === '' && !catalog.localProfiles.length && !state.pbxDefaultSeeded) {
-        const profile = normalizePbxInstance(
-          { name: 'Local PBX', host: 'localhost', port: '5060', transport: 'UDP', registerInterval: '300' }, 0,
-        );
-        update({ phase: 'ready', revision, localProfiles: [profile] }, [profile], true);
+      if (revision === '' && !state.pbxDefaultSeeded) {
+        const seeded = await seed(revision);
+        if (request !== id) return;
+        revision = seeded.revision;
+        update({ phase: 'ready', revision }, [seeded.profile], true);
         return;
       }
-      const profiles = revision === ''
-        ? (catalog.localProfiles.length ? catalog.localProfiles : state.pbxInstances)
-        : readProfiles(revision, state.pbxInstances);
+      const profiles = revision === '' ? (state.pbxInstances.length ? state.pbxInstances : []) : readProfiles(revision, state.pbxInstances);
       update({ phase: 'ready', revision }, profiles);
     } catch {
       if (request === id) update({ phase: 'error' });
     }
   }
 
-  async function save(previous: string, profiles: PbxInstanceSettings[], publish: boolean) {
+  async function save(previous: string, profiles: PbxInstanceSettings[]) {
     if (catalog.phase !== 'ready' || previous !== catalog.revision) throw new Error(conflict);
-    if (previous === '' && catalog.localProfiles.length && !publish) {
-      update({ localProfiles: profiles }, profiles, true);
-      return profiles;
-    }
     const payload = JSON.stringify(profilesSchema.parse(profiles));
     const id = ++request;
     update({ phase: 'saving' });
@@ -88,7 +88,7 @@ export function listenPbxProfiles(workspaceID: string) {
       const revision = await runTransientMutation(['pbx-profiles', workspaceID], () => SavePBXProfiles(workspaceID, previous, payload));
       if (request !== id) throw new Error(conflict);
       const saved = readProfiles(revision, useAppSettingsStore.getState().pbxInstances);
-      update({ phase: 'ready', revision, localProfiles: previous === '' ? [] : catalog.localProfiles }, saved, true);
+      update({ phase: 'ready', revision }, saved, true);
       return saved;
     } catch (error) {
       if (request === id) {
@@ -104,7 +104,7 @@ export function listenPbxProfiles(workspaceID: string) {
     }
   }
 
-  update({}, []);
+  update({}, useAppSettingsStore.getState().pbxInstances);
   const unsubscribe = Events.On('workspace:pbx-profiles', ({ data }) => {
     if (data === workspaceID) void reload();
   });
@@ -120,11 +120,11 @@ export function usePbxCatalog() {
   const profiles = usePbxInstances();
   const [error, setError] = useState<'conflict' | 'saveFailed'>();
 
-  async function commit(next: PbxInstanceSettings[], publish = false) {
+  async function commit(next: PbxInstanceSettings[]) {
     if (catalog?.revision === undefined) return;
     setError(undefined);
     try {
-      return await catalog.save(catalog.revision, next, publish);
+      return await catalog.save(catalog.revision, next);
     } catch (cause) {
       setError(String(cause).includes(conflict) ? 'conflict' : 'saveFailed');
     }
@@ -132,11 +132,8 @@ export function usePbxCatalog() {
 
   return {
     phase: catalog?.phase ?? 'loading',
-    local: catalog?.revision === '' && profiles.length > 0,
-    inactiveLocal: !!catalog?.revision && catalog.localProfiles.length > 0,
     error,
     reload: catalog?.reload,
-    publish: () => commit(profiles, true),
     addPbxInstance: async (values: Omit<PbxInstanceSettings, 'id'>) => {
       const instance = normalizePbxInstance(values, profiles.length);
       const saved = await commit([...profiles, instance]);

@@ -22,6 +22,8 @@ export type PbxSettingsModalCopy = {
   confirmLabel: string;
   addressPlaceholder: string;
   addressValidationMessage: string;
+  endpointPlaceholder: string;
+  endpointHint: string;
   security: Record<
     'title' | 'fileHint' | 'chooseFileLabel' | 'filePickerError' |
     'certFileLabel' | 'keyFileLabel' | 'caFileLabel' | 'caFileHint' |
@@ -147,6 +149,8 @@ export const translations = {
       pendingDescription: 'Loading saved PBX profiles.',
       addressPlaceholder: 'pbx.example.com',
       addressValidationMessage: 'Enter a valid IPv4 address or DNS name.',
+      endpointPlaceholder: 'pbx.example.com:5060',
+      endpointHint: 'Enter the PBX address as host:port. Leave the port off to use the default for the protocol.',
       security: {
         title: 'TLS settings',
         fileHint: 'Choose local PEM files or enter their paths. Only the paths are saved.',
@@ -535,6 +539,12 @@ export const translations = {
       clearAll: 'Delete all run logs', clearConfirm: 'Delete saved logs and recordings, including pinned runs? Active runs are kept. This cannot be undone.',
       recordings: 'Call recordings', recordingDays: 'Recording retention (days)',
       recordingRetentionHint: '0 keeps audio until its run is deleted. A shorter limit also expires recordings of pinned runs. Saving applies immediately.',
+      logDirectory: 'Log storage location',
+      logDirectoryHint: 'Folder for the log database and call recordings. Changing it reloads the workspace with the logs from the new folder.',
+      logDirectoryChoose: 'Choose folder',
+      logDirectoryReset: 'Use default',
+      logDirectorySaving: 'Switching log storage…',
+      logDirectoryFailed: 'Could not change the log storage location. Check the folder permissions and try again.',
       deleteRecording: 'Delete recording', deleteRecordingConfirm: 'Delete this WAV? SIP messages and other recordings will be kept.',
       noRecording: 'The recording file is missing or unavailable.',
     },
@@ -1039,6 +1049,8 @@ export const translations = {
       pendingDescription: '저장된 PBX 목록을 불러오고 있습니다.',
       addressPlaceholder: 'pbx.example.com',
       addressValidationMessage: '유효한 IPv4 주소 또는 DNS 이름을 입력해 주세요.',
+      endpointPlaceholder: 'pbx.example.com:5060',
+      endpointHint: 'PBX 주소를 host:port 형식으로 입력하세요. 포트를 생략하면 프로토콜의 기본 포트를 사용합니다.',
       security: {
         title: 'TLS 설정',
         fileHint: '이 컴퓨터에서 PEM 파일을 선택하거나 경로를 입력하세요. 경로만 저장합니다.',
@@ -1427,6 +1439,12 @@ export const translations = {
       clearAll: '모든 실행 로그 삭제', clearConfirm: '보관된 실행을 포함해 로그와 녹취 파일을 모두 삭제할까요? 실행 중인 항목은 유지됩니다. 되돌릴 수 없습니다.',
       recordings: '통화 녹취', recordingDays: '녹취 보존 기간(일)',
       recordingRetentionHint: '0이면 실행 로그와 함께 삭제합니다. 기간을 지정하면 보관 표시한 통화의 녹취도 만료됩니다. 저장 즉시 적용됩니다.',
+      logDirectory: '로그 저장 위치',
+      logDirectoryHint: '로그 데이터베이스와 통화 녹취를 저장할 폴더입니다. 변경하면 새 폴더의 로그로 작업 공간을 다시 엽니다.',
+      logDirectoryChoose: '폴더 선택',
+      logDirectoryReset: '기본 위치 사용',
+      logDirectorySaving: '로그 저장 위치를 변경하는 중…',
+      logDirectoryFailed: '로그 저장 위치를 변경하지 못했습니다. 폴더 권한을 확인하고 다시 시도하세요.',
       deleteRecording: '녹취 삭제', deleteRecordingConfirm: '이 WAV 파일을 삭제할까요? SIP 메시지와 다른 녹취는 남습니다.',
       noRecording: '녹취 파일이 없거나 열 수 없습니다.',
     },
@@ -1904,10 +1922,12 @@ export const translations = {
     pendingDescription: string;
     addressPlaceholder: string;
     addressValidationMessage: string;
+    endpointPlaceholder: string;
+    endpointHint: string;
     security: PbxSettingsModalCopy['security'];
     nat: PbxSettingsModalCopy['nat'];
     addSuccess: string;
-    addModal: Omit<PbxSettingsModalCopy, 'addressPlaceholder' | 'addressValidationMessage' | 'security' | 'nat'>;
+    addModal: Omit<PbxSettingsModalCopy, 'addressPlaceholder' | 'addressValidationMessage' | 'endpointPlaceholder' | 'endpointHint' | 'security' | 'nat'>;
     editModal: {
       title: string;
     };
@@ -2031,6 +2051,7 @@ export const translations = {
     'endpoints' | 'finalCode' | 'reason' | 'messageCount' | 'problemCount' | 'notFound' | 'openRun' | 'openCall' |
     'usage' | 'runCount' | 'pinnedCount' | 'retentionDays' | 'maxSizeGB' | 'storeRaw' |
     'recordings' | 'recordingDays' | 'recordingRetentionHint' | 'deleteRecording' | 'deleteRecordingConfirm' | 'noRecording' |
+    'logDirectory' | 'logDirectoryHint' | 'logDirectoryChoose' | 'logDirectoryReset' | 'logDirectorySaving' | 'logDirectoryFailed' |
     'saveRetention' | 'retentionSaved' | 'clearAll' | 'clearConfirm', string
   >;
   scenarioTest: Record<

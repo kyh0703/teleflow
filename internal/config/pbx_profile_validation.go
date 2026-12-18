@@ -58,7 +58,7 @@ func readPBXFields(dec *json.Decoder, fields map[string]string) bool {
 			return false
 		}
 		switch name {
-		case "manualFailback", "srtp", "natSymmetricRtp":
+		case "manualFailback", "srtp", "natSymmetricRtp", "monitorEnabled":
 			flag, ok := value.(bool)
 			if !ok {
 				return false

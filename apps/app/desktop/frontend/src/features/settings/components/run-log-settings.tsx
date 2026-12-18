@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Dialogs } from '@wailsio/runtime';
+import { FolderOpen } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import queryClient from '@/lib/query-client';
 import { Database, Trash2 } from 'lucide-react';
@@ -32,6 +34,9 @@ export function RunLogSettings() {
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [logDirectory, setLogDirectory] = useState('');
+  const [directoryBusy, setDirectoryBusy] = useState(false);
+  const [directoryError, setDirectoryError] = useState('');
   const storage = storageQuery.data ?? null;
 
   const applyFields = useCallback((next: Storage) => {
@@ -48,6 +53,41 @@ export function RunLogSettings() {
   useEffect(() => {
     if (storageQuery.data) applyFields(storageQuery.data);
   }, [storageQuery.data, applyFields]);
+
+  useEffect(() => {
+    let active = true;
+    logApi.getLogDirectory().then((directory) => { if (active) setLogDirectory(directory); }, () => {});
+    return () => { active = false; };
+  }, []);
+
+  async function changeDirectory(directory: string) {
+    setDirectoryBusy(true);
+    setDirectoryError('');
+    try {
+      const next = await logApi.setLogDirectory(directory);
+      setLogDirectory(next);
+      applyStorage(await logApi.getStorage());
+      refreshRunLogs();
+    } catch {
+      setDirectoryError(copy.logDirectoryFailed);
+    } finally {
+      setDirectoryBusy(false);
+    }
+  }
+
+  async function chooseDirectory() {
+    try {
+      const path = await Dialogs.OpenFile({
+        Title: copy.logDirectory,
+        CanChooseFiles: false,
+        CanChooseDirectories: true,
+        AllowsMultipleSelection: false,
+      });
+      if (typeof path === 'string' && path) await changeDirectory(path);
+    } catch {
+      setDirectoryError(copy.logDirectoryFailed);
+    }
+  }
 
   async function save() {
     setBusy(true);
@@ -108,6 +148,19 @@ export function RunLogSettings() {
           <p id="recording-retention-hint" className="col-span-full text-xs leading-5 font-normal text-muted-foreground">
             {copy.recordingRetentionHint}
           </p>
+        </div>
+        <div className="grid gap-2 border-t pt-3">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <span className="text-[13px] font-medium">{copy.logDirectory}</span>
+            <span className="select-text font-mono text-xs wrap-anywhere text-muted-foreground">{logDirectory || '…'}</span>
+          </div>
+          <p className="text-xs leading-5 text-muted-foreground">{copy.logDirectoryHint}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" size="sm" variant="outline" disabled={busy || directoryBusy} onClick={() => void chooseDirectory()}>
+              <FolderOpen aria-hidden="true" />{directoryBusy ? copy.logDirectorySaving : copy.logDirectoryChoose}
+            </Button>
+          </div>
+          {directoryError && <p role="alert" className="text-xs text-destructive">{directoryError}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-3 border-t pt-3">
           <label className="flex cursor-pointer items-center gap-2 text-[13px]">

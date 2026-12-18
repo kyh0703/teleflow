@@ -4,6 +4,7 @@ import { useExecutionActions } from '@/features/execution/store/execution-store'
 import { Toaster } from '@/components/ui/sonner';
 import { AppStatusFooter } from '@/layouts/app-status-footer';
 import { listenPhone } from '@/features/phone/phone-session';
+import { usePbxMonitoring } from '@/features/settings/hooks/use-pbx-monitoring';
 import { VoiceProvider } from '@/features/phone/voice-controls';
 import { useOperatorAlerts } from '@/features/phone/use-operator-alerts';
 import { CaptureIndicator } from '@/features/pcap/capture-save-controls';
@@ -12,6 +13,7 @@ import { SettingsModal } from '@/features/settings/components/settings-modal';
 function RootComponent() {
   const { startListening, stopListening } = useExecutionActions();
   useEffect(listenPhone, []);
+  usePbxMonitoring();
   useOperatorAlerts();
   useEffect(() => {
     startListening();

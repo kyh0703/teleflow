@@ -58,6 +58,44 @@ func (a *App) UpdateWorkspace(id, name string, production bool) (config.Workspac
 	return config.UpdateWorkspace(id, name, production)
 }
 
+func (a *App) GetLogDirectory() (string, error) {
+	binding.WorkspaceGate.RLock()
+	defer binding.WorkspaceGate.RUnlock()
+	return config.LogDirectory()
+}
+
+func (a *App) SetLogDirectory(directory string) (string, error) {
+	if !binding.WorkspaceGate.TryLock() {
+		return "", errWorkspaceBusy
+	}
+	defer binding.WorkspaceGate.Unlock()
+	if a.workspaceBusy() {
+		return "", errWorkspaceBusy
+	}
+	previous, err := config.LogDirectory()
+	if err != nil {
+		return "", err
+	}
+	if err := config.SetLogDirectory(directory); err != nil {
+		return "", err
+	}
+	selected, err := config.GetWorkspaces()
+	if err != nil {
+		_ = config.SetLogDirectory(previous)
+		return "", err
+	}
+	if err := a.reopenWorkspace(selected.ActiveID, false); err != nil {
+		if restore := config.SetLogDirectory(previous); restore != nil {
+			slog.Error("restore log directory", "error", restore)
+		}
+		if restoreErr := a.reopenWorkspace(selected.ActiveID, false); restoreErr != nil {
+			slog.Error("reopen workspace after restoring log directory", "error", restoreErr)
+		}
+		return "", err
+	}
+	return config.LogDirectory()
+}
+
 func (a *App) SelectWorkspace(id string) (config.WorkspaceState, error) {
 	if !binding.WorkspaceGate.TryLock() {
 		return config.WorkspaceState{}, errWorkspaceBusy
@@ -70,13 +108,27 @@ func (a *App) SelectWorkspace(id string) (config.WorkspaceState, error) {
 	if err != nil || current.ActiveID == id {
 		return current, err
 	}
-	db, logs, err := config.WorkspaceDatabases(id)
+	if err := a.reopenWorkspace(id, true); err != nil {
+		return config.WorkspaceState{}, err
+	}
+	state, err := config.GetWorkspaces()
 	if err != nil {
 		return config.WorkspaceState{}, err
 	}
+	if app := application.Get(); app != nil {
+		app.Event.Emit("workspace:changed", state.ActiveID)
+	}
+	return state, nil
+}
+
+func (a *App) reopenWorkspace(id string, selectWorkspace bool) error {
+	db, logs, err := config.WorkspaceDatabases(id)
+	if err != nil {
+		return err
+	}
 	next, err := openWorkspace(db, logs, a.recordings)
 	if err != nil {
-		return config.WorkspaceState{}, err
+		return err
 	}
 	defer func() {
 		if next != nil {
@@ -86,16 +138,17 @@ func (a *App) SelectWorkspace(id string) (config.WorkspaceState, error) {
 		}
 	}()
 	if next.logStore == nil {
-		return config.WorkspaceState{}, errors.New("workspace log database unavailable")
+		return errors.New("workspace log database unavailable")
 	}
 	for _, service := range []application.ServiceStartup{next.engineBinding, next.scenarioBinding, next.logBinding, next.updateBinding, next.captureBinding} {
 		if err := service.ServiceStartup(a.ctx, application.ServiceOptions{}); err != nil {
-			return config.WorkspaceState{}, err
+			return err
 		}
 	}
-	state, err := config.SelectWorkspace(id)
-	if err != nil {
-		return config.WorkspaceState{}, err
+	if selectWorkspace {
+		if _, err := config.SelectWorkspace(id); err != nil {
+			return err
+		}
 	}
 	a.clearPCAP()
 	a.recordings.Reset()
@@ -110,11 +163,5 @@ func (a *App) SelectWorkspace(id string) (config.WorkspaceState, error) {
 	*a.updateBinding = *next.updateBinding
 	*a.captureBinding = *next.captureBinding
 	next = nil
-	if err := a.ServiceStartup(a.ctx, application.ServiceOptions{}); err != nil {
-		return config.WorkspaceState{}, err
-	}
-	if app := application.Get(); app != nil {
-		app.Event.Emit("workspace:changed", state.ActiveID)
-	}
-	return state, nil
+	return a.ServiceStartup(a.ctx, application.ServiceOptions{})
 }

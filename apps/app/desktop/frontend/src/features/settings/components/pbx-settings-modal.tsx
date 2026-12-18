@@ -1,13 +1,12 @@
 import { overlay } from 'overlay-kit';
 import { Dialogs } from '@wailsio/runtime';
-import { FolderOpen, ShieldCheck } from 'lucide-react';
+import { Activity, FolderOpen, ShieldCheck } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Disclosure } from '@/components/ui/disclosure';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -21,14 +20,16 @@ import {
 import { Modal } from '@/components/modal/modal';
 import { isSingleRegistration } from '../pbx-redundancy';
 import { createPbxSettingsSchema, type PbxProfileCopy } from '../pbx-settings-schema';
-import { PbxConnection, testPbxConnection, type PbxCheck } from './pbx-connection';
+import { showPbxCheckToast, probePbxConnection } from '../pbx-probe';
 import {
+  formatPbxEndpoint,
   getPbxNatSettings,
   getPbxPort,
   getPbxSecuritySettings,
   getPbxWebSocketPath,
   isSecureSipTransport,
   isWebSocketTransport,
+  parsePbxEndpoint,
   PBX_PEM_PATH_FIELDS,
   SIP_TRANSPORTS,
 } from '../pbx-profile';
@@ -42,51 +43,103 @@ type ShowPbxSettingsModalOptions = {
   copy: PbxProfileCopy & { legacy: { convert: string; unlink: string; confirm: string } };
   profileId?: string;
   defaultValue: PbxSettingsModalValue;
-  initialCheck?: PbxCheck;
 };
 
-type PbxSubmission = {
+export type PbxSubmission = {
   profile: PbxSettingsModalValue;
-  check?: PbxCheck;
 };
 
 type PbxSettingsModalProps = ShowPbxSettingsModalOptions & {
   onClose?: (submission: PbxSubmission | null) => void;
 };
 
+type PbxFormValue = PbxSettingsModalValue & { endpoint: string; endpointHost: string; endpointPort: string };
+
+function splitEndpoint(profile: PbxSettingsModalValue): PbxFormValue {
+  const port = getPbxPort(profile.port, profile.transport);
+  return {
+    ...profile,
+    port,
+    endpointHost: profile.host,
+    endpointPort: port,
+    endpoint: formatPbxEndpoint(profile.host, profile.host.trim() ? port : ''),
+  };
+}
+
 export function PbxSettingsModal({
   copy,
   profileId = '',
   defaultValue,
-  initialCheck,
   onClose,
 }: Readonly<PbxSettingsModalProps>) {
-  const [check, setCheck] = useState(initialCheck);
   const profiles = usePbxInstances();
   const [confirmedRemoval, setConfirmedRemoval] = useState('');
-  const schema = useMemo(() => createPbxSettingsSchema(copy), [copy]);
+  const [probing, setProbing] = useState(false);
   const [isPickingFile, setIsPickingFile] = useState(false);
   const [failedPicker, setFailedPicker] = useState<PbxPemPathField | null>(null);
+  const formDefaults = useMemo(() => splitEndpoint(defaultValue), [defaultValue]);
+  const schema = useMemo(() => createPbxSettingsSchema(copy), [copy]);
   const {
     formState: { errors, isValid },
     getValues,
     handleSubmit,
     register,
+    setError,
     setFocus,
     setValue,
     trigger,
     unregister,
     watch,
-  } = useForm<PbxSettingsModalValue>({
-    values: defaultValue,
+  } = useForm<PbxFormValue>({
+    values: formDefaults,
     mode: 'onChange',
-    resolver: zodResolver(schema),
+    resolver: (values, context, options) => {
+      const endpoint = parsePbxEndpoint(values.endpoint ?? '');
+      if (!endpoint || !endpoint.host.trim()) {
+        return Promise.resolve({
+          values: {},
+          errors: { endpoint: { type: 'custom', message: copy.addressValidationMessage } },
+        } as never);
+      }
+      const resolved: PbxSettingsModalValue = {
+        name: values.name,
+        host: endpoint.host,
+        port: endpoint.port || getPbxPort('', values.transport),
+        transport: values.transport,
+        wsPath: values.wsPath,
+        registerInterval: values.registerInterval,
+        registrationPolicy: values.registrationPolicy,
+        monitorEnabled: values.monitorEnabled,
+        secondaryId: values.secondaryId,
+        manualFailback: values.manualFailback,
+        tlsServerName: values.tlsServerName,
+        tlsCaFile: values.tlsCaFile,
+        tlsCertFile: values.tlsCertFile,
+        tlsKeyFile: values.tlsKeyFile,
+        srtp: values.srtp,
+        natBindIp: values.natBindIp,
+        natSipIp: values.natSipIp,
+        natSipPort: values.natSipPort,
+        natMediaIp: values.natMediaIp,
+        natSymmetricRtp: values.natSymmetricRtp,
+      };
+      return Promise.resolve(zodResolver(schema)(resolved as never, context as never, options as never)).then((result): never => {
+        if ('errors' in result && Object.keys(result.errors).length) {
+          const mapped: Record<string, { type: string; message?: string }> = {};
+          for (const [key, issue] of Object.entries(result.errors)) {
+            mapped[key === 'host' || key === 'port' ? 'endpoint' : key] = issue as { type: string; message?: string };
+          }
+          return { values, errors: mapped } as never;
+        }
+        return { values, errors: {} } as never;
+      }) as never;
+    },
   });
   const draft = watch();
   const selectedTransport = draft.transport;
   const isTls = isSecureSipTransport(selectedTransport);
   const srtp = draft.srtp === true;
-  const symmetricRtp = draft.natSymmetricRtp === true;
+  const parsedEndpoint = parsePbxEndpoint(draft.endpoint ?? '');
   const conversion = useMemo(() => {
     if (isSingleRegistration(defaultValue.registrationPolicy) && defaultValue.secondaryId === undefined && !defaultValue.manualFailback) return '';
     const linked = defaultValue.secondaryId && profiles.find(profile => profile.id === defaultValue.secondaryId);
@@ -95,29 +148,19 @@ export function PbxSettingsModal({
   const dependents = useMemo(() => profileId ? profiles
     .filter(profile => profile.id !== profileId && profile.secondaryId === profileId)
     .map(profile => profile.name || profile.host).join(', ') : '', [profileId, profiles]);
-  const unlink = dependents && (draft.host.trim() !== defaultValue.host || selectedTransport !== defaultValue.transport ||
-    getPbxPort(draft.port, selectedTransport) !== defaultValue.port || getPbxWebSocketPath(draft.wsPath, selectedTransport) !== defaultValue.wsPath);
+  const editedHost = parsedEndpoint?.host ?? '';
+  const editedPort = parsedEndpoint ? parsedEndpoint.port || getPbxPort('', selectedTransport) : '';
+  const unlink = dependents && (editedHost !== defaultValue.host || selectedTransport !== defaultValue.transport ||
+    editedPort !== defaultValue.port || getPbxWebSocketPath(draft.wsPath, selectedTransport) !== defaultValue.wsPath);
   const removal = unlink ? `${conversion} ${copy.legacy.unlink} ${dependents}`.trimStart() : conversion;
+  const endpointError = errors.endpoint?.message;
 
   useEffect(() => {
-    setCheck(initialCheck);
     setConfirmedRemoval('');
     setFailedPicker(null);
     setFocus('name', { shouldSelect: true });
     if (defaultValue.host || defaultValue.port || isSecureSipTransport(defaultValue.transport) || defaultValue.wsPath) void trigger();
-  }, [defaultValue, initialCheck, setFocus, trigger]);
-
-  useEffect(() => {
-    const subscription = watch((_, { name, type }) => {
-      if (name && type !== 'blur') setCheck(undefined);
-    });
-    return () => subscription.unsubscribe();
-  }, [watch]);
-
-  const handleTest = () => {
-    const profile = schema.safeParse(getValues());
-    if (profile.success) void testPbxConnection(profile.data, setCheck);
-  };
+  }, [defaultValue, setFocus, trigger]);
 
   const browsePemFile = async (field: PbxPemPathField, title: string) => {
     setFailedPicker(null);
@@ -139,25 +182,49 @@ export function PbxSettingsModal({
     }
   };
 
-  const canSave = isValid && (!removal || confirmedRemoval === removal) && !isPickingFile && check?.status !== 'checking';
-  const [showNat, setShowNat] = useState(() => Object.values(getPbxNatSettings(defaultValue)).some(Boolean));
-  const natError = errors.natBindIp || errors.natMediaIp || errors.natSipIp || errors.natSipPort;
+  const formValid = isValid && !errors.endpoint && Object.keys(errors).length === 0;
+  const handleTest = async () => {
+    if (!formValid) return;
+    const values = getValues();
+    const endpoint = parsePbxEndpoint(values.endpoint ?? '');
+    if (!endpoint) return;
+    setProbing(true);
+    try {
+      const check = await probePbxConnection({
+        host: endpoint.host,
+        port: endpoint.port || getPbxPort('', values.transport),
+        transport: values.transport,
+        wsPath: values.wsPath,
+        natBindIp: getPbxNatSettings(defaultValue).natBindIp,
+        ...getPbxSecuritySettings(values.transport, values),
+      });
+      showPbxCheckToast(copy.connection, check, values.name.trim() || undefined);
+    } finally {
+      setProbing(false);
+    }
+  };
 
-  const handleConfirm = (draft: PbxSettingsModalValue) => {
+  const canSave = formValid && (!removal || confirmedRemoval === removal) && !isPickingFile;
+  const handleConfirm = (draft: PbxFormValue) => {
     if (!canSave) return;
+    const endpoint = parsePbxEndpoint(draft.endpoint ?? '');
+    if (!endpoint) {
+      setError('endpoint', { message: copy.addressValidationMessage });
+      return;
+    }
     onClose?.({
       profile: {
         name: draft.name.trim() || defaultValue.name,
-        host: draft.host,
-        port: getPbxPort(draft.port, draft.transport),
+        host: endpoint.host,
+        port: getPbxPort(endpoint.port, draft.transport),
         transport: draft.transport,
         wsPath: getPbxWebSocketPath(draft.wsPath, draft.transport),
         registerInterval: draft.registerInterval,
         registrationPolicy: 'single',
+        ...(defaultValue.monitorEnabled === true && { monitorEnabled: true }),
         ...getPbxSecuritySettings(draft.transport, draft),
-        ...getPbxNatSettings(draft),
+        ...getPbxNatSettings(defaultValue),
       },
-      check,
     });
   };
 
@@ -167,27 +234,26 @@ export function PbxSettingsModal({
         <div className="grid min-w-0 gap-3 sm:grid-cols-6">
           <div className="min-w-0 space-y-1.5 sm:col-span-2">
             <Label htmlFor="pbx-modal-name">{copy.nameLabel}</Label>
-            <Input
-              id="pbx-modal-name"
-              {...register('name')}
-            />
+            <Input id="pbx-modal-name" {...register('name')} />
           </div>
 
           <div className="min-w-0 space-y-1.5 sm:col-span-4">
-            <Label htmlFor="pbx-modal-host">{copy.addressLabel}</Label>
+            <Label htmlFor="pbx-modal-endpoint">{copy.addressLabel}</Label>
             <Input
-              id="pbx-modal-host"
+              id="pbx-modal-endpoint"
               className="font-mono"
               autoComplete="off"
               spellCheck={false}
-              placeholder={copy.addressPlaceholder}
+              placeholder={copy.endpointPlaceholder}
               aria-required="true"
-              aria-invalid={Boolean(errors.host)}
-              aria-describedby={errors.host ? 'pbx-modal-host-error' : undefined}
-              {...register('host')}
+              aria-invalid={Boolean(endpointError)}
+              aria-describedby={endpointError ? 'pbx-modal-endpoint-error' : 'pbx-modal-endpoint-help'}
+              {...register('endpoint')}
             />
-            {errors.host?.message && (
-              <p id="pbx-modal-host-error" className="text-xs text-destructive" aria-live="polite">{errors.host.message}</p>
+            {endpointError ? (
+              <p id="pbx-modal-endpoint-error" className="text-xs text-destructive" aria-live="polite">{endpointError}</p>
+            ) : (
+              <p id="pbx-modal-endpoint-help" className="text-xs text-muted-foreground">{copy.endpointHint}</p>
             )}
           </div>
 
@@ -197,8 +263,10 @@ export function PbxSettingsModal({
               value={selectedTransport}
               onValueChange={(value) => {
                 const transport = value as PbxSettingsModalValue['transport'];
-                const port = getValues('port');
-                if (port) setValue('port', getPbxPort(port, transport, selectedTransport), { shouldDirty: true });
+                const endpoint = parsePbxEndpoint(getValues('endpoint'));
+                if (endpoint?.host && (!endpoint.port || endpoint.port === getPbxPort(undefined, selectedTransport))) {
+                  setValue('endpoint', formatPbxEndpoint(endpoint.host, getPbxPort(undefined, transport)), { shouldDirty: true });
+                }
                 if (!isSecureSipTransport(transport)) {
                   unregister([...PBX_PEM_PATH_FIELDS, 'tlsServerName', 'srtp']);
                   setFailedPicker(null);
@@ -219,22 +287,7 @@ export function PbxSettingsModal({
             </Select>
           </div>
 
-          <div className="min-w-0 space-y-1.5 sm:col-span-2">
-            <Label htmlFor="pbx-modal-port">{copy.portLabel}</Label>
-            <Input
-              id="pbx-modal-port"
-              inputMode="numeric"
-              placeholder={getPbxPort(undefined, selectedTransport)}
-              aria-invalid={Boolean(errors.port)}
-              aria-describedby={errors.port ? 'pbx-modal-port-error' : undefined}
-              {...register('port')}
-            />
-            {errors.port?.message && (
-              <p id="pbx-modal-port-error" className="text-xs text-destructive" aria-live="polite">{errors.port.message}</p>
-            )}
-          </div>
-
-          <div className="min-w-0 space-y-1.5 sm:col-span-2">
+          <div className="min-w-0 space-y-1.5 sm:col-span-4">
             <Label htmlFor="pbx-modal-register-interval">{copy.registerIntervalLabel}</Label>
             <Input
               id="pbx-modal-register-interval"
@@ -287,53 +340,6 @@ export function PbxSettingsModal({
             </label>
           </div>
         )}
-
-        <Disclosure title={copy.nat.title} open={showNat || Boolean(natError)} onOpenChange={setShowNat}
-          className="min-w-0 space-y-3 border-t border-border pt-3" triggerClassName="operator-section-title rounded-sm" contentClassName="space-y-3">
-          <div className="grid gap-4 sm:grid-cols-2">
-            {([
-              ['natBindIp', copy.nat.bindIpLabel, copy.nat.bindIpHint],
-              ['natMediaIp', copy.nat.mediaIpLabel, copy.nat.mediaIpHint],
-              ['natSipIp', copy.nat.sipIpLabel, copy.nat.sipIpHint],
-              ['natSipPort', copy.nat.sipPortLabel, copy.nat.sipPortHint],
-            ] as const).map(([field, label, hint]) => {
-              const id = `pbx-modal-${field}`;
-              const error = errors[field]?.message;
-              return (
-                <div key={field} className="space-y-2">
-                  <Label htmlFor={id}>{label}</Label>
-                  <Input
-                    id={id}
-                    autoComplete="off"
-                    spellCheck={false}
-                    inputMode={field === 'natSipPort' ? 'numeric' : undefined}
-                    aria-invalid={Boolean(error)}
-                    aria-describedby={`${id}-help`}
-                    {...register(field, field === 'natSipIp' ? { deps: 'natSipPort' } : undefined)}
-                  />
-                  <p id={`${id}-help`} className={error ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'} aria-live="polite">
-                    {error || hint}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center justify-between gap-4 rounded-lg border border-border px-3 py-2">
-            <div className="space-y-1">
-              <Label htmlFor="pbx-modal-symmetric-rtp">{copy.nat.symmetricRtpLabel}</Label>
-              <p id="pbx-modal-symmetric-rtp-help" className="text-xs text-muted-foreground">
-                {copy.nat.symmetricRtpHint}
-              </p>
-            </div>
-            <Switch
-              id="pbx-modal-symmetric-rtp"
-              checked={symmetricRtp}
-              aria-describedby="pbx-modal-symmetric-rtp-help"
-              onCheckedChange={(checked) => setValue('natSymmetricRtp', checked, { shouldDirty: true })}
-            />
-          </div>
-        </Disclosure>
 
         {isTls && (
           <fieldset className="min-w-0 space-y-3 border-t border-border pt-3">
@@ -419,11 +425,14 @@ export function PbxSettingsModal({
         </div>
 
         <section aria-label={copy.connection.heading} className="space-y-1.5 rounded-lg bg-muted px-3 py-2.5">
-          {isValid && <p className="select-text font-mono text-xs wrap-anywhere">
-            {copy.connection.heading} → {selectedTransport} · {draft.host.trim()}:{getPbxPort(draft.port, selectedTransport)}{getPbxWebSocketPath(draft.wsPath, selectedTransport)}
+          {formValid && <p className="select-text font-mono text-xs wrap-anywhere">
+            {copy.connection.heading} → {selectedTransport} · {editedHost}:{editedPort}{getPbxWebSocketPath(draft.wsPath, selectedTransport)}
           </p>}
           <p className="text-xs leading-5 text-muted-foreground">{copy.connection.scope}</p>
-          <PbxConnection copy={copy.connection} check={check} disabled={!isValid || isPickingFile} onTest={handleTest} />
+          <Button type="button" variant="outline" size="sm" disabled={!formValid || isPickingFile || probing} onClick={() => void handleTest()}>
+            <Activity aria-hidden="true" />
+            {probing ? copy.connection.checking : copy.connection.check}
+          </Button>
         </section>
       </div>
 

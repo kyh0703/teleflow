@@ -115,7 +115,7 @@ func (r *Recordings) open(target string) (*os.File, os.FileInfo) {
 }
 
 func openRecording(path string) (*os.File, os.FileInfo) {
-	workspace, err := config.WorkspaceDir()
+	workspace, err := config.LogDirectory()
 	name := filepath.Base(path)
 	const dir = "recordings"
 	if err != nil || path != filepath.Join(workspace, dir, name) || !recordingName.MatchString(name) {

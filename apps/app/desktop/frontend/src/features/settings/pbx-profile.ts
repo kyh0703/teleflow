@@ -152,6 +152,37 @@ export function getPbxSecuritySettings(
   };
 }
 
+export function formatPbxEndpoint(host: string, port?: string): string {
+  const trimmed = host.trim();
+  if (!trimmed) return '';
+  const value = port?.trim();
+  return value ? `${trimmed}:${value}` : trimmed;
+}
+
+export function parsePbxEndpoint(value: string): { host: string; port: string } | undefined {
+  const input = value.trim();
+  if (!input) return undefined;
+  if (input.startsWith('[')) {
+    const end = input.indexOf(']');
+    if (end < 0) return undefined;
+    const host = input.slice(1, end);
+    const rest = input.slice(end + 1);
+    if (rest && !rest.startsWith(':')) return undefined;
+    return { host, port: rest ? rest.slice(1).trim() : '' };
+  }
+  const first = input.indexOf(':');
+  const last = input.lastIndexOf(':');
+  if (first >= 0 && first === last) {
+    const host = input.slice(0, first);
+    const port = input.slice(first + 1).trim();
+    if (!host) return undefined;
+    if (port && !/^\d+$/.test(port)) return undefined;
+    return { host, port };
+  }
+  if (first >= 0) return { host: input, port: '' };
+  return { host: input, port: '' };
+}
+
 export function getPbxProfileLabel({ name, host, port, transport, wsPath }: PbxInstanceSettings): string {
   if (name.trim()) return name;
   if (host.trim()) return `${host}:${getPbxPort(port, transport)}${getPbxWebSocketPath(wsPath, transport) ?? ''}`;

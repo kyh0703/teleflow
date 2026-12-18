@@ -55,6 +55,10 @@ export function GetLicenseStatus(): $CancellablePromise<entitlement$0.Status> {
     });
 }
 
+export function GetLogDirectory(): $CancellablePromise<string> {
+    return $Call.ByID(2531986390);
+}
+
 export function GetPBXProfiles(workspaceID: string): $CancellablePromise<string> {
     return $Call.ByID(3457107673, workspaceID);
 }
@@ -134,6 +138,10 @@ export function SelectWorkspace(id: string): $CancellablePromise<config$0.Worksp
     return $Call.ByID(968537718, id).then(($result: any) => {
         return $$createType1($result);
     });
+}
+
+export function SetLogDirectory(directory: string): $CancellablePromise<string> {
+    return $Call.ByID(140025002, directory);
 }
 
 export function SetScenarioTestBaseline(scenarioID: string, runID: number): $CancellablePromise<void> {
