@@ -34,6 +34,7 @@ export function listenPbxProfiles(workspaceID: string) {
   let catalog: PbxCatalog = { phase: 'loading', reload, save };
   let request = 0;
   let refreshAfterSave = false;
+  let saveInFlight = false;
 
   function update(
     change: Partial<PbxCatalog>,
@@ -45,7 +46,7 @@ export function listenPbxProfiles(workspaceID: string) {
   }
 
   async function reload() {
-    if (catalog.phase === 'saving') {
+    if (saveInFlight || catalog.phase === 'saving') {
       refreshAfterSave = true;
       return;
     }
@@ -81,6 +82,7 @@ export function listenPbxProfiles(workspaceID: string) {
     }
     const payload = JSON.stringify(profilesSchema.parse(profiles));
     const id = ++request;
+    saveInFlight = true;
     if (!quiet) update({ phase: 'saving' });
     try {
       const revision = await runTransientMutation(['pbx-profiles', workspaceID], () => SavePBXProfiles(workspaceID, previous, payload));
@@ -95,7 +97,8 @@ export function listenPbxProfiles(workspaceID: string) {
       }
       throw error;
     } finally {
-      if (request === id && refreshAfterSave) {
+      saveInFlight = false;
+      if (refreshAfterSave) {
         refreshAfterSave = false;
         void reload();
       }
