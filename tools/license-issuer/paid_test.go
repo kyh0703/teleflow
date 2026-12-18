@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"teleflow/internal/app/license"
+	"teleflow/internal/core/license"
 )
 
 func TestIssuePaidBindsCheckoutReceiptAndPreservesArchive(t *testing.T) {

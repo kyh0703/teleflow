@@ -3,7 +3,7 @@ bin/
 node_modules
 frontend/dist/*
 !frontend/dist/placeholder.txt
-apps/desktop/frontend/dist/*
-!apps/desktop/frontend/dist/placeholder.txt
+apps/app/desktop/frontend/dist/*
+!apps/app/desktop/frontend/dist/placeholder.txt
 .worktrees/
 graphify-out/

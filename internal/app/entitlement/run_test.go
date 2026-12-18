@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"teleflow/internal/app/license"
+	"teleflow/internal/core/license"
 	"teleflow/internal/version"
 )
 

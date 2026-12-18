@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"teleflow/internal/app/license"
+	"teleflow/internal/core/license"
 	"teleflow/internal/core/execution/ports"
 	"teleflow/internal/version"
 )

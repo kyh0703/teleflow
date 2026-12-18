@@ -12,8 +12,8 @@ on:
       - 'tools/ssh-capture-check/**'
       - 'tools/releasebundle/**'
       - 'tools/license-issuer/**'
-      - 'tools/checkout-webhook/**'
-      - 'apps/cli/**'
+      - 'apps/server/**'
+      - 'apps/app/cli/**'
       - 'internal/**'
       - 'third_party/diago/**'
       - 'third_party/sipgo/**'
@@ -41,18 +41,18 @@ jobs:
       - run: go test -race github.com/emiago/diago/media -run '^Test(RemoteSDP.*|InactiveNegotiatedMediaDoesNotSendOrDeliverRTP)$'
       - run: go test -race ./internal/adapters/sip/diago -run '^Test(MeasuredRTP.*|ConfirmedMeasurement.*|SIPTLSRejectsReused.*|StandaloneReferCallUsesFinalSipfragWithoutAnActiveCall|OutboundEarlyMediaUsesNegotiatedWirePacketsBeforeFinalAnswer|ResumeAudioOnDirectLoopback)$'
       - run: go test -race ./internal/adapters/sip/diago -run '^Test(ConnectedReturnsOriginalRejectionOnWire|PoolFailurePolicyOnWire)$'
-      - run: go test -race ./apps/cli ./internal/app/execution/sipcheck -run '^Test(CallArtifact.*|RunObservationPolicyAcrossFrontends|HTMLReportShowsCallLaddersWithoutLogDB)$'
-      - run: go test -race ./apps/cli ./tools/releasebundle -run '^Test(CheckLoopbackSmoke|BundleIncludesBinariesAndTheirModifiedDiagoSource)$'
+      - run: go test -race ./apps/app/cli ./internal/app/execution/sipcheck -run '^Test(CallArtifact.*|RunObservationPolicyAcrossFrontends|HTMLReportShowsCallLaddersWithoutLogDB)$'
+      - run: go test -race ./apps/app/cli ./tools/releasebundle -run '^Test(CheckLoopbackSmoke|BundleIncludesBinariesAndTheirModifiedDiagoSource)$'
       - run: go test -race ./internal/app/license ./internal/app/entitlement ./tools/license-issuer
-      - run: go test -race ./internal/app/sales ./tools/checkout-webhook
-      - run: go test -race ./apps/cli ./internal/app/execution -run '^Test(AutomationRunRequiresProLicense|UnlicensedRunDoesNotPersistLogs)$'
-      - run: go test -race ./apps/cli ./internal/app/webrtccheck -run '^Test(CheckWebRTC|Run|Gateway)'
+      - run: go test -race ./internal/app/sales ./apps/server/checkout-webhook
+      - run: go test -race ./apps/app/cli ./internal/app/execution -run '^Test(AutomationRunRequiresProLicense|UnlicensedRunDoesNotPersistLogs)$'
+      - run: go test -race ./apps/app/cli ./internal/app/webrtccheck -run '^Test(CheckWebRTC|Run|Gateway)'
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: node --test internal/app/webrtccheck/sip.test.mjs
       - run: bash tools/webrtc-gateway-check/run.sh
-      - run: go test -race ./internal/app/execution/cibundle ./apps/cli -run '^Test(Bundle|Export|Resolve|Decode)'
+      - run: go test -race ./internal/app/execution/cibundle ./apps/app/cli -run '^Test(Bundle|Export|Resolve|Decode)'
       - run: go test -race ./internal/app/execution/sipcheck ./internal/adapters/sip/diago -run '^Test(TLSReconnectGate.*|SIPTLSRegister|CallAudio.*)$'
       - run: bash tools/refer-proxy-check/run.sh
       - run: bash tools/local-sip-server/scripts/test-echo.sh

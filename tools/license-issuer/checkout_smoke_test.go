@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"teleflow/internal/app/license"
-	"teleflow/internal/app/sales"
+	"teleflow/internal/adapters/http/checkoutwebhook"
+	"teleflow/internal/core/license"
 )
 
 func TestCheckoutToOfflineLicense(t *testing.T) {
@@ -38,7 +38,7 @@ func TestCheckoutToOfflineLicense(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	handler, err := sales.NewWebhook(sales.WebhookConfig{
+	handler, err := checkoutwebhook.New(checkoutwebhook.Config{
 		ReceiptsDir: receipts, PaymentLinkID: link, PriceID: price, WebhookSecret: secret, APIKey: apiKey,
 		Now: func() time.Time { return now },
 		Transport: checkoutSmokeTransport(func(r *http.Request) (*http.Response, error) {

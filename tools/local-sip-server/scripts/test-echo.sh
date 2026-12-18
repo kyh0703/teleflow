@@ -77,7 +77,7 @@ if [[ $run == bench || $run == secure ]]; then
 fi
 
 test_package=./internal/adapters/sip/diago
-if [[ $run == ci-bundle || $run == ci-suite ]]; then test_package=./apps/cli; fi
+if [[ $run == ci-bundle || $run == ci-suite ]]; then test_package=./apps/app/cli; fi
 CGO_ENABLED=0 GOOS=linux GOARCH=$arch go test -tags server -c -o "$tmp/sip.test" "$test_package"
 image=$(docker build -q --platform "linux/$arch" tools/local-sip-server)
 container=$(docker create --platform "linux/$arch" --network none --cap-drop ALL --user asterisk --entrypoint bash "$image" -euc '

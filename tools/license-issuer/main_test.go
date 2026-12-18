@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	"teleflow/internal/app/license"
+	"teleflow/internal/core/license"
 )
 
 func TestIssuerWritesLicensesVerifiedByRelease(t *testing.T) {
