@@ -9,7 +9,6 @@ export interface PbxSecuritySettings {
   tlsCaFile?: string;
   tlsCertFile?: string;
   tlsKeyFile?: string;
-  srtp?: boolean;
 }
 
 export interface PbxNatSettings {
@@ -148,7 +147,6 @@ export function getPbxSecuritySettings(
     tlsCaFile: isTls ? normalizePbxPemPath(settings.tlsCaFile) : undefined,
     tlsCertFile: isTls ? normalizePbxPemPath(settings.tlsCertFile) : undefined,
     tlsKeyFile: isTls ? normalizePbxPemPath(settings.tlsKeyFile) : undefined,
-    srtp: isTls && settings.srtp === true,
   };
 }
 

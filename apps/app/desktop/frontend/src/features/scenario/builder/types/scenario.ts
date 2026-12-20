@@ -142,6 +142,7 @@ export function isDefaultStartNodeLabel(label: string | undefined): boolean {
 }
 
 interface PbxStartNodeData extends PbxSecuritySettings, PbxNatSettings {
+  srtp?: boolean;
   pbxInstanceId?: string;
   serverId?: string;
   pbxHost?: string;

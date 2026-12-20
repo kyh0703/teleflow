@@ -23,6 +23,7 @@ const { openFile, checkConnection, toastSuccess, toastError, api } = vi.hoisted(
 vi.mock('../../../../bindings/teleflow/apps/app/desktop/app', () => api);
 vi.mock('../../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding', () => ({
   CheckPbxConnection: checkConnection,
+  DeviceRegistrations: async () => ({}),
 }));
 vi.mock('@wailsio/runtime', async (importOriginal) => ({
   ...(await importOriginal<typeof WailsRuntime>()),
@@ -153,14 +154,19 @@ describe('PbxSettingsModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onClose.mock.calls[0]?.[0].profile).toMatchObject({ host: 'pbx.example.test', port: '5060' }));
   });
+  it('keeps registration expiry and SRTP on the terminal, not the PBX profile', () => {
+    render(<PbxSettingsModal copy={copy} defaultValue={{
+      ...defaultValue, host: 'pbx.example.test', transport: 'TLS',
+      tlsCertFile: '/certs/listener.pem', tlsKeyFile: '/certs/listener.key',
+    }} />);
+    expect(screen.queryByLabelText(copy.registerIntervalLabel)).toBeNull();
+    expect(screen.queryByRole('switch', { name: copy.security.srtpLabel })).toBeNull();
+  });
 
   it.each([
     ['Address', 'pbx.example.test:0'],
     ['Address', 'pbx.example.test:65536'],
     ['Address', 'pbx.example.test:50.60'],
-    ['Expires', '0'],
-    ['Expires', '-300'],
-    ['Expires', '4294967296'],
   ])('rejects %s of %s instead of silently changing the value', async (field, invalid) => {
     render(<PbxSettingsModal copy={copy} defaultValue={{ ...defaultValue, host: 'pbx.example.test' }} />);
     const input = screen.getByLabelText(field);
@@ -226,11 +232,10 @@ describe('PbxSettingsModal', () => {
     const onClose = vi.fn();
     render(<PbxSettingsModal copy={copy} defaultValue={{
       ...defaultValue, host: 'pbx.example.test', transport: 'WS', port: '8088',
-      tlsServerName: 'old.example.test', tlsKeyFile: '/certs/old.key', srtp: true,
+      tlsServerName: 'old.example.test', tlsKeyFile: '/certs/old.key',
     }} onClose={onClose} />);
 
     const path = screen.getByLabelText(copy.connection.wsPathLabel);
-    expect(screen.getByRole('switch', { name: copy.security.srtpLabel })).toBeDisabled();
     const check = screen.getByRole('button', { name: /Send OPTIONS/ });
     const save = screen.getByRole('button', { name: 'Save' });
     await waitFor(() => expect(check).toBeEnabled());
@@ -243,7 +248,7 @@ describe('PbxSettingsModal', () => {
     await waitFor(() => expect(save).toBeEnabled());
     fireEvent.click(save);
     await waitFor(() => expect(onClose.mock.calls[0]?.[0].profile).toMatchObject({
-      transport: 'WS', port: '8088', wsPath: '/sip/ws', srtp: false,
+      transport: 'WS', port: '8088', wsPath: '/sip/ws',
     }));
     expect(onClose.mock.calls[0][0].profile.tlsKeyFile).toBeUndefined();
   });
@@ -251,14 +256,13 @@ describe('PbxSettingsModal', () => {
   it('drops inactive credentials and adjusts the endpoint port when switching WS modes', async () => {
     render(<PbxSettingsModal copy={copy} defaultValue={{
       ...defaultValue, host: 'pbx.example.test', transport: 'WSS', port: '443', wsPath: '/sip',
-      tlsCertFile: '/cert.pem', tlsKeyFile: '/key.pem', tlsCaFile: '/ca.pem', tlsServerName: 'old.test', srtp: true,
+      tlsCertFile: '/cert.pem', tlsKeyFile: '/key.pem', tlsCaFile: '/ca.pem', tlsServerName: 'old.test',
     }} />);
     const transport = screen.getByRole('combobox', { name: 'Transport' });
     const address = screen.getByLabelText('Address');
     fireEvent.keyDown(transport, { key: 'w' });
     await waitFor(() => expect(address).toHaveValue('pbx.example.test:80'));
     expect(screen.queryByLabelText(copy.security.keyFileLabel)).not.toBeInTheDocument();
-    expect(screen.getByRole('switch', { name: copy.security.srtpLabel })).not.toBeChecked();
     fireEvent.change(address, { target: { value: 'pbx.example.test:8088' } });
     fireEvent.keyDown(transport, { key: 'w' });
     await waitFor(() => expect(screen.getByLabelText(copy.security.keyFileLabel)).toHaveValue(''));
@@ -274,7 +278,6 @@ describe('PbxSettingsModal', () => {
 
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Office PBX' } });
     fireEvent.change(screen.getByLabelText('Address'), { target: { value: '10.0.0.10:5070' } });
-    fireEvent.change(screen.getByLabelText('Expires'), { target: { value: '600' } });
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).not.toBeDisabled());
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -284,9 +287,8 @@ describe('PbxSettingsModal', () => {
       host: '10.0.0.10',
       port: '5070',
       transport: 'UDP',
-      registerInterval: '600',
+      registerInterval: '300',
       registrationPolicy: 'single',
-      srtp: false,
     }));
   });
 
@@ -355,7 +357,6 @@ describe('PbxSettingsModal', () => {
     fireEvent.change(screen.getByLabelText(copy.security.keyFileLabel), { target: { value: '/certs/listener.key' } });
     fireEvent.change(screen.getByLabelText(copy.security.caFileLabel), { target: { value: '/certs/trust.pem' } });
     fireEvent.change(screen.getByLabelText(copy.security.serverNameLabel), { target: { value: 'pbx.example.test' } });
-    fireEvent.click(screen.getByRole('switch', { name: copy.security.srtpLabel }));
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -368,7 +369,6 @@ describe('PbxSettingsModal', () => {
       tlsKeyFile: '/certs/listener.key',
       tlsCaFile: '/certs/trust.pem',
       tlsServerName: 'pbx.example.test',
-      srtp: true,
     }));
   });
 
@@ -455,24 +455,20 @@ describe('PbxSettingsModal', () => {
     await waitFor(() => expect(save.mock.calls[0]?.[0].profile).toMatchObject({
       tlsCertFile: '/certs/listener.pem',
       tlsKeyFile: '/certs/listener.key',
-      srtp: false,
     }));
   });
 
-  it('does not allow SRTP with UDP', async () => {
+  it('saves the restored profile registration default without exposing it', async () => {
     const onClose = vi.fn();
     render(<PbxSettingsModal
       copy={copy}
-      defaultValue={{ ...defaultValue, host: '127.0.0.1', srtp: true }}
+      defaultValue={{ ...defaultValue, host: '127.0.0.1', registerInterval: '600' }}
       onClose={onClose}
     />);
-    const srtp = screen.getByRole('switch', { name: copy.security.srtpLabel });
-    expect(srtp).toBeDisabled();
-    expect(srtp).not.toBeChecked();
-
+    expect(screen.queryByLabelText(copy.registerIntervalLabel)).toBeNull();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(onClose.mock.calls[0]?.[0].profile).toMatchObject({ srtp: false }));
+    await waitFor(() => expect(onClose.mock.calls[0]?.[0].profile).toMatchObject({ registerInterval: '600' }));
   });
 });
 
@@ -489,6 +485,9 @@ describe('Workspace PBX profile lifecycle', () => {
     });
     await act(async () => { stopListening = listenPbxProfiles('default'); });
     render(<OverlayProvider><I18nProvider><SettingsPanel /></I18nProvider></OverlayProvider>);
+    if (screen.queryByRole('list')) {
+      await waitFor(() => expect(screen.getAllByRole('button', { name: /Edit PBX:/ })[0]).toBeEnabled());
+    }
   }
 
   afterEach(() => {
@@ -575,6 +574,7 @@ describe('Workspace PBX profile lifecycle', () => {
       return within(await screen.findByRole('dialog'));
     };
     const edit = await openEdit();
+    expect(edit.queryByRole('button', { name: /Send OPTIONS/ })).toBeNull();
     expect(edit.queryByRole('combobox', { name: copy.connection.registrationPolicy })).toBeNull();
     expect(edit.getByRole('alert')).toHaveTextContent(/pairing/i);
     expect(edit.getByRole('button', { name: 'Save' })).toBeDisabled();
@@ -591,7 +591,7 @@ describe('Workspace PBX profile lifecycle', () => {
     fireEvent.click(save);
     expect(await screen.findByRole('button', { name: 'Renamed' })).toBeVisible();
     expect(JSON.parse(serverProfiles)).toEqual([
-      { ...office, name: 'Renamed', registrationPolicy: 'single', srtp: false }, edge,
+      { ...office, name: 'Renamed', registrationPolicy: 'single' }, edge,
     ]);
     expect(checkConnection).not.toHaveBeenCalled();
   });
@@ -617,14 +617,35 @@ describe('Workspace PBX profile lifecycle', () => {
     expect(JSON.parse(serverProfiles)[0]).toEqual(office);
   });
 
-  it('toggles OPTIONS monitoring on the profile card and persists it', async () => {
+  it('never saves device secrets with the shared profile or reuses them for a changed endpoint', async () => {
+    serverProfiles = JSON.stringify([{ id: 'office', name: 'Office', host: 'office.test', port: '5060', transport: 'UDP', registerInterval: '300' }]);
+    await openPanel();
+    const writes = vi.spyOn(localStorage, 'setItem');
+    try {
+      fireEvent.click(screen.getByRole('switch', { name: 'Device registration' }));
+      fireEvent.change(screen.getByLabelText('Device ID'), { target: { value: 'trunk-user' } });
+      fireEvent.change(screen.getByLabelText('Auth password'), { target: { value: 'private-password' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Edit PBX: Office' }));
+      const edit = within(await screen.findByRole('dialog'));
+      fireEvent.change(edit.getByLabelText('Address'), { target: { value: 'replacement.test' } });
+      const save = edit.getByRole('button', { name: 'Save' });
+      await waitFor(() => expect(save).toBeEnabled());
+      fireEvent.click(save);
+      await screen.findByText('replacement.test');
+      expect(serverProfiles).not.toMatch(/trunk-user|private-password/);
+      expect(JSON.stringify(writes.mock.calls)).not.toMatch(/trunk-user|private-password/);
+      expect(screen.queryByDisplayValue('private-password')).toBeNull();
+      expect(screen.queryByDisplayValue('trunk-user')).toBeNull();
+    } finally {
+      writes.mockRestore();
+    }
+  });
+
+  it('keeps monitoring out of the shared PBX profile', async () => {
     serverProfiles = JSON.stringify([{ id: 'office', name: 'Office', host: 'office.test', port: '5060', transport: 'UDP', registerInterval: '300' }]);
     await openPanel();
     const card = within(screen.getByRole('listitem', { name: 'Office' }));
-    const monitor = card.getByRole('switch', { name: 'OPTIONS monitoring' });
-    expect(monitor).not.toBeChecked();
-    await act(async () => fireEvent.click(monitor));
-    await waitFor(() => expect(JSON.parse(serverProfiles)[0].monitorEnabled).toBe(true));
-    expect(card.getByRole('switch', { name: 'OPTIONS monitoring' })).toBeChecked();
+    expect(card.queryByRole('switch', { name: /monitoring|모니터링/i })).toBeNull();
+    expect(card.getByRole('status', { name: 'REGISTER' })).toHaveTextContent('300 s');
   });
 });

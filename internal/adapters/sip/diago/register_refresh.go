@@ -57,7 +57,7 @@ func (t *managedRegisterTransaction) refreshAttempt(ctx context.Context) error {
 	attempt, cancel := context.WithTimeoutCause(ctx, registerRefreshAttemptTimeout, sip.ErrTransactionTimeout)
 	defer cancel()
 	var err error
-	if ports.SoakFromContext(ctx) != nil {
+	if t.device || ports.SoakFromContext(ctx) != nil {
 		err = t.register(attempt)
 	} else {
 		_, err = t.exchangeRegister(attempt, cloneRegisterRequestForRetry(t.origin))

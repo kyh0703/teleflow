@@ -295,7 +295,6 @@ describe('useFlowEditorController dirty tracking', () => {
       tlsCaFile: '/certs/trust.pem',
       tlsCertFile: '/certs/teleflow.pem',
       tlsKeyFile: '/certs/teleflow.key',
-      srtp: true,
       natBindIp: ' 127.0.0.1 ',
       natSipIp: ' 2001:0DB8:0000::12 ',
       natSipPort: ' 05080 ',
@@ -337,7 +336,6 @@ describe('useFlowEditorController dirty tracking', () => {
         tlsCaFile: '/certs/trust.pem',
         tlsCertFile: '/certs/teleflow.pem',
         tlsKeyFile: '/certs/teleflow.key',
-        srtp: true,
         localIp: '127.0.0.2',
         localPort: '8120',
         natBindIp: '127.0.0.1',
@@ -363,8 +361,9 @@ describe('useFlowEditorController dirty tracking', () => {
       const data = updated.nodes.find((node: { id: string }) => node.id === id)?.data;
       expect(data).toMatchObject({
         pbxInstanceId: 'direct', serverId: 'direct', pbxHost: 'direct.example.test',
-        pbxPort: '5080', pbxTransport: 'TCP', srtp: false,
+        pbxPort: '5080', pbxTransport: 'TCP',
       });
+      expect(data).not.toHaveProperty('srtp');
       expect(data).not.toHaveProperty('tlsServerName');
       expect(data).not.toHaveProperty('tlsCaFile');
       expect(data).not.toHaveProperty('tlsCertFile');

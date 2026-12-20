@@ -23,7 +23,6 @@ export interface PbxInstanceSettings extends PbxSecuritySettings, PbxNatSettings
   wsPath?: string;
   registerInterval: string;
   registrationPolicy?: (typeof REGISTRATION_POLICIES)[number];
-  monitorEnabled?: boolean;
   secondaryId?: string;
   manualFailback?: boolean;
 }
@@ -73,7 +72,6 @@ export function normalizePbxInstance(
     transport,
     wsPath: getPbxWebSocketPath(instance?.wsPath, transport),
     registerInterval: instance?.registerInterval || '300',
-    ...(instance?.monitorEnabled === true && { monitorEnabled: true }),
     ...(instance?.registrationPolicy !== undefined && { registrationPolicy: instance.registrationPolicy }),
     ...(instance?.registrationPolicy !== 'single' && instance?.secondaryId !== undefined && {
       secondaryId: instance.secondaryId, manualFailback: instance.manualFailback === true,
@@ -92,6 +90,9 @@ export function editPbxInstance(
 
     const { transport, host, port, wsPath } = target;
     Object.assign(target, patch);
+    const legacy = target as PbxInstanceSettings & { monitorEnabled?: boolean; srtp?: boolean };
+    delete legacy.monitorEnabled;
+    delete legacy.srtp;
     if (target.registrationPolicy === 'single') {
       delete target.secondaryId;
       delete target.manualFailback;

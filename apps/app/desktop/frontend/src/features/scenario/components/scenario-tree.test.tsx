@@ -770,7 +770,6 @@ describe('ScenarioTree flow persistence', () => {
     { field: 'tlsCaFile', stored: '/certs/old-trust.pem' },
     { field: 'tlsCertFile', stored: '/certs/old-listener.pem' },
     { field: 'tlsKeyFile', stored: '/certs/old-listener.key' },
-    { field: 'srtp', stored: false },
     { field: 'natBindIp', stored: undefined },
     { field: 'natSipIp', stored: '2001:db8::20' },
     { field: 'natSipPort', stored: '5081' },
@@ -795,7 +794,6 @@ describe('ScenarioTree flow persistence', () => {
       tlsCaFile: '/certs/trust.pem',
       tlsCertFile: '/certs/listener.pem',
       tlsKeyFile: '/certs/listener.key',
-      srtp: true,
       ...natSettings,
     }]
     mocks.loadScenario.mockResolvedValueOnce({
@@ -812,7 +810,6 @@ describe('ScenarioTree flow persistence', () => {
             tlsCaFile: '/certs/trust.pem',
             tlsCertFile: '/certs/listener.pem',
             tlsKeyFile: '/certs/listener.key',
-            srtp: true,
             ...natSettings,
             [field]: stored,
           },
@@ -841,7 +838,6 @@ describe('ScenarioTree flow persistence', () => {
       registerInterval: '300',
       tlsCertFile: '/certs/listener.pem',
       tlsKeyFile: '/certs/listener.key',
-      srtp: false,
       natSipIp: '2001:db8::12',
       natSipPort: '5080',
     }]
@@ -1607,7 +1603,6 @@ describe('ScenarioTree flow persistence', () => {
       tlsCaFile: '/certs/trust.pem',
       tlsCertFile: '/certs/listener.pem',
       tlsKeyFile: '/certs/listener.key',
-      srtp: true,
       natBindIp: '127.0.0.1',
       natSipIp: '192.0.2.44',
       natSipPort: '5080',
@@ -1655,7 +1650,6 @@ describe('ScenarioTree flow persistence', () => {
       tlsCaFile: '/certs/trust.pem',
       tlsCertFile: '/certs/listener.pem',
       tlsKeyFile: '/certs/listener.key',
-      srtp: true,
       registerIntervalSeconds: 300,
       natBindIp: '127.0.0.1',
       natSipIp: '192.0.2.44',

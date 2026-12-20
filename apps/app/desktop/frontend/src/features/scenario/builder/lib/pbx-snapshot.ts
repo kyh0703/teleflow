@@ -53,7 +53,7 @@ function hasPbxSnapshot(
   transport = getStringValue(data.pbxTransport).toUpperCase()
 ): boolean {
   return Boolean(
-    host || transport === 'TLS' || isWebSocketTransport(transport) || data.srtp === true || data.natSymmetricRtp === true ||
+    host || transport === 'TLS' || isWebSocketTransport(transport) || data.natSymmetricRtp === true ||
     getStringValue(data.natBindIp) || getStringValue(data.natSipIp) || getStringValue(data.natMediaIp) ||
     getStringValue(data.natSipPort) || typeof data.natSipPort === 'number' ||
     !isSingleRegistration(data.registrationPolicy) || data.secondaryHost !== undefined || data.secondaryPort !== undefined
@@ -168,6 +168,7 @@ export function snapshotPbxStartNode(
       delete data.manualFailback;
     }
     Object.assign(data, pbxProfileFields(profile, pairing.settings));
+    if (profile.transport !== 'TLS' && profile.transport !== 'WSS') delete data.srtp;
     return { ...node, data };
   }
   if (!hasSnapshot) {
@@ -184,6 +185,7 @@ export function snapshotPbxStartNode(
   } else {
     if (transport === 'WS') {
       Object.assign(data, getPbxSecuritySettings(transport, {}));
+      delete data.srtp;
     } else {
       for (const field of PBX_PEM_PATH_FIELDS) {
         if (data[field] !== undefined) data[field] = normalizePbxPemPath(data[field]);
@@ -238,8 +240,7 @@ function matchesPrimaryEndpoint(data: Record<string, unknown>, profile: Profile)
   }
 
   const security = getPbxSecuritySettings(profile.transport, profile);
-  if ((data.srtp ?? false) !== security.srtp ||
-    getStringValue(data.tlsServerName).toLowerCase() !== (security.tlsServerName?.toLowerCase() ?? '') ||
+  if (getStringValue(data.tlsServerName).toLowerCase() !== (security.tlsServerName?.toLowerCase() ?? '') ||
     getStringValue(data.tlsCaFile) !== (security.tlsCaFile ?? '') ||
     getStringValue(data.tlsCertFile) !== (security.tlsCertFile ?? '') ||
     getStringValue(data.tlsKeyFile) !== (security.tlsKeyFile ?? '')) {

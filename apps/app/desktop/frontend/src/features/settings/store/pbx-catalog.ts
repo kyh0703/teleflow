@@ -13,7 +13,7 @@ import {
 
 const profileSchema = createPbxSettingsSchema().safeExtend({ id: z.string().regex(/\S/) }).strict().refine(profile =>
   (isWebSocketTransport(profile.transport) || !profile.wsPath) &&
-  (isSecureSipTransport(profile.transport) || !(profile.tlsCertFile || profile.tlsKeyFile || profile.tlsCaFile || profile.tlsServerName || profile.srtp)) &&
+  (isSecureSipTransport(profile.transport) || !(profile.tlsCertFile || profile.tlsKeyFile || profile.tlsCaFile || profile.tlsServerName)) &&
   !Object.values(profile).some(value => typeof value === 'string' && value.includes('-----BEGIN '))
 );
 const profilesSchema = z.array(profileSchema).refine(profiles => new Set(profiles.map(profile => profile.id)).size === profiles.length);
@@ -145,22 +145,5 @@ export function usePbxCatalog() {
       return saved?.find(item => item.id === id);
     },
     removePbxInstance: (id: string) => commit(profiles.filter(profile => profile.id !== id)),
-    setMonitorEnabled: async (id: string, enabled: boolean) => {
-      const currentProfiles = useAppSettingsStore.getState().pbxInstances;
-      const target = currentProfiles.find(profile => profile.id === id);
-      if (!target || catalog?.revision === undefined) return;
-      const next = currentProfiles.map(profile => profile.id === id
-        ? { ...target, monitorEnabled: enabled ? true : undefined }
-        : profile);
-      useAppSettingsStore.setState({ pbxInstances: next });
-      const saved = await commit(next, false, true);
-      if (!saved) {
-        const current = useAppSettingsStore.getState().pbxInstances;
-        const reverted = current.map(profile => profile.id === id ? target : profile);
-        useAppSettingsStore.setState({ pbxInstances: reverted });
-        return false;
-      }
-      return true;
-    },
   };
 }

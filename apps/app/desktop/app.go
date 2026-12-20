@@ -141,6 +141,9 @@ func (a *App) ServiceShutdown() error {
 }
 
 func (a *App) closeWorkspace() error {
+	if a.engineBinding != nil {
+		binding.CloseDeviceRegistrations(a.engineBinding)
+	}
 	if a.updateBinding != nil {
 		_ = a.updateBinding.ServiceShutdown()
 	}

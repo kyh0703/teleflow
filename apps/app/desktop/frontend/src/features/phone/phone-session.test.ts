@@ -74,6 +74,13 @@ describe('operator sessions', () => {
     });
     expect(JSON.stringify(connection(profile))).not.toContain('secret');
   });
+  it('sets SRTP per terminal line only on secure signaling', () => {
+    const secure = lineRequest(profile, { dn: '4000', auth: '', password: '', srtp: true }, [profile]);
+    expect(secure.srtp).toBe(true);
+    const plainProfile = { ...profile, transport: 'UDP' as const, port: '5060', wsPath: undefined };
+    const plain = lineRequest(plainProfile, { dn: '4000', auth: '', password: '', srtp: true }, [plainProfile]);
+    expect(plain).not.toHaveProperty('srtp');
+  });
   it('does not expose commands for unknown transitions or unrelated event payloads', () => {
     expect(readState({ phase: 'connected', instanceId: 4 })).toBeUndefined();
     expect(readState({ phase: 'complete', instanceId: '4000' })).toBeUndefined();

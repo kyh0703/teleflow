@@ -16,7 +16,9 @@ import {
 
 export type PbxProfileCopy = PbxSettingsModalCopy & { connection: PbxConnectionCopy };
 
-const maxSipExpires = 4_294_967_295;
+export function isValidRegisterInterval(value: string) {
+  return /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 4_294_967_295;
+}
 
 export function createPbxSettingsSchema(copy?: PbxProfileCopy) {
   const natIp = z.string().trim().refine((value) => !value || parsePbxNatIp(value) !== undefined, copy?.nat.ipInvalid).optional();
@@ -28,8 +30,7 @@ export function createPbxSettingsSchema(copy?: PbxProfileCopy) {
     port,
     transport: z.enum(SIP_TRANSPORTS),
     wsPath: z.string({ error: copy?.connection.wsPathInvalid }).optional(),
-    registerInterval: z.string().trim().refine((value) =>
-      /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= maxSipExpires, copy?.connection.intervalInvalid),
+    registerInterval: z.string().trim().refine(isValidRegisterInterval, copy?.connection.intervalInvalid),
     registrationPolicy: z.enum(REGISTRATION_POLICIES).optional(),
     monitorEnabled: z.boolean().optional(),
     secondaryId: z.string().optional(),

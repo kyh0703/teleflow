@@ -10,6 +10,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"teleflow/internal/adapters/sip/diago"
 	"teleflow/internal/adapters/wails/logbridge"
 	"teleflow/internal/app/entitlement"
 	"teleflow/internal/app/execution"
@@ -28,6 +29,7 @@ type EngineBinding struct {
 	ctx           context.Context
 	execution     *execution.Service
 	monitorAlerts func() *monitoralerts.Service
+	devices       *diago.DeviceRegistry
 }
 
 // NewEngineBinding creates a new EngineBinding instance
@@ -35,6 +37,7 @@ func NewEngineBinding(service *execution.Service) *EngineBinding {
 	return &EngineBinding{
 		execution:     service,
 		monitorAlerts: sync.OnceValue(monitoralerts.New),
+		devices:       new(diago.DeviceRegistry),
 	}
 }
 

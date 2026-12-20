@@ -5,6 +5,127 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
+export class DeviceLog {
+    "time": string;
+    "direction": string;
+    "code": number;
+    "message": string;
+
+    /** Creates a new DeviceLog instance. */
+    constructor($$source: Partial<DeviceLog> = {}) {
+        if (!("time" in $$source)) {
+            this["time"] = "";
+        }
+        if (!("direction" in $$source)) {
+            this["direction"] = "";
+        }
+        if (!("code" in $$source)) {
+            this["code"] = 0;
+        }
+        if (!("message" in $$source)) {
+            this["message"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DeviceLog instance from a string or object.
+     */
+    static createFrom($$source: any = {}): DeviceLog {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new DeviceLog($$parsedSource as Partial<DeviceLog>);
+    }
+}
+
+export class DeviceRequest {
+    "profile": PBXProbeProfile;
+    "deviceId": string;
+    "authId": string;
+    "password": string;
+    "interval": number;
+    "natSipIp"?: string;
+    "natSipPort"?: string;
+
+    /** Creates a new DeviceRequest instance. */
+    constructor($$source: Partial<DeviceRequest> = {}) {
+        if (!("profile" in $$source)) {
+            this["profile"] = (new PBXProbeProfile());
+        }
+        if (!("deviceId" in $$source)) {
+            this["deviceId"] = "";
+        }
+        if (!("authId" in $$source)) {
+            this["authId"] = "";
+        }
+        if (!("password" in $$source)) {
+            this["password"] = "";
+        }
+        if (!("interval" in $$source)) {
+            this["interval"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DeviceRequest instance from a string or object.
+     */
+    static createFrom($$source: any = {}): DeviceRequest {
+        const $$createField0_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("profile" in $$parsedSource) {
+            $$parsedSource["profile"] = $$createField0_0($$parsedSource["profile"]);
+        }
+        return new DeviceRequest($$parsedSource as Partial<DeviceRequest>);
+    }
+}
+
+export class DeviceStatus {
+    "phase": string;
+    "deviceId": string;
+    "interval": number;
+    "code": number;
+    "error": string;
+    "logs": DeviceLog[];
+
+    /** Creates a new DeviceStatus instance. */
+    constructor($$source: Partial<DeviceStatus> = {}) {
+        if (!("phase" in $$source)) {
+            this["phase"] = "";
+        }
+        if (!("deviceId" in $$source)) {
+            this["deviceId"] = "";
+        }
+        if (!("interval" in $$source)) {
+            this["interval"] = 0;
+        }
+        if (!("code" in $$source)) {
+            this["code"] = 0;
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+        if (!("logs" in $$source)) {
+            this["logs"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DeviceStatus instance from a string or object.
+     */
+    static createFrom($$source: any = {}): DeviceStatus {
+        const $$createField4_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("logs" in $$parsedSource) {
+            $$parsedSource["logs"] = $$createField4_0($$parsedSource["logs"]);
+        }
+        return new DeviceStatus($$parsedSource as Partial<DeviceStatus>);
+    }
+}
+
 export class PBXCertificateResult {
     "status": string;
     "certificateExpiresAt"?: number;
@@ -94,3 +215,8 @@ export class PBXProbeResult {
         return new PBXProbeResult($$parsedSource as Partial<PBXProbeResult>);
     }
 }
+
+// Private type creation functions
+const $$createType0 = PBXProbeProfile.createFrom;
+const $$createType1 = DeviceLog.createFrom;
+const $$createType2 = $Create.Array($$createType1);

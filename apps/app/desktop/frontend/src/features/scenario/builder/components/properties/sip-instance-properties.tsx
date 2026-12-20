@@ -4,7 +4,7 @@ import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { getPbxPort, getPbxProfileLabel } from '@/features/settings/pbx-profile';
+import { getPbxPort, getPbxProfileLabel, isSecureSipTransport } from '@/features/settings/pbx-profile';
 import { isSingleRegistration, pbxPairLabel } from '@/features/settings/pbx-redundancy';
 import { usePbxInstances } from '@/features/settings/store/app-settings-store';
 import { useI18n } from '@/lib/i18n/provider';
@@ -47,6 +47,8 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
   const selectedPbxInstanceId = data.pbxInstanceId || data.serverId || 'none';
   const profile = resolvePbxProfile(data, sipInstances);
   const pairing = nodeRegistration(node, profile, sipInstances);
+  const nodeTransport = (profile?.transport || data.pbxTransport || 'UDP').toUpperCase();
+  const srtpSupported = isSecureSipTransport(nodeTransport);
   const endpoint = profile && pairing.settings?.secondaryHost
     ? pbxPairLabel(profile, pairing.settings)
     : getPbxStartEndpoint(data, sipInstances);
@@ -262,6 +264,16 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
       </section>
 
       <Separator />
+
+      <section className="flex items-center justify-between gap-4 rounded-lg border border-border px-3 py-2">
+        <Label htmlFor="node-srtp">{copy.srtpLabel}</Label>
+        <Switch
+          id="node-srtp"
+          disabled={!srtpSupported}
+          checked={srtpSupported && data.srtp === true}
+          onCheckedChange={checked => updateNodeData({ srtp: srtpSupported && checked })}
+        />
+      </section>
 
       {registerEnabled && !data.loopbackPeerId && <TerminalSettings value={data} onChange={updateNodeData} />}
 

@@ -1,5 +1,5 @@
 import { toast } from 'sonner';
-import type { PBXProbeResult } from '../../../bindings/teleflow/internal/adapters/sip/diago/models';
+import type { PBXProbeProfile, PBXProbeResult } from '../../../bindings/teleflow/internal/adapters/sip/diago/models';
 import { CheckPbxConnection } from '../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding';
 import { getPbxPort, getPbxSecuritySettings, getPbxWebSocketPath, parsePbxNatIp } from './pbx-profile';
 import type { PbxConnectionCopy } from './pbx-connection-messages';
@@ -8,22 +8,26 @@ import type { PbxInstanceSettings } from './store/app-settings-store';
 export type PbxCheck = { status: 'checking' | 'failed' | 'invalid' } | PBXProbeResult;
 
 export type PbxProbeTarget = Pick<PbxInstanceSettings, 'host' | 'port' | 'transport' | 'wsPath' | 'natBindIp'> &
-  Partial<Pick<PbxInstanceSettings, 'tlsServerName' | 'tlsCaFile' | 'tlsCertFile' | 'tlsKeyFile' | 'srtp'>>;
+  Partial<Pick<PbxInstanceSettings, 'tlsServerName' | 'tlsCaFile' | 'tlsCertFile' | 'tlsKeyFile'>>;
+
+export function toPbxProbeProfile(profile: PbxProbeTarget): PBXProbeProfile {
+  const { host, port, transport, natBindIp } = profile;
+  const wsPath = getPbxWebSocketPath(profile.wsPath, transport);
+  const { tlsServerName, tlsCaFile, tlsCertFile, tlsKeyFile } = getPbxSecuritySettings(transport, profile);
+  return {
+    host: host.trim(), port: Number(getPbxPort(port, transport)), transport,
+    ...(wsPath && { wsPath }),
+    ...(tlsServerName && { tlsServerName }),
+    ...(tlsCaFile && { tlsCaFile }),
+    ...(tlsCertFile && { tlsCertFile }),
+    ...(tlsKeyFile && { tlsKeyFile }),
+    ...(natBindIp?.trim() && { natBindIp: parsePbxNatIp(natBindIp.trim()) }),
+  };
+}
 
 export async function probePbxConnection(profile: PbxProbeTarget): Promise<PbxCheck> {
   try {
-    const { host, port, transport, natBindIp } = profile;
-    const wsPath = getPbxWebSocketPath(profile.wsPath, transport);
-    const { tlsServerName, tlsCaFile, tlsCertFile, tlsKeyFile } = getPbxSecuritySettings(transport, profile);
-    return await CheckPbxConnection({
-      host: host.trim(), port: Number(getPbxPort(port, transport)), transport,
-      ...(wsPath && { wsPath }),
-      ...(tlsServerName && { tlsServerName }),
-      ...(tlsCaFile && { tlsCaFile }),
-      ...(tlsCertFile && { tlsCertFile }),
-      ...(tlsKeyFile && { tlsKeyFile }),
-      ...(natBindIp?.trim() && { natBindIp: parsePbxNatIp(natBindIp.trim()) }),
-    });
+    return await CheckPbxConnection(toPbxProbeProfile(profile));
   } catch {
     return { status: 'failed' };
   }

@@ -16,9 +16,16 @@ const mocks = vi.hoisted(() => ({
   probe: vi.fn(),
   success: vi.fn(),
   error: vi.fn(),
+  devices: {} as Record<string, { phase: string } | undefined>,
 }));
 vi.mock('../../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding', () => ({
   CheckPbxConnection: mocks.probe,
+  DeviceRegistrations: async () => mocks.devices,
+}));
+vi.mock('./use-device-registrations', () => ({
+  isDeviceActive: (device?: { phase?: string }) =>
+    device?.phase === 'registering' || device?.phase === 'registered' || device?.phase === 'stopping',
+  useDeviceRegistrations: () => ({ registrations: { data: mocks.devices }, pendingIds: [] }),
 }));
 vi.mock('sonner', () => ({ toast: { success: mocks.success, error: mocks.error } }));
 vi.mock('@/lib/i18n/provider', () => ({ useI18n: () => ({ locale: 'en', messages: { pbxConnection: { recovered: 'OPTIONS recovered' } } }) }));
@@ -26,7 +33,7 @@ vi.mock('@/lib/i18n/provider', () => ({ useI18n: () => ({ locale: 'en', messages
 function profile(overrides: Partial<PbxInstanceSettings> = {}): PbxInstanceSettings {
   return {
     id: 'pbx-1', name: 'Office', host: 'pbx.example.test', port: '5060', transport: 'UDP',
-    registerInterval: '300', monitorEnabled: true, ...overrides,
+    registerInterval: '300', ...overrides,
   };
 }
 
@@ -35,6 +42,7 @@ beforeEach(() => {
   mocks.probe.mockReset();
   mocks.success.mockReset();
   mocks.error.mockReset();
+  mocks.devices = {};
   useAppSettingsStore.setState({ pbxInstances: [] });
 });
 
@@ -44,15 +52,16 @@ afterEach(() => {
 });
 
 describe('usePbxMonitoring', () => {
-  it('does not probe profiles without monitoring enabled', async () => {
-    useAppSettingsStore.setState({ pbxInstances: [profile({ monitorEnabled: false })] });
+  it('does not probe profiles without an active device registration', async () => {
+    useAppSettingsStore.setState({ pbxInstances: [profile()] });
     renderHook(() => usePbxMonitoring());
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(mocks.probe).not.toHaveBeenCalled();
     expect(mocks.error).not.toHaveBeenCalled();
   });
 
-  it('probes enabled profiles on mount and every interval, notifying only on state changes', async () => {
+  it('probes registered profiles on mount and every interval, notifying only on state changes', async () => {
+    mocks.devices = { 'pbx-1': { phase: 'registered' } };
     mocks.probe.mockResolvedValue({ status: 'responded', code: 200, elapsedMs: 4 });
     useAppSettingsStore.setState({ pbxInstances: [profile()] });
     renderHook(() => usePbxMonitoring());
@@ -75,19 +84,22 @@ describe('usePbxMonitoring', () => {
     expect(mocks.success).toHaveBeenCalledWith(expect.stringContaining('OPTIONS recovered'));
   });
 
-  it('stops probing after monitoring is switched off without remounting and resumes when switched on again', async () => {
+  it('stops probing when registration ends and resumes on a new registration', async () => {
+    mocks.devices = { 'pbx-1': { phase: 'registered' } };
     mocks.probe.mockResolvedValue({ status: 'responded', code: 200, elapsedMs: 4 });
-    const enabled = profile();
-    useAppSettingsStore.setState({ pbxInstances: [enabled] });
-    renderHook(() => usePbxMonitoring());
+    const registered = profile();
+    useAppSettingsStore.setState({ pbxInstances: [registered] });
+    const view = renderHook(() => usePbxMonitoring());
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(mocks.probe).toHaveBeenCalledTimes(1);
 
-    act(() => useAppSettingsStore.setState({ pbxInstances: [{ ...enabled, monitorEnabled: false }] }));
+    mocks.devices = { 'pbx-1': { phase: 'failed' } };
+    view.rerender();
     await act(async () => { await vi.advanceTimersByTimeAsync(PBX_MONITOR_INTERVAL_MS * 3); });
     expect(mocks.probe).toHaveBeenCalledTimes(1);
 
-    act(() => useAppSettingsStore.setState({ pbxInstances: [enabled] }));
+    mocks.devices = { 'pbx-1': { phase: 'registering' } };
+    view.rerender();
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(mocks.probe).toHaveBeenCalledTimes(2);
     await act(async () => { await vi.advanceTimersByTimeAsync(PBX_MONITOR_INTERVAL_MS); });
@@ -95,6 +107,7 @@ describe('usePbxMonitoring', () => {
   });
 
   it('stops before probing the next profile once cancelled', async () => {
+    mocks.devices = { a: { phase: 'registered' }, b: { phase: 'registered' } };
     const first = profile({ id: 'a', name: 'A', host: 'a.test' });
     const second = profile({ id: 'b', name: 'B', host: 'b.test' });
     const pending = Promise.withResolvers<unknown>();
@@ -110,6 +123,7 @@ describe('usePbxMonitoring', () => {
   });
 
   it('reports an immediate failure on the first probe', async () => {
+    mocks.devices = { 'pbx-1': { phase: 'registered' } };
     mocks.probe.mockResolvedValue({ status: 'responded', code: 503, elapsedMs: 9 });
     useAppSettingsStore.setState({ pbxInstances: [profile()] });
     renderHook(() => usePbxMonitoring());

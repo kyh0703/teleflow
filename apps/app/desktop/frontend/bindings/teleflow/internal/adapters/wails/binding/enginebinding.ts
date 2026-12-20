@@ -52,15 +52,21 @@ export function ControlPool(runID: string, poolID: string, action: string, value
     return $Call.ByID(557827271, runID, poolID, action, value);
 }
 
+export function DeviceRegistrations(): $CancellablePromise<{ [_ in string]?: diago$0.DeviceStatus }> {
+    return $Call.ByID(32015140).then(($result: any) => {
+        return $$createType3($result);
+    });
+}
+
 export function GetMonitorAlertSettings(): $CancellablePromise<monitoralerts$0.Settings> {
     return $Call.ByID(678766193).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType4($result);
     });
 }
 
 export function GetSoakStatus(): $CancellablePromise<execution$0.SoakStatus> {
     return $Call.ByID(817475088).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType5($result);
     });
 }
 
@@ -69,7 +75,7 @@ export function GetSoakStatus(): $CancellablePromise<execution$0.SoakStatus> {
  */
 export function GetSupportedCommands(): $CancellablePromise<string[]> {
     return $Call.ByID(103649124).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType6($result);
     });
 }
 
@@ -78,7 +84,7 @@ export function GetSupportedCommands(): $CancellablePromise<string[]> {
  */
 export function GetSupportedEvents(): $CancellablePromise<string[]> {
     return $Call.ByID(657672523).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType6($result);
     });
 }
 
@@ -98,7 +104,7 @@ export function IsRunning(): $CancellablePromise<boolean> {
 
 export function ListScenarioTestRuns(scenarioID: string, before: number): $CancellablePromise<testhistory$0.Page> {
     return $Call.ByID(3105575532, scenarioID, before).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType7($result);
     });
 }
 
@@ -123,31 +129,31 @@ export function Ping(): $CancellablePromise<string> {
 
 export function PreflightDesk(): $CancellablePromise<$models.DeskResources> {
     return $Call.ByID(3887661318).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType8($result);
     });
 }
 
 export function RunDeskTest(name: string, flow: string, expectations: string[], runID: string): $CancellablePromise<testhistory$0.Outcome> {
     return $Call.ByID(2174534696, name, flow, expectations, runID).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType9($result);
     });
 }
 
 export function RunScenarioTest(scenarioID: string, expectations: string[], gate: string, runID: string): $CancellablePromise<testhistory$0.Outcome> {
     return $Call.ByID(4228883039, scenarioID, expectations, gate, runID).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType9($result);
     });
 }
 
 export function RunScenarioTestSuite(suiteID: string, items: testsuite$0.Item[]): $CancellablePromise<testsuite$0.Summary> {
     return $Call.ByID(1451880033, suiteID, items).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType10($result);
     });
 }
 
 export function RunScheduledScenarioTest(scenarioID: string, expectations: string[], gate: string, runID: string, approvedFlowSHA256: string): $CancellablePromise<testhistory$0.Outcome> {
     return $Call.ByID(362939550, scenarioID, expectations, gate, runID, approvedFlowSHA256).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType9($result);
     });
 }
 
@@ -157,7 +163,7 @@ export function SaveDeskConfiguration(content: string): $CancellablePromise<stri
 
 export function SaveMonitorAlertSettings(enabled: boolean, provider: string, endpoint: string): $CancellablePromise<monitoralerts$0.Settings> {
     return $Call.ByID(667296364, enabled, provider, endpoint).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType4($result);
     });
 }
 
@@ -185,6 +191,10 @@ export function SetPoolLoad(runID: string, poolID: string, cps: number, concurre
     return $Call.ByID(232381538, runID, poolID, cps, concurrency);
 }
 
+export function StartDeviceRegistration(id: string, request: diago$0.DeviceRequest): $CancellablePromise<void> {
+    return $Call.ByID(1258490819, id, request);
+}
+
 export function StartPhone(lines: templates$0.Request[]): $CancellablePromise<void> {
     return $Call.ByID(3669250572, lines);
 }
@@ -198,8 +208,12 @@ export function StartScenario(scenarioID: string): $CancellablePromise<void> {
 
 export function StartSoak(request: templates$0.SoakRequest): $CancellablePromise<execution$0.SoakStatus> {
     return $Call.ByID(259546806, request).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType5($result);
     });
+}
+
+export function StopDeviceRegistration(id: string): $CancellablePromise<void> {
+    return $Call.ByID(6577863, id);
 }
 
 export function StopMonitoredTest(runID: string): $CancellablePromise<void> {
@@ -232,10 +246,12 @@ export function TestMonitorAlert(): $CancellablePromise<void> {
 // Private type creation functions
 const $$createType0 = diago$0.PBXCertificateResult.createFrom;
 const $$createType1 = diago$0.PBXProbeResult.createFrom;
-const $$createType2 = monitoralerts$0.Settings.createFrom;
-const $$createType3 = execution$0.SoakStatus.createFrom;
-const $$createType4 = $Create.Array($Create.Any);
-const $$createType5 = testhistory$0.Page.createFrom;
-const $$createType6 = $models.DeskResources.createFrom;
-const $$createType7 = testhistory$0.Outcome.createFrom;
-const $$createType8 = testsuite$0.Summary.createFrom;
+const $$createType2 = diago$0.DeviceStatus.createFrom;
+const $$createType3 = $Create.Map($Create.Any, $$createType2);
+const $$createType4 = monitoralerts$0.Settings.createFrom;
+const $$createType5 = execution$0.SoakStatus.createFrom;
+const $$createType6 = $Create.Array($Create.Any);
+const $$createType7 = testhistory$0.Page.createFrom;
+const $$createType8 = $models.DeskResources.createFrom;
+const $$createType9 = testhistory$0.Outcome.createFrom;
+const $$createType10 = testsuite$0.Summary.createFrom;

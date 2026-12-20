@@ -17,7 +17,6 @@ const security = {
   tlsCaFile: '/certs/trust.pem',
   tlsCertFile: '/certs/listener.pem',
   tlsKeyFile: '/certs/listener.key',
-  srtp: true,
 };
 
 const natSettings = {
@@ -99,7 +98,7 @@ describe('PBX profile persistence', () => {
 
     updatePbxInstance(id, { transport: 'WS' });
     const plain = readStoredProfile();
-    expect(plain).toMatchObject({ transport: 'WS', port: '80', wsPath: '/sip/ws', srtp: false });
+    expect(plain).toMatchObject({ transport: 'WS', port: '80', wsPath: '/sip/ws' });
     expect(Object.keys(plain).some((field) => field.startsWith('tls'))).toBe(false);
 
     updatePbxInstance(id, { port: '8088' });
@@ -123,7 +122,6 @@ describe('PBX profile persistence', () => {
       tlsCaFile: '/certs/trust.pem',
       tlsCertFile: '/certs/listener.pem',
       tlsKeyFile: '/certs/listener.key',
-      srtp: true,
     });
   });
 
@@ -134,7 +132,7 @@ describe('PBX profile persistence', () => {
     updatePbxInstance(id, { transport: 'TCP' });
 
     const profile = readStoredProfile();
-    expect(profile).toMatchObject({ port: '5060', transport: 'TCP', srtp: false });
+    expect(profile).toMatchObject({ port: '5060', transport: 'TCP' });
     expect(profile).not.toHaveProperty('tlsServerName');
     expect(profile).not.toHaveProperty('tlsCaFile');
     expect(profile).not.toHaveProperty('tlsCertFile');

@@ -127,56 +127,15 @@ describe('Workspace PBX profiles', () => {
     expect(view.current.profiles.map(profile => profile.host)).toEqual(['new.test', 'backup.test']);
   });
 
-  it('toggles monitoring optimistically without switching the catalog to a saving phase and reverts on failure', async () => {
-    api.GetPBXProfiles.mockResolvedValue(JSON.stringify([primary]));
-    const saving = Promise.withResolvers<string>();
-    api.SavePBXProfiles.mockReturnValueOnce(saving.promise);
+  it('does not persist a legacy monitoring flag when the profile is edited', async () => {
+    api.GetPBXProfiles.mockResolvedValue(JSON.stringify([{ ...primary, monitorEnabled: true }]));
+    api.SavePBXProfiles.mockImplementation(async (_, __, profiles) => profiles);
     const view = await start();
-    let resultDelta: Promise<boolean | undefined>;
-    await act(async () => { resultDelta = view.current.catalog.setMonitorEnabled(primary.id, true); });
-    expect(view.current.profiles[0].monitorEnabled).toBe(true);
-    expect(view.current.catalog.phase).toBe('ready');
-    await act(async () => { saving.resolve(JSON.stringify([{ ...primary, monitorEnabled: true }])); await resultDelta; });
-    expect(view.current.profiles[0].monitorEnabled).toBe(true);
-    expect(api.SavePBXProfiles).toHaveBeenCalledExactlyOnceWith(workspace, JSON.stringify([primary]), expect.stringContaining('"monitorEnabled":true'));
-
-    const failing = Promise.withResolvers<string>();
-    api.SavePBXProfiles.mockReturnValueOnce(failing.promise);
-    let failed: Promise<boolean | undefined>;
-    await act(async () => { failed = view.current.catalog.setMonitorEnabled(primary.id, false); });
-    expect(view.current.profiles[0].monitorEnabled).toBeUndefined();
-    expect(view.current.catalog.phase).toBe('ready');
-    await act(async () => { failing.reject(new Error('save failed')); expect(await failed).toBe(false); });
-    expect(view.current.profiles[0].monitorEnabled).toBe(true);
-    expect(view.current.catalog.phase).toBe('ready');
-  });
-
-  it('defers a workspace event that arrives before a quiet save resolves', async () => {
-    const saved = JSON.stringify([{ ...primary, monitorEnabled: true }]);
-    api.GetPBXProfiles.mockResolvedValueOnce(JSON.stringify([primary])).mockResolvedValue(saved);
-    const saving = Promise.withResolvers<string>();
-    api.SavePBXProfiles.mockImplementationOnce(async () => {
-      const runtime = (window as Window & { _wails?: { dispatchWailsEvent(event: { name: string; data: unknown }): void } })._wails;
-      if (!runtime) throw new Error('Wails runtime not initialized');
-      runtime.dispatchWailsEvent({ name: 'workspace:pbx-profiles', data: workspace });
-      return saving.promise;
-    });
-    const view = await start();
-    let toggle: Promise<boolean | undefined>;
-    await act(async () => { toggle = view.current.catalog.setMonitorEnabled(primary.id, true); });
-    expect(view.current.profiles[0].monitorEnabled).toBe(true);
-    expect(view.current.catalog.error).toBeUndefined();
-    expect(api.GetPBXProfiles).toHaveBeenCalledTimes(1);
-
     await act(async () => {
-      saving.resolve(saved);
-      expect(await toggle).toBe(true);
+      await view.current.catalog.updatePbxInstance(primary.id, { ...primary, name: 'Renamed' });
     });
-    expect(view.current.profiles[0].monitorEnabled).toBe(true);
-    expect(view.current.catalog.error).toBeUndefined();
-    await act(async () => { await Promise.resolve(); });
-    expect(api.GetPBXProfiles).toHaveBeenCalledTimes(2);
-    expect(view.current.profiles[0].monitorEnabled).toBe(true);
+    expect(JSON.parse(api.SavePBXProfiles.mock.calls[0][2])[0]).toMatchObject({ name: 'Renamed' });
+    expect(JSON.parse(api.SavePBXProfiles.mock.calls[0][2])[0]).not.toHaveProperty('monitorEnabled');
   });
 
   it('refuses an edit opened before an external update without rebasing it on the new endpoint', async () => {

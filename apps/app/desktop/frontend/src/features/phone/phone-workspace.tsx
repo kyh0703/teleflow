@@ -11,12 +11,13 @@ import { PhoneRecordings } from './phone-recordings';
 import { RegistrarPanel, RouteIndicator } from './registrar-panel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { SelectField, SelectOption } from '@/components/ui/select';
 import { ExecutionTimeline } from '@/features/execution/components/execution-timeline';
 import { trafficKey } from '@/features/execution/lib/rtp-traffic';
 import { useExecutionStore } from '@/features/execution/store/execution-store';
 import { useAppSettingsStore, usePbxInstances, type PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
-import { getPbxPort, getPbxProfileLabel, getPbxWebSocketPath } from '@/features/settings/pbx-profile';
+import { getPbxPort, getPbxProfileLabel, getPbxWebSocketPath, isSecureSipTransport } from '@/features/settings/pbx-profile';
 import { useI18n } from '@/lib/i18n/provider';
 import { StartPhone, StopPhone } from '../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding';
 import { lineRequest, phoneScenario, usePhone, type Account } from './phone-session';
@@ -25,7 +26,7 @@ import { RegisterMonitor, useRegistrationHealth } from './register-monitor';
 import { registrationMessages } from './registration-messages';
 import { FailoverPanel } from './failover-panel';
 
-const blank = (): Account => ({ dn: '', auth: '', password: '' });
+const blank = (): Account => ({ dn: '', auth: '', password: '', srtp: false });
 
 function RegistrationStatus({ id, open }: { id: string; open: () => void }) {
   const { locale } = useI18n();
@@ -284,6 +285,15 @@ export function PhoneWorkspace({ failover = false }: { failover?: boolean } = {}
                         value={account.password}
                         onChange={(e) => update(i, { password: e.target.value })}
                       />
+                    </label>
+                    <label className="flex items-center gap-2 text-xs font-medium">
+                      <Switch
+                        aria-label={`${ko ? 'SRTP(SDES)' : 'SRTP (SDES)'} ${i + 1}`}
+                        checked={account.srtp === true && isSecureSipTransport(profile?.transport ?? 'UDP')}
+                        disabled={!profile || !isSecureSipTransport(profile.transport) || session.isPending}
+                        onCheckedChange={(checked) => update(i, { srtp: checked })}
+                      />
+                      {ko ? 'SRTP(SDES)' : 'SRTP (SDES)'}
                     </label>
                     {issues[i] && issues[i] !== 'empty' && (
                       <p role="alert" className="text-xs text-destructive">

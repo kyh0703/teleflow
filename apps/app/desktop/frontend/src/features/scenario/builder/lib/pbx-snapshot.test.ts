@@ -7,7 +7,7 @@ import { getPbxStartEndpoint, matchesPbxProfileSnapshot, resolvePbxProfile, snap
 const profile: PbxInstanceSettings = {
   id: 'edge', name: 'PBX', host: 'sip.example.test', port: '', registerInterval: '300', transport: 'WSS',
   wsPath: '/gateway/SIP', tlsServerName: 'edge.example.test', tlsCaFile: '/ca.pem',
-  tlsCertFile: '/cert.pem', tlsKeyFile: '/key.pem', srtp: true,
+  tlsCertFile: '/cert.pem', tlsKeyFile: '/key.pem',
 };
 const pool = { id: 'pool', type: 'trunkPool', position: { x: 0, y: 0 }, data: { serverId: 'edge', register: false } };
 
@@ -95,7 +95,7 @@ describe('redundant phone registration', () => {
     { registerInterval: '0' }, { registerInterval: '300s' }, { registerInterval: '4294967296' },
     { transport: 'TLS' as const }, { wsPath: '/gateway/sip' }, { tlsServerName: 'other.test' },
     { tlsCaFile: '/other.pem' }, { tlsCertFile: '/other.pem' }, { tlsKeyFile: '/other.key' },
-    { srtp: false }, { natMediaIp: '192.0.2.10' }, { natSymmetricRtp: true },
+    { natMediaIp: '192.0.2.10' }, { natSymmetricRtp: true },
     { registrationPolicy: 'active-active' as const, secondaryId: 'edge' },
   ])('rejects an incompatible or missing backup %o instead of saving a single endpoint', (patch) => {
     expect(() => snapshotPbxStartNode(phone, [primary, { ...backup, ...patch }])).toThrow(/PBX/i);
@@ -138,14 +138,15 @@ describe('WebSocket start node snapshots', () => {
     expect(getPbxStartEndpoint(saved.data, [profile])).toBe('wss://127.0.0.1:8443/sip');
   });
 
-  it('refreshes the endpoint from a linked profile and removes inactive settings on transport changes', () => {
-    const secure = snapshotPbxStartNode(pool, [profile]);
+  it('refreshes the endpoint from a linked profile and keeps SRTP on the terminal', () => {
+    const secure = snapshotPbxStartNode({ ...pool, data: { ...pool.data, srtp: true } }, [profile]);
     expect(secure.data).toMatchObject({
       pbxTransport: 'WSS', pbxPort: '443', wsPath: '/gateway/SIP', tlsServerName: 'edge.example.test',
       tlsCaFile: '/ca.pem', tlsCertFile: '/cert.pem', tlsKeyFile: '/key.pem', srtp: true,
     });
     const plain = snapshotPbxStartNode(secure, [{ ...profile, transport: 'WS', port: '8088', wsPath: '/ws' }]);
-    expect(plain.data).toMatchObject({ pbxTransport: 'WS', pbxPort: '8088', wsPath: '/ws', srtp: false });
+    expect(plain.data).toMatchObject({ pbxTransport: 'WS', pbxPort: '8088', wsPath: '/ws' });
+    expect(plain.data).not.toHaveProperty('srtp');
     expect(plain.data.tlsKeyFile).toBeUndefined();
     expect(snapshotPbxStartNode(plain, [{ ...profile, transport: 'TCP' }]).data.wsPath).toBeUndefined();
   });

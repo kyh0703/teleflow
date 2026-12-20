@@ -4,7 +4,7 @@ import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { getPbxPort, getPbxProfileLabel } from '@/features/settings/pbx-profile';
+import { getPbxPort, getPbxProfileLabel, isSecureSipTransport } from '@/features/settings/pbx-profile';
 import { isSingleRegistration } from '@/features/settings/pbx-redundancy';
 import { usePbxInstances } from '@/features/settings/store/app-settings-store';
 import { useI18n } from '@/lib/i18n/provider';
@@ -79,6 +79,8 @@ export function StartPoolProperties({ node, onUpdate }: StartPoolPropertiesProps
   const registration = nodeRegistration(node, profile, sipInstances);
   const registerEnabled = !isTrunkPool && data.register !== false;
   const localEndpointEnabled = Boolean(data.useCustomLocalEndpoint);
+  const poolTransport = (profile?.transport || data.pbxTransport || 'UDP').toUpperCase();
+  const srtpSupported = isSecureSipTransport(poolTransport);
   const loadFields = role !== 'uas' && (
     <>
       <Separator />
@@ -187,6 +189,16 @@ export function StartPoolProperties({ node, onUpdate }: StartPoolPropertiesProps
             </Button>
           </>
         )}
+
+        <div className="flex items-center justify-between gap-4 rounded-lg border border-border px-3 py-2">
+          <Label htmlFor="startPoolSrtp">{messages.sipInstanceProperties.srtpLabel}</Label>
+          <Switch
+            id="startPoolSrtp"
+            disabled={!srtpSupported}
+            checked={srtpSupported && data.srtp === true}
+            onCheckedChange={checked => onUpdate({ srtp: srtpSupported && checked })}
+          />
+        </div>
 
         <div className="flex items-center justify-between gap-4 rounded-lg border border-border px-3 py-2">
           <Label htmlFor="startPoolLocalEndpoint">{panel.customLocal}</Label>

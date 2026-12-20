@@ -1,12 +1,10 @@
 import { Activity, Network, Pencil, Plus, Search, Server, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { showConfirmModal } from '@/components/modal/confirm-modal';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import { useI18n } from '@/lib/i18n/provider';
 import { getPbxPort, getPbxWebSocketPath } from '../pbx-profile';
 import { createPbxSettingsSchema } from '../pbx-settings-schema';
@@ -14,6 +12,8 @@ import { isSingleRegistration } from '../pbx-redundancy';
 import { probePbxConnection, showPbxCheckToast } from '../pbx-probe';
 import { usePbxInstances, type PbxInstanceSettings } from '../store/app-settings-store';
 import { usePbxCatalog } from '../store/pbx-catalog';
+import { isDeviceActive, useDeviceRegistrations } from '../hooks/use-device-registrations';
+import { PbxDeviceRegistration, PbxStatuses } from './pbx-device-registration';
 import { showPbxSettingsModal } from './pbx-settings-modal';
 
 const profileCopy = {
@@ -36,10 +36,8 @@ const profileCopy = {
       confirm: 'Remove these settings when I save',
     },
     removeBackup: 'Deleting this PBX breaks the legacy links from these profiles:',
-    monitor: 'OPTIONS monitoring',
-    monitorHint: 'Sends a SIP OPTIONS probe every minute and shows errors or recovery as notifications.',
-    monitorUnset: 'Off',
-    automatic: 'Automatic', on: 'On', off: 'Off',
+    registrationLoading: 'Checking device registrations…',
+    registrationUnavailable: 'Could not check device registrations. Check their status before editing or deleting a PBX.',
   },
   ko: {
     empty: '통화를 테스트할 PBX 주소를 추가하세요.',
@@ -60,15 +58,14 @@ const profileCopy = {
       confirm: '저장할 때 해당 설정을 삭제합니다.',
     },
     removeBackup: '이 PBX를 삭제하면 다음 프로필의 기존 연결이 끊어집니다.',
-    monitor: 'OPTIONS 모니터링',
-    monitorHint: '1분마다 SIP OPTIONS로 상태를 확인하고 오류와 복구를 알림으로 표시합니다.',
-    monitorUnset: '꺼짐',
-    automatic: '자동', on: '켜짐', off: '꺼짐',
+    registrationLoading: '장비 등록 상태를 확인하는 중입니다.',
+    registrationUnavailable: '장비 등록 상태를 확인할 수 없습니다. 상태를 확인한 뒤 PBX를 수정하거나 삭제할 수 있습니다.',
   },
 };
 
 export function SettingsPanel() {
   const pbxInstances = usePbxInstances();
+  const { registrations, pendingIds } = useDeviceRegistrations(pbxInstances.length > 0);
   const catalog = usePbxCatalog();
   const editable = catalog.phase === 'ready';
   const { messages, locale } = useI18n();
@@ -78,7 +75,6 @@ export function SettingsPanel() {
   const [query, setQuery] = useState('');
   const [probingId, setProbingId] = useState<string>();
   const [focusTarget, setFocusTarget] = useState<string>();
-  const [monitoringId, setMonitoringId] = useState<string>();
 
   useEffect(() => {
     if (!focusTarget) return;
@@ -184,13 +180,6 @@ export function SettingsPanel() {
       .finally(() => setProbingId(current => current === profile.id ? undefined : current));
   }
 
-  function toggleMonitoring(profile: PbxInstanceSettings, enabled: boolean) {
-    if (monitoringId) return;
-    setMonitoringId(profile.id);
-    void catalog.setMonitorEnabled(profile.id, enabled)
-      .finally(() => setMonitoringId(current => current === profile.id ? undefined : current));
-  }
-
   return (
     <div className="@container min-w-0 space-y-3">
       <section className="min-w-0 space-y-3" aria-labelledby="pbx-heading">
@@ -223,6 +212,13 @@ export function SettingsPanel() {
             <p role="status">{text[catalog.phase]}</p>
           ) : null}
           {catalog.error && <p role="alert" className="text-destructive">{text[catalog.error]}</p>}
+          {rows.length > 0 && !registrations.isFetchedAfterMount && <p role="status">{text.registrationLoading}</p>}
+          {rows.length > 0 && registrations.isError && (
+            <div role="alert" className="flex flex-wrap items-center gap-2 text-destructive">
+              <span>{text.registrationUnavailable}</span>
+              <Button type="button" size="sm" variant="outline" onClick={() => void registrations.refetch()}>{text.retry}</Button>
+            </div>
+          )}
         </div>
         {rows.length === 0 ? editable && (
           <div className="flex items-start gap-3 rounded-xl border bg-muted/35 p-4">
@@ -234,37 +230,30 @@ export function SettingsPanel() {
           </div>
         ) : (
           <>
-            <ul aria-labelledby="pbx-heading" className="grid min-w-0 gap-2 grid-cols-[repeat(auto-fill,minmax(17.5rem,1fr))]">
+            <ul aria-labelledby="pbx-heading" className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] items-start gap-3">
               {visibleRows.map(({ profile, valid, port, path }) => {
                 const name = profile.name || copy.unnamedInstance;
-                const expanded = false;
-                const savingMonitor = monitoringId === profile.id;
+                const device = registrations.isFetchedAfterMount ? registrations.data?.[profile.id] : undefined;
+                const pending = pendingIds.includes(profile.id);
+                const locked = !editable || !registrations.isFetchedAfterMount || !registrations.isSuccess || pending || isDeviceActive(device);
                 return (
                   <li
                     key={profile.id}
                     aria-label={name}
-                    className="group/card min-w-0 rounded-xl border bg-card p-3 shadow-xs transition-colors hover:border-foreground/20"
+                    className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-3.5 shadow-xs transition-colors hover:border-primary/40"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground" aria-hidden="true">
+                      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary" aria-hidden="true">
                         <Server className="size-4" />
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                          <Button
-                            id={`pbx-name-${profile.id}`}
-                            type="button"
-                            variant="ghost"
-                            size="custom"
-                            aria-expanded={expanded}
-                            className="min-h-6 cursor-default justify-start gap-1 px-0 text-left text-sm font-semibold wrap-anywhere hover:bg-transparent hover:text-[var(--accent-text)] dark:hover:bg-transparent"
-                          >
-                            {name}
-                          </Button>
-                          <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium leading-4">{profile.transport}</span>
-                          <span className="text-[11px] text-muted-foreground tabular-nums">{profile.registerInterval || '-'} s</span>
+                          <Button id={`pbx-name-${profile.id}`} type="button" variant="ghost" size="custom"
+                            className="min-h-6 whitespace-normal text-left text-sm font-semibold wrap-anywhere hover:text-primary disabled:opacity-100"
+                            disabled={locked} onClick={() => void handleEditInstance(profile)}>{name}</Button>
+                          <span className="rounded-md border bg-muted/50 px-1.5 font-mono text-[11px] font-medium leading-4">{profile.transport}</span>
                         </div>
-                        <p className="select-text truncate font-mono text-xs text-muted-foreground">
+                        <p className="mt-0.5 select-text font-mono text-xs wrap-anywhere text-muted-foreground">
                           <span>{profile.host || '-'}</span>:<span>{port}</span>{path}
                         </p>
                         {!isSingleRegistration(profile.registrationPolicy) && (
@@ -272,11 +261,11 @@ export function SettingsPanel() {
                         )}
                       </div>
                       <div className="flex shrink-0 items-center gap-0.5">
-                        <Button type="button" variant="ghost" size="icon-sm" disabled={!editable} aria-label={`${connection.edit}: ${name}`}
+                        <Button type="button" variant="ghost" size="icon-sm" disabled={locked} aria-label={`${connection.edit}: ${name}`}
                           title={connection.edit} onClick={() => void handleEditInstance(profile)}>
                           <Pencil aria-hidden="true" />
                         </Button>
-                        <Button type="button" variant="ghost" size="icon-sm" disabled={!editable}
+                        <Button type="button" variant="ghost" size="icon-sm" disabled={locked}
                           className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                           aria-label={copy.deleteLabel} aria-describedby={`pbx-name-${profile.id}`} title={copy.deleteTitle}
                           onClick={() => void handleRemoveInstance(profile)}>
@@ -284,30 +273,23 @@ export function SettingsPanel() {
                         </Button>
                       </div>
                     </div>
-                    <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t pt-2.5">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 gap-1.5 px-1.5 text-xs text-muted-foreground hover:text-foreground"
-                        disabled={!valid || probingId === profile.id}
-                        aria-label={`${connection.check}: ${name}`}
-                        onClick={() => probe(profile)}
-                      >
+                    <PbxStatuses profile={profile} status={device}
+                      loading={!registrations.isFetchedAfterMount} unavailable={registrations.isError}
+                      monitoringActive={isDeviceActive(device)} />
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-2.5">
+                      <Button type="button" variant="ghost" size="sm" className="gap-1.5 text-xs has-[>svg]:px-1"
+                        disabled={!valid || probingId === profile.id} aria-label={`${connection.check}: ${name}`}
+                        onClick={() => probe(profile)}>
                         {probingId === profile.id ? <Spinner className="size-3.5" /> : <Activity aria-hidden="true" className="size-3.5" />}
                         {probingId === profile.id ? connection.checking : connection.check}
                       </Button>
-                      <div className="ml-auto flex items-center gap-2">
-                        <Label htmlFor={`pbx-monitor-${profile.id}`} className="text-xs font-normal text-muted-foreground">{text.monitor}</Label>
-                        {savingMonitor && <span role="status" aria-label={text.saving} className="inline-flex"><Spinner className="size-3.5 text-muted-foreground" /></span>}
-                        <Switch
-                          id={`pbx-monitor-${profile.id}`}
-                          checked={profile.monitorEnabled === true}
-                          disabled={!editable || savingMonitor}
-                          onCheckedChange={checked => toggleMonitoring(profile, checked)}
-                        />
-                      </div>
                     </div>
+                    <PbxDeviceRegistration
+                      profile={profile}
+                      status={device}
+                      pending={pending}
+                      canRegister={valid && !locked}
+                    />
                   </li>
                 );
               })}

@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import {
   Select,
   SelectContent,
@@ -109,14 +108,12 @@ export function PbxSettingsModal({
         wsPath: values.wsPath,
         registerInterval: values.registerInterval,
         registrationPolicy: values.registrationPolicy,
-        monitorEnabled: values.monitorEnabled,
         secondaryId: values.secondaryId,
         manualFailback: values.manualFailback,
         tlsServerName: values.tlsServerName,
         tlsCaFile: values.tlsCaFile,
         tlsCertFile: values.tlsCertFile,
         tlsKeyFile: values.tlsKeyFile,
-        srtp: values.srtp,
         natBindIp: values.natBindIp,
         natSipIp: values.natSipIp,
         natSipPort: values.natSipPort,
@@ -138,7 +135,6 @@ export function PbxSettingsModal({
   const draft = watch();
   const selectedTransport = draft.transport;
   const isTls = isSecureSipTransport(selectedTransport);
-  const srtp = draft.srtp === true;
   const parsedEndpoint = parsePbxEndpoint(draft.endpoint ?? '');
   const conversion = useMemo(() => {
     if (isSingleRegistration(defaultValue.registrationPolicy) && defaultValue.secondaryId === undefined && !defaultValue.manualFailback) return '';
@@ -219,9 +215,8 @@ export function PbxSettingsModal({
         port: getPbxPort(endpoint.port, draft.transport),
         transport: draft.transport,
         wsPath: getPbxWebSocketPath(draft.wsPath, draft.transport),
-        registerInterval: draft.registerInterval,
+        registerInterval: defaultValue.registerInterval,
         registrationPolicy: 'single',
-        ...(defaultValue.monitorEnabled === true && { monitorEnabled: true }),
         ...getPbxSecuritySettings(draft.transport, draft),
         ...getPbxNatSettings(defaultValue),
       },
@@ -266,7 +261,7 @@ export function PbxSettingsModal({
                   setValue('endpoint', formatPbxEndpoint(endpoint.host, getPbxPort(undefined, transport)), { shouldDirty: true });
                 }
                 if (!isSecureSipTransport(transport)) {
-                  unregister([...PBX_PEM_PATH_FIELDS, 'tlsServerName', 'srtp']);
+                  unregister([...PBX_PEM_PATH_FIELDS, 'tlsServerName']);
                   setFailedPicker(null);
                 }
                 if (!isWebSocketTransport(transport)) unregister('wsPath');
@@ -283,26 +278,6 @@ export function PbxSettingsModal({
                 ))}
               </SelectContent>
             </Select>
-          </div>
-
-          <div className="min-w-0 space-y-1.5 sm:col-span-4">
-            <Label htmlFor="pbx-modal-register-interval">{copy.registerIntervalLabel}</Label>
-            <Input
-              id="pbx-modal-register-interval"
-              inputMode="numeric"
-              placeholder="300"
-              aria-invalid={Boolean(errors.registerInterval)}
-              aria-required="true"
-              aria-describedby="pbx-modal-register-interval-help"
-              {...register('registerInterval')}
-            />
-            <p
-              id="pbx-modal-register-interval-help"
-              className={errors.registerInterval ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}
-              aria-live="polite"
-            >
-              {errors.registerInterval?.message || copy.connection.intervalHint}
-            </p>
           </div>
 
           {isWebSocketTransport(selectedTransport) && (
@@ -406,23 +381,7 @@ export function PbxSettingsModal({
           </fieldset>
         )}
 
-        <div className="flex items-center justify-between gap-4 border-t pt-3">
-          <div className="space-y-1">
-            <Label htmlFor="pbx-modal-srtp">{copy.security.srtpLabel}</Label>
-            <p id="pbx-modal-srtp-help" className="text-xs text-muted-foreground">
-              {isTls ? copy.security.srtpHint : copy.security.srtpRequiresTls}
-            </p>
-          </div>
-          <Switch
-            id="pbx-modal-srtp"
-            disabled={!isTls}
-            checked={isTls && srtp}
-            aria-describedby="pbx-modal-srtp-help"
-            onCheckedChange={(checked) => setValue('srtp', checked, { shouldDirty: true })}
-          />
-        </div>
-
-        <section aria-label={copy.connection.heading} className="space-y-1.5 rounded-lg bg-muted px-3 py-2.5">
+        {!profileId && <section aria-label={copy.connection.heading} className="space-y-1.5 rounded-lg border-t pt-3">
           {formValid && <p className="select-text font-mono text-xs wrap-anywhere">
             {copy.connection.heading} → {selectedTransport} · {editedHost}:{editedPort}{getPbxWebSocketPath(draft.wsPath, selectedTransport)}
           </p>}
@@ -431,7 +390,7 @@ export function PbxSettingsModal({
             <Activity aria-hidden="true" />
             {probing ? copy.connection.checking : copy.connection.check}
           </Button>
-        </section>
+        </section>}
       </div>
 
       <div className="sticky bottom-0 z-10 mt-3 flex flex-wrap items-center justify-end gap-2 border-t bg-card py-3">

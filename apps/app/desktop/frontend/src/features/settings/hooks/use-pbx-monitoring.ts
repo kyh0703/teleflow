@@ -1,44 +1,55 @@
 import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
+import { create } from 'zustand';
 import { useI18n } from '@/lib/i18n/provider';
 import { getPbxPort, getPbxProfileLabel, getPbxWebSocketPath } from '../pbx-profile';
 import { describePbxCheck, probePbxConnection, type PbxCheck } from '../pbx-probe';
 import { useAppSettingsStore, usePbxInstances, type PbxInstanceSettings } from '../store/app-settings-store';
+import { isDeviceActive, useDeviceRegistrations } from './use-device-registrations';
 
 export const PBX_MONITOR_INTERVAL_MS = 60_000;
 
 function probeKey(profile: PbxInstanceSettings) {
   return JSON.stringify([
     profile.id, profile.host, profile.port, profile.transport, profile.wsPath,
-    profile.natBindIp, profile.tlsServerName, profile.tlsCaFile, profile.tlsCertFile, profile.tlsKeyFile, profile.srtp,
+    profile.natBindIp, profile.tlsServerName, profile.tlsCaFile, profile.tlsCertFile, profile.tlsKeyFile,
   ]);
 }
 
+const useResults = create<Record<string, PbxCheck | undefined>>(() => ({}));
+
+export function useMonitorResult(profile: PbxInstanceSettings) {
+  return useResults(state => state[probeKey(profile)]);
+}
+
 function failed(check: PbxCheck) {
-  if ('code' in check && check.status === 'responded') return check.code >= 400 || check.code >= 300;
-  return true;
+  return check.status !== 'responded' || !('code' in check) || check.code < 200 || check.code >= 300;
 }
 
 export function usePbxMonitoring() {
   const profiles = usePbxInstances();
+  const { registrations } = useDeviceRegistrations(profiles.length > 0);
   const { messages, locale } = useI18n();
   const copy = messages.pbxConnection;
   const copyRef = useRef(copy);
   copyRef.current = copy;
-  const statusRef = useRef(new Map<string, boolean>());
-  const runningRef = useRef(new Set<string>());
+  const runningRef = useRef(new Map<string, Promise<PbxCheck>>());
+  const deviceSnapshot = registrations.data;
   const enabledKey = profiles
-    .filter((profile) => profile.monitorEnabled && profile.host.trim())
+    .filter((profile) => profile.host.trim() && isDeviceActive(deviceSnapshot?.[profile.id]))
     .map(probeKey)
     .join('|');
 
   useEffect(() => {
-    const enabled = useAppSettingsStore.getState().pbxInstances.filter(
-      (profile) => profile.monitorEnabled && profile.host.trim(),
-    );
+    const current = useAppSettingsStore.getState().pbxInstances;
+    const enabled = current.filter((profile) => profile.host.trim() && isDeviceActive(deviceSnapshot?.[profile.id]));
     const activeKeys = new Set(enabled.map(probeKey));
-    for (const key of [...statusRef.current.keys()]) {
-      if (!activeKeys.has(key)) statusRef.current.delete(key);
+    const results = useResults.getState();
+    if (Object.keys(results).some(key => !activeKeys.has(key))) {
+      useResults.setState(Object.fromEntries(Object.entries(results).filter(([key]) => activeKeys.has(key))), true);
+    }
+    for (const key of runningRef.current.keys()) {
+      if (!activeKeys.has(key)) runningRef.current.delete(key);
     }
     let cancelled = false;
 
@@ -46,18 +57,15 @@ export function usePbxMonitoring() {
       for (const profile of enabled) {
         if (cancelled) return;
         const key = probeKey(profile);
-        if (runningRef.current.has(key)) continue;
-        runningRef.current.add(key);
-        let check: PbxCheck;
-        try {
-          check = await probePbxConnection(profile);
-        } finally {
-          runningRef.current.delete(key);
-        }
-        if (cancelled) return;
+        const request = runningRef.current.get(key) ?? probePbxConnection(profile);
+        runningRef.current.set(key, request);
+        const check = await request;
+        if (cancelled || runningRef.current.get(key) !== request) return;
+        runningRef.current.delete(key);
         const bad = failed(check);
-        const previous = statusRef.current.get(key);
-        statusRef.current.set(key, bad);
+        const last = useResults.getState()[key];
+        const previous = last && failed(last);
+        useResults.setState({ [key]: check });
         if (previous === undefined) {
           if (bad) {
             const { label, hint } = describePbxCheck(copyRef.current, check);
@@ -84,6 +92,8 @@ export function usePbxMonitoring() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabledKey, locale]);
+
+  useEffect(() => () => useResults.setState({}, true), []);
 }
 
 export function describeMonitoredProfile(profile: PbxInstanceSettings) {

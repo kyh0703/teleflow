@@ -9,12 +9,13 @@ import {
   getPbxPort,
   getPbxSecuritySettings,
   getPbxWebSocketPath,
+  isSecureSipTransport,
 } from '@/features/settings/pbx-profile';
 import type { PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
 import type { Request } from '../../../bindings/teleflow/internal/app/scenario/templates/models';
 
 export const phoneScenario = 'operator-phone';
-export type Account = { dn: string; auth: string; password: string };
+export type Account = { dn: string; auth: string; password: string; srtp?: boolean };
 export function connection(profile: PbxInstanceSettings) {
   const { host, transport, natBindIp } = profile;
   const { tlsServerName, tlsCaFile, tlsCertFile, tlsKeyFile } = getPbxSecuritySettings(transport, profile);
@@ -52,6 +53,7 @@ export function lineRequest(
     registerIntervalSeconds: Number(profile.registerInterval),
     ...(targets?.settings ?? redundancySettings(profile, profiles)),
     ...getPbxSecuritySettings(transport, profile),
+    ...(account.srtp === true && isSecureSipTransport(transport) && { srtp: true }),
     ...getPbxNatSettings(profile),
     ...(account.password && { authId: account.auth.trim() || extension, authPassword: account.password }),
   };

@@ -1394,6 +1394,7 @@ func (im *InstanceManager) StartPoolRegistration(ctx context.Context, instanceID
 
 type managedRegisterTransaction struct {
 	instanceID  string
+	device      bool
 	traceFn     sipTraceHandler
 	opts        diago.RegisterOptions
 	origin      *sip.Request
@@ -1613,7 +1614,7 @@ func (t *managedRegisterTransaction) Register(ctx context.Context) error {
 }
 
 func (t *managedRegisterTransaction) register(ctx context.Context) error {
-	if ports.SoakFromContext(ctx) != nil {
+	if t.device || ports.SoakFromContext(ctx) != nil {
 		expiry, err := t.registerBinding(ctx)
 		if err == nil {
 			t.expiry = expiry
@@ -1638,7 +1639,7 @@ func (t *managedRegisterTransaction) register(ctx context.Context) error {
 }
 
 func (t *managedRegisterTransaction) QualifyLoop(ctx context.Context) error {
-	if ports.SoakFromContext(ctx) != nil {
+	if t.device || ports.SoakFromContext(ctx) != nil {
 		return t.maintainSoakBinding(ctx)
 	}
 	expiry := t.expiry
@@ -1695,7 +1696,7 @@ func (t *managedRegisterTransaction) exchangeRegister(ctx context.Context, req *
 		cseq.SeqNo = t.cseq
 	}
 	res, err := t.doRegisterRequest(ctx, req)
-	if err == nil && (res.StatusCode == sip.StatusUnauthorized || res.StatusCode == sip.StatusProxyAuthRequired) {
+	if err == nil && (!t.device || t.opts.Password != "") && (res.StatusCode == sip.StatusUnauthorized || res.StatusCode == sip.StatusProxyAuthRequired) {
 		if err = ctx.Err(); err == nil {
 			req = cloneRegisterRequestForRetry(req)
 			res, err = t.doRegisterDigestAuth(ctx, req, res)
@@ -1720,8 +1721,7 @@ func (t *managedRegisterTransaction) doRegisterRequest(ctx context.Context, req 
 	}
 	defer tx.Terminate()
 
-	t.emitRegisterRequest(req, tx)
-	return t.waitFinalRegisterResponse(ctx, tx)
+	return t.waitFinalRegisterResponse(ctx, req, tx)
 }
 
 func (t *managedRegisterTransaction) doRegisterDigestAuth(ctx context.Context, req *sip.Request, res *sip.Response) (*sip.Response, error) {
@@ -1734,24 +1734,26 @@ func (t *managedRegisterTransaction) doRegisterDigestAuth(ctx context.Context, r
 	}
 	defer tx.Terminate()
 
-	t.emitRegisterRequest(req, tx)
-	return t.waitFinalRegisterResponse(ctx, tx)
+	return t.waitFinalRegisterResponse(ctx, req, tx)
 }
 
-func (t *managedRegisterTransaction) waitFinalRegisterResponse(ctx context.Context, tx sip.ClientTransaction) (*sip.Response, error) {
+func (t *managedRegisterTransaction) waitFinalRegisterResponse(ctx context.Context, req *sip.Request, tx sip.ClientTransaction) (*sip.Response, error) {
+	t.emitRegisterRequest(req, tx)
 	for {
 		select {
 		case res, ok := <-tx.Responses():
 			if !ok || res == nil {
 				return nil, registerNoFinalResponse(tx.Err())
 			}
-			if res.IsProvisional() {
-				continue
+			if t.device && !matchesDeviceRegister(req, res) {
+				return nil, errRegisterOutcomeUnknown
 			}
-			if t.traceFn != nil && t.instanceID != "" {
+			if t.traceFn != nil && t.instanceID != "" && (t.device || !res.IsProvisional()) {
 				t.traceFn(time.Now(), t.instanceID, "received", res, sipTraceWire{socket: res.ReceivedOn()})
 			}
-			return res, nil
+			if !res.IsProvisional() {
+				return res, nil
+			}
 		case <-tx.Done():
 			return nil, registerNoFinalResponse(tx.Err())
 		case <-ctx.Done():

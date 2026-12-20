@@ -954,6 +954,7 @@ export const translations = {
       manualLocalEndpointLabel: 'Manual',
       localPortLabel: 'Port',
       connectionTitle: 'PBX Settings',
+      srtpLabel: 'Require SRTP (SDES)',
       sipSettingsLabel: 'PBX Settings',
       sipSettingsPlaceholder: 'Select a PBX...',
       noSipInstanceHint: 'Add a server in PBX settings first.',
@@ -1853,6 +1854,7 @@ export const translations = {
       manualLocalEndpointLabel: '수동',
       localPortLabel: '포트',
       connectionTitle: 'PBX 설정',
+      srtpLabel: 'SRTP(SDES) 사용 필수',
       sipSettingsLabel: 'PBX 설정',
       sipSettingsPlaceholder: 'PBX를 선택하세요.',
       noSipInstanceHint: 'PBX 설정에서 서버를 먼저 추가하세요.',
@@ -2172,8 +2174,9 @@ export const translations = {
     autoLocalEndpointLabel: string;
     manualLocalEndpointLabel: string;
     localPortLabel: string;
-    connectionTitle: string;
-    sipSettingsLabel: string;
+      connectionTitle: string;
+      srtpLabel: string;
+      sipSettingsLabel: string;
     sipSettingsPlaceholder: string;
     noSipInstanceHint: string;
     codecsTitle: string;

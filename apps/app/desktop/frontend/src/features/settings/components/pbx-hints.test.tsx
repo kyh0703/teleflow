@@ -24,6 +24,9 @@ vi.mock('../store/pbx-catalog', () => ({
 vi.mock('@/lib/i18n/provider', () => ({
   useI18n: () => ({ locale: 'en', messages: getTranslations('en') }),
 }));
+vi.mock('../../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding', () => ({
+  DeviceRegistrations: async () => ({}),
+}));
 vi.mock('@/components/modal/confirm-modal', () => ({ showConfirmModal: vi.fn() }));
 vi.mock('./pbx-settings-modal', () => ({ showPbxSettingsModal: vi.fn() }));
 
