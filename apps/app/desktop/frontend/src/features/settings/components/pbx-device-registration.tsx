@@ -3,10 +3,8 @@ import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { Switch } from '@/components/ui/switch';
 import { useI18n } from '@/lib/i18n/provider';
 import type { DeviceLog, DeviceRequest, DeviceStatus } from '../../../../bindings/teleflow/internal/adapters/sip/diago/models';
 import { isDeviceActive, setDeviceRegistration } from '../hooks/use-device-registrations';
@@ -23,6 +21,8 @@ const copy = {
     authHint: 'Auth is optional. Without an auth ID, the device ID is used. Credentials are not saved.',
     register: 'Register', unregister: 'Unregister', logs: 'REGISTER SIP logs',
     registering: 'Registering', registered: 'Registered', stopping: 'Unregistering', stopped: 'Unregistered', failed: 'Registration failed',
+    lockHint: 'Unregister the device before changing PBX settings.',
+    saveFirst: 'Save PBX settings before registering this device. Registration uses the saved endpoint.',
     invalid: 'Check the device ID, credentials and PBX settings.', active: 'A device is already registered on this PBX.',
     canceled: 'Registration canceled.', startFailed: 'Could not start registration. Check the settings and try again.',
     stopFailed: 'Could not unregister the device. Check the registration status on the PBX.',
@@ -31,11 +31,13 @@ const copy = {
     refresh: 'Registration refresh failed. Register the device again.',
   },
   ko: {
-    enable: '장비 등록 사용', deviceId: '장비 ID', interval: '등록 만료시간(초)',
+    enable: '장비 등록', deviceId: '장비 ID', interval: '등록 만료시간(초)',
     invalidId: "영문, 숫자 또는 다음 기호로 1~128자를 입력하세요: _ . ! ~ * ' ( ) + # -",
     authHint: '인증은 선택 사항입니다. 인증 ID를 비우면 장비 ID를 사용합니다. 인증 정보는 저장하지 않습니다.',
     register: '등록', unregister: '등록 해제', logs: 'REGISTER SIP 로그',
     registering: '등록 중', registered: '등록 완료', stopping: '등록 해제 중', stopped: '등록 해제됨', failed: '등록 실패',
+    lockHint: 'PBX 설정을 변경하려면 먼저 장비 등록을 해제하세요.',
+    saveFirst: '장비를 등록하기 전에 PBX 설정을 저장하세요. 등록은 저장된 주소로 진행됩니다.',
     invalid: '장비 ID와 인증 정보, PBX 설정을 확인하세요.', active: '이 PBX에는 이미 등록된 장비가 있습니다.',
     canceled: '장비 등록을 취소했습니다.', startFailed: '장비 등록을 시작하지 못했습니다. 설정을 확인하고 다시 시도하세요.',
     stopFailed: '장비 등록을 해제하지 못했습니다. PBX에서 등록 상태를 확인하세요.',
@@ -66,22 +68,28 @@ function RegistrationForm({ target, initialId, initialInterval, disabled, pendin
   const validId = /^[A-Za-z0-9_.!~*'()+#-]{1,128}$/.test(deviceId.trim());
   const validInterval = isValidRegisterInterval(interval.trim());
   const missingPassword = !!authId.trim() && !password;
-  const canSubmit = !disabled && validId && validInterval && !missingPassword;
+  const canSubmit = !disabled && !pending && validId && validInterval && !missingPassword;
   const issue = deviceId && !validId ? text.invalidId : !validInterval ? pbxConnection.intervalInvalid
     : missingPassword ? pbxConnection.passwordMissing : undefined;
 
+  function submit() {
+    if (canSubmit) onRegister({ ...target, deviceId: deviceId.trim(), interval: Number(interval), authId: authId.trim(), password });
+  }
+
   return (
-    <form autoComplete="off" className="@container grid gap-2" onSubmit={event => {
-      event.preventDefault();
-      if (canSubmit) onRegister({ ...target, deviceId: deviceId.trim(), interval: Number(interval), authId: authId.trim(), password });
+    <div className="@container grid gap-2" onKeyDown={event => {
+      if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+        event.preventDefault();
+        submit();
+      }
     }}>
       <fieldset disabled={disabled} className="grid min-w-0 gap-2 text-xs font-medium @min-[16rem]:grid-cols-2">
         <label className="grid min-w-0 gap-1">{text.deviceId}
-          <Input required spellCheck={false} autoCapitalize="none" className="h-8 px-2 text-sm" aria-invalid={!!deviceId && !validId}
+          <Input spellCheck={false} autoCapitalize="none" className="h-8 px-2 text-sm" aria-invalid={!!deviceId && !validId}
             value={deviceId} onChange={event => setDeviceId(event.target.value)} />
         </label>
         <label className="grid min-w-0 gap-1">{text.interval}
-          <Input required inputMode="numeric" className="h-8 px-2 text-sm tabular-nums" aria-invalid={!validInterval}
+          <Input inputMode="numeric" className="h-8 px-2 text-sm tabular-nums" aria-invalid={!validInterval}
             value={interval} onChange={event => setInterval(event.target.value)} />
         </label>
         <label className="grid min-w-0 gap-1">{pbxConnection.authId}
@@ -94,10 +102,10 @@ function RegistrationForm({ target, initialId, initialInterval, disabled, pendin
         </label>
       </fieldset>
       <p aria-live="polite" className={issue ? 'text-destructive' : 'text-muted-foreground'}>{issue ?? text.authHint}</p>
-      <Button type="submit" size="sm" disabled={!canSubmit} className="justify-self-end">
+      <Button type="button" size="sm" disabled={!canSubmit} className="justify-self-end" onClick={submit}>
         {pending && <Spinner />}{text.register}
       </Button>
-    </form>
+    </div>
   );
 }
 
@@ -201,26 +209,28 @@ type DeviceRegistrationProps = {
   status?: DeviceStatus;
   pending: boolean;
   canRegister: boolean;
+  draftDirty?: boolean;
 };
 
 type Problem = 'license' | 'invalid' | 'active' | 'canceled' | 'startFailed' | 'stopFailed';
 
-export function PbxDeviceRegistration({ profile, status, pending, canRegister }: DeviceRegistrationProps) {
+export function PbxDeviceRegistration({ profile, status, pending, canRegister, draftDirty = false }: DeviceRegistrationProps) {
   const { locale, messages: { pbxConnection } } = useI18n();
   const text = copy[locale];
-  const [enabled, setEnabled] = useState(false);
   const [problem, setProblem] = useState<Problem>();
   const active = isDeviceActive(status);
   const phase = status?.phase;
+  const phaseKey = phase === 'registering' || phase === 'registered' || phase === 'stopping' || phase === 'stopped'
+    ? phase : 'registering';
   const target = useMemo(() => {
-    if (!enabled || active) return;
+    if (active) return;
     const { natSipIp, natSipPort } = getPbxNatSettings(profile);
     return {
       profile: toPbxProbeProfile(profile),
       ...(natSipIp && { natSipIp }),
       ...(natSipPort && { natSipPort }),
     };
-  }, [profile, enabled, active]);
+  }, [profile, active]);
 
   async function update(request?: DeviceRequest) {
     setProblem(undefined);
@@ -245,42 +255,38 @@ export function PbxDeviceRegistration({ profile, status, pending, canRegister }:
 
   const error = errorMessage();
   return (
-    <div className="min-w-0 space-y-2.5 text-xs leading-5" aria-busy={pending}>
-      <div className="flex items-center gap-2 px-2.5">
+    <section aria-label={text.enable} className="min-w-0 space-y-2.5 text-xs leading-5" aria-busy={pending}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <Network aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-          <Label htmlFor={`pbx-device-${profile.id}`} className="text-xs">{text.enable}</Label>
-        </div>
-        <Switch id={`pbx-device-${profile.id}`} className="ml-auto" checked={enabled || active} disabled={!canRegister}
-          onCheckedChange={checked => { setEnabled(checked); setProblem(undefined); }} />
+        <h2 className="mr-auto text-sm font-semibold">{text.enable}</h2>
+        {active && status?.deviceId && <span className="font-mono text-[11px] text-muted-foreground">{status.deviceId}</span>}
+        {active && <span role="status">{text[phaseKey]}</span>}
+        {!!status?.logs.length && (
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button type="button" size="sm" variant="ghost" className="h-7 text-xs"><FileText aria-hidden="true" />{text.logs}</Button>
+            </DialogTrigger>
+            <DialogContent className="flex max-h-[85dvh] w-[calc(100vw-2rem)] max-w-3xl flex-col gap-3 rounded-xl p-4">
+              <DialogTitle className="pr-6 text-base">{text.logs}</DialogTitle>
+              <DialogDescription className="wrap-anywhere">{profile.name || profile.host} · {status.deviceId}</DialogDescription>
+              <RegistrationMessages logs={status.logs} />
+            </DialogContent>
+          </Dialog>
+        )}
+        {active && (
+          <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={pending || phase === 'stopping'}
+            onClick={() => void update()}>
+            {(pending || phase === 'stopping') && <Spinner />}{text.unregister}
+          </Button>
+        )}
       </div>
       {error && <p role="alert" className="text-destructive">{error}</p>}
-      {(active || !!status?.logs.length) && (
-        <div className="flex flex-wrap items-center gap-2">
-          {!!status?.logs.length && (
-            <Dialog>
-              <DialogTrigger asChild>
-                <Button type="button" size="sm" variant="ghost" className="text-xs"><FileText aria-hidden="true" />{text.logs}</Button>
-              </DialogTrigger>
-              <DialogContent className="flex max-h-[85dvh] w-[calc(100vw-2rem)] max-w-3xl flex-col gap-3 rounded-xl p-4">
-                <DialogTitle className="pr-6 text-base">{text.logs}</DialogTitle>
-                <DialogDescription className="wrap-anywhere">{profile.name || profile.host} · {status.deviceId}</DialogDescription>
-                <RegistrationMessages logs={status.logs} />
-              </DialogContent>
-            </Dialog>
-          )}
-          {active && (
-            <Button type="button" variant="outline" size="sm" className="ml-auto text-xs" disabled={pending || phase === 'stopping'}
-              onClick={() => void update()}>
-              {(pending || phase === 'stopping') && <Spinner />}{text.unregister}
-            </Button>
-          )}
-        </div>
-      )}
+      {active && <p className="text-muted-foreground">{text.lockHint}</p>}
+      {!active && draftDirty && <p role="status" className="text-muted-foreground">{text.saveFirst}</p>}
       {target && (
         <RegistrationForm key={JSON.stringify([target, profile.registerInterval])} target={target} initialInterval={profile.registerInterval}
           initialId={status?.deviceId ?? ''} disabled={!canRegister} pending={pending} onRegister={update} />
       )}
-    </div>
+    </section>
   );
 }

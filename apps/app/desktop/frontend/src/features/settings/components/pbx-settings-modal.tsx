@@ -33,6 +33,8 @@ import {
   SIP_TRANSPORTS,
 } from '../pbx-profile';
 import { usePbxInstances, type PbxInstanceSettings } from '../store/app-settings-store';
+import { isDeviceActive, useDeviceRegistrations } from '../hooks/use-device-registrations';
+import { PbxDeviceRegistration, PbxStatuses } from './pbx-device-registration';
 
 export type PbxSettingsModalValue = Omit<PbxInstanceSettings, 'id'>;
 
@@ -72,6 +74,12 @@ export function PbxSettingsModal({
   onClose,
 }: Readonly<PbxSettingsModalProps>) {
   const profiles = usePbxInstances();
+  const { registrations, pendingIds } = useDeviceRegistrations(Boolean(profileId));
+  const device = profileId && registrations.isFetchedAfterMount ? registrations.data?.[profileId] : undefined;
+  const devicePending = Boolean(profileId && pendingIds.includes(profileId));
+  const registrationActive = isDeviceActive(device);
+  const registrationReady = !profileId || (registrations.isFetchedAfterMount && registrations.isSuccess);
+  const detailProfile = useMemo<PbxInstanceSettings>(() => ({ id: profileId || 'new', ...defaultValue }), [defaultValue, profileId]);
   const [confirmedRemoval, setConfirmedRemoval] = useState('');
   const [probing, setProbing] = useState(false);
   const [isPickingFile, setIsPickingFile] = useState(false);
@@ -146,6 +154,18 @@ export function PbxSettingsModal({
     .map(profile => profile.name || profile.host).join(', ') : '', [profileId, profiles]);
   const editedHost = parsedEndpoint?.host ?? '';
   const editedPort = parsedEndpoint ? parsedEndpoint.port || getPbxPort('', selectedTransport) : '';
+  const savedHost = defaultValue.host.trim();
+  const savedPort = getPbxPort(defaultValue.port, defaultValue.transport);
+  const savedWsPath = getPbxWebSocketPath(defaultValue.wsPath, defaultValue.transport) ?? '';
+  const draftDirty = Boolean(
+    editedHost !== savedHost || editedPort !== savedPort || selectedTransport !== defaultValue.transport ||
+    (isWebSocketTransport(selectedTransport) && (getPbxWebSocketPath(draft.wsPath, selectedTransport) ?? '') !== savedWsPath) ||
+    (isSecureSipTransport(selectedTransport) &&
+      (draft.tlsCertFile?.trim() || '') !== (defaultValue.tlsCertFile ?? '') ||
+      (draft.tlsKeyFile?.trim() || '') !== (defaultValue.tlsKeyFile ?? '') ||
+      (draft.tlsCaFile?.trim() || '') !== (defaultValue.tlsCaFile ?? '') ||
+      (draft.tlsServerName?.trim() || '') !== (defaultValue.tlsServerName ?? '')),
+  );
   const unlink = dependents && (editedHost !== defaultValue.host || selectedTransport !== defaultValue.transport ||
     editedPort !== defaultValue.port || getPbxWebSocketPath(draft.wsPath, selectedTransport) !== defaultValue.wsPath);
   const removal = unlink ? `${conversion} ${copy.legacy.unlink} ${dependents}`.trimStart() : conversion;
@@ -200,7 +220,7 @@ export function PbxSettingsModal({
     }
   };
 
-  const canSave = formValid && (!removal || confirmedRemoval === removal) && !isPickingFile;
+  const canSave = formValid && (!removal || confirmedRemoval === removal) && !isPickingFile && !registrationActive && !devicePending && registrationReady;
   const handleConfirm = (draft: PbxFormValue) => {
     if (!canSave) return;
     const endpoint = parsePbxEndpoint(draft.endpoint ?? '');
@@ -224,8 +244,13 @@ export function PbxSettingsModal({
   };
 
   return (
-    <form className="min-w-0" onSubmit={handleSubmit(handleConfirm)}>
+    <form noValidate className="min-w-0" onSubmit={handleSubmit(handleConfirm)}>
       <div className="space-y-3.5">
+        {profileId && (
+          <PbxStatuses profile={detailProfile} status={device} loading={!registrations.isFetchedAfterMount}
+            unavailable={registrations.isError} monitoringActive={registrationActive} />
+        )}
+        <fieldset disabled={registrationActive || !registrationReady} className="min-w-0 space-y-3.5">
         <div className="grid min-w-0 gap-3 sm:grid-cols-6">
           <div className="min-w-0 space-y-1.5 sm:col-span-2">
             <Label htmlFor="pbx-modal-name">{copy.nameLabel}</Label>
@@ -381,16 +406,25 @@ export function PbxSettingsModal({
           </fieldset>
         )}
 
-        {!profileId && <section aria-label={copy.connection.heading} className="space-y-1.5 rounded-lg border-t pt-3">
+        </fieldset>
+
+        {profileId && (
+          <div className="border-t pt-3">
+            <PbxDeviceRegistration profile={detailProfile} status={device} pending={devicePending}
+              canRegister={registrationReady && !draftDirty} draftDirty={draftDirty} />
+          </div>
+        )}
+
+        <section aria-label={copy.connection.heading} className="space-y-1.5 rounded-lg border-t pt-3">
           {formValid && <p className="select-text font-mono text-xs wrap-anywhere">
             {copy.connection.heading} → {selectedTransport} · {editedHost}:{editedPort}{getPbxWebSocketPath(draft.wsPath, selectedTransport)}
           </p>}
           <p className="text-xs leading-5 text-muted-foreground">{copy.connection.scope}</p>
-          <Button type="button" variant="outline" size="sm" disabled={!formValid || isPickingFile || probing} onClick={() => void handleTest()}>
+          <Button type="button" variant="outline" size="sm" disabled={!formValid || isPickingFile || probing || registrationActive || devicePending || !registrationReady} onClick={() => void handleTest()}>
             <Activity aria-hidden="true" />
             {probing ? copy.connection.checking : copy.connection.check}
           </Button>
-        </section>}
+        </section>
       </div>
 
       <div className="sticky bottom-0 z-10 mt-3 flex flex-wrap items-center justify-end gap-2 border-t bg-card py-3">

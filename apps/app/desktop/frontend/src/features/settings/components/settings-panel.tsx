@@ -1,19 +1,16 @@
-import { Activity, Network, Pencil, Plus, Search, Server, Trash2 } from 'lucide-react';
+import { ChevronRight, Network, Plus, Search, Server, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { showConfirmModal } from '@/components/modal/confirm-modal';
 import { Button } from '@/components/ui/button';
-import { Spinner } from '@/components/ui/spinner';
 import { Input } from '@/components/ui/input';
 import { useI18n } from '@/lib/i18n/provider';
 import { getPbxPort, getPbxWebSocketPath } from '../pbx-profile';
-import { createPbxSettingsSchema } from '../pbx-settings-schema';
 import { isSingleRegistration } from '../pbx-redundancy';
-import { probePbxConnection, showPbxCheckToast } from '../pbx-probe';
 import { usePbxInstances, type PbxInstanceSettings } from '../store/app-settings-store';
 import { usePbxCatalog } from '../store/pbx-catalog';
 import { isDeviceActive, useDeviceRegistrations } from '../hooks/use-device-registrations';
-import { PbxDeviceRegistration, PbxStatuses } from './pbx-device-registration';
+import { PbxStatuses } from './pbx-device-registration';
 import { showPbxSettingsModal } from './pbx-settings-modal';
 
 const profileCopy = {
@@ -38,6 +35,7 @@ const profileCopy = {
     removeBackup: 'Deleting this PBX breaks the legacy links from these profiles:',
     registrationLoading: 'Checking device registrations…',
     registrationUnavailable: 'Could not check device registrations. Check their status before editing or deleting a PBX.',
+    details: 'View details',
   },
   ko: {
     empty: '통화를 테스트할 PBX 주소를 추가하세요.',
@@ -60,6 +58,7 @@ const profileCopy = {
     removeBackup: '이 PBX를 삭제하면 다음 프로필의 기존 연결이 끊어집니다.',
     registrationLoading: '장비 등록 상태를 확인하는 중입니다.',
     registrationUnavailable: '장비 등록 상태를 확인할 수 없습니다. 상태를 확인한 뒤 PBX를 수정하거나 삭제할 수 있습니다.',
+    details: '상세 보기',
   },
 };
 
@@ -73,7 +72,6 @@ export function SettingsPanel() {
   const connection = messages.pbxConnection;
   const text = profileCopy[locale];
   const [query, setQuery] = useState('');
-  const [probingId, setProbingId] = useState<string>();
   const [focusTarget, setFocusTarget] = useState<string>();
 
   useEffect(() => {
@@ -111,15 +109,11 @@ export function SettingsPanel() {
     [addModalCopy, copy.editModal.title]
   );
 
-  const rows = useMemo(() => {
-    const schema = createPbxSettingsSchema(addModalCopy);
-    return pbxInstances.map(profile => {
-      const valid = schema.safeParse(profile).success;
-      const port = getPbxPort(profile.port, profile.transport);
-      const path = getPbxWebSocketPath(profile.wsPath, profile.transport) ?? '';
-      return { profile, valid, port, path };
-    });
-  }, [addModalCopy, pbxInstances]);
+  const rows = useMemo(() => pbxInstances.map(profile => {
+    const port = getPbxPort(profile.port, profile.transport);
+    const path = getPbxWebSocketPath(profile.wsPath, profile.transport) ?? '';
+    return { profile, port, path };
+  }), [pbxInstances]);
 
   const visibleRows = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -172,14 +166,6 @@ export function SettingsPanel() {
     revealSavedProfile(profile);
   };
 
-  function probe(profile: PbxInstanceSettings) {
-    if (probingId) return;
-    setProbingId(profile.id);
-    void probePbxConnection(profile)
-      .then(check => showPbxCheckToast(connection, check, profile.name || undefined))
-      .finally(() => setProbingId(current => current === profile.id ? undefined : current));
-  }
-
   return (
     <div className="@container min-w-0 space-y-3">
       <section className="min-w-0 space-y-3" aria-labelledby="pbx-heading">
@@ -231,7 +217,7 @@ export function SettingsPanel() {
         ) : (
           <>
             <ul aria-labelledby="pbx-heading" className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] items-start gap-3">
-              {visibleRows.map(({ profile, valid, port, path }) => {
+             {visibleRows.map(({ profile, port, path }) => {
                 const name = profile.name || copy.unnamedInstance;
                 const device = registrations.isFetchedAfterMount ? registrations.data?.[profile.id] : undefined;
                 const pending = pendingIds.includes(profile.id);
@@ -240,7 +226,7 @@ export function SettingsPanel() {
                   <li
                     key={profile.id}
                     aria-label={name}
-                    className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-3.5 shadow-xs transition-colors hover:border-primary/40"
+                    className="group/card flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-3.5 shadow-xs transition-colors hover:border-primary/40"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary" aria-hidden="true">
@@ -249,8 +235,8 @@ export function SettingsPanel() {
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                           <Button id={`pbx-name-${profile.id}`} type="button" variant="ghost" size="custom"
-                            className="min-h-6 whitespace-normal text-left text-sm font-semibold wrap-anywhere hover:text-primary disabled:opacity-100"
-                            disabled={locked} onClick={() => void handleEditInstance(profile)}>{name}</Button>
+                            className="min-h-6 whitespace-normal text-left text-sm font-semibold wrap-anywhere hover:text-primary"
+                            aria-haspopup="dialog" onClick={() => void handleEditInstance(profile)}>{name}</Button>
                           <span className="rounded-md border bg-muted/50 px-1.5 font-mono text-[11px] font-medium leading-4">{profile.transport}</span>
                         </div>
                         <p className="mt-0.5 select-text font-mono text-xs wrap-anywhere text-muted-foreground">
@@ -261,10 +247,6 @@ export function SettingsPanel() {
                         )}
                       </div>
                       <div className="flex shrink-0 items-center gap-0.5">
-                        <Button type="button" variant="ghost" size="icon-sm" disabled={locked} aria-label={`${connection.edit}: ${name}`}
-                          title={connection.edit} onClick={() => void handleEditInstance(profile)}>
-                          <Pencil aria-hidden="true" />
-                        </Button>
                         <Button type="button" variant="ghost" size="icon-sm" disabled={locked}
                           className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                           aria-label={copy.deleteLabel} aria-describedby={`pbx-name-${profile.id}`} title={copy.deleteTitle}
@@ -276,20 +258,11 @@ export function SettingsPanel() {
                     <PbxStatuses profile={profile} status={device}
                       loading={!registrations.isFetchedAfterMount} unavailable={registrations.isError}
                       monitoringActive={isDeviceActive(device)} />
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-2.5">
-                      <Button type="button" variant="ghost" size="sm" className="gap-1.5 text-xs has-[>svg]:px-1"
-                        disabled={!valid || probingId === profile.id} aria-label={`${connection.check}: ${name}`}
-                        onClick={() => probe(profile)}>
-                        {probingId === profile.id ? <Spinner className="size-3.5" /> : <Activity aria-hidden="true" className="size-3.5" />}
-                        {probingId === profile.id ? connection.checking : connection.check}
-                      </Button>
-                    </div>
-                    <PbxDeviceRegistration
-                      profile={profile}
-                      status={device}
-                      pending={pending}
-                      canRegister={valid && !locked}
-                    />
+                    <button type="button" disabled={!editable} onClick={() => void handleEditInstance(profile)}
+                      className="flex items-center justify-between gap-2 border-t border-border/70 px-1 pt-2.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-50">
+                      {text.details}
+                      <ChevronRight aria-hidden="true" className="size-3.5 transition-transform group-hover/card:translate-x-0.5" />
+                    </button>
                   </li>
                 );
               })}

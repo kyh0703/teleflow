@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type * as WailsRuntime from '@wailsio/runtime';
 import { OverlayProvider } from 'overlay-kit';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { I18nProvider } from '@/lib/i18n/provider';
 import { pbxConnectionEn } from '../pbx-connection-messages';
@@ -10,11 +10,16 @@ import { listenPbxProfiles } from '../store/pbx-catalog';
 import { PbxSettingsModal } from './pbx-settings-modal';
 import { SettingsPanel } from './settings-panel';
 
-const { openFile, checkConnection, toastSuccess, toastError, api } = vi.hoisted(() => ({
+const { openFile, checkConnection, toastSuccess, toastError, api, device } = vi.hoisted(() => ({
   openFile: vi.fn<() => Promise<string>>(),
   checkConnection: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
+  device: {
+    registrations: vi.fn<() => Promise<Record<string, unknown>>>(),
+    register: vi.fn(),
+    unregister: vi.fn(),
+  },
   api: {
     GetPBXProfiles: vi.fn<() => Promise<string>>(),
     SavePBXProfiles: vi.fn<(workspace: string, previous: string, profiles: string) => Promise<string>>(),
@@ -23,7 +28,9 @@ const { openFile, checkConnection, toastSuccess, toastError, api } = vi.hoisted(
 vi.mock('../../../../bindings/teleflow/apps/app/desktop/app', () => api);
 vi.mock('../../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding', () => ({
   CheckPbxConnection: checkConnection,
-  DeviceRegistrations: async () => ({}),
+  DeviceRegistrations: device.registrations,
+  StartDeviceRegistration: device.register,
+  StopDeviceRegistration: device.unregister,
 }));
 vi.mock('@wailsio/runtime', async (importOriginal) => ({
   ...(await importOriginal<typeof WailsRuntime>()),
@@ -32,6 +39,19 @@ vi.mock('@wailsio/runtime', async (importOriginal) => ({
 vi.mock('sonner', () => ({
   toast: { success: toastSuccess, error: toastError },
 }));
+vi.mock('@/lib/i18n/provider', async () => {
+  const { getTranslations } = await import('@/lib/i18n/messages');
+  return {
+    I18nProvider: ({ children }: { children: React.ReactNode }) => children,
+    useI18n: () => ({ locale: 'en', setLocale: () => {}, messages: getTranslations('en') }),
+  };
+});
+
+beforeEach(() => {
+  device.registrations.mockReset().mockResolvedValue({});
+  device.register.mockReset().mockResolvedValue(undefined);
+  device.unregister.mockReset().mockResolvedValue(undefined);
+});
 
 afterEach(() => {
   cleanup();
@@ -272,6 +292,82 @@ describe('PbxSettingsModal', () => {
     expect(screen.getByLabelText(copy.connection.wsPathLabel)).toHaveValue('/sip');
   });
 
+  it('places device registration and OPTIONS check inside the saved PBX detail modal', async () => {
+    device.registrations.mockResolvedValue({});
+    const onClose = vi.fn();
+    render(<PbxSettingsModal copy={copy} profileId="office" defaultValue={{
+      ...defaultValue, name: 'Office', host: 'pbx.example.test',
+    }} onClose={onClose} />);
+    expect(screen.getByRole('status', { name: 'REGISTER' })).toHaveTextContent('300 s');
+    expect(screen.getByRole('status', { name: 'MONITORING' })).toHaveTextContent('Off');
+    await waitFor(() => expect(screen.getByRole('button', { name: /Send OPTIONS/ })).toBeEnabled());
+    expect(screen.getByRole('button', { name: 'Register' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Device ID'), { target: { value: 'trunk-1' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Register' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Register' }));
+    await waitFor(() => expect(device.register).toHaveBeenCalledWith('office', expect.objectContaining({
+      deviceId: 'trunk-1', interval: 300, authId: '', password: '',
+    })));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('blocks device registration until endpoint changes are saved', async () => {
+    device.registrations.mockResolvedValue({});
+    const onClose = vi.fn();
+    render(<PbxSettingsModal copy={copy} profileId="office" defaultValue={{
+      ...defaultValue, name: 'Office', host: 'pbx.example.test',
+    }} onClose={onClose} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Register' })).toBeDisabled());
+    fireEvent.change(screen.getByLabelText('Device ID'), { target: { value: 'trunk-1' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Register' })).toBeEnabled());
+
+    fireEvent.change(screen.getByLabelText('Address'), { target: { value: 'new.example.test' } });
+    expect(await screen.findByText('Save PBX settings before registering this device. Registration uses the saved endpoint.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Device ID')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Register' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Register' }));
+    fireEvent.keyDown(screen.getByLabelText('Device ID'), { key: 'Enter' });
+    expect(device.register).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Address'), { target: { value: 'pbx.example.test' } });
+    await waitFor(() => expect(screen.queryByText(/Save PBX settings before registering/)).toBeNull());
+    expect(screen.getByRole('button', { name: 'Register' })).toBeEnabled();
+  });
+
+  it('locks save while a registration or unregister request is pending', async () => {
+    device.registrations.mockResolvedValue({
+      office: { deviceId: 'trunk-1', phase: 'registered', interval: 300, code: 200, error: '', logs: [] },
+    });
+    const pending = Promise.withResolvers<void>();
+    device.unregister.mockReturnValueOnce(pending.promise);
+    render(<PbxSettingsModal copy={copy} profileId="office" defaultValue={{
+      ...defaultValue, name: 'Office', host: 'pbx.example.test',
+    }} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Unregister' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Unregister' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled());
+    expect(screen.getByLabelText('Name')).toBeDisabled();
+    pending.resolve();
+  });
+
+  it('locks PBX edits and save while the device is registered and unlocks after unregistering', async () => {
+    device.registrations.mockResolvedValue({
+      office: { deviceId: 'trunk-1', phase: 'registered', interval: 300, code: 200, error: '', logs: [] },
+    });
+    const onClose = vi.fn();
+    render(<PbxSettingsModal copy={copy} profileId="office" defaultValue={{
+      ...defaultValue, name: 'Office', host: 'pbx.example.test',
+    }} onClose={onClose} />);
+    await waitFor(() => expect(screen.getByText('Unregister the device before changing PBX settings.')).toBeInTheDocument());
+    expect(screen.getByLabelText('Name')).toBeDisabled();
+    expect(screen.getByLabelText('Address')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Send OPTIONS/ })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Register' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Unregister' }));
+    await waitFor(() => expect(device.unregister).toHaveBeenCalledWith('office'));
+  });
+
   it('returns the confirmed PBX settings', async () => {
     const onClose = vi.fn();
     render(<PbxSettingsModal copy={copy} defaultValue={defaultValue} onClose={onClose} />);
@@ -486,7 +582,7 @@ describe('Workspace PBX profile lifecycle', () => {
     await act(async () => { stopListening = listenPbxProfiles('default'); });
     render(<OverlayProvider><I18nProvider><SettingsPanel /></I18nProvider></OverlayProvider>);
     if (screen.queryByRole('list')) {
-      await waitFor(() => expect(screen.getAllByRole('button', { name: /Edit PBX:/ })[0]).toBeEnabled());
+      await waitFor(() => expect(screen.getAllByRole('button', { name: 'Delete SIP instance' })[0]).toBeEnabled());
     }
   }
 
@@ -529,7 +625,7 @@ describe('Workspace PBX profile lifecycle', () => {
     serverProfiles = JSON.stringify([{ id: 'office', name: 'Office', host: 'office.test', port: '5060', transport: 'UDP', registerInterval: '300' }]);
     api.SavePBXProfiles.mockRejectedValueOnce(new Error('private server detail'));
     await openPanel();
-    fireEvent.click(screen.getByRole('button', { name: /Edit PBX/ }));
+    fireEvent.click(within(screen.getByRole('listitem', { name: 'Office' })).getByRole('button', { name: 'View details' }));
     const edit = within(await screen.findByRole('dialog'));
     fireEvent.change(edit.getByLabelText('Address'), { target: { value: 'replacement.test' } });
     const save = edit.getByRole('button', { name: 'Save' });
@@ -570,11 +666,11 @@ describe('Workspace PBX profile lifecycle', () => {
     serverProfiles = saved;
     await openPanel();
     const openEdit = async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Edit PBX: Office' }));
+      fireEvent.click(within(screen.getByRole('listitem', { name: 'Office' })).getByRole('button', { name: 'View details' }));
       return within(await screen.findByRole('dialog'));
     };
     const edit = await openEdit();
-    expect(edit.queryByRole('button', { name: /Send OPTIONS/ })).toBeNull();
+    await waitFor(() => expect(edit.getByRole('button', { name: /Send OPTIONS/ })).toBeEnabled());
     expect(edit.queryByRole('combobox', { name: copy.connection.registrationPolicy })).toBeNull();
     expect(edit.getByRole('alert')).toHaveTextContent(/pairing/i);
     expect(edit.getByRole('button', { name: 'Save' })).toBeDisabled();
@@ -590,6 +686,7 @@ describe('Workspace PBX profile lifecycle', () => {
     await waitFor(() => expect(save).toBeEnabled());
     fireEvent.click(save);
     expect(await screen.findByRole('button', { name: 'Renamed' })).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(JSON.parse(serverProfiles)).toEqual([
       { ...office, name: 'Renamed', registrationPolicy: 'single' }, edge,
     ]);
@@ -601,20 +698,24 @@ describe('Workspace PBX profile lifecycle', () => {
     const office = { ...edge, id: 'office', name: 'Office', host: 'office.test', registrationPolicy: 'dual', secondaryId: 'edge' };
     serverProfiles = JSON.stringify([office, edge]);
     await openPanel();
-    fireEvent.click(screen.getByRole('button', { name: 'Edit PBX: Edge' }));
+    fireEvent.click(within(screen.getByRole('listitem', { name: 'Edge' })).getByRole('button', { name: 'View details' }));
     const edit = within(await screen.findByRole('dialog'));
     const save = edit.getByRole('button', { name: 'Save' });
     await waitFor(() => expect(save).toBeEnabled());
     expect(edit.queryByRole('alert')).toBeNull();
     fireEvent.change(edit.getByLabelText('Address'), { target: { value: 'replacement.test' } });
-    expect(await edit.findByRole('alert')).toHaveTextContent('Office');
+    const changed = await waitFor(() => {
+      const alert = edit.getByRole('alert');
+      expect(alert).toHaveTextContent('Office');
+      return alert;
+    });
+    expect(changed).toHaveTextContent('Office');
     expect(save).toBeDisabled();
     fireEvent.change(edit.getByLabelText('Address'), { target: { value: 'edge.test' } });
     await waitFor(() => expect(save).toBeEnabled());
     expect(edit.queryByRole('alert')).toBeNull();
     fireEvent.click(save);
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(JSON.parse(serverProfiles)[0]).toEqual(office);
+    await waitFor(() => expect(JSON.parse(serverProfiles)[0]).toEqual(office));
   });
 
   it('never saves device secrets with the shared profile or reuses them for a changed endpoint', async () => {
@@ -622,11 +723,10 @@ describe('Workspace PBX profile lifecycle', () => {
     await openPanel();
     const writes = vi.spyOn(localStorage, 'setItem');
     try {
-      fireEvent.click(screen.getByRole('switch', { name: 'Device registration' }));
-      fireEvent.change(screen.getByLabelText('Device ID'), { target: { value: 'trunk-user' } });
-      fireEvent.change(screen.getByLabelText('Auth password'), { target: { value: 'private-password' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Edit PBX: Office' }));
+      fireEvent.click(within(screen.getByRole('listitem', { name: 'Office' })).getByRole('button', { name: 'View details' }));
       const edit = within(await screen.findByRole('dialog'));
+      fireEvent.change(edit.getByLabelText('Device ID'), { target: { value: 'trunk-user' } });
+      fireEvent.change(edit.getByLabelText('Auth password'), { target: { value: 'private-password' } });
       fireEvent.change(edit.getByLabelText('Address'), { target: { value: 'replacement.test' } });
       const save = edit.getByRole('button', { name: 'Save' });
       await waitFor(() => expect(save).toBeEnabled());
@@ -647,5 +747,9 @@ describe('Workspace PBX profile lifecycle', () => {
     const card = within(screen.getByRole('listitem', { name: 'Office' }));
     expect(card.queryByRole('switch', { name: /monitoring|모니터링/i })).toBeNull();
     expect(card.getByRole('status', { name: 'REGISTER' })).toHaveTextContent('300 s');
+    fireEvent.click(card.getByRole('button', { name: 'View details' }));
+    const detail = within(await screen.findByRole('dialog'));
+    expect(detail.getByRole('heading', { name: 'Device registration' })).toBeVisible();
+    expect(detail.queryByRole('switch', { name: /monitoring|모니터링/i })).toBeNull();
   });
 });
