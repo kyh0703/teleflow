@@ -85,7 +85,7 @@ func TestDeviceRegistryDigestRefreshAndStop(t *testing.T) {
 	respondDeviceRegister(t, pbx, first, 401, sip.NewHeader("WWW-Authenticate", `Digest realm="pbx",nonce="private-nonce",algorithm=MD5`))
 	auth := receiveDeviceRegister(t, pbx)
 	credentials, err := digest.ParseCredentials(headerValue(auth.GetHeader("Authorization")))
-	if err != nil || credentials.Username != request.AuthID || credentials.Nonce != "private-nonce" || first.CallID().Value() != auth.CallID().Value() || auth.CSeq().SeqNo <= first.CSeq().SeqNo {
+	if err != nil || credentials.Username != request.AuthID || credentials.Realm != "pbx" || credentials.Nonce != "private-nonce" || first.CallID().Value() != auth.CallID().Value() || auth.CSeq().SeqNo <= first.CSeq().SeqNo {
 		t.Fatal("invalid digest retry")
 	}
 	contact := auth.Contact().Clone()

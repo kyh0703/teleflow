@@ -1,6 +1,6 @@
 import { overlay } from 'overlay-kit';
 import { Dialogs } from '@wailsio/runtime';
-import { Activity, FolderOpen, ShieldCheck } from 'lucide-react';
+import { FolderOpen, ShieldCheck } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -19,7 +19,7 @@ import {
 import { Modal } from '@/components/modal/modal';
 import { isSingleRegistration } from '../pbx-redundancy';
 import { createPbxSettingsSchema, type PbxProfileCopy } from '../pbx-settings-schema';
-import { showPbxCheckToast, probePbxConnection } from '../pbx-probe';
+
 import {
   formatPbxEndpoint,
   getPbxNatSettings,
@@ -34,7 +34,7 @@ import {
 } from '../pbx-profile';
 import { usePbxInstances, type PbxInstanceSettings } from '../store/app-settings-store';
 import { isDeviceActive, useDeviceRegistrations } from '../hooks/use-device-registrations';
-import { PbxDeviceRegistration, PbxStatuses } from './pbx-device-registration';
+import { PbxDeviceRegistration, PbxMonitorSwitch, type PbxRegistrationDraft } from './pbx-device-registration';
 
 export type PbxSettingsModalValue = Omit<PbxInstanceSettings, 'id'>;
 
@@ -48,6 +48,12 @@ type ShowPbxSettingsModalOptions = {
 
 export type PbxSubmission = {
   profile: PbxSettingsModalValue;
+  registration?: {
+    extension: string;
+    registrationId: string;
+    password: string;
+    interval: number;
+  };
 };
 
 type PbxSettingsModalProps = ShowPbxSettingsModalOptions & {
@@ -81,7 +87,8 @@ export function PbxSettingsModal({
   const registrationReady = !profileId || (registrations.isFetchedAfterMount && registrations.isSuccess);
   const detailProfile = useMemo<PbxInstanceSettings>(() => ({ id: profileId || 'new', ...defaultValue }), [defaultValue, profileId]);
   const [confirmedRemoval, setConfirmedRemoval] = useState('');
-  const [probing, setProbing] = useState(false);
+  const [registrationDraft, setRegistrationDraft] = useState<PbxRegistrationDraft>();
+
   const [isPickingFile, setIsPickingFile] = useState(false);
   const [failedPicker, setFailedPicker] = useState<PbxPemPathField | null>(null);
   const formDefaults = useMemo(() => splitEndpoint(defaultValue), [defaultValue]);
@@ -154,18 +161,6 @@ export function PbxSettingsModal({
     .map(profile => profile.name || profile.host).join(', ') : '', [profileId, profiles]);
   const editedHost = parsedEndpoint?.host ?? '';
   const editedPort = parsedEndpoint ? parsedEndpoint.port || getPbxPort('', selectedTransport) : '';
-  const savedHost = defaultValue.host.trim();
-  const savedPort = getPbxPort(defaultValue.port, defaultValue.transport);
-  const savedWsPath = getPbxWebSocketPath(defaultValue.wsPath, defaultValue.transport) ?? '';
-  const draftDirty = Boolean(
-    editedHost !== savedHost || editedPort !== savedPort || selectedTransport !== defaultValue.transport ||
-    (isWebSocketTransport(selectedTransport) && (getPbxWebSocketPath(draft.wsPath, selectedTransport) ?? '') !== savedWsPath) ||
-    (isSecureSipTransport(selectedTransport) &&
-      (draft.tlsCertFile?.trim() || '') !== (defaultValue.tlsCertFile ?? '') ||
-      (draft.tlsKeyFile?.trim() || '') !== (defaultValue.tlsKeyFile ?? '') ||
-      (draft.tlsCaFile?.trim() || '') !== (defaultValue.tlsCaFile ?? '') ||
-      (draft.tlsServerName?.trim() || '') !== (defaultValue.tlsServerName ?? '')),
-  );
   const unlink = dependents && (editedHost !== defaultValue.host || selectedTransport !== defaultValue.transport ||
     editedPort !== defaultValue.port || getPbxWebSocketPath(draft.wsPath, selectedTransport) !== defaultValue.wsPath);
   const removal = unlink ? `${conversion} ${copy.legacy.unlink} ${dependents}`.trimStart() : conversion;
@@ -173,6 +168,7 @@ export function PbxSettingsModal({
 
   useEffect(() => {
     setConfirmedRemoval('');
+    setRegistrationDraft(undefined);
     setFailedPicker(null);
     setFocus('name', { shouldSelect: true });
     if (defaultValue.host || defaultValue.port || isSecureSipTransport(defaultValue.transport) || defaultValue.wsPath) void trigger();
@@ -199,28 +195,10 @@ export function PbxSettingsModal({
   };
 
   const formValid = isValid && !errors.endpoint && Object.keys(errors).length === 0;
-  const handleTest = async () => {
-    if (!formValid) return;
-    const values = getValues();
-    const endpoint = parsePbxEndpoint(values.endpoint ?? '');
-    if (!endpoint) return;
-    setProbing(true);
-    try {
-      const check = await probePbxConnection({
-        host: endpoint.host,
-        port: endpoint.port || getPbxPort('', values.transport),
-        transport: values.transport,
-        wsPath: values.wsPath,
-        natBindIp: getPbxNatSettings(defaultValue).natBindIp,
-        ...getPbxSecuritySettings(values.transport, values),
-      });
-      showPbxCheckToast(copy.connection, check, values.name.trim() || undefined);
-    } finally {
-      setProbing(false);
-    }
-  };
 
-  const canSave = formValid && (!removal || confirmedRemoval === removal) && !isPickingFile && !registrationActive && !devicePending && registrationReady;
+
+  const canSave = formValid && (!removal || confirmedRemoval === removal) && !isPickingFile && !registrationActive &&
+    !devicePending && registrationReady && (!registrationDraft || registrationDraft.valid);
   const handleConfirm = (draft: PbxFormValue) => {
     if (!canSave) return;
     const endpoint = parsePbxEndpoint(draft.endpoint ?? '');
@@ -228,36 +206,42 @@ export function PbxSettingsModal({
       setError('endpoint', { message: copy.addressValidationMessage });
       return;
     }
+    const profile: PbxSettingsModalValue = {
+      name: draft.name.trim() || defaultValue.name,
+      host: endpoint.host,
+      port: getPbxPort(endpoint.port, draft.transport),
+      transport: draft.transport,
+      wsPath: getPbxWebSocketPath(draft.wsPath, draft.transport),
+      registerInterval: defaultValue.registerInterval,
+      registrationPolicy: 'single',
+      ...getPbxSecuritySettings(draft.transport, draft),
+      ...getPbxNatSettings(defaultValue),
+    };
     onClose?.({
-      profile: {
-        name: draft.name.trim() || defaultValue.name,
-        host: endpoint.host,
-        port: getPbxPort(endpoint.port, draft.transport),
-        transport: draft.transport,
-        wsPath: getPbxWebSocketPath(draft.wsPath, draft.transport),
-        registerInterval: defaultValue.registerInterval,
-        registrationPolicy: 'single',
-        ...getPbxSecuritySettings(draft.transport, draft),
-        ...getPbxNatSettings(defaultValue),
-      },
+      profile,
+      ...(registrationDraft && {
+        registration: {
+          extension: registrationDraft.extension,
+          registrationId: registrationDraft.registrationId,
+          password: registrationDraft.password,
+          interval: Number(registrationDraft.interval),
+        },
+      }),
     });
   };
 
   return (
     <form noValidate className="min-w-0" onSubmit={handleSubmit(handleConfirm)}>
       <div className="space-y-3.5">
-        {profileId && (
-          <PbxStatuses profile={detailProfile} status={device} loading={!registrations.isFetchedAfterMount}
-            unavailable={registrations.isError} monitoringActive={registrationActive} />
-        )}
-        <fieldset disabled={registrationActive || !registrationReady} className="min-w-0 space-y-3.5">
-        <div className="grid min-w-0 gap-3 sm:grid-cols-6">
-          <div className="min-w-0 space-y-1.5 sm:col-span-2">
+
+        <fieldset disabled={registrationActive || devicePending || !registrationReady} className="min-w-0 space-y-3.5">
+        <div className="grid min-w-0 gap-3">
+          <div className="min-w-0 space-y-1.5">
             <Label htmlFor="pbx-modal-name">{copy.nameLabel}</Label>
             <Input id="pbx-modal-name" {...register('name')} />
           </div>
 
-          <div className="min-w-0 space-y-1.5 sm:col-span-4">
+          <div className="min-w-0 space-y-1.5">
             <Label htmlFor="pbx-modal-endpoint">{copy.addressLabel}</Label>
             <Input
               id="pbx-modal-endpoint"
@@ -275,7 +259,7 @@ export function PbxSettingsModal({
             )}
           </div>
 
-          <div className="min-w-0 space-y-1.5 sm:col-span-2">
+          <div className="min-w-0 space-y-1.5">
             <Label htmlFor="pbx-modal-transport">{copy.transportLabel}</Label>
             <Select
               value={selectedTransport}
@@ -306,7 +290,7 @@ export function PbxSettingsModal({
           </div>
 
           {isWebSocketTransport(selectedTransport) && (
-            <div className="space-y-2 sm:col-span-6">
+            <div className="space-y-2">
               <Label htmlFor="pbx-modal-ws-path">{copy.connection.wsPathLabel}</Label>
               <Input
                 id="pbx-modal-ws-path"
@@ -408,23 +392,11 @@ export function PbxSettingsModal({
 
         </fieldset>
 
-        {profileId && (
-          <div className="border-t pt-3">
-            <PbxDeviceRegistration profile={detailProfile} status={device} pending={devicePending}
-              canRegister={registrationReady && !draftDirty} draftDirty={draftDirty} />
-          </div>
-        )}
-
-        <section aria-label={copy.connection.heading} className="space-y-1.5 rounded-lg border-t pt-3">
-          {formValid && <p className="select-text font-mono text-xs wrap-anywhere">
-            {copy.connection.heading} → {selectedTransport} · {editedHost}:{editedPort}{getPbxWebSocketPath(draft.wsPath, selectedTransport)}
-          </p>}
-          <p className="text-xs leading-5 text-muted-foreground">{copy.connection.scope}</p>
-          <Button type="button" variant="outline" size="sm" disabled={!formValid || isPickingFile || probing || registrationActive || devicePending || !registrationReady} onClick={() => void handleTest()}>
-            <Activity aria-hidden="true" />
-            {probing ? copy.connection.checking : copy.connection.check}
-          </Button>
-        </section>
+        <div className="flex flex-col gap-3 border-t pt-3">
+          <PbxDeviceRegistration profile={detailProfile} status={device} pending={devicePending}
+            canRegister={formValid && !isPickingFile && registrationReady} onDraftChange={setRegistrationDraft} />
+          {profileId && <PbxMonitorSwitch profile={detailProfile} registrationActive={registrationActive} disabled={devicePending} />}
+        </div>
       </div>
 
       <div className="sticky bottom-0 z-10 mt-3 flex flex-wrap items-center justify-end gap-2 border-t bg-card py-3">

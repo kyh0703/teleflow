@@ -1,111 +1,210 @@
 import { overlay } from 'overlay-kit';
-import { FileText, Network } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { FileText, Info, Network } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { Modal } from '@/components/modal/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useI18n } from '@/lib/i18n/provider';
-import type { DeviceLog, DeviceRequest, DeviceStatus } from '../../../../bindings/teleflow/internal/adapters/sip/diago/models';
+import type { DeviceLog, DeviceStatus } from '../../../../bindings/teleflow/internal/adapters/sip/diago/models';
 import { isDeviceActive, setDeviceRegistration, useDeviceRegistrations } from '../hooks/use-device-registrations';
-import { describePbxCheck, toPbxProbeProfile } from '../pbx-probe';
-import { useMonitorResult } from '../hooks/use-pbx-monitoring';
-import { getPbxNatSettings } from '../pbx-profile';
+import { describePbxCheck } from '../pbx-probe';
+import { setPbxMonitorEnabled, useMonitorResult, usePbxMonitorEnabled } from '../hooks/use-pbx-monitoring';
+
 import { isValidRegisterInterval } from '../pbx-settings-schema';
 import type { PbxInstanceSettings } from '../store/app-settings-store';
 
 const copy = {
   en: {
-    enable: 'Device registration', deviceId: 'Device ID', interval: 'Registration expiry (s)',
-    invalidId: "Use 1–128 letters, digits or these symbols: _ . ! ~ * ' ( ) + # -",
-    authHint: 'Auth is optional. Without an auth ID, the device ID is used. Credentials are not saved.',
-    register: 'Register', unregister: 'Unregister', logs: 'REGISTER SIP logs', logsEmpty: 'Waiting for REGISTER messages…',
+    enable: 'Device registration', account: 'Extension', interval: 'Registration expiry (s)',
+    invalidAccount: "Use 1–128 letters, digits or these symbols: _ . ! ~ * ' ( ) + # -",
+    registrationId: 'Registration ID',     password: 'Password', passwordRequired: 'Enter a password for a separate Registration ID.',
+    logs: 'REGISTER SIP logs', logsEmpty: 'Waiting for REGISTER messages…',
     registering: 'Registering', registered: 'Registered', stopping: 'Unregistering', stopped: 'Unregistered', failed: 'Registration failed',
     lockHint: 'Unregister the device before changing PBX settings.',
-    saveFirst: 'Save PBX settings before registering this device. Registration uses the saved endpoint.',
-    invalid: 'Check the device ID, credentials and PBX settings.', active: 'A device is already registered on this PBX.',
-    canceled: 'Registration canceled.', startFailed: 'Could not start registration. Check the settings and try again.',
-    stopFailed: 'Could not unregister the device. Check the registration status on the PBX.',
+    invalid: 'Check the SIP account, password and PBX settings.', active: 'An account is already registered on this PBX.',
+    canceled: 'Registration canceled.',
+    stopFailed: 'Could not unregister the account. Check the registration status on the PBX.',
     timeout: 'No REGISTER response. Check the PBX address and port.',
-    rejected: 'The PBX refused registration. Check the device ID and credentials.',
-    refresh: 'Registration refresh failed. Register the device again.',
+    rejected: 'The PBX refused registration. Check the SIP account and password.',
+    refresh: 'Registration refresh failed. Register the account again.',
   },
   ko: {
-    enable: '장비 등록', deviceId: '장비 ID', interval: '등록 만료시간(초)',
-    invalidId: "영문, 숫자 또는 다음 기호로 1~128자를 입력하세요: _ . ! ~ * ' ( ) + # -",
-    authHint: '인증은 선택 사항입니다. 인증 ID를 비우면 장비 ID를 사용합니다. 인증 정보는 저장하지 않습니다.',
-    register: '등록', unregister: '등록 해제', logs: 'REGISTER SIP 로그', logsEmpty: 'REGISTER 메시지를 기다리는 중입니다.',
+    enable: 'REGISTER', account: '내선', interval: '등록 만료시간(초)',
+    invalidAccount: "영문, 숫자 또는 다음 기호로 1~128자를 입력하세요: _ . ! ~ * ' ( ) + # -",
+    registrationId: '등록 ID',     password: '비밀번호', passwordRequired: '별도 등록 ID를 사용하려면 비밀번호를 입력하세요.',
+    logs: 'REGISTER SIP 로그', logsEmpty: 'REGISTER 메시지를 기다리는 중입니다.',
     registering: '등록 중', registered: '등록 완료', stopping: '등록 해제 중', stopped: '등록 해제됨', failed: '등록 실패',
-    lockHint: 'PBX 설정을 변경하려면 먼저 장비 등록을 해제하세요.',
-    saveFirst: '장비를 등록하기 전에 PBX 설정을 저장하세요. 등록은 저장된 주소로 진행됩니다.',
-    invalid: '장비 ID와 인증 정보, PBX 설정을 확인하세요.', active: '이 PBX에는 이미 등록된 장비가 있습니다.',
-    canceled: '장비 등록을 취소했습니다.', startFailed: '장비 등록을 시작하지 못했습니다. 설정을 확인하고 다시 시도하세요.',
-    stopFailed: '장비 등록을 해제하지 못했습니다. PBX에서 등록 상태를 확인하세요.',
+    lockHint: 'PBX 설정을 변경하려면 먼저 등록을 해제하세요.',
+    invalid: 'SIP 계정, 비밀번호, PBX 설정을 확인하세요.', active: '이 PBX에는 이미 등록된 계정이 있습니다.',
+    canceled: '등록 요청을 취소했습니다.',
+    stopFailed: '등록을 해제하지 못했습니다. PBX에서 등록 상태를 확인하세요.',
     timeout: 'REGISTER 응답이 없습니다. PBX 주소와 포트를 확인하세요.',
-    rejected: 'PBX가 등록을 거부했습니다. 장비 ID와 인증 정보를 확인하세요.',
-    refresh: '등록을 갱신하지 못했습니다. 장비를 다시 등록하세요.',
+    rejected: 'PBX가 등록을 거부했습니다. SIP 계정과 비밀번호를 확인하세요.',
+    refresh: '등록을 갱신하지 못했습니다. 다시 등록하세요.',
   },
 };
 
-type DeviceTarget = Pick<DeviceRequest, 'profile' | 'natSipIp' | 'natSipPort'>;
-
-type RegistrationFormProps = {
-  target: DeviceTarget;
-  initialId: string;
-  initialInterval: string;
-  disabled: boolean;
-  pending: boolean;
-  onRegister: (request: DeviceRequest) => void;
+export type PbxRegistrationDraft = {
+  extension: string;
+  registrationId: string;
+  password: string;
+  interval: string;
+  valid: boolean;
 };
 
-function RegistrationForm({ target, initialId, initialInterval, disabled, pending, onRegister }: RegistrationFormProps) {
-  const { locale, messages: { pbxConnection } } = useI18n();
-  const text = copy[locale];
-  const [deviceId, setDeviceId] = useState(initialId);
-  const [interval, setInterval] = useState(initialInterval);
-  const [authId, setAuthId] = useState('');
-  const [password, setPassword] = useState('');
-  const validId = /^[A-Za-z0-9_.!~*'()+#-]{1,128}$/.test(deviceId.trim());
-  const validInterval = isValidRegisterInterval(interval.trim());
-  const missingPassword = !!authId.trim() && !password;
-  const canSubmit = !disabled && !pending && validId && validInterval && !missingPassword;
-  const issue = deviceId && !validId ? text.invalidId : !validInterval ? pbxConnection.intervalInvalid
-    : missingPassword ? pbxConnection.passwordMissing : undefined;
+type RegistrationSwitchProps = {
+  id: string;
+  checked: boolean;
+  disabled: boolean;
+  pending: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  deviceId?: string;
+  state?: string;
+  children?: ReactNode;
+};
 
-  function submit() {
-    if (canSubmit) onRegister({ ...target, deviceId: deviceId.trim(), interval: Number(interval), authId: authId.trim(), password });
+function RegistrationSwitch({ id, checked, disabled, pending, onCheckedChange, deviceId, state, children }: RegistrationSwitchProps) {
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <Network aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+      <Label htmlFor={id} className="text-sm font-semibold">REGISTER</Label>
+      {deviceId && <span className="font-mono text-[11px] text-muted-foreground">{deviceId}</span>}
+      {state && <span role="status" className="text-xs text-muted-foreground">{state}</span>}
+      <div className="ml-auto flex items-center gap-2">
+        {children}
+        {pending && <Spinner />}
+        <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onCheckedChange} />
+      </div>
+    </div>
+  );
+}
+
+type RegistrationFormProps = {
+  initialExtension: string;
+  initialInterval: string;
+  canRegister: boolean;
+  pending: boolean;
+  active: boolean;
+  phase?: DeviceStatus['phase'];
+  activeState?: string;
+  switchId: string;
+  extension?: string;
+  activeInterval?: number;
+  logsButton?: ReactNode;
+  onDraftChange: (draft: PbxRegistrationDraft | undefined) => void;
+  onUnregister: () => void;
+};
+
+function RegistrationForm({
+  initialExtension,
+  initialInterval,
+  canRegister,
+  pending,
+  active,
+  phase,
+  activeState,
+  switchId,
+  extension: activeExtension,
+  activeInterval,
+  logsButton,
+  onDraftChange,
+  onUnregister,
+}: RegistrationFormProps) {
+  const { locale } = useI18n();
+  const text = copy[locale];
+  const [expanded, setExpanded] = useState(false);
+  const [extension, setExtension] = useState(initialExtension);
+  const [registrationId, setRegistrationId] = useState('');
+  const [interval, setInterval] = useState(initialInterval);
+  const [password, setPassword] = useState('');
+  const open = expanded || active;
+
+  function buildDraft(next: Partial<{ extension: string; registrationId: string; interval: string; password: string }> = {}): PbxRegistrationDraft {
+    const currentExtension = next.extension ?? extension;
+    const currentRegistrationId = next.registrationId ?? registrationId;
+    const currentInterval = next.interval ?? interval;
+    const currentPassword = next.password ?? password;
+    const validExtension = /^[A-Za-z0-9_.!~*'()+#-]{1,128}$/.test(currentExtension.trim());
+    const validInterval = isValidRegisterInterval(currentInterval.trim());
+    const passwordRequired = Boolean(currentRegistrationId.trim() && !currentPassword);
+    return {
+      extension: currentExtension.trim(),
+      registrationId: currentRegistrationId.trim(),
+      password: currentPassword,
+      interval: currentInterval,
+      valid: validExtension && validInterval && !passwordRequired,
+    };
+  }
+
+  function toggleRegistration(checked: boolean) {
+    if (active) {
+      if (!checked) {
+        setExpanded(false);
+        onDraftChange(undefined);
+        onUnregister();
+      }
+      return;
+    }
+    setExpanded(checked);
+    onDraftChange(checked ? buildDraft() : undefined);
   }
 
   return (
-    <div className="@container grid gap-2" onKeyDown={event => {
-      if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
-        event.preventDefault();
-        submit();
-      }
-    }}>
-      <fieldset disabled={disabled} className="grid min-w-0 gap-2 text-xs font-medium @min-[16rem]:grid-cols-2">
-        <label className="grid min-w-0 gap-1">{text.deviceId}
-          <Input spellCheck={false} autoCapitalize="none" className="h-8 px-2 text-sm" aria-invalid={!!deviceId && !validId}
-            value={deviceId} onChange={event => setDeviceId(event.target.value)} />
-        </label>
-        <label className="grid min-w-0 gap-1">{text.interval}
-          <Input inputMode="numeric" className="h-8 px-2 text-sm tabular-nums" aria-invalid={!validInterval}
-            value={interval} onChange={event => setInterval(event.target.value)} />
-        </label>
-        <label className="grid min-w-0 gap-1">{pbxConnection.authId}
-          <Input autoComplete="off" spellCheck={false} autoCapitalize="none" className="h-8 px-2 text-sm"
-            value={authId} onChange={event => setAuthId(event.target.value)} />
-        </label>
-        <label className="grid min-w-0 gap-1">{pbxConnection.password}
-          <Input type="password" autoComplete="off" className="h-8 px-2 text-sm" aria-invalid={missingPassword}
-            value={password} onChange={event => setPassword(event.target.value)} />
-        </label>
-      </fieldset>
-      <p aria-live="polite" className={issue ? 'text-destructive' : 'text-muted-foreground'}>{issue ?? text.authHint}</p>
-      <Button type="button" size="sm" disabled={!canSubmit} className="justify-self-end" onClick={submit}>
-        {pending && <Spinner />}{text.register}
-      </Button>
+    <div className="flex min-w-0 flex-col gap-2.5">
+      <RegistrationSwitch id={switchId} checked={open} disabled={pending || active && phase === 'stopping'}
+        pending={pending || active && phase === 'stopping'} deviceId={activeExtension} state={activeState}
+        onCheckedChange={toggleRegistration}>
+        {logsButton}
+      </RegistrationSwitch>
+      {open && (
+        <div className="flex min-w-0 flex-col gap-2.5">
+          <fieldset disabled={active || pending || !canRegister} className="grid min-w-0 grid-cols-1 gap-2 text-xs font-medium">
+            <label className="grid min-w-0 gap-1">{text.account}
+              <Input spellCheck={false} autoCapitalize="none" className="h-8 px-2 text-sm"
+                aria-invalid={!!extension && !/^[A-Za-z0-9_.!~*'()+#-]{1,128}$/.test(extension.trim())}
+                value={active ? activeExtension ?? extension : extension}
+                onChange={event => {
+                  const value = event.target.value;
+                  setExtension(value);
+                  if (expanded && !active) onDraftChange(buildDraft({ extension: value }));
+                }} />
+            </label>
+            <label className="grid min-w-0 gap-1">{text.registrationId}
+              <Input autoComplete="off" spellCheck={false} autoCapitalize="none" className="h-8 px-2 text-sm"
+                value={registrationId}
+                onChange={event => {
+                  const value = event.target.value;
+                  setRegistrationId(value);
+                  if (expanded && !active) onDraftChange(buildDraft({ registrationId: value }));
+                }} />
+            </label>
+            <label className="grid min-w-0 gap-1">{text.password}
+              <Input type="password" autoComplete="off" className="h-8 px-2 text-sm"
+                value={password}
+                onChange={event => {
+                  const value = event.target.value;
+                  setPassword(value);
+                  if (expanded && !active) onDraftChange(buildDraft({ password: value }));
+                }} />
+            </label>
+            <label className="grid min-w-0 gap-1">{text.interval}
+              <Input inputMode="numeric" className="h-8 px-2 text-sm tabular-nums"
+                aria-invalid={!isValidRegisterInterval(interval.trim())}
+                value={active && activeInterval !== undefined ? String(activeInterval) : interval}
+                onChange={event => {
+                  const value = event.target.value;
+                  setInterval(value);
+                  if (expanded && !active) onDraftChange(buildDraft({ interval: value }));
+                }} />
+            </label>
+          </fieldset>
+          {active && <p className="text-muted-foreground">{copy[locale].lockHint}</p>}
+        </div>
+      )}
     </div>
   );
 }
@@ -202,16 +301,17 @@ function StatusLight({ label, state, tone, code, details }: {
   );
 }
 
-export function PbxStatuses({ profile, status, loading, unavailable, monitoringActive }: {
+export function PbxStatuses({ profile, status, loading, unavailable, registrationActive }: {
   profile: PbxInstanceSettings;
   status?: DeviceStatus;
   loading: boolean;
   unavailable: boolean;
-  monitoringActive: boolean;
+  registrationActive: boolean;
 }) {
   const { locale, messages: { pbxConnection } } = useI18n();
   const text = copy[locale];
   const ko = locale === 'ko';
+  const monitoringActive = usePbxMonitorEnabled(profile, registrationActive);
   const check = useMonitorResult(profile);
   const response = check?.status === 'responded' && 'code' in check ? check : undefined;
   const ok = response && response.code >= 200 && response.code < 300;
@@ -243,17 +343,67 @@ export function PbxStatuses({ profile, status, loading, unavailable, monitoringA
   );
 }
 
+export function PbxMonitorSwitch({ profile, registrationActive, disabled }: {
+  profile: PbxInstanceSettings;
+  registrationActive: boolean;
+  disabled: boolean;
+}) {
+  const { locale, messages: { pbxConnection } } = useI18n();
+  const ko = locale === 'ko';
+  const label = ko ? '모니터링' : 'MONITORING';
+  const enabled = usePbxMonitorEnabled(profile, registrationActive);
+  const check = useMonitorResult(profile);
+  const response = check?.status === 'responded' && 'code' in check ? check : undefined;
+  const healthy = Boolean(response && response.code >= 200 && response.code < 300);
+  const monitorTone = !enabled ? 'idle' : !check ? 'busy' : healthy ? 'success' : 'failure';
+  const state = !enabled ? (ko ? '꺼짐' : 'Off')
+    : !check ? (ko ? '확인 중' : 'Checking')
+    : response ? `${healthy ? (ko ? '정상' : 'Healthy') : (ko ? '비정상 응답' : 'Non-2xx')} · SIP ${response.code} · ${response.elapsedMs} ms`
+    : describePbxCheck(pbxConnection, check).label;
+
+  return (
+    <section aria-label={label} className="min-w-0 rounded-lg border bg-muted/30 p-3">
+      <div className="flex min-w-0 items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <Label htmlFor={`pbx-monitor-${profile.id}`} className="font-mono text-[11px] font-semibold tracking-wide">
+              {label}
+            </Label>
+            <TooltipProvider delayDuration={200}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button type="button" aria-label={ko ? 'SIP OPTIONS 도움말' : 'SIP OPTIONS help'}
+                    className="inline-flex size-5 items-center justify-center rounded text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+                    <Info aria-hidden="true" className="size-3.5" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {ko ? 'SIP OPTIONS로 PBX 연결 상태를 확인합니다.' : 'Checks PBX connectivity using SIP OPTIONS.'}
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          </div>
+          <span role="status" aria-label={`${label}: ${state}`} aria-live="polite" data-tone={monitorTone}
+            className={`mt-2 inline-block size-2 shrink-0 ${lights[monitorTone]}`} />
+        </div>
+        <Switch id={`pbx-monitor-${profile.id}`} checked={enabled} disabled={disabled}
+          onCheckedChange={checked => setPbxMonitorEnabled(profile.id, checked)} />
+      </div>
+    </section>
+  );
+}
+
 type DeviceRegistrationProps = {
   profile: PbxInstanceSettings;
   status?: DeviceStatus;
   pending: boolean;
   canRegister: boolean;
-  draftDirty?: boolean;
+  onDraftChange: (draft: PbxRegistrationDraft | undefined) => void;
 };
 
-type Problem = 'license' | 'invalid' | 'active' | 'canceled' | 'startFailed' | 'stopFailed';
+type Problem = 'license' | 'invalid' | 'active' | 'canceled' | 'stopFailed';
 
-export function PbxDeviceRegistration({ profile, status, pending, canRegister, draftDirty = false }: DeviceRegistrationProps) {
+export function PbxDeviceRegistration({ profile, status, pending, canRegister, onDraftChange }: DeviceRegistrationProps) {
   const { locale, messages: { pbxConnection } } = useI18n();
   const text = copy[locale];
   const [problem, setProblem] = useState<Problem>();
@@ -261,25 +411,17 @@ export function PbxDeviceRegistration({ profile, status, pending, canRegister, d
   const phase = status?.phase;
   const phaseKey = phase === 'registering' || phase === 'registered' || phase === 'stopping' || phase === 'stopped'
     ? phase : 'registering';
-  const target = useMemo(() => {
-    if (active) return;
-    const { natSipIp, natSipPort } = getPbxNatSettings(profile);
-    return {
-      profile: toPbxProbeProfile(profile),
-      ...(natSipIp && { natSipIp }),
-      ...(natSipPort && { natSipPort }),
-    };
-  }, [profile, active]);
+  const switchId = `pbx-register-${profile.id}`;
 
-  async function update(request?: DeviceRequest) {
+  async function unregister() {
     setProblem(undefined);
     try {
-      await setDeviceRegistration(profile.id, request);
+      await setDeviceRegistration(profile.id);
     } catch (cause) {
       const reason = cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : '';
       if (reason.includes('TeleFlow Pro license')) setProblem('license');
       else if (reason === 'invalid' || reason === 'active' || reason === 'canceled') setProblem(reason);
-      else setProblem(request ? 'startFailed' : 'stopFailed');
+      else setProblem('stopFailed');
     }
   }
 
@@ -292,34 +434,22 @@ export function PbxDeviceRegistration({ profile, status, pending, canRegister, d
     if (error === 'unregister') return text.stopFailed;
   }
 
+  const logsButton = status?.logs.length ? (
+    <Button type="button" size="sm" variant="ghost" className="h-7 text-xs"
+      onClick={() => void showRegistrationLogsModal(profile.id, text.logs, profile.name || profile.host, text.logsEmpty)}>
+      <FileText aria-hidden="true" />{text.logs}
+    </Button>
+  ) : undefined;
   const error = errorMessage();
   return (
-    <section aria-label={text.enable} className="min-w-0 space-y-2.5 text-xs leading-5" aria-busy={pending}>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <Network aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-        <h2 className="mr-auto text-sm font-semibold">{text.enable}</h2>
-        {active && status?.deviceId && <span className="font-mono text-[11px] text-muted-foreground">{status.deviceId}</span>}
-        {active && <span role="status">{text[phaseKey]}</span>}
-        {!!status?.logs.length && (
-          <Button type="button" size="sm" variant="ghost" className="h-7 text-xs"
-            onClick={() => void showRegistrationLogsModal(profile.id, text.logs, profile.name || profile.host, text.logsEmpty)}>
-            <FileText aria-hidden="true" />{text.logs}
-          </Button>
-        )}
-        {active && (
-          <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={pending || phase === 'stopping'}
-            onClick={() => void update()}>
-            {(pending || phase === 'stopping') && <Spinner />}{text.unregister}
-          </Button>
-        )}
-      </div>
+    <section aria-label={text.enable} className="min-w-0 space-y-2.5 rounded-lg border bg-muted/30 p-3 text-xs leading-5" aria-busy={pending}>
+      <RegistrationForm initialExtension={status?.deviceId ?? ''} initialInterval={status?.interval ? String(status.interval) : profile.registerInterval}
+        canRegister={canRegister} pending={pending} active={active} phase={phase}
+        activeState={active ? text[phaseKey] : undefined} switchId={switchId}
+        extension={status?.deviceId} activeInterval={status?.interval} logsButton={logsButton}
+        onDraftChange={onDraftChange} onUnregister={() => { void unregister(); }} />
       {error && <p role="alert" className="text-destructive">{error}</p>}
-      {active && <p className="text-muted-foreground">{text.lockHint}</p>}
-      {!active && draftDirty && <p role="status" className="text-muted-foreground">{text.saveFirst}</p>}
-      {target && (
-        <RegistrationForm key={JSON.stringify([target, profile.registerInterval])} target={target} initialInterval={profile.registerInterval}
-          initialId={status?.deviceId ?? ''} disabled={!canRegister} pending={pending} onRegister={update} />
-      )}
     </section>
   );
 }
+

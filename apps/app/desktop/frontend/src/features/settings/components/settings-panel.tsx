@@ -5,13 +5,14 @@ import { showConfirmModal } from '@/components/modal/confirm-modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useI18n } from '@/lib/i18n/provider';
-import { getPbxPort, getPbxWebSocketPath } from '../pbx-profile';
+import { getPbxNatSettings, getPbxPort, getPbxWebSocketPath } from '../pbx-profile';
 import { isSingleRegistration } from '../pbx-redundancy';
 import { usePbxInstances, type PbxInstanceSettings } from '../store/app-settings-store';
 import { usePbxCatalog } from '../store/pbx-catalog';
-import { isDeviceActive, useDeviceRegistrations } from '../hooks/use-device-registrations';
+import { isDeviceActive, isPbxRegistrationRequired, setDeviceRegistration, setPbxRegistrationRequired, useDeviceRegistrations } from '../hooks/use-device-registrations';
+import { toPbxProbeProfile } from '../pbx-probe';
 import { PbxStatuses } from './pbx-device-registration';
-import { showPbxSettingsModal } from './pbx-settings-modal';
+import { showPbxSettingsModal, type PbxSubmission } from './pbx-settings-modal';
 
 const profileCopy = {
   en: {
@@ -35,6 +36,7 @@ const profileCopy = {
     removeBackup: 'Deleting this PBX breaks the legacy links from these profiles:',
     registrationLoading: 'Checking device registrations…',
     registrationUnavailable: 'Could not check device registrations. Check their status before editing or deleting a PBX.',
+    registrationStartFailed: 'PBX was saved, but SIP registration could not start.',
   },
   ko: {
     empty: '통화를 테스트할 PBX 주소를 추가하세요.',
@@ -57,6 +59,7 @@ const profileCopy = {
     removeBackup: '이 PBX를 삭제하면 다음 프로필의 기존 연결이 끊어집니다.',
     registrationLoading: '장비 등록 상태를 확인하는 중입니다.',
     registrationUnavailable: '장비 등록 상태를 확인할 수 없습니다. 상태를 확인한 뒤 PBX를 수정하거나 삭제할 수 있습니다.',
+    registrationStartFailed: 'PBX는 저장했지만 SIP 등록을 시작하지 못했습니다.',
   },
 };
 
@@ -120,6 +123,31 @@ export function SettingsPanel() {
     ) : rows;
   }, [rows, query]);
 
+  async function startRegistration(
+    profile: PbxInstanceSettings,
+    registration: NonNullable<PbxSubmission['registration']>,
+  ) {
+    const { natSipIp, natSipPort } = getPbxNatSettings(profile);
+    try {
+      await setDeviceRegistration(profile.id, {
+        profile: toPbxProbeProfile(profile),
+        deviceId: registration.extension,
+        authId: registration.registrationId,
+        password: registration.password,
+        interval: registration.interval,
+        ...(natSipIp && { natSipIp }),
+        ...(natSipPort && { natSipPort }),
+      });
+      return true;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      toast.error(reason.includes('TeleFlow Pro license')
+        ? `${connection.license} · ${connection.licenseHint}`
+        : text.registrationStartFailed);
+      return false;
+    }
+  }
+
   const handleAddInstance = async () => {
     const submission = await showPbxSettingsModal({
       copy: addModalCopy,
@@ -135,8 +163,9 @@ export function SettingsPanel() {
     if (!submission) return;
     const instance = await catalog.addPbxInstance(submission.profile);
     if (!instance) return;
+    const registered = submission.registration ? await startRegistration(instance, submission.registration) : true;
     revealSavedProfile(instance);
-    toast.success(copy.addSuccess);
+    if (registered) toast.success(copy.addSuccess);
   };
 
   const handleRemoveInstance = async (instance: PbxInstanceSettings) => {
@@ -162,6 +191,8 @@ export function SettingsPanel() {
     const profile = await catalog.updatePbxInstance(id, submission.profile);
     if (!profile) return;
     revealSavedProfile(profile);
+    if (submission.registration) await startRegistration(profile, submission.registration);
+    else if (isPbxRegistrationRequired(profile.id, registrations.data?.[profile.id])) setPbxRegistrationRequired(profile.id, false);
   };
 
   return (
@@ -264,7 +295,7 @@ export function SettingsPanel() {
                     </div>
                     <PbxStatuses profile={profile} status={device}
                       loading={!registrations.isFetchedAfterMount} unavailable={registrations.isError}
-                      monitoringActive={isDeviceActive(device)} />
+                      registrationActive={isDeviceActive(device)} />
                   </li>
                 );
               })}

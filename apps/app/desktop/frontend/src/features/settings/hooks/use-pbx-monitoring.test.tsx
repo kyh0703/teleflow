@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAppSettingsStore, type PbxInstanceSettings } from '../store/app-settings-store';
-import { PBX_MONITOR_INTERVAL_MS, usePbxMonitoring } from './use-pbx-monitoring';
+import { PBX_MONITOR_INTERVAL_MS, setPbxMonitorEnabled, useMonitorResult, usePbxMonitoring } from './use-pbx-monitoring';
 
 vi.hoisted(() => {
   const entries = new Map<string, string>();
@@ -43,11 +43,15 @@ beforeEach(() => {
   mocks.success.mockReset();
   mocks.error.mockReset();
   mocks.devices = {};
+  setPbxMonitorEnabled('pbx-manual', undefined);
+  setPbxMonitorEnabled('pbx-disabled', undefined);
   useAppSettingsStore.setState({ pbxInstances: [] });
 });
 
 afterEach(() => {
   cleanup();
+  setPbxMonitorEnabled('pbx-manual', undefined);
+  setPbxMonitorEnabled('pbx-disabled', undefined);
   vi.useRealTimers();
 });
 
@@ -60,28 +64,53 @@ describe('usePbxMonitoring', () => {
     expect(mocks.error).not.toHaveBeenCalled();
   });
 
-  it('probes registered profiles on mount and every interval, notifying only on state changes', async () => {
-    mocks.devices = { 'pbx-1': { phase: 'registered' } };
+  it('probes an explicitly enabled profile without an active registration', async () => {
+    const office = profile({ id: 'pbx-manual' });
+    setPbxMonitorEnabled(office.id, true);
     mocks.probe.mockResolvedValue({ status: 'responded', code: 200, elapsedMs: 4 });
-    useAppSettingsStore.setState({ pbxInstances: [profile()] });
+    useAppSettingsStore.setState({ pbxInstances: [office] });
+    renderHook(() => usePbxMonitoring());
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+
+    expect(mocks.probe).toHaveBeenCalledTimes(1);
+  });
+
+  it('honors an explicit off setting while a device is registered', async () => {
+    const office = profile({ id: 'pbx-disabled' });
+    setPbxMonitorEnabled(office.id, false);
+    mocks.devices = { [office.id]: { phase: 'registered' } };
+    useAppSettingsStore.setState({ pbxInstances: [office] });
+    renderHook(() => usePbxMonitoring());
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+
+    expect(mocks.probe).not.toHaveBeenCalled();
+  });
+
+  it('updates monitor state without sending connection toasts', async () => {
+    const office = profile();
+    mocks.devices = { [office.id]: { phase: 'registered' } };
+    mocks.probe.mockResolvedValue({ status: 'responded', code: 200, elapsedMs: 4 });
+    useAppSettingsStore.setState({ pbxInstances: [office] });
+    const result = renderHook(() => useMonitorResult(office));
     renderHook(() => usePbxMonitoring());
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(mocks.probe).toHaveBeenCalledTimes(1);
-    expect(mocks.success).not.toHaveBeenCalled();
-    expect(mocks.error).not.toHaveBeenCalled();
+    expect(result.result.current).toMatchObject({ status: 'responded', code: 200 });
 
     await act(async () => { await vi.advanceTimersByTimeAsync(PBX_MONITOR_INTERVAL_MS); });
     expect(mocks.probe).toHaveBeenCalledTimes(2);
-    expect(mocks.error).not.toHaveBeenCalled();
 
     mocks.probe.mockResolvedValue({ status: 'timeout', code: 0, elapsedMs: 4000 });
     await act(async () => { await vi.advanceTimersByTimeAsync(PBX_MONITOR_INTERVAL_MS); });
-    expect(mocks.error).toHaveBeenCalledTimes(1);
-    expect(mocks.error.mock.calls[0][0]).toContain('Office');
+    expect(result.result.current).toMatchObject({ status: 'timeout', elapsedMs: 4000 });
 
     mocks.probe.mockResolvedValue({ status: 'responded', code: 200, elapsedMs: 5 });
     await act(async () => { await vi.advanceTimersByTimeAsync(PBX_MONITOR_INTERVAL_MS); });
-    expect(mocks.success).toHaveBeenCalledWith(expect.stringContaining('OPTIONS recovered'));
+    expect(result.result.current).toMatchObject({ status: 'responded', code: 200, elapsedMs: 5 });
+    expect(mocks.error).not.toHaveBeenCalled();
+    expect(mocks.success).not.toHaveBeenCalled();
   });
 
   it('stops probing when registration ends and resumes on a new registration', async () => {
@@ -122,13 +151,16 @@ describe('usePbxMonitoring', () => {
     expect(mocks.probe).toHaveBeenCalledTimes(1);
   });
 
-  it('reports an immediate failure on the first probe', async () => {
-    mocks.devices = { 'pbx-1': { phase: 'registered' } };
+  it('stores the initial failed probe without a notification', async () => {
+    const office = profile();
+    mocks.devices = { [office.id]: { phase: 'registered' } };
     mocks.probe.mockResolvedValue({ status: 'responded', code: 503, elapsedMs: 9 });
-    useAppSettingsStore.setState({ pbxInstances: [profile()] });
+    useAppSettingsStore.setState({ pbxInstances: [office] });
+    const result = renderHook(() => useMonitorResult(office));
     renderHook(() => usePbxMonitoring());
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    expect(mocks.error).toHaveBeenCalledTimes(1);
-    expect(mocks.error.mock.calls[0][0]).toContain('SIP 503');
+    expect(result.result.current).toMatchObject({ status: 'responded', code: 503 });
+    expect(mocks.error).not.toHaveBeenCalled();
+    expect(mocks.success).not.toHaveBeenCalled();
   });
 });

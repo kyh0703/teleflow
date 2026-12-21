@@ -1,9 +1,8 @@
 import { useEffect, useRef } from 'react';
-import { toast } from 'sonner';
 import { create } from 'zustand';
-import { useI18n } from '@/lib/i18n/provider';
-import { getPbxPort, getPbxProfileLabel, getPbxWebSocketPath } from '../pbx-profile';
-import { describePbxCheck, probePbxConnection, type PbxCheck } from '../pbx-probe';
+import { getPbxPort, getPbxWebSocketPath } from '../pbx-profile';
+import { probePbxConnection, type PbxCheck } from '../pbx-probe';
+import { createPersistStore } from '@/lib/store';
 import { useAppSettingsStore, usePbxInstances, type PbxInstanceSettings } from '../store/app-settings-store';
 import { isDeviceActive, useDeviceRegistrations } from './use-device-registrations';
 
@@ -17,32 +16,46 @@ function probeKey(profile: PbxInstanceSettings) {
 }
 
 const useResults = create<Record<string, PbxCheck | undefined>>(() => ({}));
+const useMonitorPreferences = createPersistStore<{ enabled: Record<string, boolean> }>(
+  () => ({ enabled: {} }),
+  { name: 'teleflow-pbx-monitoring', partialize: state => ({ enabled: state.enabled }) },
+);
+
+export function getPbxMonitorPreference(profileId: string) {
+  return useMonitorPreferences.getState().enabled[profileId];
+}
 
 export function useMonitorResult(profile: PbxInstanceSettings) {
   return useResults(state => state[probeKey(profile)]);
 }
 
-function failed(check: PbxCheck) {
-  return check.status !== 'responded' || !('code' in check) || check.code < 200 || check.code >= 300;
+export function usePbxMonitorEnabled(profile: PbxInstanceSettings, registrationActive: boolean) {
+  const preference = useMonitorPreferences(state => state.enabled[profile.id]);
+  return preference ?? registrationActive;
 }
+
+export function setPbxMonitorEnabled(profileId: string, enabled: boolean | undefined) {
+  useMonitorPreferences.setState(state => {
+    if (enabled === undefined) delete state.enabled[profileId];
+    else state.enabled[profileId] = enabled;
+  });
+}
+
 
 export function usePbxMonitoring() {
   const profiles = usePbxInstances();
   const { registrations } = useDeviceRegistrations(profiles.length > 0);
-  const { messages, locale } = useI18n();
-  const copy = messages.pbxConnection;
-  const copyRef = useRef(copy);
-  copyRef.current = copy;
+  const preferences = useMonitorPreferences(state => state.enabled);
   const runningRef = useRef(new Map<string, Promise<PbxCheck>>());
   const deviceSnapshot = registrations.data;
   const enabledKey = profiles
-    .filter((profile) => profile.host.trim() && isDeviceActive(deviceSnapshot?.[profile.id]))
+    .filter((profile) => profile.host.trim() && (preferences[profile.id] ?? isDeviceActive(deviceSnapshot?.[profile.id])))
     .map(probeKey)
     .join('|');
 
   useEffect(() => {
     const current = useAppSettingsStore.getState().pbxInstances;
-    const enabled = current.filter((profile) => profile.host.trim() && isDeviceActive(deviceSnapshot?.[profile.id]));
+    const enabled = current.filter((profile) => profile.host.trim() && (preferences[profile.id] ?? isDeviceActive(deviceSnapshot?.[profile.id])));
     const activeKeys = new Set(enabled.map(probeKey));
     const results = useResults.getState();
     if (Object.keys(results).some(key => !activeKeys.has(key))) {
@@ -62,25 +75,7 @@ export function usePbxMonitoring() {
         const check = await request;
         if (cancelled || runningRef.current.get(key) !== request) return;
         runningRef.current.delete(key);
-        const bad = failed(check);
-        const last = useResults.getState()[key];
-        const previous = last && failed(last);
         useResults.setState({ [key]: check });
-        if (previous === undefined) {
-          if (bad) {
-            const { label, hint } = describePbxCheck(copyRef.current, check);
-            toast.error(`${getPbxProfileLabel(profile)} · ${label}`, hint ? { description: hint } : undefined);
-          }
-          continue;
-        }
-        if (bad !== previous) {
-          const { label, hint } = describePbxCheck(copyRef.current, check);
-          const message = bad
-            ? `${getPbxProfileLabel(profile)} · ${label}`
-            : `${copyRef.current.recovered}: ${getPbxProfileLabel(profile)}`;
-          if (bad) toast.error(message, hint ? { description: hint } : undefined);
-          else toast.success(message);
-        }
       }
     }
 
@@ -90,8 +85,7 @@ export function usePbxMonitoring() {
       cancelled = true;
       window.clearInterval(timer);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabledKey, locale]);
+  }, [enabledKey]);
 
   useEffect(() => () => useResults.setState({}, true), []);
 }
