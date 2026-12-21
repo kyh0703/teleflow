@@ -1,13 +1,14 @@
+import { overlay } from 'overlay-kit';
 import { FileText, Network } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { Modal } from '@/components/modal/modal';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useI18n } from '@/lib/i18n/provider';
 import type { DeviceLog, DeviceRequest, DeviceStatus } from '../../../../bindings/teleflow/internal/adapters/sip/diago/models';
-import { isDeviceActive, setDeviceRegistration } from '../hooks/use-device-registrations';
+import { isDeviceActive, setDeviceRegistration, useDeviceRegistrations } from '../hooks/use-device-registrations';
 import { describePbxCheck, toPbxProbeProfile } from '../pbx-probe';
 import { useMonitorResult } from '../hooks/use-pbx-monitoring';
 import { getPbxNatSettings } from '../pbx-profile';
@@ -19,7 +20,7 @@ const copy = {
     enable: 'Device registration', deviceId: 'Device ID', interval: 'Registration expiry (s)',
     invalidId: "Use 1–128 letters, digits or these symbols: _ . ! ~ * ' ( ) + # -",
     authHint: 'Auth is optional. Without an auth ID, the device ID is used. Credentials are not saved.',
-    register: 'Register', unregister: 'Unregister', logs: 'REGISTER SIP logs',
+    register: 'Register', unregister: 'Unregister', logs: 'REGISTER SIP logs', logsEmpty: 'Waiting for REGISTER messages…',
     registering: 'Registering', registered: 'Registered', stopping: 'Unregistering', stopped: 'Unregistered', failed: 'Registration failed',
     lockHint: 'Unregister the device before changing PBX settings.',
     saveFirst: 'Save PBX settings before registering this device. Registration uses the saved endpoint.',
@@ -34,7 +35,7 @@ const copy = {
     enable: '장비 등록', deviceId: '장비 ID', interval: '등록 만료시간(초)',
     invalidId: "영문, 숫자 또는 다음 기호로 1~128자를 입력하세요: _ . ! ~ * ' ( ) + # -",
     authHint: '인증은 선택 사항입니다. 인증 ID를 비우면 장비 ID를 사용합니다. 인증 정보는 저장하지 않습니다.',
-    register: '등록', unregister: '등록 해제', logs: 'REGISTER SIP 로그',
+    register: '등록', unregister: '등록 해제', logs: 'REGISTER SIP 로그', logsEmpty: 'REGISTER 메시지를 기다리는 중입니다.',
     registering: '등록 중', registered: '등록 완료', stopping: '등록 해제 중', stopped: '등록 해제됨', failed: '등록 실패',
     lockHint: 'PBX 설정을 변경하려면 먼저 장비 등록을 해제하세요.',
     saveFirst: '장비를 등록하기 전에 PBX 설정을 저장하세요. 등록은 저장된 주소로 진행됩니다.',
@@ -124,6 +125,44 @@ function RegistrationMessages({ logs }: { logs: DeviceLog[] }) {
       ))}
     </ol>
   );
+}
+
+function RegistrationLogsModal({ isOpen, profileId, title, profileLabel, emptyLabel, onExit }: {
+  isOpen: boolean;
+  profileId: string;
+  title: string;
+  profileLabel: string;
+  emptyLabel: string;
+  onExit: () => void;
+}) {
+  const { registrations } = useDeviceRegistrations(true);
+  const status = registrations.data?.[profileId];
+  return (
+    <Modal
+      isOpen={isOpen}
+      title={title}
+      description={status?.deviceId ? `${profileLabel} · ${status.deviceId}` : profileLabel}
+      onExit={onExit}
+      className="flex max-h-[85dvh] w-[calc(100vw-2rem)] max-w-3xl flex-col gap-3 items-stretch justify-start overflow-y-auto rounded-xl p-4 pr-10"
+    >
+      {status?.logs.length
+        ? <RegistrationMessages logs={status.logs} />
+        : <p role="status" className="p-3 text-xs text-muted-foreground">{emptyLabel}</p>}
+    </Modal>
+  );
+}
+
+function showRegistrationLogsModal(profileId: string, title: string, profileLabel: string, emptyLabel: string) {
+  return overlay.openAsync<void>(({ isOpen, close, unmount }) => {
+    const finish = () => {
+      close();
+      unmount();
+    };
+    return (
+      <RegistrationLogsModal isOpen={isOpen} profileId={profileId} title={title}
+        profileLabel={profileLabel} emptyLabel={emptyLabel} onExit={finish} />
+    );
+  });
 }
 
 const lights = {
@@ -262,16 +301,10 @@ export function PbxDeviceRegistration({ profile, status, pending, canRegister, d
         {active && status?.deviceId && <span className="font-mono text-[11px] text-muted-foreground">{status.deviceId}</span>}
         {active && <span role="status">{text[phaseKey]}</span>}
         {!!status?.logs.length && (
-          <Dialog>
-            <DialogTrigger asChild>
-              <Button type="button" size="sm" variant="ghost" className="h-7 text-xs"><FileText aria-hidden="true" />{text.logs}</Button>
-            </DialogTrigger>
-            <DialogContent className="flex max-h-[85dvh] w-[calc(100vw-2rem)] max-w-3xl flex-col gap-3 rounded-xl p-4">
-              <DialogTitle className="pr-6 text-base">{text.logs}</DialogTitle>
-              <DialogDescription className="wrap-anywhere">{profile.name || profile.host} · {status.deviceId}</DialogDescription>
-              <RegistrationMessages logs={status.logs} />
-            </DialogContent>
-          </Dialog>
+          <Button type="button" size="sm" variant="ghost" className="h-7 text-xs"
+            onClick={() => void showRegistrationLogsModal(profile.id, text.logs, profile.name || profile.host, text.logsEmpty)}>
+            <FileText aria-hidden="true" />{text.logs}
+          </Button>
         )}
         {active && (
           <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={pending || phase === 'stopping'}

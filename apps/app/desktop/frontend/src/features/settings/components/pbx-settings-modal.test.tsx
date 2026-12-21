@@ -311,6 +311,26 @@ describe('PbxSettingsModal', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('streams new REGISTER messages into an open log modal without reopening', async () => {
+    const log = (message: string) => ({ time: '10:00:00Z', direction: 'recv', code: 200, message });
+    device.registrations.mockResolvedValue({
+      office: { deviceId: 'trunk-1', phase: 'registered', interval: 300, code: 200, error: '', logs: [log('REGISTER refresh 1')] },
+    });
+    render(<OverlayProvider><PbxSettingsModal copy={copy} profileId="office" defaultValue={{
+      ...defaultValue, name: 'Office', host: 'pbx.example.test',
+    }} /></OverlayProvider>);
+    const openLogs = await screen.findByRole('button', { name: 'REGISTER SIP logs' });
+    fireEvent.click(openLogs);
+    const logDialog = within(await screen.findByRole('dialog'));
+    expect(await logDialog.findByText('REGISTER refresh 1')).toBeVisible();
+    device.registrations.mockResolvedValue({
+      office: { deviceId: 'trunk-1', phase: 'registered', interval: 300, code: 200, error: '', logs: [
+        log('REGISTER refresh 1'), log('REGISTER refresh 2'),
+      ] },
+    });
+    expect(await logDialog.findByText('REGISTER refresh 2', {}, { timeout: 3000 })).toBeVisible();
+  });
+
   it('blocks device registration until endpoint changes are saved', async () => {
     device.registrations.mockResolvedValue({});
     const onClose = vi.fn();
@@ -625,7 +645,7 @@ describe('Workspace PBX profile lifecycle', () => {
     serverProfiles = JSON.stringify([{ id: 'office', name: 'Office', host: 'office.test', port: '5060', transport: 'UDP', registerInterval: '300' }]);
     api.SavePBXProfiles.mockRejectedValueOnce(new Error('private server detail'));
     await openPanel();
-    fireEvent.click(within(screen.getByRole('listitem', { name: 'Office' })).getByRole('button', { name: 'View details' }));
+    fireEvent.click(screen.getByRole('listitem', { name: 'Office' }));
     const edit = within(await screen.findByRole('dialog'));
     fireEvent.change(edit.getByLabelText('Address'), { target: { value: 'replacement.test' } });
     const save = edit.getByRole('button', { name: 'Save' });
@@ -649,7 +669,7 @@ describe('Workspace PBX profile lifecycle', () => {
     const save = add.getByRole('button', { name: 'Save' });
     await waitFor(() => expect(save).toBeEnabled());
     fireEvent.click(save);
-    const profile = await screen.findByRole('button', { name: 'Branch' });
+    const profile = await screen.findByRole('listitem', { name: 'Branch' });
     await waitFor(() => expect(profile).toHaveFocus());
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(checkConnection).not.toHaveBeenCalled();
@@ -666,7 +686,7 @@ describe('Workspace PBX profile lifecycle', () => {
     serverProfiles = saved;
     await openPanel();
     const openEdit = async () => {
-      fireEvent.click(within(screen.getByRole('listitem', { name: 'Office' })).getByRole('button', { name: 'View details' }));
+      fireEvent.click(screen.getByRole('listitem', { name: 'Office' }));
       return within(await screen.findByRole('dialog'));
     };
     const edit = await openEdit();
@@ -685,7 +705,7 @@ describe('Workspace PBX profile lifecycle', () => {
     const save = reopened.getByRole('button', { name: 'Save' });
     await waitFor(() => expect(save).toBeEnabled());
     fireEvent.click(save);
-    expect(await screen.findByRole('button', { name: 'Renamed' })).toBeVisible();
+    expect(await screen.findByRole('listitem', { name: 'Renamed' })).toBeVisible();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(JSON.parse(serverProfiles)).toEqual([
       { ...office, name: 'Renamed', registrationPolicy: 'single' }, edge,
@@ -698,7 +718,7 @@ describe('Workspace PBX profile lifecycle', () => {
     const office = { ...edge, id: 'office', name: 'Office', host: 'office.test', registrationPolicy: 'dual', secondaryId: 'edge' };
     serverProfiles = JSON.stringify([office, edge]);
     await openPanel();
-    fireEvent.click(within(screen.getByRole('listitem', { name: 'Edge' })).getByRole('button', { name: 'View details' }));
+    fireEvent.click(screen.getByRole('listitem', { name: 'Edge' }));
     const edit = within(await screen.findByRole('dialog'));
     const save = edit.getByRole('button', { name: 'Save' });
     await waitFor(() => expect(save).toBeEnabled());
@@ -723,7 +743,7 @@ describe('Workspace PBX profile lifecycle', () => {
     await openPanel();
     const writes = vi.spyOn(localStorage, 'setItem');
     try {
-      fireEvent.click(within(screen.getByRole('listitem', { name: 'Office' })).getByRole('button', { name: 'View details' }));
+      fireEvent.click(screen.getByRole('listitem', { name: 'Office' }));
       const edit = within(await screen.findByRole('dialog'));
       fireEvent.change(edit.getByLabelText('Device ID'), { target: { value: 'trunk-user' } });
       fireEvent.change(edit.getByLabelText('Auth password'), { target: { value: 'private-password' } });
@@ -747,7 +767,7 @@ describe('Workspace PBX profile lifecycle', () => {
     const card = within(screen.getByRole('listitem', { name: 'Office' }));
     expect(card.queryByRole('switch', { name: /monitoring|모니터링/i })).toBeNull();
     expect(card.getByRole('status', { name: 'REGISTER' })).toHaveTextContent('300 s');
-    fireEvent.click(card.getByRole('button', { name: 'View details' }));
+    fireEvent.click(screen.getByRole('listitem', { name: 'Office' }));
     const detail = within(await screen.findByRole('dialog'));
     expect(detail.getByRole('heading', { name: 'Device registration' })).toBeVisible();
     expect(detail.queryByRole('switch', { name: /monitoring|모니터링/i })).toBeNull();

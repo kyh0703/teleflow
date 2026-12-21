@@ -1,4 +1,4 @@
-import { ChevronRight, Network, Plus, Search, Server, Trash2 } from 'lucide-react';
+import { Network, Plus, Search, Server, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { showConfirmModal } from '@/components/modal/confirm-modal';
@@ -35,7 +35,6 @@ const profileCopy = {
     removeBackup: 'Deleting this PBX breaks the legacy links from these profiles:',
     registrationLoading: 'Checking device registrations…',
     registrationUnavailable: 'Could not check device registrations. Check their status before editing or deleting a PBX.',
-    details: 'View details',
   },
   ko: {
     empty: '통화를 테스트할 PBX 주소를 추가하세요.',
@@ -58,7 +57,6 @@ const profileCopy = {
     removeBackup: '이 PBX를 삭제하면 다음 프로필의 기존 연결이 끊어집니다.',
     registrationLoading: '장비 등록 상태를 확인하는 중입니다.',
     registrationUnavailable: '장비 등록 상태를 확인할 수 없습니다. 상태를 확인한 뒤 PBX를 수정하거나 삭제할 수 있습니다.',
-    details: '상세 보기',
   },
 };
 
@@ -225,8 +223,19 @@ export function SettingsPanel() {
                 return (
                   <li
                     key={profile.id}
+                    id={`pbx-name-${profile.id}`}
                     aria-label={name}
-                    className="group/card flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-3.5 shadow-xs transition-colors hover:border-primary/40"
+                    aria-haspopup="dialog"
+                    tabIndex={0}
+                    onClick={() => void handleEditInstance(profile)}
+                    onKeyDown={event => {
+                      if (event.target !== event.currentTarget) return;
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        void handleEditInstance(profile);
+                      }
+                    }}
+                    className="group/card flex min-w-0 cursor-pointer flex-col gap-3 rounded-xl border bg-card p-3.5 text-left shadow-xs transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary" aria-hidden="true">
@@ -234,9 +243,7 @@ export function SettingsPanel() {
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                          <Button id={`pbx-name-${profile.id}`} type="button" variant="ghost" size="custom"
-                            className="min-h-6 whitespace-normal text-left text-sm font-semibold wrap-anywhere hover:text-primary"
-                            aria-haspopup="dialog" onClick={() => void handleEditInstance(profile)}>{name}</Button>
+                          <span className="min-h-6 whitespace-normal text-left text-sm font-semibold wrap-anywhere">{name}</span>
                           <span className="rounded-md border bg-muted/50 px-1.5 font-mono text-[11px] font-medium leading-4">{profile.transport}</span>
                         </div>
                         <p className="mt-0.5 select-text font-mono text-xs wrap-anywhere text-muted-foreground">
@@ -250,7 +257,7 @@ export function SettingsPanel() {
                         <Button type="button" variant="ghost" size="icon-sm" disabled={locked}
                           className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                           aria-label={copy.deleteLabel} aria-describedby={`pbx-name-${profile.id}`} title={copy.deleteTitle}
-                          onClick={() => void handleRemoveInstance(profile)}>
+                          onClick={event => { event.stopPropagation(); void handleRemoveInstance(profile); }}>
                           <Trash2 aria-hidden="true" />
                         </Button>
                       </div>
@@ -258,11 +265,6 @@ export function SettingsPanel() {
                     <PbxStatuses profile={profile} status={device}
                       loading={!registrations.isFetchedAfterMount} unavailable={registrations.isError}
                       monitoringActive={isDeviceActive(device)} />
-                    <button type="button" disabled={!editable} onClick={() => void handleEditInstance(profile)}
-                      className="flex items-center justify-between gap-2 border-t border-border/70 px-1 pt-2.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-50">
-                      {text.details}
-                      <ChevronRight aria-hidden="true" className="size-3.5 transition-transform group-hover/card:translate-x-0.5" />
-                    </button>
                   </li>
                 );
               })}

@@ -256,9 +256,9 @@ describe('SettingsPanel', () => {
     render(<SettingsPanel />)
     const search = screen.getByRole('searchbox')
     fireEvent.change(search, { target: { value: 'front' } })
-    const front = within(screen.getByRole('listitem', { name: /Front/ }))
+    const front = screen.getByRole('listitem', { name: /Front/ })
     expect(screen.queryByText(/127\.0\.0\.1:8080/)).toBeNull()
-    fireEvent.click(front.getByRole('button', { name: /상세 보기/ }))
+    fireEvent.click(front)
     await waitFor(() => expect(mocks.showPbxSettingsModal).toHaveBeenCalledWith(expect.objectContaining({
       profileId: 'pbx-1',
       defaultValue: expect.objectContaining({ name: 'Front', port: '5060', transport: 'WS', wsPath: '/pbx/sip' }),
@@ -286,13 +286,13 @@ describe('SettingsPanel', () => {
   it('keeps a valid endpoint usable when its legacy backup no longer exists', () => {
     mocks.pbxInstances = [{ ...mocks.pbxInstances[0], registrationPolicy: 'standby', secondaryId: 'gone' }]
     render(<SettingsPanel />)
-    expect(screen.getByRole('button', { name: /상세 보기/ })).toBeEnabled()
+    expect(screen.getByRole('listitem', { name: 'SIP 1' })).toHaveAttribute('tabindex', '0')
   })
 
   it('does not render call setup in PBX settings', () => {
     render(<SettingsPanel />)
     expect(screen.queryByRole('button', { name: '통화 설정: SIP 1' })).toBeNull()
-    expect(screen.getByRole('button', { name: /상세 보기/ })).toBeEnabled()
+    expect(screen.getByRole('listitem', { name: 'SIP 1' })).toHaveAttribute('tabindex', '0')
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
@@ -317,7 +317,7 @@ describe('SettingsPanel', () => {
     render(<SettingsPanel />)
     const card = screen.getByRole('listitem', { name: /SIP 1/ })
     expect(card).toHaveTextContent('127.0.0.1:80/old')
-    fireEvent.click(within(card).getByRole('button', { name: /상세 보기/ }))
+    fireEvent.click(card)
     await waitFor(() => expect(mocks.showPbxSettingsModal).toHaveBeenCalledWith(expect.objectContaining({
       profileId: 'pbx-1',
     })))
@@ -336,11 +336,27 @@ describe('SettingsPanel', () => {
     expect(screen.getByText('300 s')).toBeTruthy()
     expect(screen.queryByDisplayValue('SIP 1')).toBeNull()
     expect(screen.queryByDisplayValue('127.0.0.1')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /상세 보기/ }))
+    fireEvent.click(screen.getByRole('listitem', { name: 'SIP 1' }))
     await waitFor(() => expect(mocks.showPbxSettingsModal).toHaveBeenCalledWith(expect.objectContaining({
       profileId: 'pbx-1',
       defaultValue: expect.objectContaining({ name: 'SIP 1', registerInterval: '300' }),
     })))
+  })
+
+  it('opens the PBX detail from a card click or keyboard and ignores delete clicks', async () => {
+    mocks.showPbxSettingsModal.mockResolvedValue(null)
+    mocks.showConfirmModal.mockResolvedValue(false)
+    await renderIdlePanel()
+    const card = screen.getByRole('listitem', { name: 'SIP 1' })
+    fireEvent.click(card)
+    await waitFor(() => expect(mocks.showPbxSettingsModal).toHaveBeenCalledTimes(1))
+    fireEvent.keyDown(card, { key: 'Enter' })
+    await waitFor(() => expect(mocks.showPbxSettingsModal).toHaveBeenCalledTimes(2))
+    fireEvent.keyDown(card, { key: ' ' })
+    await waitFor(() => expect(mocks.showPbxSettingsModal).toHaveBeenCalledTimes(3))
+    fireEvent.click(screen.getByLabelText('SIP 인스턴스 삭제'))
+    await waitFor(() => expect(mocks.showConfirmModal).toHaveBeenCalledTimes(1))
+    expect(mocks.showPbxSettingsModal).toHaveBeenCalledTimes(3)
   })
 
   it('explains the idle status lights on keyboard focus', async () => {
@@ -378,7 +394,7 @@ describe('SettingsPanel', () => {
     render(<SettingsPanel />)
     expect(screen.getByLabelText('SIP 인스턴스 삭제')).toBeDisabled()
     expect(await screen.findByRole('alert')).not.toHaveTextContent('sensitive detail')
-    fireEvent.click(screen.getByRole('button', { name: '상세 보기' }))
+    fireEvent.click(screen.getByRole('listitem', { name: 'SIP 1' }))
     await waitFor(() => expect(mocks.showPbxSettingsModal).toHaveBeenCalled())
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }))
     await waitFor(() => expect(screen.getByLabelText('SIP 인스턴스 삭제')).toBeEnabled())
@@ -404,7 +420,7 @@ describe('SettingsPanel', () => {
       natSymmetricRtp: true,
     }]
     await renderIdlePanel()
-    fireEvent.click(screen.getByRole('button', { name: '상세 보기' }))
+    fireEvent.click(screen.getByRole('listitem', { name: 'SIP 1' }))
     await waitFor(() => {
       expect(mocks.showPbxSettingsModal).toHaveBeenCalledWith({
         copy: expect.objectContaining({ title: 'PBX 설정 수정' }),
@@ -440,7 +456,7 @@ describe('SettingsPanel', () => {
     }
     mocks.showPbxSettingsModal.mockResolvedValue({ profile: modalValue })
     await renderIdlePanel()
-    fireEvent.click(screen.getByRole('button', { name: '상세 보기' }))
+    fireEvent.click(screen.getByRole('listitem', { name: 'SIP 1' }))
     await waitFor(() => expect(mocks.updatePbxInstance).toHaveBeenCalledWith('pbx-1', modalValue))
   })
 
@@ -464,7 +480,7 @@ describe('SettingsPanel', () => {
     mocks.showPbxSettingsModal.mockResolvedValue(null)
     render(<SettingsPanel />)
     expect(screen.getByText('999.999.0.1')).toBeTruthy()
-    expect(screen.getByRole('button', { name: '상세 보기' })).toBeEnabled()
+    expect(screen.getByRole('listitem', { name: 'SIP 1' })).toHaveAttribute('tabindex', '0')
     expect(mocks.checkConnection).not.toHaveBeenCalled()
     expect(screen.queryByText('유효한 IPv4 주소 또는 DNS 이름을 입력해 주세요.')).toBeNull()
   })
