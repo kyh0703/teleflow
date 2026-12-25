@@ -126,7 +126,7 @@ func (a *App) reopenWorkspace(id string, selectWorkspace bool) error {
 	if err != nil {
 		return err
 	}
-	next, err := openWorkspace(db, logs, a.recordings)
+	next, err := openWorkspaceWithRegisterKeys(db, logs, a.recordings, a.registerKeys, a.registerLegacy)
 	if err != nil {
 		return err
 	}
@@ -155,7 +155,7 @@ func (a *App) reopenWorkspace(id string, selectWorkspace bool) error {
 	if err := a.closeWorkspace(); err != nil {
 		slog.Error("close previous workspace", "error", err)
 	}
-	a.execution, a.scenarioRepo, a.updateRepo = next.execution, next.scenarioRepo, next.updateRepo
+	a.execution, a.scenarioRepo, a.registerProfiles, a.registerStore, a.updateRepo = next.execution, next.scenarioRepo, next.registerProfiles, next.registerStore, next.updateRepo
 	a.logStore, a.localPackets, a.remotePackets = next.logStore, next.localPackets, next.remotePackets
 	*a.engineBinding = *next.engineBinding
 	*a.scenarioBinding = *next.scenarioBinding

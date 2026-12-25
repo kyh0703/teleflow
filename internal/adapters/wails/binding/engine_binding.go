@@ -19,6 +19,7 @@ import (
 	"teleflow/internal/app/execution/testhistory"
 	"teleflow/internal/app/execution/testsuite"
 	"teleflow/internal/app/monitoralerts"
+	"teleflow/internal/core/execution/ports"
 	"teleflow/internal/version"
 )
 
@@ -76,20 +77,20 @@ func (e *EngineBinding) GetSupportedEvents() []string {
 }
 
 // StartScenario starts a scenario execution
-func (e *EngineBinding) StartScenario(scenarioID string) error {
+func (e *EngineBinding) StartScenario(scenarioID string, approval *ports.RegisterApproval) error {
 	WorkspaceGate.RLock()
 	defer WorkspaceGate.RUnlock()
-	err := e.execution.StartScenario(scenarioID)
+	err := e.execution.StartScenario(scenarioID, approval)
 	if err != nil && !errors.Is(err, entitlement.ErrProLicenseRequired) {
 		logbridge.RuntimeError(e.ctx, "Failed to start scenario", err)
 	}
 	return err
 }
 
-func (e *EngineBinding) RunDeskTest(name, flow string, expectations []string, runID string) (testhistory.Outcome, error) {
+func (e *EngineBinding) RunDeskTest(name, flow string, expectations []string, runID string, approval *ports.RegisterApproval) (testhistory.Outcome, error) {
 	WorkspaceGate.RLock()
 	defer WorkspaceGate.RUnlock()
-	return e.execution.RunDeskTest(name, flow, expectations, runID)
+	return e.execution.RunDeskTest(name, flow, expectations, runID, approval)
 }
 
 func (e *EngineBinding) StopMonitoredTest(runID string) error {
@@ -98,16 +99,16 @@ func (e *EngineBinding) StopMonitoredTest(runID string) error {
 	return e.execution.StopMonitoredTest(runID)
 }
 
-func (e *EngineBinding) RunScenarioTest(scenarioID string, expectations []string, gate, runID string) (testhistory.Outcome, error) {
+func (e *EngineBinding) RunScenarioTest(scenarioID string, expectations []string, gate, runID string, approval *ports.RegisterApproval) (testhistory.Outcome, error) {
 	WorkspaceGate.RLock()
 	defer WorkspaceGate.RUnlock()
-	return e.execution.RunMonitoredTest(scenarioID, expectations, gate, runID)
+	return e.execution.RunMonitoredTest(scenarioID, expectations, gate, runID, approval)
 }
 
-func (e *EngineBinding) RunScheduledScenarioTest(scenarioID string, expectations []string, gate, runID, approvedFlowSHA256 string) (testhistory.Outcome, error) {
+func (e *EngineBinding) RunScheduledScenarioTest(scenarioID string, expectations []string, gate, runID, approvedFlowSHA256 string, approval *ports.RegisterApproval) (testhistory.Outcome, error) {
 	WorkspaceGate.RLock()
 	defer WorkspaceGate.RUnlock()
-	return e.execution.RunScheduledTest(scenarioID, expectations, gate, runID, approvedFlowSHA256)
+	return e.execution.RunScheduledTest(scenarioID, expectations, gate, runID, approvedFlowSHA256, approval)
 }
 
 func (e *EngineBinding) SendLiveDTMF(instanceID, sipCallID, digits, mode string) error {

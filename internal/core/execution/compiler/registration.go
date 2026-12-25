@@ -6,6 +6,26 @@ import (
 )
 
 func validateRegistrationFields(node FlowNode) error {
+	if raw, present := node.Data["registerAuth"]; present {
+		enabled, ok := raw.(bool)
+		if !ok {
+			return fmt.Errorf("registerAuth must be a boolean")
+		}
+		if enabled && !isPoolNodeType(normalizeStartSourceNodeType(node.Type)) {
+			_, hasAuthID := node.Data["authId"]
+			_, hasAuthPassword := node.Data["authPassword"]
+			if hasAuthID != hasAuthPassword {
+				return fmt.Errorf("SIP Digest credentials must include authId and authPassword")
+			}
+		}
+	}
+	for _, key := range []string{"authId", "authPassword"} {
+		if raw, present := node.Data[key]; present {
+			if _, ok := raw.(string); !ok {
+				return fmt.Errorf("%s must be a string", key)
+			}
+		}
+	}
 	policy, present := node.Data["registrationPolicy"]
 	if present {
 		if node.Type != "phone" || node.Data["register"] == false {

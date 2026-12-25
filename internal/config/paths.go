@@ -9,6 +9,7 @@ import (
 
 const appConfigDirName = "teleflow"
 const scenarioDBFileName = "scenarios.db"
+const registerProfileDBFileName = "register-profiles.db"
 
 func defaultWorkspaceDir() (string, error) {
 	configDir, err := os.UserConfigDir()
@@ -77,6 +78,14 @@ func databasePathIn(dir, name string) (string, error) {
 
 func ScenarioDBPath() (string, error) {
 	return databasePath(scenarioDBFileName)
+}
+
+func RegisterProfileDBPath() (string, error) {
+	return databasePath(registerProfileDBFileName)
+}
+
+func RegisterProfileDBPathFor(scenarioDBPath string) (string, error) {
+	return databasePathIn(filepath.Dir(scenarioDBPath), registerProfileDBFileName)
 }
 
 func LogDBPath() (string, error) {

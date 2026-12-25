@@ -23,7 +23,7 @@ func (s *Service) StartPhone(requests []templates.Request) error {
 		if r.AudioPath != "" || r.BuiltinAudio != "" {
 			return errors.New("choose audio after connecting")
 		}
-		scenario, err := templates.Build(r, 0)
+		scenario, err := templates.BuildPhone(r)
 		if err != nil {
 			return fmt.Errorf("line %d: %w", i+1, err)
 		}
@@ -42,7 +42,7 @@ func (s *Service) StartPhone(requests []templates.Request) error {
 			phones.recording[c.ID] = r.RecordAudio
 		}
 	}
-	return s.start("operator-phone", nil, nil, nil, phones)
+	return s.start("operator-phone", nil, nil, nil, phones, nil)
 }
 func (s *Service) SelectPhoneRegistrar(instanceID string, secondary bool) error {
 	s.mu.Lock()

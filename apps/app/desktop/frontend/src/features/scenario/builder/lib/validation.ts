@@ -759,8 +759,8 @@ export function validatePbxRequirements(
         if (endpoint && (isPoolNodeType(endpoint.type) || getStringValue(endpoint.data.loopbackPeerId))) {
           errors.push({ type: 'required-field', nodeId: node.id, message: ko ? 'PBX가 설정된 단일 단말에 연결하세요.' : `${command} requires a single instance with a configured PBX` });
         } else if (endpoint && command === 'AcceptRefer' &&
-          (!isPhoneNodeType(endpoint.type) || endpoint.data.register === false || endpoint.data.registerAuth !== true || !getStringValue(endpoint.data.authPassword))) {
-          errors.push({ type: 'required-field', nodeId: node.id, message: ko ? 'SIP Digest 인증을 설정한 전화기에 연결하세요.' : 'AcceptRefer requires a phone with SIP Digest credentials' });
+          (!isPhoneNodeType(endpoint.type) || endpoint.data.register === false || endpoint.data.registerAuth !== true)) {
+          errors.push({ type: 'required-field', nodeId: node.id, message: ko ? 'REGISTER 프로파일 인증을 사용하는 전화기에 연결하세요.' : 'AcceptRefer requires a phone that uses REGISTER profile authentication' });
         }
       }
     }

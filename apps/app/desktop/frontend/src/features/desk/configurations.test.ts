@@ -11,16 +11,15 @@ function source() {
 function saved(): FlowSetup {
   const s = source();
   const group: RoleBinding = { id: 'one', rootId: s.flow.nodes[0].id, scenarioId: s.id, label: 'Sales', profileId: 'pbx', target: '8000',
-    registerCps: '5', startPaused: false, group: { startDn: '0001', endDn: '0030', authPassword: 'private-password' },
+    registerCps: '5', startPaused: false, group: { startDn: '0001', endDn: '0030', registerAuth: true },
     load: { cps: 5, concurrencyCall: 10, maxCall: 300, loadPlan: { durationSeconds: 90 } } };
   return packFlow('Lab', [group], [s]);
 }
 
-it('restores a reusable test without copying credentials or sending calls to an imported profile', () => {
+it('restores a reusable test with its REGISTER auth choice and without sending calls to an imported profile', () => {
   const local = saved();
-  const json = JSON.stringify([local]);
-  expect(json).not.toContain('private-password');
-  const [next] = decodeBook(json);
+  expect(local.groups[0].group).toEqual({ startDn: '0001', endDn: '0030' });
+  const [next] = decodeBook(JSON.stringify([local]));
   expect(next).toEqual(local);
   const shared = decodeShare(encodeShare(local));
   if (shared.kind !== 'flow') throw Error('Expected reusable setup');
@@ -42,21 +41,23 @@ it('retains the original reference rather than embedding a sensitive step or a l
   Object.assign(s.flow.nodes[1].data, { sipHeaders: [{ name: 'X-ID', value: 'private-header' }] });
   Object.assign(s.flow.nodes[3].data, { filePath: '/home/private-audio.wav' });
   const binding = saved().groups[0];
-  const item = packFlow('Local', [{ ...binding, rootId: s.flow.nodes[0].id, group: { ...binding.group, authPassword: '' } }], [s]);
+  const item = packFlow('Local', [{ ...binding, rootId: s.flow.nodes[0].id, group: { ...binding.group, registerAuth: false } }], [s]);
   expect(JSON.stringify(item)).not.toMatch(/private-header|private-audio/);
   expect(item.sources[0].flow).toBeUndefined();
   expect(item.sources[0].id).toBe('source');
+  expect(item.groups[0].requireAuth).toBe(false);
 });
 
-it('keeps legacy quick setups, omits account rows and rejects corrupt or newer files', () => {
+it('keeps legacy quick setups with their REGISTER auth choice and rejects corrupt or newer files', () => {
   const old = defaults('load');
-  old.caller.dnAccounts = [{ dn: '4000', authId: 'alice', password: 'private-row' }];
+  old.caller.registerAuth = true;
   const quick = packQuick('Nightly', old);
   const [loaded] = decodeBook(JSON.stringify([{ name: quick.name, plan: quick.plan }]));
   expect(loaded).toEqual(quick);
   const json = encodeShare(quick);
-  expect(json).not.toMatch(/private-row|alice/);
-  expect(decodeShare(json)).toMatchObject({ kind: 'quick', plan: { profileId: '', requireCaller: true } });
+  expect(decodeShare(json)).toMatchObject({
+    kind: 'quick', plan: { profileId: '', requireCaller: true, requireReceiver: false },
+  });
   expect(() => decodeShare('{')).toThrow();
   expect(() => decodeShare(JSON.stringify({ ...JSON.parse(json), version: 9 }))).toThrow();
 });

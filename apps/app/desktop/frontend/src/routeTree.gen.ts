@@ -15,6 +15,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as SettingsIndexRouteImport } from './routes/settings.index'
 import { Route as FlowIndexRouteImport } from './routes/flow.index'
 import { Route as SettingsSipRouteImport } from './routes/settings.sip'
+import { Route as SettingsRegisterRouteImport } from './routes/settings.register'
 import { Route as SettingsGeneralRouteImport } from './routes/settings.general'
 import { Route as FlowSoakRouteImport } from './routes/flow.soak'
 import { Route as FlowPhoneRouteImport } from './routes/flow.phone'
@@ -50,6 +51,11 @@ const FlowIndexRoute = FlowIndexRouteImport.update({
 const SettingsSipRoute = SettingsSipRouteImport.update({
   id: '/sip',
   path: '/sip',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsRegisterRoute = SettingsRegisterRouteImport.update({
+  id: '/register',
+  path: '/register',
   getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsGeneralRoute = SettingsGeneralRouteImport.update({
@@ -93,6 +99,7 @@ export interface FileRoutesByFullPath {
   '/flow/phone': typeof FlowPhoneRoute
   '/flow/soak': typeof FlowSoakRoute
   '/settings/general': typeof SettingsGeneralRoute
+  '/settings/register': typeof SettingsRegisterRoute
   '/settings/sip': typeof SettingsSipRoute
   '/flow/': typeof FlowIndexRoute
   '/settings/': typeof SettingsIndexRoute
@@ -105,6 +112,7 @@ export interface FileRoutesByTo {
   '/flow/phone': typeof FlowPhoneRoute
   '/flow/soak': typeof FlowSoakRoute
   '/settings/general': typeof SettingsGeneralRoute
+  '/settings/register': typeof SettingsRegisterRoute
   '/settings/sip': typeof SettingsSipRoute
   '/flow': typeof FlowIndexRoute
   '/settings': typeof SettingsIndexRoute
@@ -120,6 +128,7 @@ export interface FileRoutesById {
   '/flow/phone': typeof FlowPhoneRoute
   '/flow/soak': typeof FlowSoakRoute
   '/settings/general': typeof SettingsGeneralRoute
+  '/settings/register': typeof SettingsRegisterRoute
   '/settings/sip': typeof SettingsSipRoute
   '/flow/': typeof FlowIndexRoute
   '/settings/': typeof SettingsIndexRoute
@@ -136,6 +145,7 @@ export interface FileRouteTypes {
     | '/flow/phone'
     | '/flow/soak'
     | '/settings/general'
+    | '/settings/register'
     | '/settings/sip'
     | '/flow/'
     | '/settings/'
@@ -148,6 +158,7 @@ export interface FileRouteTypes {
     | '/flow/phone'
     | '/flow/soak'
     | '/settings/general'
+    | '/settings/register'
     | '/settings/sip'
     | '/flow'
     | '/settings'
@@ -162,6 +173,7 @@ export interface FileRouteTypes {
     | '/flow/phone'
     | '/flow/soak'
     | '/settings/general'
+    | '/settings/register'
     | '/settings/sip'
     | '/flow/'
     | '/settings/'
@@ -215,6 +227,13 @@ declare module '@tanstack/react-router' {
       path: '/sip'
       fullPath: '/settings/sip'
       preLoaderRoute: typeof SettingsSipRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/register': {
+      id: '/settings/register'
+      path: '/register'
+      fullPath: '/settings/register'
+      preLoaderRoute: typeof SettingsRegisterRouteImport
       parentRoute: typeof SettingsRoute
     }
     '/settings/general': {
@@ -284,12 +303,14 @@ const FlowRouteWithChildren = FlowRoute._addFileChildren(FlowRouteChildren)
 
 interface SettingsRouteChildren {
   SettingsGeneralRoute: typeof SettingsGeneralRoute
+  SettingsRegisterRoute: typeof SettingsRegisterRoute
   SettingsSipRoute: typeof SettingsSipRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
 }
 
 const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsGeneralRoute: SettingsGeneralRoute,
+  SettingsRegisterRoute: SettingsRegisterRoute,
   SettingsSipRoute: SettingsSipRoute,
   SettingsIndexRoute: SettingsIndexRoute,
 }

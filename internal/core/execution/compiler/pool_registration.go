@@ -37,7 +37,10 @@ func configurePoolRegistration(config *SipInstanceConfig, nodeType string, data 
 	}
 	if !accounts {
 		if config.RegisterAuth {
-			if !validPoolPassword(config.AuthPassword) {
+			if _, inline := data["authPassword"]; !inline {
+				config.RequiresRegisterProfile = true
+				config.RegisterAuth = false
+			} else if !validPoolPassword(config.AuthPassword) {
 				return errors.New("pool authentication requires a nonempty authPassword without control characters")
 			}
 			config.AuthID = ""

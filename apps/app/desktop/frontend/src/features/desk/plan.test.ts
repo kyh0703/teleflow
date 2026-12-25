@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 import type { PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
-import { compose, defaults, loadSetup, publicSetup, setupIssue, recordingTarget, withRecording } from './plan';
+import {
+  compose, composeRegistration, defaults, loadSetup, publicSetup, setupIssue, recordingTarget, withRecording,
+} from './plan';
 
 const profile = {
   id: 'lab',
@@ -79,7 +81,7 @@ it('listens without registering or dialing any caller even with an invalid unuse
   const config = defaults('load');
   config.match = { mode: 'listen', target: '' };
   config.caller.startDn = '';
-  config.requireCaller = true;
+  config.caller.registerAuth = true;
   config.load.maxCall = 0;
   expect(setupIssue(config, 'en')).toBeUndefined();
   const { nodes } = compose(config, profile);
@@ -98,15 +100,66 @@ it('holds all registrations and never places a call in a registration-only plan'
   expect(nodes[0].data).not.toHaveProperty('dispatch');
 });
 
-it('does not save group credentials, including account rows, and requires re-entry before reuse', () => {
+it('turns REGISTER auth on for new groups only when the workspace has a profile to apply', () => {
+  const without = defaults('load');
+  expect([without.caller.registerAuth, without.receiver.registerAuth]).toEqual([false, false]);
+  const withProfile = defaults('basic', true);
+  expect([withProfile.caller.registerAuth, withProfile.receiver.registerAuth]).toEqual([true, true]);
+});
+
+it('emits REGISTER auth as a flag per group and never a password or account rows', () => {
+  const plan = defaults('load', true);
+  plan.match = { mode: 'sequential', target: '' };
+  plan.receiver.registerAuth = false;
+  const pools = compose(plan, profile).nodes.filter((node) => node.type === 'phonePool');
+  expect(pools.map((node) => [node.id, node.data.registerAuth])).toEqual([
+    ['caller', true],
+    ['receiver', false],
+  ]);
+  for (const pool of pools) {
+    expect(pool.data).not.toHaveProperty('authPassword');
+    expect(pool.data).not.toHaveProperty('dnAccounts');
+  }
+});
+
+it('saves only whether each group uses REGISTER auth and runs a restored setup without asking again', () => {
   const plan = defaults('load');
-  plan.caller.dnAccounts = [{ dn: '4000', authId: 'sensitive-id', password: 'private' }];
-  plan.receiver.authPassword = 'shared-secret';
-  const json = JSON.stringify(publicSetup(plan));
-  expect(json).not.toMatch(/private|shared-secret|sensitive-id/);
-  const restored = loadSetup(JSON.parse(json));
-  expect(restored?.caller.startDn).toBe('4000');
-  expect(setupIssue(restored!, 'en')).toMatch(/credentials/i);
+  plan.caller.registerAuth = true;
+  const saved = publicSetup(plan);
+  expect(saved).toMatchObject({ requireCaller: true, requireReceiver: false });
+  expect(saved.caller).toEqual({ startDn: '4000', endDn: '4099' });
+  const restored = loadSetup(JSON.parse(JSON.stringify(saved)));
+  expect(restored?.caller).toEqual({ startDn: '4000', endDn: '4099', registerAuth: true });
+  expect(restored?.receiver).toEqual({ startDn: '5000', endDn: '5099', registerAuth: false });
+  expect(restored).not.toHaveProperty('requireCaller');
+  expect(setupIssue(restored!, 'en')).toBeUndefined();
+});
+
+it('registers each DN block as its own pool that holds the registration and never dials', () => {
+  const { nodes, edges } = composeRegistration(
+    [
+      { startDn: '1000', endDn: '1099', registerAuth: true },
+      { startDn: '0200', endDn: '0200', registerAuth: true },
+    ],
+    { registerCps: '20', codec: 'both', hold: '1' },
+    profile,
+  );
+  const pools = nodes.filter((node) => node.type === 'phonePool');
+  expect(pools.map((node) => [node.data.startDn, node.data.endDn])).toEqual([
+    ['1000', '1099'],
+    ['0200', '0200'],
+  ]);
+  expect(new Set(nodes.map((node) => node.id)).size).toBe(4);
+  for (const pool of pools) {
+    expect(pool.data).toMatchObject({
+      pbxHost: '127.0.0.1', register: true, registerAuth: true, registerCps: 20, maxCall: 1,
+    });
+    expect(pool.data).not.toHaveProperty('dispatch');
+    const next = edges.filter((edge) => edge.source === pool.id).map((edge) => nodes.find((node) => node.id === edge.target));
+    expect(next.map((node) => [node?.type, node?.data.event, node?.data.timeout])).toEqual([['event', 'Timeout', 1000]]);
+  }
+  expect(nodes.some((node) => node.type === 'command')).toBe(false);
+  expect(() => composeRegistration([], { registerCps: '20', codec: 'both', hold: '1' }, { ...profile, registrationPolicy: 'dual' })).toThrow();
 });
 
 it('blocks loads larger than the free DN budget and handles repeat stages', () => {

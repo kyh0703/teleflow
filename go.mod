@@ -30,7 +30,11 @@ require (
 	golang.org/x/term v0.46.0
 )
 
-require golang.org/x/mod v0.41.0 // indirect
+require (
+	github.com/danieljoos/wincred v1.2.3 // indirect
+	github.com/zalando/go-keyring v0.2.9 // indirect
+	golang.org/x/mod v0.41.0 // indirect
+)
 
 require (
 	filippo.io/edwards25519 v1.2.0

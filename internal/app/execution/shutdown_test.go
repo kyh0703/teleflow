@@ -37,7 +37,7 @@ func TestShutdownDrainsHistoryEvenWhenEngineIsIdle(t *testing.T) {
 	}
 	runDone := make(chan error, 1)
 	go func() {
-		result, err := service.RunMonitoredTest("lab", nil, "p95<=100", "desktop")
+		result, err := service.RunMonitoredTest("lab", nil, "p95<=100", "desktop", nil)
 		if result.HistoryError != "" {
 			err = errors.Join(err, errors.New(result.HistoryError))
 		}
@@ -66,7 +66,7 @@ func TestShutdownDrainsHistoryEvenWhenEngineIsIdle(t *testing.T) {
 	if err := <-runDone; err != nil {
 		t.Fatal(err)
 	}
-	if err := service.StartScenario("another"); err == nil {
+	if err := service.StartScenario("another", nil); err == nil {
 		t.Fatal("shutdown allowed a new scenario")
 	}
 }

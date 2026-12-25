@@ -11,7 +11,7 @@ import (
 
 func buildRegisteredPBX(r Request, soakSeconds int) (flowGraph, error) {
 	if r.WSPeerDN != "" || r.WSWebRTC || r.LocalPort != 0 || r.CallerNumber != "" || r.PrimaryExtension != "" ||
-		r.PrimaryAuthID != "" || r.PrimaryAuthPassword != "" || r.CPS != 0 || r.Concurrency != 0 || r.TotalCalls != 0 ||
+		r.PrimaryRegisterAuth || r.CPS != 0 || r.Concurrency != 0 || r.TotalCalls != 0 ||
 		r.Digit != "" || r.DTMFMode != "" || r.RingSeconds != nil || r.SessionExpires != 0 || r.SessionMinSE != 0 || r.SkipSessionRefresh {
 		return flowGraph{}, fmt.Errorf("registered PBX calls require a single phone without handset, trunk, pool or other template settings")
 	}
@@ -93,7 +93,11 @@ func buildRegisteredPBX(r Request, soakSeconds int) (flowGraph, error) {
 	if err := controls.NormalizePhoneControls(); err != nil {
 		return flowGraph{}, err
 	}
-	phone := registeredPhone("pbx-phone", "PBX phone", "#14b8a6", r, r.Extension, r.AuthID, r.AuthPassword)
+	phone := registeredPhone("pbx-phone", "PBX phone", "#14b8a6", r, r.Extension, r.RegisterAuth || r.AuthID != "")
+	if r.AuthID != "" {
+		phone.Data["authId"] = r.AuthID
+		phone.Data["authPassword"] = r.AuthPassword
+	}
 	phone.Data["pbxInstanceId"] = r.PBXInstanceID
 	phone.Data["serverId"] = r.PBXInstanceID
 	phone.Data["registerIntervalSeconds"] = r.RegisterIntervalSeconds

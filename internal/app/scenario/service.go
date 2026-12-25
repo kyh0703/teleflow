@@ -2,6 +2,7 @@ package scenario
 
 import (
 	"context"
+	"errors"
 
 	"teleflow/internal/core/scenario/domain"
 	"teleflow/internal/core/scenario/ports"
@@ -29,6 +30,13 @@ func (s *Service) CreateScenario(ctx context.Context, name string) (*domain.Scen
 }
 
 func (s *Service) SaveScenario(ctx context.Context, id, flowData string) error {
+	clean, _, err := domain.SplitRegisterAuth(flowData)
+	if err != nil {
+		return err
+	}
+	if clean != flowData {
+		return errors.New("inline_register_auth_not_allowed")
+	}
 	flow, err := domain.NewFlowDefinition(flowData)
 	if err != nil {
 		return err

@@ -1,12 +1,20 @@
-import { FileUp, LockKeyhole, X } from 'lucide-react';
-import { useState } from 'react';
+import { FileUp, LockKeyhole } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { formatRegisterProfileError } from '@/features/register-profiles/api';
+import { dnBlocks } from '@/features/register-profiles/coverage';
 import { MAX_VALUES_BYTES } from '@/features/scenario/builder/lib/values-csv';
 import { useI18n } from '@/lib/i18n/provider';
-import { groupSize, inputError, parseAccounts, parsePairs, type Group, type Match } from './group-input';
+import { cn } from '@/lib/utils';
+import { groupSize, inputError, parsePairs, type Group, type Match } from './group-input';
+import { coverGroups, useAppliedProfile } from './register-profile';
+
+const maxBlocks = 50;
 
 function useCsvImport(ko: boolean, onRead: (text: string) => string | undefined) {
   const [busy, setBusy] = useState(false);
@@ -73,6 +81,105 @@ function EditorFooter({ error, disabled }: { error?: string; disabled: boolean }
   );
 }
 
+interface RegisterAuthFieldsProps {
+  group: Group;
+  disabled?: boolean;
+  onChange: (group: Group) => void;
+}
+
+function ProfileRange({ group, disabled, onChange }: RegisterAuthFieldsProps) {
+  const { locale, messages } = useI18n();
+  const ko = locale === 'ko';
+  const applied = useAppliedProfile();
+  const detail = applied.status === 'ready' ? applied.detail : undefined;
+  const blocks = useMemo(() => (detail ? dnBlocks(detail) : []), [detail]);
+  if (applied.status !== 'ready') {
+    return (
+      <p
+        role="status"
+        className={cn('text-xs leading-5', applied.status === 'pending' ? 'text-muted-foreground' : 'text-destructive')}
+      >
+        {applied.status === 'pending'
+          ? ko
+            ? '프로파일 확인 중…'
+            : 'Checking the profile…'
+          : applied.status === 'none'
+            ? messages.registerProfiles.errors.required
+            : formatRegisterProfileError(applied.error, messages.registerProfiles.errors)}
+      </p>
+    );
+  }
+  const { name } = applied.profile;
+  const { total, matched } = coverGroups(applied.detail, [{ startDn: group.startDn, endDn: group.endDn || group.startDn }]);
+  const fill = ko ? '프로파일에서 DN 채우기' : 'Fill DNs from profile';
+  const shown = blocks.length > maxBlocks ? blocks.slice(0, maxBlocks) : blocks;
+  const selected = shown.find((block) => block.startDn === group.startDn && block.endDn === group.endDn);
+  return (
+    <>
+      <p
+        role="status"
+        className={cn('text-xs leading-5 tabular-nums', matched < total ? 'text-destructive' : 'text-muted-foreground')}
+      >
+        {!total
+          ? name
+          : ko
+            ? `${name} · DN ${total.toLocaleString(locale)}개 중 ${matched.toLocaleString(locale)}개에 계정이 있습니다`
+            : `${name} covers ${matched.toLocaleString(locale)} of ${total.toLocaleString(locale)} ${total === 1 ? 'DN' : 'DNs'}`}
+      </p>
+      {shown.length > 0 && (
+        <Select
+          value={selected ? `${selected.startDn}-${selected.endDn}` : ''}
+          disabled={disabled}
+          onValueChange={(value) => {
+            const block = shown.find(({ startDn, endDn }) => `${startDn}-${endDn}` === value);
+            if (block) onChange({ ...group, startDn: block.startDn, endDn: block.endDn });
+          }}
+        >
+          <SelectTrigger aria-label={fill} className="w-full min-w-0 font-mono text-[13px]">
+            <SelectValue placeholder={<span className="font-sans">{fill}</span>} />
+          </SelectTrigger>
+          <SelectContent position="popper" className="max-w-[min(25rem,90vw)]">
+            {shown.map(({ startDn, endDn, count }) => (
+              <SelectItem key={`${startDn}-${endDn}`} value={`${startDn}-${endDn}`} className="font-mono">
+                {startDn === endDn ? startDn : `${startDn}–${endDn}`}
+                {' · '}
+                {ko ? `DN ${count.toLocaleString(locale)}개` : `${count.toLocaleString(locale)} ${count === 1 ? 'DN' : 'DNs'}`}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+      {blocks.length > maxBlocks && (
+        <p className="text-xs leading-5 text-muted-foreground">
+          {ko
+            ? `DN 블록 ${blocks.length.toLocaleString(locale)}개 중 앞의 ${maxBlocks}개만 표시합니다.`
+            : `Showing the first ${maxBlocks} of ${blocks.length.toLocaleString(locale)} DN blocks.`}
+        </p>
+      )}
+    </>
+  );
+}
+
+export function RegisterAuthFields({ group, disabled, onChange }: RegisterAuthFieldsProps) {
+  const ko = useI18n().locale === 'ko';
+  return (
+    <div className="grid min-w-0 gap-2">
+      <label className="flex items-center justify-between gap-2 text-[13px] font-medium">
+        <span className="inline-flex items-center gap-1.5">
+          <LockKeyhole aria-hidden className="size-3.5" />
+          {ko ? 'REGISTER 인증 사용' : 'Use REGISTER auth'}
+        </span>
+        <Switch
+          checked={group.registerAuth}
+          disabled={disabled}
+          onCheckedChange={(registerAuth) => onChange({ ...group, registerAuth })}
+        />
+      </label>
+      {group.registerAuth && <ProfileRange group={group} disabled={disabled} onChange={onChange} />}
+    </div>
+  );
+}
+
 interface GroupEditorProps {
   title: string;
   group: Group;
@@ -83,17 +190,8 @@ interface GroupEditorProps {
 export function GroupEditor({ title, group, disabled, onApply }: GroupEditorProps) {
   const ko = useI18n().locale === 'ko';
   const [draft, setDraft] = useState(group);
-  const [keepPassword, setKeepPassword] = useState(Boolean(group.authPassword));
-  const csv = useCsvImport(ko, (text) => {
-    const next = parseAccounts(text, ko);
-    if (typeof next === 'string') return next;
-    setDraft(next);
-    setKeepPassword(false);
-  });
-  const error = csv.error ?? inputError(draft, ko);
-  const locked = disabled || csv.busy;
+  const error = inputError(draft, ko);
   const count = groupSize(draft);
-  const accounts = draft.dnAccounts;
   return (
     <form
       className="min-w-0 space-y-5"
@@ -101,7 +199,7 @@ export function GroupEditor({ title, group, disabled, onApply }: GroupEditorProp
       onSubmit={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (!locked && !error) onApply(draft);
+        if (!disabled && !error) onApply(draft);
       }}
     >
       <DialogHeader className="pr-6 text-left">
@@ -112,7 +210,7 @@ export function GroupEditor({ title, group, disabled, onApply }: GroupEditorProp
             : 'For a single line, enter the same DN in both fields.'}
         </DialogDescription>
       </DialogHeader>
-      <fieldset className="min-w-0 space-y-4" disabled={locked}>
+      <fieldset className="min-w-0 space-y-4" disabled={disabled}>
         <div className="grid grid-cols-2 gap-3">
           {(['startDn', 'endDn'] as const).map((key, i) => (
             <label key={key} className="grid min-w-0 gap-1.5 text-[13px] font-medium">
@@ -121,12 +219,8 @@ export function GroupEditor({ title, group, disabled, onApply }: GroupEditorProp
                 className="font-mono"
                 inputMode="numeric"
                 value={draft[key]}
-                readOnly={!!accounts}
                 aria-invalid={!count}
-                onChange={(event) => {
-                  csv.setError(undefined);
-                  setDraft({ ...draft, [key]: event.target.value.trim() });
-                }}
+                onChange={(event) => setDraft({ ...draft, [key]: event.target.value.trim() })}
               />
             </label>
           ))}
@@ -136,81 +230,11 @@ export function GroupEditor({ title, group, disabled, onApply }: GroupEditorProp
             {ko ? `단말 ${count.toLocaleString('ko')}대` : `${count.toLocaleString('en')} ${count === 1 ? 'line' : 'lines'}`}
           </p>
         )}
-        {!accounts && (
-          <div className="space-y-1.5">
-            <div className="flex items-end gap-2">
-              <label className="grid min-w-0 flex-1 gap-1.5 text-[13px] font-medium">
-                {ko ? '공통 비밀번호' : 'Shared password'}
-                <Input
-                  type="password"
-                  autoComplete="new-password"
-                  placeholder={
-                    keepPassword
-                      ? ko
-                        ? '기존 비밀번호 유지'
-                        : 'Keep current password'
-                      : ko
-                        ? '인증이 없으면 비워 두세요'
-                        : 'Leave blank for no authentication'
-                  }
-                  onChange={(event) => {
-                    csv.setError(undefined);
-                    setKeepPassword(false);
-                    setDraft({ ...draft, authPassword: event.target.value });
-                  }}
-                />
-              </label>
-              {keepPassword && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setKeepPassword(false);
-                    setDraft({ ...draft, authPassword: '' });
-                  }}
-                >
-                  {ko ? '지우기' : 'Clear'}
-                </Button>
-              )}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {ko ? '각 단말의 DN을 인증 ID로 사용합니다.' : 'Each DN is used as its own auth ID.'}
-            </p>
-          </div>
-        )}
-        <div className="space-y-2 border-t pt-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold">
-              <LockKeyhole aria-hidden className="size-3.5" />
-              {ko ? 'DN별 계정' : 'Per-DN accounts'}
-            </span>
-            {csv.picker}
-          </div>
-          <p className="text-xs leading-5 text-muted-foreground">
-            {ko ? '첫 줄은 ' : 'Header: '}
-            <code className="font-mono text-foreground">dn,authId,password</code>
-            {ko
-              ? '. 연속된 DN을 한 줄에 하나씩 입력하세요. 파일을 불러오면 번호 범위와 비밀번호가 바뀝니다.'
-              : '. Include each consecutive DN once. Importing replaces the range and password.'}
-          </p>
-          {accounts && (
-            <Button
-              className="text-xs"
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                csv.setError(undefined);
-                setDraft({ startDn: draft.startDn, endDn: draft.endDn, authPassword: '' });
-              }}
-            >
-              <X aria-hidden />
-              {ko ? '계정 CSV 해제' : 'Remove account CSV'}
-            </Button>
-          )}
+        <div className="border-t pt-4">
+          <RegisterAuthFields group={draft} disabled={disabled} onChange={setDraft} />
         </div>
       </fieldset>
-      <EditorFooter error={error} disabled={locked} />
+      <EditorFooter error={error} disabled={disabled} />
     </form>
   );
 }

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { SettingsLink } from '@/features/settings/components/settings-link';
 import type { Node, Edge } from '@xyflow/react';
-import { CopyPlus, KeyRound, Plus, Trash2, Gauge, Pencil, Network, Save } from 'lucide-react';
+import { CopyPlus, Plus, Trash2, Gauge, Pencil, Network, Save } from 'lucide-react';
 import { packFlow, summarizeGroups, type FlowSetup } from './configurations';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -23,10 +23,11 @@ import { describeScenario } from '@/features/scenario/components/scenario-outlin
 import { getPbxProfileLabel } from '@/features/settings/pbx-profile';
 import { isSingleRegistration } from '@/features/settings/pbx-redundancy';
 import type { PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
-import { GroupEditor } from './group-editors';
+import { RegisterAuthFields } from './group-editors';
 import { groupSize, type Group } from './group-input';
 import { materialize, type RoleBinding } from './materialize';
 import { withRecording } from './plan';
+import { useRegisterAuthDefault } from './register-profile';
 import type { RunSpec } from './session';
 
 type Template = {
@@ -46,15 +47,15 @@ type Props = {
   restored?: { sources: Template[]; groups: RoleBinding[] };
 };
 
-const blank = (): Group => ({ startDn: '', endDn: '', authPassword: '' });
+const blank = (registerAuth: boolean): Group => ({ startDn: '', endDn: '', registerAuth });
 const asRange = (group: Group) => group.endDn ? group : { ...group, endDn: group.startDn };
 const field = 'grid min-w-0 gap-1.5 text-xs font-medium';
 
-function bindingFor(source: Template, root: Node, profileId: string): RoleBinding {
+function bindingFor(source: Template, root: Node, profileId: string, registerAuth: boolean): RoleBinding {
   return {
     id: crypto.randomUUID(), scenarioId: source.id, rootId: root.id,
     label: String(root.data.label || source.name), profileId,
-    group: blank(), target: '', registerCps: '1', startPaused: root.data.poolRole === 'uac',
+    group: blank(registerAuth), target: '', registerCps: '1', startPaused: root.data.poolRole === 'uac',
     load: root.data.poolRole === 'uac' ? { cps: 1, concurrencyCall: 1 } : {},
   };
 }
@@ -74,8 +75,7 @@ function Assignment({ binding, source, profiles, update, duplicate, remove }: {
 }) {
   const { locale } = useI18n();
   const ko = locale === 'ko';
-  const [accounts, setAccounts] = useState(false);
-  const [editing, setEditing] = useState(!binding.group.startDn || !binding.profileId || !!binding.requireAuth);
+  const [editing, setEditing] = useState(!binding.group.startDn || !binding.profileId);
   const { group } = binding;
   const dn = asRange(group);
   const size = groupSize(dn);
@@ -85,7 +85,6 @@ function Assignment({ binding, source, profiles, update, duplicate, remove }: {
   const leg = source.legs.find(item => item.id === root.id);
   const patch = (change: Partial<RoleBinding>) => update({ ...binding, ...change });
   const step = load.loadPlan?.stages?.[0];
-  const needsAuth = binding.requireAuth && !group.authPassword && !group.dnAccounts?.length;
   if (!editing) return <section aria-label={binding.label} className="operator-panel flex flex-wrap items-center gap-3 p-4">
     <Badge variant="secondary" className={outbound ? 'bg-[var(--flow-phone)] font-mono text-[var(--flow-phone-ink)]' : 'bg-[var(--flow-command)] font-mono text-[var(--flow-command-ink)]'}>{outbound ? 'UAC' : 'UAS'}</Badge>
     <div className="min-w-0 flex-1 basis-44">
@@ -107,7 +106,7 @@ function Assignment({ binding, source, profiles, update, duplicate, remove }: {
       <span className="text-xs text-muted-foreground">{ko ? `단말 ${size.toLocaleString(locale)}대` : `${size.toLocaleString(locale)} lines`}</span>
       <Button size="sm" type="button" variant="outline" onClick={duplicate} className="text-xs"><CopyPlus />{ko ? '그룹 복제' : 'Duplicate group'}</Button>
       <Button size="icon-sm" type="button" variant="ghost" disabled={!remove} aria-label={ko ? '그룹 제거' : 'Remove group'} onClick={remove} className="text-muted-foreground hover:text-destructive"><Trash2 /></Button>
-      <Button type="button" size="sm" variant="secondary" disabled={!binding.label.trim() || !binding.profileId || !size || (outbound && !binding.target) || !!needsAuth} onClick={() => setEditing(false)}>{ko ? '접기' : 'Collapse'}</Button>
+      <Button type="button" size="sm" variant="secondary" disabled={!binding.label.trim() || !binding.profileId || !size || (outbound && !binding.target)} onClick={() => setEditing(false)}>{ko ? '접기' : 'Collapse'}</Button>
     </header>
     <div className="space-y-4 p-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
@@ -118,30 +117,27 @@ function Assignment({ binding, source, profiles, update, duplicate, remove }: {
       <div className="grid grid-cols-2 items-end gap-3 @min-[38rem]/group:grid-cols-[1.6fr_1fr_1fr_1.2fr]">
         <div className={field}>
           <span>PBX</span>
-          <Select value={binding.profileId} onValueChange={profileId => {
-            if (binding.profileId !== profileId) patch({ profileId, group: { startDn: group.startDn, endDn: group.endDn, authPassword: '' } });
-          }}>
+          <Select value={binding.profileId} onValueChange={profileId => patch({ profileId })}>
             <SelectTrigger aria-label="PBX" className="w-full min-w-0"><SelectValue placeholder={ko ? 'PBX 선택' : 'Select PBX'} /></SelectTrigger>
             <SelectContent>{profiles.map(profile => <SelectItem key={profile.id} value={profile.id}>{getPbxProfileLabel(profile)}</SelectItem>)}</SelectContent>
           </Select>
         </div>
         <label className={field}>{ko ? '시작 DN' : 'Start DN'}
-          <Input inputMode="numeric" className="font-mono" readOnly={!!group.dnAccounts} placeholder={outbound ? '4000' : '5000'} value={group.startDn}
+          <Input inputMode="numeric" className="font-mono" placeholder={outbound ? '4000' : '5000'} value={group.startDn}
             onChange={event => patch({ group: { ...group, startDn: event.target.value.trim() } })} />
         </label>
         <label className={field}>{ko ? '끝 DN' : 'End DN'}
-          <Input inputMode="numeric" className="font-mono" readOnly={!!group.dnAccounts} placeholder={ko ? '단일 시 생략' : 'Optional'} value={group.endDn}
+          <Input inputMode="numeric" className="font-mono" placeholder={ko ? '단일 시 생략' : 'Optional'} value={group.endDn}
             onChange={event => patch({ group: { ...group, endDn: event.target.value.trim() } })} />
         </label>
         {outbound ? <label className={field}>{ko ? '발신 대상 번호' : 'Destination'}
           <Input type="tel" placeholder="8000" className="font-mono" value={binding.target} onChange={event => patch({ target: event.target.value.trim() })} />
         </label> : <span className="flex min-h-9 items-center text-xs leading-5 text-muted-foreground">{ko ? '종료할 때까지 반복 수신' : 'Listen until stopped'}</span>}
       </div>
+      <div className="max-w-md">
+        <RegisterAuthFields group={group} onChange={next => patch({ group: next })} />
+      </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-        <Dialog open={accounts} onOpenChange={setAccounts}>
-          <DialogTrigger asChild><Button type="button" size="sm" variant="outline" className="text-xs aria-invalid:text-destructive" aria-invalid={needsAuth}><KeyRound />{needsAuth ? (ko ? '인증 재입력' : 'Re-enter credentials') : group.dnAccounts ? `CSV · ${size}` : group.authPassword ? (ko ? '공통 인증 설정됨' : 'Shared credentials') : ko ? '인증 · CSV' : 'Credentials · CSV'}</Button></DialogTrigger>
-          <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md"><GroupEditor key={binding.profileId} title={binding.label} group={dn} disabled={false} onApply={next => { patch({ group: next, requireAuth: false }); setAccounts(false); }} /></DialogContent>
-        </Dialog>
         <label className="flex items-center gap-2">{ko ? '등록 속도' : 'Register rate'}
           <Input type="number" min={1} max={1000} className="h-8 w-20 tabular-nums" value={binding.registerCps} onChange={event => patch({ registerCps: event.target.value })} />
           <span className="text-muted-foreground">REG/s</span>
@@ -211,10 +207,10 @@ export function StoredTemplateSetup({ setup, ...props }: Omit<Props, 'source' | 
         if (errors.length) throw new Error(errors[0].message);
         return { id: source.id, name: source.name, flow, legs: describeScenario(raw, props.profiles, locale) };
       }));
-      const groups = setup.groups.map(({ role, ...g }) => {
+      const groups = setup.groups.map(({ role, requireAuth, ...g }) => {
         const root = sources.find(s => s.id === g.scenarioId)?.flow.nodes.find(n => n.id === g.rootId);
         if (!root || !isRoleTemplate(root.type, root.data) || root.data.poolRole !== role) throw new Error(g.label);
-        return { ...g, group: { ...g.group, authPassword: '' } };
+        return { ...g, group: { ...g.group, registerAuth: requireAuth } };
       });
       return { sources, groups };
     },
@@ -229,8 +225,13 @@ export function TemplateSetup({ source, scenarios, profiles, onReview, onSave, r
   const ko = locale === 'ko';
   const available = profiles.filter(profile => profile.host.trim() && isSingleRegistration(profile.registrationPolicy));
   const profileId = available.length === 1 ? available[0].id : '';
+  const registerAuth = useRegisterAuthDefault();
   const [sources, setSources] = useState(() => new Map((restored?.sources ?? [source]).map(s => [s.id, s])));
-  const [groups, setGroups] = useState(() => restored?.groups ?? source.flow.nodes.filter(n => isRoleTemplate(n.type, n.data)).map(root => bindingFor(source, root, profileId)));
+  const [initial] = useState(() => restored?.groups ?? source.flow.nodes.filter(n => isRoleTemplate(n.type, n.data)).map(root => bindingFor(source, root, profileId, !!registerAuth)));
+  const [groups, setGroups] = useState(initial);
+  if (registerAuth && !restored && groups === initial && groups.some(binding => !binding.group.registerAuth)) {
+    setGroups(groups.map(binding => ({ ...binding, group: { ...binding.group, registerAuth: true } })));
+  }
   const runName = testName || source.name;
   const summary = useMemo(() => summarizeGroups(groups.map(binding => ({
     group: binding.group, load: binding.load,
@@ -266,7 +267,7 @@ export function TemplateSetup({ source, scenarios, profiles, onReview, onSave, r
         {onSave && <Button type="button" size="sm" variant="outline" onClick={() => prepare(true)}><Save />{ko ? '구성 저장' : 'Save configuration'}</Button>}
         <AddFlow scenarios={scenarios} profiles={profiles} onAdd={(next, root) => {
           if (!sources.has(next.id)) setSources(new Map(sources).set(next.id, next));
-          change([...groups, bindingFor(next, root, profileId)]);
+          change([...groups, bindingFor(next, root, profileId, !!registerAuth)]);
         }} />
       </div>
     </div>
@@ -290,7 +291,7 @@ export function TemplateSetup({ source, scenarios, profiles, onReview, onSave, r
       update={next => change(groups.map(g => g.id === group.id ? next : g))}
       duplicate={() => {
         const next = groups.slice();
-        next.splice(i + 1, 0, { ...group, id: crypto.randomUUID(), label: `${group.label} ${groups.length + 1}`, group: blank() });
+        next.splice(i + 1, 0, { ...group, id: crypto.randomUUID(), label: `${group.label} ${groups.length + 1}`, group: blank(group.group.registerAuth) });
         change(next);
       }}
       remove={groups.length > 1 ? () => change(groups.filter(g => g.id !== group.id)) : undefined} />)}

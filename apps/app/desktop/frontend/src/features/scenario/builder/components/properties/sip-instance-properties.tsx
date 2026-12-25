@@ -41,6 +41,7 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
   }
 
   const copy = messages.sipInstanceProperties;
+  const registerAuthLabel = messages.scenarioTree.createModal.fields.registerAuth;
   const nodeLabel = typeof data.label === 'string' ? data.label.trim() : '';
   const isTrunk = isTrunkNodeType(node.type);
   const numberValue = data.dn || (nodeLabel && !isDefaultStartNodeLabel(nodeLabel) ? nodeLabel : '');
@@ -101,9 +102,7 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
             <div className="space-y-3 rounded-lg border border-border px-3 py-3">
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <Label htmlFor="register-auth-enabled">
-                    {pairing.settings?.secondaryHost && !pairing.issue ? messages.pbxConnection.sharedCredentials : copy.registerAuthLabel}
-                  </Label>
+                  <Label htmlFor="register-auth-enabled">{registerAuthLabel}</Label>
                 </div>
                 <Switch
                   id="register-auth-enabled"
@@ -115,40 +114,11 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
                             registerAuth: true,
                             ...(profile && pairing.settings?.secondaryHost && pbxProfileFields(profile, pairing.settings)),
                           }
-                        : {
-                            registerAuth: false,
-                            authId: '',
-                            authPassword: '',
-                          }
+                        : { registerAuth: false }
                     )
                   }
                 />
               </div>
-
-              {registerAuthEnabled ? (
-                <div className="space-y-3">
-                  <div className="space-y-2">
-                    <Label htmlFor="authId">{messages.pbxConnection.authId}</Label>
-                    <Input
-                      id="authId"
-                      value={data.authId || ''}
-                      onChange={(e) => updateNodeData({ authId: e.target.value })}
-                      autoComplete="off"
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="authPassword">{messages.pbxConnection.password}</Label>
-                    <Input
-                      id="authPassword"
-                      type="password"
-                      value={data.authPassword || ''}
-                      onChange={(e) => updateNodeData({ authPassword: e.target.value })}
-                      autoComplete="off"
-                    />
-                  </div>
-                </div>
-              ) : null}
             </div>
           ) : null}
         </section>

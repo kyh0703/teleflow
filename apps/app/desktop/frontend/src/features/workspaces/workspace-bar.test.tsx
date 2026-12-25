@@ -195,6 +195,7 @@ it('blocks switching for an idle schedule and an active call, not just when a sc
   act(() => useTestSchedule.setState({ active: {
     scenarioId: 'registration', scenarioName: 'Register', loadProfile: [], minutes: 2,
     input: 'REGISTER=200', checks: ['REGISTER=200'], gate: '', digest: 'a'.repeat(64),
+    approval: { workspaceId: active.id, flowSha256: 'a'.repeat(64), profileId: 'office', revision: 'office-r1' },
   } }));
   expect(change).toHaveAttribute('aria-disabled', 'true');
   expect(menu.getByRole('status')).toHaveTextContent(/Stop calls/);

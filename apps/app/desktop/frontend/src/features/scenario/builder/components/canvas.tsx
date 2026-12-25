@@ -44,6 +44,7 @@ import { ScenarioTestWorkspace } from '@/features/execution/components/scenario-
 import { useEngineApi } from '@/features/execution/hooks/use-engine-api';
 import { SaveScenarioCIBundle } from '../../../../../bindings/teleflow/internal/adapters/wails/binding/scenariobinding';
 import { useEngineRunningSync } from '@/features/execution/hooks/use-engine-running-sync';
+import { ProfileChip } from '@/features/register-profiles/components/profile-chip';
 import { formatMessage } from '@/lib/i18n/messages';
 import { useI18n } from '@/lib/i18n/provider';
 import { useKeyBinding } from '../hooks/use-key-binding';
@@ -72,10 +73,13 @@ import {
   TRUNK_POOL_TITLE,
   UPDATE_WAN_IP_TITLE,
   getPoolRole,
+  isPhoneNodeType,
+  isPhonePoolNodeType,
   isPoolNodeType,
   isPoolRole,
   isRoleTemplate,
   isStartSourceNodeType,
+  isWebSocketServer,
   type PoolRole,
   type StartPoolNode,
 } from '../types/scenario';
@@ -196,6 +200,9 @@ export function Canvas() {
     return [{ id: node.id, role, startDn: String(node.data.startDn ?? ''), endDn: String(node.data.endDn ?? ''), manual: node.data.startPaused === true }];
   }), [hasTemplates, nodes, linkedSources]);
   const needsOperator = roleGroups.some(group => group.role === 'uas' || group.manual);
+  const usesRegisterProfile = useMemo(() => loadedScenarioId === currentScenarioId && nodes.some(({ type, data }) =>
+    (isPhoneNodeType(type) || isPhonePoolNodeType(type)) && data.registerAuth === true && data.register !== false &&
+    !isWebSocketServer(data) && !data.loopbackPeerId), [loadedScenarioId, currentScenarioId, nodes]);
   const status = useExecutionStatus();
   const activeScenarioId = useExecutionActiveScenarioId();
   const isCurrentScenarioRunning = status === 'running' && activeScenarioId === currentScenarioId;
@@ -697,6 +704,7 @@ export function Canvas() {
       onUpdatePool={updateNodeData}
       engineRunning={status === 'running'}
       canStop={isCurrentScenarioRunning}
+      usesRegisterProfile={usesRegisterProfile}
       onPrepareSchedule={needsOperator ? undefined : async () => {
         if (!validateForRun()) return;
         const flow = toFlowJSON();
@@ -1013,6 +1021,9 @@ export function Canvas() {
               <Activity aria-hidden />
               {messages.monitor.ladder}
             </Button>
+          )}
+          {currentScenarioId && usesRegisterProfile && (
+            <ProfileChip className="max-w-48 shrink rounded-full" scenarioId={currentScenarioId} />
           )}
           <CanvasToolbar
             canSave={!readOnly}

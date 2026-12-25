@@ -11,8 +11,7 @@ export type PbxCallTemplateState = {
   selectedProfile: PbxInstanceSettings | null;
   extension: string;
   targetNumber: string;
-  authId: string;
-  password: string;
+  registerAuth: boolean;
   duration: string;
   customSeconds: string;
   measureRtp: boolean;
@@ -22,7 +21,7 @@ export type PbxCallTemplateState = {
   audio: Pick<CommandNodeData, 'builtinAudio' | 'filePath'>;
 };
 
-export type PbxCallTemplateIssue = 'dnInvalid' | 'destinationInvalid' | 'passwordMissing' | 'durationRange' | 'audioRequired';
+export type PbxCallTemplateIssue = 'dnInvalid' | 'destinationInvalid' | 'durationRange' | 'audioRequired';
 
 export function defaultPbxCallTemplate(profile?: PbxInstanceSettings): PbxCallTemplateState {
   return {
@@ -30,8 +29,7 @@ export function defaultPbxCallTemplate(profile?: PbxInstanceSettings): PbxCallTe
     selectedProfile: profile ?? null,
     extension: '',
     targetNumber: '',
-    authId: '',
-    password: '',
+    registerAuth: false,
     duration: '30',
     customSeconds: '',
     measureRtp: true,
@@ -73,7 +71,7 @@ export function validatePbxCallTemplate(direction: PbxCallDirection, state: PbxC
   const destination = state.targetNumber.trim();
   if (!extension || !/^\d+$/.test(extension)) return 'dnInvalid';
   if (direction === 'outgoing' && (!destination || !/^[\da-zA-Z*#+._-]+$/.test(destination))) return 'destinationInvalid';
-  if (state.authId.trim() && !state.password) return 'passwordMissing';
+
   const seconds = pbxCallSeconds(state);
   if (seconds !== 'peer' && !(Number.isInteger(seconds) && seconds >= 1 && seconds <= 86400)) return 'durationRange';
   if (state.repeatAudio && !state.audio.builtinAudio && !state.audio.filePath) return 'audioRequired';
@@ -102,6 +100,7 @@ export function buildPbxCallTemplateRequest(
     transport,
     ...(wsPath && { wsPath }),
     registrationPolicy: 'single',
+    registerAuth: state.registerAuth,
     registerIntervalSeconds: Number(profile.registerInterval),
     ...(seconds === 'peer' ? { waitForPeerHangup: true } : { callDurationSeconds: seconds }),
     measureRtp: state.measureRtp,
@@ -111,7 +110,6 @@ export function buildPbxCallTemplateRequest(
     ...getPbxSecuritySettings(transport, profile),
     ...getPbxNatSettings(profile),
     ...(direction === 'outgoing' && { targetNumber: destination }),
-    ...(state.password && { authId: state.authId.trim() || extension, authPassword: state.password }),
   };
 }
 

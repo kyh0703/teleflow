@@ -105,14 +105,14 @@ describe('SipInstanceProperties', () => {
     try {
       const onUpdate = vi.fn();
       const data = {
-        label: '1000', dn: '1000', register: true, color: '#000', registerAuth: true, authPassword: 'secret',
+        label: '1000', dn: '1000', register: true, color: '#000', registerAuth: true,
         pbxInstanceId: 'pbx-1', pbxHost: 'pbx.example.com', pbxPort: '5070',
       };
       render(<SipInstanceProperties node={{
         id: 'phone', type: 'phone', position: { x: 0, y: 0 }, data,
       }} onUpdate={onUpdate} />);
       expect(screen.getByText(/secondary\.test:5070/)).toBeVisible();
-      expect(screen.getByRole('switch', { name: 'Use authentication' })).toBeChecked();
+      expect(screen.getByRole('switch', { name: 'Use REGISTER profile' })).toBeChecked();
       expect(screen.getByRole('alert')).toHaveTextContent(/credentials/i);
       expect(onUpdate).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole('button', { name: /authorize both PBXs/i }));
@@ -156,65 +156,58 @@ describe('SipInstanceProperties', () => {
     expect(screen.queryByPlaceholderText('4300')).not.toBeInTheDocument();
   });
 
-  it('removes the Phone register toggle and keeps auth controls available', () => {
-    render(
-      <SipInstanceProperties
-        node={{
-          id: 'sip-1',
-          type: 'sipInstance',
-          position: { x: 0, y: 0 },
-          data: {
-            label: '4300',
-            dn: '4300',
-            register: false,
-          },
-        } as any}
-        onUpdate={vi.fn()}
-      />
-    );
+  it('toggles REGISTER profile use without editing inline credentials', () => {
+    const onUpdate = vi.fn();
+    const node = {
+      id: 'sip-1',
+      type: 'sipInstance' as const,
+      position: { x: 0, y: 0 },
+      data: {
+        label: '4300',
+        color: '#14b8a6',
+        dn: '4300',
+        register: true,
+        registerAuth: false,
+      },
+    };
+    const { rerender } = render(<SipInstanceProperties node={node} onUpdate={onUpdate} />);
+    const toggle = screen.getByRole('switch', { name: 'Use REGISTER profile' });
 
-    expect(screen.queryByLabelText('Register')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Use authentication')).toBeInTheDocument();
+    expect(toggle).not.toBeChecked();
     expect(screen.queryByLabelText('Auth ID')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Auth password')).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(onUpdate).toHaveBeenLastCalledWith({ registerAuth: true, register: true });
+
+    rerender(<SipInstanceProperties node={{ ...node, data: { ...node.data, registerAuth: true } }} onUpdate={onUpdate} />);
+    const enabledToggle = screen.getByRole('switch', { name: 'Use REGISTER profile' });
+    expect(enabledToggle).toBeChecked();
+
+    fireEvent.click(enabledToggle);
+    expect(onUpdate).toHaveBeenLastCalledWith({ registerAuth: false, register: true });
   });
 
-  it('updates register auth fields when auth is enabled', () => {
+  it('keeps the existing PBX editor fields when REGISTER profile selection is enabled', () => {
     const onUpdate = vi.fn();
-
     render(
       <SipInstanceProperties
         node={{
           id: 'sip-1',
           type: 'sipInstance',
           position: { x: 0, y: 0 },
-          data: {
-            label: '4300',
-            dn: '4300',
-            register: true,
-            registerAuth: true,
-            authId: 'alice',
-            authPassword: 'secret',
-          },
+          data: { label: '4300', color: '#14b8a6', dn: '4300', register: true, registerAuth: true },
         } as any}
         onUpdate={onUpdate}
       />
     );
 
     expect(screen.getByRole('heading', { name: 'DN Settings' })).toBeInTheDocument();
-    expect(screen.queryByText('Set the number and register behavior for this start point.')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Port Settings' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'PBX Settings' })).toBeInTheDocument();
-    expect(screen.queryByText('This SIP uses the selected SIP settings when the chain runs.')).not.toBeInTheDocument();
     expect(screen.getByText('Codec Priority')).toBeInTheDocument();
     expect(screen.getByLabelText('Assignment mode')).toBeInTheDocument();
     expect(screen.getByLabelText('Registrar')).toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText('Auth ID'), { target: { value: 'bob' } });
-    expect(onUpdate).toHaveBeenLastCalledWith({ authId: 'bob', register: true });
-
-    fireEvent.change(screen.getByLabelText('Auth password'), { target: { value: 'next-secret' } });
-    expect(onUpdate).toHaveBeenLastCalledWith({ authPassword: 'next-secret', register: true });
   });
 
   it('defaults port assignment to auto and hides the port field', () => {

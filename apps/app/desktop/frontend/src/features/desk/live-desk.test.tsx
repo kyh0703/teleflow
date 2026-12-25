@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type * as Runtime from '@wailsio/runtime';
-import { EXECUTION_EVENTS } from '@/features/execution/types/execution';
+import { EXECUTION_EVENTS, type RegistrationItem } from '@/features/execution/types/execution';
 import { POOL_LOAD_EVENT, type PoolLoadSample } from '@/features/execution/components/pool-load-monitor';
 import { useExecutionStore } from '@/features/execution/store/execution-store';
 import { logApi } from '@/features/logs/api';
@@ -14,7 +14,7 @@ import { LiveDesk } from './live-desk';
 import { useDeskSession } from './session';
 
 const transport = vi.hoisted(() => ({
-  events: new Map<string, (event: { data: unknown }) => void>(),
+  events: new Map<string, Set<(event: { data: unknown }) => void>>(),
   stop: vi.fn<(id: string) => Promise<void>>().mockResolvedValue(undefined),
   control: vi.fn<(id: string, pool: string, command: string, value: number) => Promise<void>>(),
 }));
@@ -23,8 +23,12 @@ vi.mock('@wailsio/runtime', async (original) => ({
   ...(await original<typeof Runtime>()),
   Events: {
     On(name: string, receive: (event: { data: unknown }) => void) {
-      transport.events.set(name, receive);
-      return () => transport.events.delete(name);
+      const listeners = transport.events.get(name) ?? new Set();
+      transport.events.set(name, listeners.add(receive));
+      return () => listeners.delete(receive);
+    },
+    Off(...names: string[]) {
+      for (const name of names) transport.events.delete(name);
     },
   },
 }));
@@ -34,6 +38,7 @@ vi.mock('../../../bindings/teleflow/internal/adapters/wails/binding/enginebindin
 }));
 
 afterEach(() => {
+  useExecutionStore.getState().actions.stopListening();
   useDeskSession.setState({ run: undefined });
   useRunLogStore.setState({ request: null, comparison: null });
   useExecutionStore.setState(useExecutionStore.getInitialState(), true);
@@ -42,7 +47,30 @@ afterEach(() => {
   transport.events.clear();
 });
 
-it('retains a pre-start REGISTER reply across desk navigation and uses the correct IDs for logs and stop', async () => {
+function emit(name: string, data: unknown) {
+  act(() => {
+    for (const receive of Array.from(transport.events.get(name) ?? [])) receive({ data });
+  });
+}
+
+function accepted(dn: string): RegistrationItem {
+  return { dn, status: 'registered', code: 200, reason: 'OK', authUser: dn, registrar: '10.0.0.5:5060', expires: 300 };
+}
+
+function rejected(dn: string, code: number, reason: string): RegistrationItem {
+  return { dn, status: 'failed', code, reason, authUser: dn, registrar: '10.0.0.5:5060', expires: 0 };
+}
+
+function report(
+  scenarioId: string,
+  instanceId: string,
+  counts: { total: number; registered: number; failed: number; done: boolean },
+  items: RegistrationItem[],
+) {
+  emit(EXECUTION_EVENTS.REGISTRATION, { scenarioId, instanceId, ...counts, items });
+}
+
+it('retains registration results reported while the desk is closed and uses the correct IDs for logs and stop', async () => {
   const run = {
     name: 'Call test',
     scenarioId: 'desk-monitor-42',
@@ -50,6 +78,7 @@ it('retains a pre-start REGISTER reply across desk navigation and uses the corre
     registrationOnly: true,
     groups: [{ id: 'source', startDn: '2001', endDn: '2002' }],
   };
+  useExecutionStore.getState().actions.startListening();
   useDeskSession.setState({ run });
   const view = (
     <I18nProvider>
@@ -58,19 +87,20 @@ it('retains a pre-start REGISTER reply across desk navigation and uses the corre
   );
   const first = render(view);
   const base = { runId: run.runId, logRunId: 'archive-42', instanceId: 'source', source: 'sip', message: '', level: 'info' };
-  const sip = { method: 'REGISTER', callId: 'register-2001', cseq: 1, from: '2001', to: '2001', pool: true };
-  const emit = (data: unknown) =>
-    act(() => {
-      transport.events.get(EXECUTION_EVENTS.ACTION_LOG)?.({ data });
+  for (const [index, dn] of ['2001', '2002'].entries()) {
+    const sip = { method: 'REGISTER', callId: `register-${dn}`, cseq: 1, from: dn, to: dn, pool: true };
+    emit(EXECUTION_EVENTS.ACTION_LOG, {
+      ...base, timestamp: 100 + index, sequence: 2 * index + 1,
+      sipMessage: { ...sip, messageType: 'request', direction: 'sent' },
     });
-  emit({ ...base, timestamp: 100, sequence: 1, sipMessage: { ...sip, messageType: 'request', direction: 'sent' } });
+    emit(EXECUTION_EVENTS.ACTION_LOG, {
+      ...base, timestamp: 200 + index, sequence: 2 * index + 2,
+      sipMessage: { ...sip, messageType: 'response', direction: 'received', responseCode: 200 },
+    });
+  }
   first.unmount();
-  emit({
-    ...base,
-    timestamp: 200,
-    sequence: 2,
-    sipMessage: { ...sip, messageType: 'response', direction: 'received', responseCode: 200 },
-  });
+  report(run.scenarioId, 'source', { total: 2, registered: 1, failed: 0, done: false }, [accepted('2001')]);
+  report('another-scenario', 'source', { total: 2, registered: 2, failed: 0, done: true }, [accepted('2001'), accepted('2002')]);
   render(view);
   expect(screen.getByRole('progressbar', { name: 'REGISTER · 2001–2002' })).toHaveAttribute('aria-valuenow', '1');
   expect(screen.queryByText('INVITE TX')).not.toBeInTheDocument();
@@ -91,10 +121,6 @@ it('retains a pre-start REGISTER reply across desk navigation and uses the corre
   fireEvent.click(screen.getByRole('button', { name: /Stop/ }));
   expect(transport.stop).toHaveBeenCalledWith('monitor-42');
 });
-
-function emit(name: string, data: unknown) {
-  act(() => transport.events.get(name)?.({ data }));
-}
 
 function publish(runId: string, poolId: string, overrides: Partial<PoolLoadSample> = {}) {
   const sample: PoolLoadSample = {
@@ -203,13 +229,74 @@ it('keeps direction-specific activity totals and opens the failed group’s last
   expect(screen.getByRole('searchbox', { name: 'Filter by Call-ID' })).toHaveValue('outbound-1');
 });
 
-it('distinguishes normal digest negotiation from a terminal challenge and permits returning to setup', async () => {
+it('unlocks manual start only after every group reported all of its DNs registered, even for more than 500 DNs', async () => {
+  const runId = 'big-pool';
+  const scenarioId = `desk-${runId}`;
+  const groups = [
+    { id: 'callers', role: 'uac' as const, manual: true, startDn: '1000', endDn: '1699' },
+    { id: 'agents', role: 'uas' as const, manual: false, startDn: '2000', endDn: '2001' },
+  ];
+  const dns = Array.from({ length: 700 }, (_, offset) => String(1000 + offset));
+  useExecutionStore.getState().actions.startListening();
+  render(
+    <I18nProvider>
+      <LiveDesk name="Pool" runId={runId} scenarioId={scenarioId} groups={groups} pending onBack={vi.fn()} />
+    </I18nProvider>,
+  );
+  const callers = () => screen.getByRole('progressbar', { name: 'REGISTER · 1000–1699' });
+  const bulk = () => screen.getByRole('button', { name: /Start ready UACs/ });
+  report(scenarioId, 'agents', { total: 2, registered: 2, failed: 0, done: true }, [accepted('2000'), accepted('2001')]);
+  report(scenarioId, 'callers', { total: 700, registered: 256, failed: 0, done: false }, dns.slice(0, 256).map(accepted));
+  report(scenarioId, 'callers', { total: 700, registered: 512, failed: 0, done: false }, dns.slice(256, 512).map(accepted));
+  emit(EXECUTION_EVENTS.STARTED, { runId, scenarioId });
+  publish(runId, 'callers');
+  await waitFor(() => expect(callers()).toHaveAttribute('aria-valuenow', '512'));
+  expect(bulk()).toBeDisabled();
+
+  report(scenarioId, 'callers', { total: 700, registered: 700, failed: 0, done: true }, dns.slice(512).map(accepted));
+  await waitFor(() => expect(bulk()).toBeEnabled());
+  expect(callers()).toHaveAttribute('aria-valuenow', '700');
+  expect(callers()).toHaveAttribute('aria-valuemax', '700');
+  expect(screen.getByRole('button', { name: /DNs confirmed/ })).toHaveTextContent(/702\s*\/ 702/);
+  fireEvent.click(screen.getByRole('button', { name: /DN status/ }));
+  expect(screen.getByRole('button', { name: /^Registered · idle/ })).toHaveTextContent('702');
+});
+
+it('shows the DN a pool lost to a 403 with its response code and keeps manual start locked', async () => {
+  const runId = 'pool-denied';
+  const scenarioId = `desk-${runId}`;
+  const groups = [{ id: 'callers', role: 'uac' as const, manual: true, startDn: '1000', endDn: '1699' }];
+  const dns = Array.from({ length: 256 }, (_, offset) => String(1000 + offset));
+  useExecutionStore.getState().actions.startListening();
+  render(
+    <I18nProvider>
+      <LiveDesk name="Pool" runId={runId} scenarioId={scenarioId} groups={groups} pending onBack={vi.fn()} />
+    </I18nProvider>,
+  );
+  report(scenarioId, 'callers', { total: 700, registered: 255, failed: 1, done: false },
+    dns.map((dn) => (dn === '1057' ? rejected(dn, 403, 'Forbidden') : accepted(dn))));
+  report(scenarioId, 'callers', { total: 700, registered: 255, failed: 1, done: true }, []);
+  emit(EXECUTION_EVENTS.STARTED, { runId, scenarioId });
+  publish(runId, 'callers');
+  const group = await screen.findByRole('region', { name: /UAC 1000/ });
+  await waitFor(() => expect(group).toHaveTextContent('Registration failed 1 · 1057 · 403'));
+  expect(screen.getByRole('progressbar', { name: 'REGISTER · 1000–1699' })).toHaveAttribute('aria-valuenow', '255');
+  expect(screen.getByRole('button', { name: /Start ready UACs/ })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: /DN status/ }));
+  expect(screen.getByRole('button', { name: 'DN 1057 · Registration failed · 403' })).toBeVisible();
+  expect(screen.getByRole('button', { name: /Issues only/ })).toHaveTextContent('1');
+  expect(screen.getByRole('button', { name: /^Unobserved/ })).toHaveTextContent('444');
+});
+
+it('reports a DN that ends on a challenge as rejected, points to the profile and permits returning to setup', async () => {
   const runId = 'register-denied';
+  const scenarioId = `desk-${runId}`;
   const groups = [{ id: 'source', role: 'uac' as const, startDn: '001', endDn: '002', manual: true }];
   const back = vi.fn();
+  useExecutionStore.getState().actions.startListening();
   const desk = (startError?: string) => (
     <I18nProvider>
-      <LiveDesk name="Register" scenarioId={`desk-${runId}`} runId={runId} groups={groups} pending={!startError}
+      <LiveDesk name="Register" scenarioId={scenarioId} runId={runId} groups={groups} pending={!startError}
         startError={startError} onBack={back} />
     </I18nProvider>
   );
@@ -227,12 +314,17 @@ it('distinguishes normal digest negotiation from a terminal challenge and permit
     send(dn, 2);
     send(dn, 2, dn === '001' ? 200 : 407);
   }
+  report(scenarioId, 'source', { total: 2, registered: 1, failed: 0, done: false }, [accepted('001')]);
   await waitFor(() => expect(screen.getByRole('progressbar', { name: 'REGISTER · 001–002' })).toHaveAttribute('aria-valuenow', '1'));
   expect(screen.queryByRole('alert')).toBeNull();
+  report(scenarioId, 'source', { total: 2, registered: 1, failed: 1, done: true }, [
+    rejected('002', 407, 'Proxy Authentication Required'),
+  ]);
+  await waitFor(() => expect(screen.getByRole('region', { name: /UAC 001/ })).toHaveTextContent('Registration failed 1 · 002 · 407'));
   emit(EXECUTION_EVENTS.INSTANCE_STATE, { runId, instanceId: 'source', phase: 'register', newState: 'failed', timestamp: 220 });
-  page.rerender(desk('instance source register failed: register failed for DN 002: 407 · password=private'));
-  expect(screen.getByRole('alert')).toHaveTextContent(/002.*407/);
-  expect(screen.getByRole('alert')).toHaveTextContent(/auth/i);
+  page.rerender(desk('instance source register failed: REGISTER rejected · password=private'));
+  expect(screen.getByRole('alert')).toHaveTextContent(/register failed/);
+  expect(screen.getByRole('alert')).toHaveTextContent(/REGISTER profile/);
   expect(screen.queryByText(/private/)).toBeNull();
   expect(screen.queryByRole('button', { name: /Start ready UACs/ })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /^Issues/ }));

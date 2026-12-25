@@ -23,11 +23,11 @@ export type Setup = {
   codec: 'PCMU' | 'PCMA' | 'both';
   audio: BuiltinAudio | 'silent';
   measure: boolean;
-  requireCaller?: boolean;
-  requireReceiver?: boolean;
 };
+type Flow = { nodes: Node[]; edges: Edge[] };
+type PoolPlan = Pick<Setup, 'registerCps' | 'codec'>;
 
-export function defaults(mode: GroupMode): Setup {
+export function defaults(mode: GroupMode, registerAuth = false): Setup {
   const single = mode === 'basic';
   const load: Load = single
     ? { cps: 1, concurrencyCall: 1, maxCall: 1 }
@@ -50,8 +50,8 @@ export function defaults(mode: GroupMode): Setup {
     load,
     profileId: '',
     registerCps: single ? '1' : '20',
-    caller: { startDn: '4000', endDn: single ? '4000' : '4099', authPassword: '' },
-    receiver: { startDn: '5000', endDn: single ? '5000' : '5099', authPassword: '' },
+    caller: { startDn: '4000', endDn: single ? '4000' : '4099', registerAuth },
+    receiver: { startDn: '5000', endDn: single ? '5000' : '5099', registerAuth },
     match: { mode: single ? 'sequential' : 'queue', target: '' },
     hold: mode === 'register' ? '300' : '10',
     cooldown: single ? '0' : '5',
@@ -89,30 +89,28 @@ const stored = z.object({
     loadPlan: z.custom<PoolLoadPlan>(isPoolLoadPlan).optional(),
   }),
 });
-const credentials = (group: Group) => Boolean(group.authPassword || group.dnAccounts?.length);
 export function publicSetup(input: Setup) {
   return stored.parse({
     ...input,
-    requireCaller: credentials(input.caller) || !!input.requireCaller,
-    requireReceiver: credentials(input.receiver) || !!input.requireReceiver,
+    requireCaller: input.caller.registerAuth,
+    requireReceiver: input.receiver.registerAuth,
   });
 }
 export function loadSetup(value: unknown): Setup | undefined {
   const { data } = stored.safeParse(value);
   if (!data) return;
-  return { ...data, caller: { ...data.caller, authPassword: '' }, receiver: { ...data.receiver, authPassword: '' } };
+  const { requireCaller, requireReceiver, caller, receiver, ...setup } = data;
+  return {
+    ...setup,
+    caller: { ...caller, registerAuth: requireCaller },
+    receiver: { ...receiver, registerAuth: requireReceiver },
+  };
 }
 export const usesPeer = (plan: Setup) => plan.mode !== 'register' && plan.match.mode !== 'external';
 const integer = (value: string, min: number, max: number) =>
   /^\d+$/.test(value) && Number(value) >= min && Number(value) <= max;
 export function setupIssue(plan: Setup, locale: AppLocale) {
   const ko = locale === 'ko';
-  if (
-    ((plan.mode === 'register' || plan.match.mode !== 'listen') && plan.requireCaller && !credentials(plan.caller)) ||
-    (usesPeer(plan) && plan.requireReceiver && !credentials(plan.receiver))
-  ) {
-    return ko ? '저장하지 않은 단말 인증 정보를 다시 입력하세요.' : 'Re-enter group credentials before running.';
-  }
   if (!integer(plan.registerCps, 1, 1000)) return ko ? '등록 속도는 초당 1~1,000건입니다.' : 'Use 1–1,000 registrations/s.';
   if (plan.mode !== 'register' && plan.match.mode === 'listen') return;
   const max = plan.mode === 'register' ? 259200 : 86400;
@@ -155,25 +153,10 @@ export function withRecording(flow: { nodes: Node[]; edges: Edge[] }, target: Re
   };
 }
 
-export function compose(plan: Setup, profile: PbxInstanceSettings) {
+function poolBuilder({ nodes, edges }: Flow, plan: PoolPlan, profile: PbxInstanceSettings) {
   if (!isSingleRegistration(profile.registrationPolicy)) throw new Error('Phone pools require a single registrar');
-  const nodes: Node[] = [];
-  const edges: Edge[] = [];
   const pbx = pbxProfileFields(profile, {});
-  const registration = plan.mode === 'register';
-  const peer = usesPeer(plan);
-  const { mode, target, pairs } = plan.match;
-  const voice = plan.audio !== 'silent';
-  const measureRtp = plan.measure;
-  const independent = mode === 'queue' || mode === 'listen';
-  const dispatch = {
-    mode: independent ? 'external' : mode,
-    cooldownMs: Number(plan.cooldown) * 1000,
-    ...(peer && !independent && { peerId: 'receiver' }),
-    ...((independent || mode === 'pilot' || mode === 'external') && { target: target.trim() }),
-    ...(mode === 'csv' && { pairs }),
-  };
-  function addGroup(id: string, group: Group, x: number, settings: Record<string, unknown>) {
+  return function addGroup(id: string, group: Group, x: number, settings: Record<string, unknown>) {
     const data = {
       ...pbx,
       label: `${group.startDn}–${group.endDn}`,
@@ -181,8 +164,7 @@ export function compose(plan: Setup, profile: PbxInstanceSettings) {
       endDn: group.endDn,
       register: true,
       registerCps: Number(plan.registerCps),
-      registerAuth: credentials(group),
-      ...(group.dnAccounts ? { dnAccounts: group.dnAccounts } : group.authPassword && { authPassword: group.authPassword }),
+      registerAuth: group.registerAuth,
       codecs: plan.codec === 'both' ? ['PCMU', 'PCMA'] : [plan.codec],
       cps: 1,
       concurrencyCall: 1,
@@ -204,7 +186,37 @@ export function compose(plan: Setup, profile: PbxInstanceSettings) {
       source = next;
       y += 170;
     };
-  }
+  };
+}
+
+export function composeRegistration(
+  groups: readonly Group[], plan: PoolPlan & Pick<Setup, 'hold'>, profile: PbxInstanceSettings,
+): Flow {
+  const flow: Flow = { nodes: [], edges: [] };
+  const addGroup = poolBuilder(flow, plan, profile);
+  const timeout = Number(plan.hold) * 1000;
+  groups.forEach((group, index) => {
+    addGroup(index ? `caller-${index + 1}` : 'caller', group, index * 430, {})('hold', { event: 'Timeout', timeout });
+  });
+  return flow;
+}
+
+export function compose(plan: Setup, profile: PbxInstanceSettings): Flow {
+  if (plan.mode === 'register') return composeRegistration([plan.caller], plan, profile);
+  const flow: Flow = { nodes: [], edges: [] };
+  const addGroup = poolBuilder(flow, plan, profile);
+  const peer = usesPeer(plan);
+  const { mode, target, pairs } = plan.match;
+  const voice = plan.audio !== 'silent';
+  const measureRtp = plan.measure;
+  const independent = mode === 'queue' || mode === 'listen';
+  const dispatch = {
+    mode: independent ? 'external' : mode,
+    cooldownMs: Number(plan.cooldown) * 1000,
+    ...(peer && !independent && { peerId: 'receiver' }),
+    ...((independent || mode === 'pilot' || mode === 'external') && { target: target.trim() }),
+    ...(mode === 'csv' && { pairs }),
+  };
   function addReceiver() {
     const receive = addGroup('receiver', plan.receiver, 430, independent ? { poolRole: 'uas' } : { managedReceiver: true });
     receive('incoming', { event: 'Incoming', matchMode: 'any_caller' });
@@ -216,31 +228,20 @@ export function compose(plan: Setup, profile: PbxInstanceSettings) {
         : { event: 'Disconnected', waitForPeerHangup: true, measureRtp },
     );
   }
-  if (!registration && mode === 'listen') {
+  if (mode === 'listen') {
     addReceiver();
-    return { nodes, edges };
+    return flow;
   }
-  const caller = addGroup(
-    'caller',
-    plan.caller,
-    0,
-    registration
-      ? {}
-      : {
-          ...plan.load,
-          startPaused: true,
-          ...((independent || mode === 'external') && { poolRole: 'uac' }),
-          cps: Number(plan.load.cps),
-          concurrencyCall: Number(plan.load.concurrencyCall),
-          maxCall: Number(plan.load.maxCall),
-          dispatch,
-        },
-  );
+  const caller = addGroup('caller', plan.caller, 0, {
+    ...plan.load,
+    startPaused: true,
+    ...((independent || mode === 'external') && { poolRole: 'uac' }),
+    cps: Number(plan.load.cps),
+    concurrencyCall: Number(plan.load.concurrencyCall),
+    maxCall: Number(plan.load.maxCall),
+    dispatch,
+  });
   const timeout = Number(plan.hold) * 1000;
-  if (registration) {
-    caller('hold', { event: 'Timeout', timeout });
-    return { nodes, edges };
-  }
   caller('dial', {
     command: 'MakeCall',
     number: dispatch.target || plan.receiver.startDn,
@@ -256,5 +257,5 @@ export function compose(plan: Setup, profile: PbxInstanceSettings) {
   );
   caller('release', { command: 'Release' });
   if (peer) addReceiver();
-  return { nodes, edges };
+  return flow;
 }

@@ -93,7 +93,7 @@ func TestSuiteReservesRunnerBetweenMembers(t *testing.T) {
 		if !service.IsRunning() {
 			t.Error("suite appears idle between scenarios")
 		}
-		if err := service.StartScenario("ordinary"); err == nil || !strings.Contains(err.Error(), "already running") {
+		if err := service.StartScenario("ordinary", nil); err == nil || !strings.Contains(err.Error(), "already running") {
 			t.Errorf("ordinary run was not rejected as busy: %v", err)
 		}
 		if _, err := service.RunMonitoredSuite("rival", []testsuite.Item{suiteItem("other")}); err == nil || !strings.Contains(err.Error(), "already running") {
@@ -103,7 +103,7 @@ func TestSuiteReservesRunnerBetweenMembers(t *testing.T) {
 	if _, err := service.RunMonitoredSuite("nightly", []testsuite.Item{suiteItem("one"), suiteItem("two")}); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.StartScenario("ordinary"); err != nil {
+	if err := service.StartScenario("ordinary", nil); err != nil {
 		t.Fatalf("suite did not release the runner: %v", err)
 	}
 	if want := []string{"one", "two", "ordinary"}; !slices.Equal(starts, want) {
@@ -284,7 +284,7 @@ func TestSuiteShutdownCancelsStartupAndDrainsQueue(t *testing.T) {
 		t.Fatalf("shutdown did not wait for suite startup cancellation: %v", err)
 	}
 	assertStoppedSuite(t, awaitSuiteValue(t, done))
-	if err := service.StartScenario("after-shutdown"); err == nil || !strings.Contains(err.Error(), "shutting down") {
+	if err := service.StartScenario("after-shutdown", nil); err == nil || !strings.Contains(err.Error(), "shutting down") {
 		t.Fatalf("shutdown did not reject a new scenario: %v", err)
 	}
 }

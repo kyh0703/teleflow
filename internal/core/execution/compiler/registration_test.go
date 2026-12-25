@@ -1,6 +1,7 @@
 package compiler
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -46,7 +47,7 @@ func TestRejectUnsafeRegistration(t *testing.T) {
 		{"manual type", `5070`, `5070,"manualFailback":null`}, {"transport type", `5070`, `5070,"pbxTransport":false`},
 		{"primary port type", `5070`, `5070,"pbxPort":5060`}, {"primary port invalid", `5070`, `5070,"pbxPort":"99999"`},
 		{"primary interval", `5070`, `5070,"registerIntervalSeconds":1.5`}, {"auth type", `5070`, `5070,"registerAuth":"true"`},
-		{"missing password", `5070`, `5070,"registerAuth":true`}, {"malformed TLS", `5070`, `5070,"pbxTransport":"WSS"`},
+		{"malformed TLS", `5070`, `5070,"pbxTransport":"WSS"`},
 		{"key content", `5070`, `5070,"pbxTransport":"TLS","tlsCertFile":"cert.pem","tlsKeyFile":"-----BEGIN PRIVATE KEY-----"`},
 		{"invalid auth fallback", `"100"`, `"100@other.test"`},
 		{"separate transport", `5070`, `5070,"secondaryTransport":"TLS"`}, {"separate credentials", `5070`, `5070,"secondaryAuthPassword":"private"`},
@@ -61,6 +62,80 @@ func TestRejectUnsafeRegistration(t *testing.T) {
 				t.Fatalf("expected safe registration validation error, got %v", err)
 			}
 		})
+	}
+}
+
+func TestRegisterProfileRequirementDoesNotChangePhoneIdentity(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		nodeType string
+		data     string
+		register bool
+		auth     bool
+		required bool
+	}{
+		{"phone", "phone", `"dn":"100","pbxHost":"pbx.test","registerAuth":true`, true, false, true},
+		{"legacy sip instance", "sipInstance", `"dn":"100","pbxHost":"pbx.test","registerAuth":true`, true, false, true},
+		{"websocket client", "phone", `"dn":"100","pbxHost":"pbx.test","pbxTransport":"WSS","wsPath":"/sip","registerAuth":true`, true, false, true},
+		{"trunk", "trunk", `"register":false`, false, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			flow := fmt.Sprintf(`{"nodes":[{"id":"p","type":%q,"data":{%s}}]}`, tc.nodeType, tc.data)
+			graph, err := ParseScenario(flow)
+			if err != nil {
+				t.Fatal(err)
+			}
+			config := graph.Instances["p"].Config
+			if config.Register != tc.register || config.RegisterAuth != tc.auth || config.RequiresRegisterProfile != tc.required {
+				t.Fatalf("got register=%v registerAuth=%v requiresProfile=%v, want register=%v registerAuth=%v requiresProfile=%v", config.Register, config.RegisterAuth, config.RequiresRegisterProfile, tc.register, tc.auth, tc.required)
+			}
+		})
+	}
+}
+
+func TestRegisterProfileRequirementRejectsMalformedAuthFields(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		data         string
+		registerAuth bool
+		required     bool
+		wantErr      bool
+	}{
+		{"missing credentials", `"dn":"100","pbxHost":"pbx.test","registerAuth":true`, false, true, false},
+		{"missing redundant credentials", `"dn":"100","pbxHost":"pbx.test","registerAuth":true,"registrationPolicy":"dual","secondaryHost":"backup.test","secondaryPort":5070`, false, true, false},
+		{"complete inline credentials", `"dn":"100","pbxHost":"pbx.test","registerAuth":true,"authId":"alice","authPassword":"secret"`, true, false, false},
+		{"partial auth id", `"dn":"100","pbxHost":"pbx.test","registerAuth":true,"authId":"alice"`, false, false, true},
+		{"partial password", `"dn":"100","pbxHost":"pbx.test","registerAuth":true,"authPassword":"secret"`, false, false, true},
+		{"register auth type", `"dn":"100","pbxHost":"pbx.test","registerAuth":"true"`, false, false, true},
+		{"auth id type", `"dn":"100","pbxHost":"pbx.test","registerAuth":true,"authId":7,"authPassword":"secret"`, false, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			flow := fmt.Sprintf(`{"nodes":[{"id":"p","type":"phone","data":{%s}}]}`, tc.data)
+			graph, err := ParseScenario(flow)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("expected malformed registration auth to be rejected")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			config := graph.Instances["p"].Config
+			if config.RegisterAuth != tc.registerAuth || config.RequiresRegisterProfile != tc.required {
+				t.Fatalf("got registerAuth=%v requiresProfile=%v, want registerAuth=%v requiresProfile=%v", config.RegisterAuth, config.RequiresRegisterProfile, tc.registerAuth, tc.required)
+			}
+		})
+	}
+}
+
+func TestAcceptReferAllowsUnresolvedRegisterProfile(t *testing.T) {
+	graph, err := ParseScenario(`{"nodes":[{"id":"p","type":"phone","data":{"dn":"100","pbxHost":"pbx.test","registerAuth":true}},{"id":"accept","type":"command","data":{"sipInstanceId":"p","command":"AcceptRefer","number":"200","timeout":100}}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if graph.Instances["p"].Config.RegisterAuth {
+		t.Fatal("unresolved profile credentials must not be treated as inline credentials")
 	}
 }
 

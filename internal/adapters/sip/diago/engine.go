@@ -12,6 +12,7 @@ import (
 
 	"github.com/emiago/sipgo/sip"
 	"teleflow/internal/adapters/sip/diago/txpool"
+	"teleflow/internal/app/registerprofile"
 	"teleflow/internal/config"
 	"teleflow/internal/core/execution/compiler"
 	"teleflow/internal/core/execution/domain"
@@ -40,9 +41,10 @@ type Engine struct {
 	wg           sync.WaitGroup
 	logSequence  atomic.Uint64
 
-	scenarioCleanup     atomic.Bool
-	routingHeaderChecks atomic.Bool
-	natChecks           atomic.Bool
+	scenarioCleanup         atomic.Bool
+	routingHeaderChecks     atomic.Bool
+	natChecks               atomic.Bool
+	registerProfileResolver func(ctx context.Context, workspaceID, profileID, revision string, dns []string) (domain.RegisterOverlay, error)
 }
 
 type scenarioTerminalState string
@@ -69,10 +71,14 @@ type poolRegistrationStartTx struct {
 	dn         string
 	mu         *sync.Mutex
 	registered *[]registerTransactionEntry
+	results    *registrationBatcher
 }
 
 func (t *poolRegistrationStartTx) Run(ctx context.Context) error {
-	tx, err := t.im.StartPoolRegistrationTx(ctx, t.instanceID, t.dn)
+	tx, outcome, err := t.im.startPoolRegistrationTx(ctx, t.instanceID, t.dn)
+	if outcome != nil && t.results != nil {
+		t.results.record(*outcome)
+	}
 	if err != nil {
 		return fmt.Errorf("register failed for DN %s: %w", t.dn, err)
 	}
@@ -211,6 +217,12 @@ func (t *poolCallTx) Close() error {
 	return nil
 }
 
+func (e *Engine) SetRegisterProfileResolver(resolve func(ctx context.Context, workspaceID, profileID, revision string, dns []string) (domain.RegisterOverlay, error)) {
+	e.mu.Lock()
+	e.registerProfileResolver = resolve
+	e.mu.Unlock()
+}
+
 // NewEngine는 새로운 Engine을 생성한다
 func NewEngine(repo ports.ScenarioRepository) *Engine {
 	e := &Engine{
@@ -294,12 +306,18 @@ func (e *Engine) startInstanceRegistrations(ctx context.Context, instanceID stri
 func (e *Engine) startStandardRegistration(ctx context.Context, instanceID string, chain *InstanceChain, keepAlive bool) ([]registrationLoop, error) {
 	e.emitActionLog("", instanceID, fmt.Sprintf("Registering DN %s", chain.Config.DN), "info")
 
-	regErrCh, err := e.im.StartRegistration(ctx, instanceID, keepAlive)
+	regErrCh, outcomes, err := e.im.startRegistration(ctx, instanceID, keepAlive)
 	if err != nil {
+		failed := 0
+		if !registrationCanceled(ctx, err) {
+			failed = 1
+		}
+		e.emitRegistration(instanceID, 1, 0, failed, true, outcomes)
 		return nil, fmt.Errorf("instance %s register failed: %w", instanceID, err)
 	}
+	e.emitRegistration(instanceID, 1, 1, 0, true, outcomes)
 
-	e.emitActionLog("", instanceID, fmt.Sprintf("Registered DN %s", chain.Config.DN), "info")
+	e.emitActionLog("", instanceID, registeredMessage(chain.Config.DN, outcomes), "info")
 	if regErrCh == nil {
 		return nil, nil
 	}
@@ -318,6 +336,12 @@ func (e *Engine) startPoolRegistrations(ctx context.Context, instanceID string, 
 
 	e.emitActionLog("", instanceID, fmt.Sprintf("Registering Start Pool DNs %s-%s", chain.Pool.StartDN, chain.Pool.EndDN), "info")
 
+	var results *registrationBatcher
+	if e.emitter != nil {
+		results = newRegistrationBatcher(func(registered, failed int, done bool, outcomes []registrationOutcome) {
+			e.emitRegistration(instanceID, len(poolDNs), registered, failed, done, outcomes)
+		})
+	}
 	var registeredMu sync.Mutex
 	registeredTxs := make([]registerTransactionEntry, 0, len(poolDNs))
 	registerTxs := make([]txpool.Tx, 0, len(poolDNs))
@@ -328,11 +352,16 @@ func (e *Engine) startPoolRegistrations(ctx context.Context, instanceID string, 
 			dn:         dn,
 			mu:         &registeredMu,
 			registered: &registeredTxs,
+			results:    results,
 		})
 	}
 
 	registerPool := txpool.RegisterTxPool{Workers: startPoolRegisterWorkers}
-	if err := registerPool.Register(ctx, registerTxs); err != nil {
+	err = registerPool.Register(ctx, registerTxs)
+	if results != nil {
+		results.finish()
+	}
+	if err != nil {
 		return nil, fmt.Errorf("instance %s register failed: %w", instanceID, err)
 	}
 
@@ -361,6 +390,9 @@ func registerKeepAliveInterval(config SipInstanceConfig) time.Duration {
 
 func (e *Engine) executionGraph(ctx context.Context, scenarioID string, lines map[string]SipInstanceConfig) (*ExecutionGraph, string, string, error) {
 	if lines != nil {
+		if ports.RegisterApprovalFromContext(ctx) != nil {
+			return nil, "", "", registerprofile.ErrInvalid
+		}
 		if len(lines) == 0 {
 			return nil, "", "", errors.New("phone requires at least one line")
 		}
@@ -375,7 +407,7 @@ func (e *Engine) executionGraph(ctx context.Context, scenarioID string, lines ma
 	if err != nil {
 		return nil, "", "", err
 	}
-	if err := ports.CheckApprovedFlow(ctx, scn.FlowData); err != nil {
+	if err := checkRegisterApprovalFlow(ctx, scn.FlowData); err != nil {
 		return nil, "", "", err
 	}
 	flowData, err := compiler.FilterRunnableFlowData(scn.FlowData)
@@ -425,6 +457,11 @@ func (e *Engine) StartScenario(scenarioID string) error {
 				return errors.New("load tests are blocked in production workspaces")
 			}
 		}
+	}
+
+	if err := e.applyRegisterProfiles(execCtx, graph); err != nil {
+		e.cleanupOnError()
+		return err
 	}
 
 	if err := e.im.CreateInstances(graph); err != nil {

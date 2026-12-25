@@ -46,6 +46,7 @@ import { recordingTarget, type TraceLeg } from './live-desk-model';
 import { useLiveDesk, type DeskRunProps, type LiveSnapshot } from './use-live-desk';
 
 const frame = 'mx-auto w-full max-w-[1360px] px-4 @min-[60rem]/desk:px-7';
+const authRejections = [401, 403, 407];
 const LoadMonitor = memo(PoolLoadMonitor);
 const views = [
   ['monitor', Gauge, '개요', 'Overview'],
@@ -325,14 +326,11 @@ export function LiveDesk(props: LiveDeskProps) {
   const stopped = outcome?.result.execution === 'stopped';
   const failed = !!startError || (outcome && !stopped && !outcome.result.passed);
   const controlled = groups.some(group => group.role);
-  const canControl = active && (!controlled || (state.started && groups.every(({ id }) => {
-    const phase = state.registrationStates.get(id)?.newState;
-    return (!phase || phase === 'completed') && !state.groupRegistrations.get(id)?.failed;
-  })));
+  const canControl = active && (!controlled || (state.started && state.allRegistered));
   const registrationError = startError || (outcome?.result.error?.includes(' register ') ? outcome.result.error : undefined);
   const authRejected = registrationError && (
-    /\b(?:unauthorized|forbidden|authentication)\b|(?:SIP(?:\/2\.0)?|:)\s*(?:401|403|407)\b/i.test(registrationError) ||
-    incidents.some(item => item.kind === 'registration' && [401, 403, 407].includes(item.response?.sipMessage?.responseCode ?? 0))
+    Array.from(state.groupRegistrations.values()).some(({ rejection }) => rejection && authRejections.includes(rejection.code)) ||
+    incidents.some(item => item.kind === 'registration' && authRejections.includes(item.response?.sipMessage?.responseCode ?? 0))
   );
   const status = pending
     ? stopping
@@ -542,8 +540,8 @@ export function LiveDesk(props: LiveDeskProps) {
                 <div role="alert" className="operator-panel grid shrink-0 gap-1 border-destructive/30 px-4 py-3 text-xs">
                   <strong className="wrap-anywhere text-destructive">{redactSip(registrationError)}</strong>
                   {authRejected && (
-                    <p>{ko ? '시험 설정에서 해당 DN의 인증 ID와 비밀번호, PBX 등록 권한을 확인한 뒤 다시 실행하세요.'
-                      : 'Return to setup to check the DN’s auth ID, password and PBX registration permissions before retrying.'}</p>
+                    <p>{ko ? 'REGISTER 프로파일에서 해당 DN의 인증 ID와 비밀번호를, PBX에서 등록 권한을 확인한 뒤 다시 실행하세요.'
+                      : 'Check this DN’s auth ID and password in the REGISTER profile and its registration permissions on the PBX, then run again.'}</p>
                   )}
                 </div>
               )}

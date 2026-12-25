@@ -38,7 +38,7 @@ func TestEngineAndLogbridgeShareMonotonicSequence(t *testing.T) {
 	capture := &sequenceCapture{}
 	service.SetEventEmitter(capture)
 	for range 2 {
-		if err := service.StartScenario("s"); err != nil {
+		if err := service.StartScenario("s", nil); err != nil {
 			t.Fatal(err)
 		}
 	}

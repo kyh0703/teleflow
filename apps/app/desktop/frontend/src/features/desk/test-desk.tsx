@@ -28,6 +28,8 @@ import { ConfigurationLibrary, useConfigurations } from './configuration-library
 import { packQuick, type Configuration, type FlowSetup } from './configurations';
 import { DeskPreflight } from './preflight';
 import { Input } from '@/components/ui/input';
+import { formatRegisterProfileError } from '@/features/register-profiles/api';
+import { ProfileChip } from '@/features/register-profiles/components/profile-chip';
 import { RouteSummary } from '@/features/scenario/components/scenario-inspector';
 import { workspaceQuery } from '@/features/workspaces/initialize';
 import { usePbxInstances } from '@/features/settings/store/app-settings-store';
@@ -54,6 +56,7 @@ import { SuiteMonitor } from '@/features/scenario/components/suite-monitor';
 import { suiteRunPending, useSuiteRunStore } from '@/features/scenario/store/suite-run-store';
 import { groupError, groupSize } from './group-input';
 import { compose, defaults, loadSetup, usesPeer, setupIssue, recordingTarget, withRecording, type Setup } from './plan';
+import { useRegisterAuthDefault } from './register-profile';
 import { launch, useDeskSession, type RunSpec } from './session';
 
 const presets = [
@@ -66,7 +69,6 @@ const presets = [
 ] as const;
 type Mode = (typeof presets)[number][0] | 'saved';
 const frame = 'mx-auto w-full max-w-[1360px] px-4 @min-[60rem]/desk:px-7';
-const empty = { authPassword: '' };
 
 export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: string }) {
   const { locale, messages } = useI18n();
@@ -87,10 +89,19 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
   const activeSoak = useSoakActive();
   const [mode, setMode] = useState<Mode>('saved');
   const [search, setSearch] = useState('');
-  const [plan, setPlan] = useState(() => ({
-    ...defaults('load'),
+  const registerAuth = useRegisterAuthDefault();
+  const [initialPlan] = useState(() => ({
+    ...defaults('load', !!registerAuth),
     profileId: profiles.find((p) => p.host.trim() && isSingleRegistration(p.registrationPolicy))?.id ?? '',
   }));
+  const [plan, setPlan] = useState(initialPlan);
+  if (registerAuth && plan === initialPlan && !plan.caller.registerAuth) {
+    setPlan({
+      ...plan,
+      caller: { ...plan.caller, registerAuth: true },
+      receiver: { ...plan.receiver, registerAuth: true },
+    });
+  }
   const [chosen, setChosen] = useState(initialScenarioId);
   const library = useConfigurations();
   const [restored, setRestored] = useState<FlowSetup>();
@@ -150,12 +161,6 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
     ? profiles.find((p) => p.id === plan.profileId)
     : profiles.find((p) => p.host.trim() && isSingleRegistration(p.registrationPolicy));
   const endpoint = useMemo(() => JSON.stringify(profile), [profile]);
-  const [previousEndpoint, setPreviousEndpoint] = useState(endpoint);
-  if (previousEndpoint !== endpoint) {
-    setPreviousEndpoint(endpoint);
-    const clear = ({ startDn, endDn }: Setup['caller']) => ({ startDn, endDn, ...empty });
-    setPlan(previous => ({ ...previous, caller: clear(previous.caller), receiver: clear(previous.receiver) }));
-  }
   const single = mode === 'basic';
   const registration = mode === 'register';
   const saved = mode === 'saved';
@@ -197,7 +202,10 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
   useEffect(() => {
     if (activeSoak) setMode('soak');
   }, [activeSoak]);
-  const start = useMutation({ mutationFn: (spec: RunSpec) => launch(spec, locale), onError: (e) => toast.error(String(e)) });
+  const start = useMutation({
+    mutationFn: (spec: RunSpec) => launch(spec, locale),
+    onError: (e) => toast.error(formatRegisterProfileError(e, messages.registerProfiles.errors)),
+  });
   function selectScenario(id: string) {
     setChosen(id);
     setRestored(undefined);
@@ -224,7 +232,7 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
     setRestored(undefined);
     useDeskSession.setState({ error: undefined });
     if (next !== 'soak' && next !== 'dr' && next !== 'saved' && next !== plan.mode) {
-      const fresh = defaults(next);
+      const fresh = defaults(next, !!registerAuth);
       setPlan({
         ...fresh,
         profileId: plan.profileId,
@@ -232,13 +240,7 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
         audio: plan.audio,
         measure: plan.measure,
         ...(plan.mode !== 'basic' && next !== 'basic'
-          ? {
-              caller: plan.caller,
-              receiver: plan.receiver,
-              match: plan.match,
-              requireCaller: plan.requireCaller,
-              requireReceiver: plan.requireReceiver,
-            }
+          ? { caller: plan.caller, receiver: plan.receiver, match: plan.match }
           : {}),
       });
     }
@@ -272,7 +274,7 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
           : defaultCallExpectations(selected.flow.nodes));
       const nodes = selected.flow.nodes.map(node => node.data.poolRole === 'uac' && node.data.startPaused === undefined
         ? { ...node, data: { ...node.data, startPaused: true } } : node);
-      setReview({ name, flow: { ...selected.flow, nodes }, checks: checks.split('\n') });
+      setReview({ name, flow: { ...selected.flow, nodes }, checks: checks.split('\n'), registerScenarioId: chosen });
     } else if (profile) {
       setReview({
         name: library.current || (listen
@@ -331,6 +333,7 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
             {current?.name}
           </span>
           <div className="flex-1" />
+          <ProfileChip />
           {!activeSoak && (
             <>
               <div role="group" aria-label={ko ? '시험 방식' : 'Test method'} className="flex rounded-lg bg-muted p-0.5">
@@ -512,7 +515,7 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
                           : `${count.toLocaleString()} phones to register`)}
                   </p>
                   {!issue && template && <p className="text-xs text-muted-foreground">
-                    {ko ? '시작 DN만 입력하면 한 대로 시험합니다. 배정한 번호와 인증 정보는 원본에 저장되지 않습니다.' : 'Leave End DN blank for one line. Assignments and credentials are not saved to the scenario.'}
+                    {ko ? '시작 DN만 입력하면 한 대로 시험합니다. 배정한 번호는 원본에 저장되지 않습니다.' : 'Leave End DN blank for one line. Assignments are not saved to the scenario.'}
                   </p>}
                   {!issue && !saved && (
                     <p className="text-xs text-muted-foreground">
@@ -553,19 +556,12 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
         <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
           <DialogTitle>{ko ? '실행 전 점검' : 'Preflight'}</DialogTitle>
           <DialogDescription>{review?.name}</DialogDescription>
-          {review && preflight && <DeskPreflight flow={review.flow} onReady={setVerified} />}
+          {review && preflight && <DeskPreflight flow={review.flow} scenarioId={review.registerScenarioId} onReady={setVerified} />}
           <form id="desk-review" className="grid gap-2" onSubmit={event => {
             event.preventDefault();
             if (!review || issue || start.isPending || (preflight && !verified)) return;
-            const fields = new FormData(event.currentTarget);
-            const nodes = review.flow.nodes.map(node => {
-              if (!getPoolRole(node.type, node.data) && !node.data.dispatch) return node;
-              const password = fields.get(`secret-${node.id}`);
-              if (!password || typeof password !== 'string') return node;
-              return { ...node, data: { ...node.data, registerAuth: true, authPassword: password } };
-            });
             setReview(undefined);
-            start.mutate({ ...review, flow: withRecording({ ...review.flow, nodes }, record ? target : undefined) });
+            start.mutate({ ...review, flow: withRecording(review.flow, record ? target : undefined) });
           }}>
             {roots.map((n) => (getPoolRole(n.type, n.data) || !!n.data.dispatch) && review ? (
               <RoleReview key={n.id} node={n} bound={template}

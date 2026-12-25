@@ -42,7 +42,7 @@ func TestServiceLoopbackSIPLadderSurvivesReopen(t *testing.T) {
 	service := execution.NewServiceWithHistory(diago.NewEngine(repo), repo)
 	service.SetContext(t.Context())
 	service.SetLogSink(store)
-	outcome, err := service.RunMonitoredTest(row.ID, []string{"INVITE=200"}, "", "test-history")
+	outcome, err := service.RunMonitoredTest(row.ID, []string{"INVITE=200"}, "", "test-history", nil)
 	if err != nil || !outcome.Result.Passed {
 		t.Fatalf("loopback: %+v %v", outcome, err)
 	}

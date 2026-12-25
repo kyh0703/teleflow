@@ -1274,32 +1274,43 @@ func (im *InstanceManager) registrationTraceFallback(cfg SipInstanceConfig) sipT
 }
 
 func (im *InstanceManager) StartRegistration(ctx context.Context, instanceID string, keepAlive bool) (<-chan error, error) {
+	errCh, _, err := im.startRegistration(ctx, instanceID, keepAlive)
+	return errCh, err
+}
+
+func (im *InstanceManager) startRegistration(ctx context.Context, instanceID string, keepAlive bool) (<-chan error, []registrationOutcome, error) {
 	inst, err := im.GetInstance(instanceID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !inst.Config.Register {
-		return nil, nil
+		return nil, nil, nil
 	}
 
 	if inst.Config.HasRedundantRegistration() {
-		return nil, im.startRegistrarPair(ctx, inst)
+		outcomes, err := im.startRegistrarPair(ctx, inst)
+		return nil, outcomes, err
 	}
 
 	recipient, opts, err := buildRegisterRecipient(inst.Config)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	inst.traceFn = im.registrationTraceFallback(inst.Config)
 	tx, err := newRegisterTransaction(ctx, inst, recipient, opts)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create register transaction: %w", err)
+		return nil, nil, fmt.Errorf("failed to create register transaction: %w", err)
 	}
 	if err := tx.Register(ctx); err != nil {
+		var outcomes []registrationOutcome
+		if !registrationCanceled(ctx, err) {
+			outcomes = []registrationOutcome{newRegistrationOutcome(inst.Config.DN, recipient, tx, err)}
+		}
 		_ = tx.Close()
-		return nil, fmt.Errorf("initial register failed: %w", err)
+		return nil, outcomes, fmt.Errorf("initial register failed: %w", err)
 	}
+	outcomes := []registrationOutcome{newRegistrationOutcome(inst.Config.DN, recipient, tx, nil)}
 
 	im.mu.Lock()
 	inst.registerTx = tx
@@ -1310,7 +1321,7 @@ func (im *InstanceManager) StartRegistration(ctx context.Context, instanceID str
 	im.mu.Unlock()
 
 	if !keepAlive {
-		return nil, nil
+		return nil, outcomes, nil
 	}
 
 	errCh := make(chan error, 1)
@@ -1321,26 +1332,45 @@ func (im *InstanceManager) StartRegistration(ctx context.Context, instanceID str
 		}
 	}()
 
-	return errCh, nil
+	return errCh, outcomes, nil
 }
 
 func (im *InstanceManager) StartPoolRegistrationTx(ctx context.Context, instanceID string, dn string) (registerTransaction, error) {
+	tx, _, err := im.startPoolRegistrationTx(ctx, instanceID, dn)
+	return tx, err
+}
+
+func (im *InstanceManager) startPoolRegistrationTx(ctx context.Context, instanceID string, dn string) (registerTransaction, *registrationOutcome, error) {
 	inst, err := im.GetInstance(instanceID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !inst.Config.Register {
-		return nil, nil
+		return nil, nil, nil
+	}
+
+	var recipient sip.Uri
+	var tx registerTransaction
+	failed := func(err error) (registerTransaction, *registrationOutcome, error) {
+		var outcome *registrationOutcome
+		if !registrationCanceled(ctx, err) {
+			outcome = new(newRegistrationOutcome(dn, recipient, tx, err))
+		}
+		if tx != nil {
+			_ = tx.Close()
+		}
+		return nil, outcome, err
 	}
 
 	poolConfig := inst.Config
 	if err := selectRegistrationDN(&poolConfig, dn); err != nil {
-		return nil, err
+		return failed(err)
 	}
 
-	recipient, opts, err := buildRegisterRecipient(poolConfig)
+	var opts diago.RegisterOptions
+	recipient, opts, err = buildRegisterRecipient(poolConfig)
 	if err != nil {
-		return nil, err
+		return failed(err)
 	}
 
 	registrationIdentity := &ManagedInstance{
@@ -1348,18 +1378,18 @@ func (im *InstanceManager) StartPoolRegistrationTx(ctx context.Context, instance
 		udpListenAddr: inst.udpListenAddr,
 		traceFn:       im.registrationTraceFallback(poolConfig),
 	}
-	tx, err := newRegisterTransaction(ctx, registrationIdentity, recipient, opts)
+	tx, err = newRegisterTransaction(ctx, registrationIdentity, recipient, opts)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create register transaction: %w", err)
+		tx = nil
+		return failed(fmt.Errorf("failed to create register transaction: %w", err))
 	}
 	if err := im.waitForRegistrationSlot(ctx, inst); err != nil {
-		_ = tx.Close()
-		return nil, err
+		return failed(err)
 	}
 	if err := tx.Register(ctx); err != nil {
-		_ = tx.Close()
-		return nil, fmt.Errorf("initial register failed: %w", err)
+		return failed(fmt.Errorf("initial register failed: %w", err))
 	}
+	outcome := new(newRegistrationOutcome(dn, recipient, tx, nil))
 
 	im.mu.Lock()
 	if inst.registerTx == nil {
@@ -1368,7 +1398,7 @@ func (im *InstanceManager) StartPoolRegistrationTx(ctx context.Context, instance
 	inst.registerTxs = append(inst.registerTxs, registerTransactionEntry{dn: dn, tx: tx})
 	im.mu.Unlock()
 
-	return tx, nil
+	return tx, outcome, nil
 }
 
 func (im *InstanceManager) StartPoolRegistration(ctx context.Context, instanceID string, dn string, keepAlive bool) (<-chan error, error) {
@@ -1401,6 +1431,7 @@ type managedRegisterTransaction struct {
 	client      *sipgo.Client
 	expiry      time.Duration
 	cseq        uint32
+	authUser    string
 	refreshMu   sync.Mutex
 	refreshCtx  context.Context
 	stopRefresh context.CancelFunc
@@ -1725,6 +1756,7 @@ func (t *managedRegisterTransaction) doRegisterRequest(ctx context.Context, req 
 }
 
 func (t *managedRegisterTransaction) doRegisterDigestAuth(ctx context.Context, req *sip.Request, res *sip.Response) (*sip.Response, error) {
+	t.authUser = t.opts.Username
 	tx, err := t.client.TransactionDigestAuth(ctx, req, res, sipgo.DigestAuth{
 		Username: t.opts.Username,
 		Password: t.opts.Password,

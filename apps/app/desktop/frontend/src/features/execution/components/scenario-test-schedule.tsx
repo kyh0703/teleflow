@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { CircleAlert, Timer, TimerOff, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { formatRegisterProfileError } from '@/features/register-profiles/api';
 import { useCurrentFlowScenario } from '@/features/scenario/hooks/use-current-flow-scenario';
 import { usePersistFlowSession } from '@/features/scenario/hooks/use-persist-flow-session';
 import { useScenarioStore } from '@/features/scenario/store/scenario-store';
@@ -63,9 +64,12 @@ export function ScenarioTestSchedule({ scenarioId, scenarioName, canRun, loadPro
     const fail = () => stopSchedule({ scenarioId, scenarioName }, 'notStarted');
     mutate(undefined, {
       onError: fail,
-      onSuccess: digest => {
-        if (!digest) return fail();
-        startSchedule({ scenarioId, scenarioName, loadProfile, input, checks: parseExpectationLines(input), gate: gate.trim(), minutes, digest });
+      onSuccess: approved => {
+        if (!approved) return fail();
+        startSchedule({
+          scenarioId, scenarioName, loadProfile, input, checks: parseExpectationLines(input),
+          gate: gate.trim(), minutes, ...approved,
+        });
       },
     });
   }
@@ -90,7 +94,7 @@ export function GlobalScheduleBar() {
 }
 
 function ScheduleStatus() {
-  const { locale } = useI18n();
+  const { locale, messages } = useI18n();
   const copy = labels[locale];
   const clock = useMemo(() => new Intl.DateTimeFormat(locale, {
     weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit',
@@ -100,6 +104,9 @@ function ScheduleStatus() {
   const navigate = useNavigate();
   const { scenarioId } = useCurrentFlowScenario();
   const [navigationError, setNavigationError] = useState(false);
+  const noticeMessage = notice?.kind === 'changed' && notice.registerError
+    ? formatRegisterProfileError(notice.registerError, messages.registerProfiles.errors)
+    : notice ? copy[notice.kind] : '';
   const generation = useRef(0);
   useLayoutEffect(() => () => { generation.current++; }, [scenarioId]);
 
@@ -137,7 +144,7 @@ function ScheduleStatus() {
     {notice && <div role="alert" className="flex flex-wrap items-center gap-2 font-medium text-destructive">
       <CircleAlert className="size-4" aria-hidden="true" />
       <span className="max-w-56 truncate" title={notice.scenarioName}>{notice.scenarioName}</span>
-      {copy[notice.kind]} {notice.kind === 'failed' && notice.testRunId ? `#${notice.testRunId}` : ''} · {clock.format(notice.at)}
+      {noticeMessage} {notice.kind === 'failed' && notice.testRunId ? `#${notice.testRunId}` : ''} · {clock.format(notice.at)}
       {notice.kind === 'failed' && notice.deliveryError && <span>{copy.deliveryError}</span>}
       <Button type="button" size="xs" variant="link" onClick={() => void open(notice, true)}>{notice.kind === 'failed' ? copy.review : copy.workspace}</Button>
       <Button type="button" size="icon-xs" variant="ghost" aria-label={copy.dismiss} onClick={() => useTestSchedule.setState({ notice: undefined })}>

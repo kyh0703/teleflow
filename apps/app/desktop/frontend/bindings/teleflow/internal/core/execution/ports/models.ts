@@ -192,5 +192,38 @@ export class PoolLoadSample {
     }
 }
 
+export class RegisterApproval {
+    "workspaceId": string;
+    "flowSha256": string;
+    "profileId": string;
+    "revision": string;
+
+    /** Creates a new RegisterApproval instance. */
+    constructor($$source: Partial<RegisterApproval> = {}) {
+        if (!("workspaceId" in $$source)) {
+            this["workspaceId"] = "";
+        }
+        if (!("flowSha256" in $$source)) {
+            this["flowSha256"] = "";
+        }
+        if (!("profileId" in $$source)) {
+            this["profileId"] = "";
+        }
+        if (!("revision" in $$source)) {
+            this["revision"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RegisterApproval instance from a string or object.
+     */
+    static createFrom($$source: any = {}): RegisterApproval {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new RegisterApproval($$parsedSource as Partial<RegisterApproval>);
+    }
+}
+
 // Private type creation functions
 const $$createType0 = $Create.Map($Create.Any, $Create.Any);

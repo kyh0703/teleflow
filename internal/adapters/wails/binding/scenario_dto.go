@@ -1,18 +1,21 @@
 package binding
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"time"
 
 	"teleflow/internal/core/scenario/domain"
 )
 
 type ScenarioDTO struct {
-	ID        string `json:"id"`
-	ProjectID string `json:"project_id"`
-	Name      string `json:"name"`
-	FlowData  string `json:"flow_data"`
-	CreatedAt string `json:"created_at"`
-	UpdatedAt string `json:"updated_at"`
+	ID         string `json:"id"`
+	ProjectID  string `json:"project_id"`
+	Name       string `json:"name"`
+	FlowData   string `json:"flow_data"`
+	FlowSHA256 string `json:"flow_sha256,omitempty"`
+	CreatedAt  string `json:"created_at"`
+	UpdatedAt  string `json:"updated_at"`
 }
 
 type ScenarioListItemDTO struct {
@@ -36,13 +39,15 @@ func newScenarioDTO(source *domain.Scenario) *ScenarioDTO {
 		return nil
 	}
 
+	sum := sha256.Sum256([]byte(source.FlowData))
 	return &ScenarioDTO{
-		ID:        source.ID,
-		ProjectID: source.ProjectID,
-		Name:      source.Name,
-		FlowData:  source.FlowData,
-		CreatedAt: formatBindingTime(source.CreatedAt),
-		UpdatedAt: formatBindingTime(source.UpdatedAt),
+		ID:         source.ID,
+		ProjectID:  source.ProjectID,
+		Name:       source.Name,
+		FlowData:   source.FlowData,
+		FlowSHA256: hex.EncodeToString(sum[:]),
+		CreatedAt:  formatBindingTime(source.CreatedAt),
+		UpdatedAt:  formatBindingTime(source.UpdatedAt),
 	}
 }
 

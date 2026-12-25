@@ -119,10 +119,10 @@ function GroupTile({ role, group, onChange, disabled }: GroupTileProps) {
               : ko
                 ? 'DN 범위 확인'
                 : 'Check DN range'}
-            {(group.authPassword || group.dnAccounts) && (
+            {group.registerAuth && (
               <span className="ml-auto inline-flex items-center gap-1 text-[11px] font-medium">
                 <LockKeyhole aria-hidden className="size-3" />
-                {group.dnAccounts ? 'CSV' : ko ? '공통' : 'Shared'}
+                {ko ? '인증' : 'Auth'}
               </span>
             )}
           </span>

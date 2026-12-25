@@ -2,13 +2,14 @@ import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { SelectField, SelectOption } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { AudioSourcePicker } from '@/features/scenario/builder/components/properties/audio-source-picker';
 import { getPbxProfileLabel } from '@/features/settings/pbx-profile';
 import { usePbxInstances } from '@/features/settings/store/app-settings-store';
 import { useI18n } from '@/lib/i18n/provider';
 import { Field, selectClassName } from './scenario-fields';
 import type { PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
-import { pbxCallSeconds, validatePbxCallTemplate, type PbxCallDirection, type PbxCallTemplateState } from './pbx-call-template';
+import { pbxCallSeconds, type PbxCallDirection, type PbxCallTemplateState } from './pbx-call-template';
 
 const durations = [
   ['10', 'tenSeconds'], ['30', 'thirtySeconds'], ['60', 'oneMinute'], ['300', 'fiveMinutes'], ['custom', 'customDuration'],
@@ -19,6 +20,7 @@ export function PbxCallTemplateFields({
   state,
   profile,
   stale,
+  registerAuthLabel,
   onChange,
   onSelectProfile,
 }: {
@@ -26,6 +28,7 @@ export function PbxCallTemplateFields({
   state: PbxCallTemplateState;
   profile: PbxInstanceSettings | undefined;
   stale: boolean;
+  registerAuthLabel: string;
   onChange: (patch: Partial<PbxCallTemplateState>) => void;
   onSelectProfile: (profileId: string) => void;
 }) {
@@ -33,7 +36,6 @@ export function PbxCallTemplateFields({
   const copy = messages.pbxConnection;
   const profiles = usePbxInstances();
   const outgoing = direction === 'outgoing';
-  const issue = validatePbxCallTemplate(direction, state);
   const seconds = pbxCallSeconds(state);
   const extension = state.extension.trim();
   const badDn = !!extension && !/^\d+$/.test(extension);
@@ -68,20 +70,10 @@ export function PbxCallTemplateFields({
         {badDn && <p className="text-xs text-destructive sm:col-span-2" id="pbx-dn-error" aria-live="polite">{copy.dnInvalid}</p>}
         {badNumber && <p className="text-xs text-destructive sm:col-span-2" id="pbx-destination-error" aria-live="polite">{copy.destinationInvalid}</p>}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label={copy.authId}>
-          <Input name="authId" placeholder={extension} autoCapitalize="none" spellCheck={false} value={state.authId}
-            onChange={event => onChange({ authId: event.target.value })} />
-        </Field>
-        <Field label={copy.password}>
-          <Input name="authPassword" type="password" autoComplete="new-password" value={state.password}
-            onChange={event => onChange({ password: event.target.value })} aria-invalid={issue === 'passwordMissing'}
-            aria-describedby="pbx-auth-hint" />
-        </Field>
-        <p id="pbx-auth-hint" className="text-xs leading-5 text-muted-foreground sm:col-span-2">
-          {issue === 'passwordMissing' && <span className="block text-destructive">{copy.passwordMissing}</span>}{copy.authHint}
-        </p>
-      </div>
+      <label className="flex items-center gap-2 text-sm">
+        <Switch checked={state.registerAuth} onCheckedChange={registerAuth => onChange({ registerAuth })} />
+        {registerAuthLabel}
+      </label>
       <div className="grid min-w-0 gap-3 border-y py-3 sm:grid-cols-2 sm:gap-4">
         <RadioGroup className="min-w-0 gap-2" name="duration" aria-labelledby="pbx-duration-label" value={state.duration}
           onValueChange={value => onChange({ duration: value })}>

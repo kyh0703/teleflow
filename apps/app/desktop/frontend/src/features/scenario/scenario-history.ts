@@ -7,7 +7,7 @@ import { buildFlowEdgeID } from './builder/lib/flow-ids';
 import { branchEdgeOptions } from './builder/lib/flow-connection';
 import { isPoolLoadPlan } from './builder/lib/pool-load-plan';
 import { normalizeRoleTemplates } from './builder/lib/role-template';
-import { isRoleTemplate, isStartSourceNodeType, NODE_CATEGORIES, normalizeStartSourceNodeType } from './builder/types/scenario';
+import { isPhoneNodeType, isRoleTemplate, isStartSourceNodeType, NODE_CATEGORIES, normalizeStartSourceNodeType } from './builder/types/scenario';
 import type { Scenario } from './hooks/use-scenario-api';
 
 export const historyLimit = 20;
@@ -167,6 +167,7 @@ export function prepareRestore(view: ScenarioHistory, version: number, saved: Sc
     const active = current.flow.nodes[index];
     if (isRoleTemplate(active.type, active.data)) continue;
     const fields = privateFields.filter(key => {
+      if (isPhoneNodeType(active.type) && (key === 'authId' || key === 'authPassword')) return false;
       const value = node.data[key];
       return Array.isArray(value) ? value.length > 0 : value != null && value !== '';
     });

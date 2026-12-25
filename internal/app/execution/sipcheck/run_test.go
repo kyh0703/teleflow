@@ -29,7 +29,7 @@ func TestRunObservationPolicyAcrossFrontends(t *testing.T) {
 			if frontend == "HTTP" {
 				result, err = service.RunTest("fixture", values, gate)
 			} else {
-				outcome, runErr := service.RunMonitoredTest("fixture", values, gate, "gui-run")
+				outcome, runErr := service.RunMonitoredTest("fixture", values, gate, "gui-run", nil)
 				result, err = outcome.Result, runErr
 			}
 			if err != nil {

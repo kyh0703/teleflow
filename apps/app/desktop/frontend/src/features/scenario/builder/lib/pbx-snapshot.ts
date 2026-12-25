@@ -140,6 +140,12 @@ export function snapshotPbxStartNode(
   if (isRoleTemplate(node.type, node.data)) return templateRoot(node);
 
   const data = { ...node.data };
+  if (isPhoneNodeType(node.type)) {
+    delete data.authId;
+    delete data.authPassword;
+    delete data.registerProfileId;
+    delete data.registerProfileRevision;
+  }
   if (isWebSocketServer(data)) {
     if (data.wsPeerDn === undefined) data.wsPeerDn = '';
     if (data.tlsCertFile !== undefined) data.tlsCertFile = normalizePbxPemPath(data.tlsCertFile);
@@ -154,7 +160,7 @@ export function snapshotPbxStartNode(
   if (pairing.issue) throw new Error(copy[pairing.issue]);
 
   if (data.register === false) delete data.registerAuth;
-  if (!data.registerAuth) {
+  if (!isPhoneNodeType(node.type) && !data.registerAuth) {
     delete data.authId;
     delete data.authPassword;
   }

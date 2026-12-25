@@ -34,7 +34,7 @@ func TestAsteriskEchoDeskPairs(t *testing.T) {
 		{ID: "answer", Type: "command", Data: map[string]any{"command": "Answer", "answerTrigger": "immediate"}},
 		{ID: "return", Type: "command", Data: map[string]any{"command": "PlayAudio", "builtinAudio": "count-ko", "playbackMode": "until_bye", "measureRtp": true}},
 	}, []FlowEdge{{Source: "caller", Target: "dial"}, {Source: "dial", Target: "connected"}, {Source: "connected", Target: "play"}, {Source: "play", Target: "end"}, {Source: "receiver", Target: "in"}, {Source: "in", Target: "answer"}, {Source: "answer", Target: "return"}})
-	out, err := service.RunDeskTest("Asterisk pairs", flow, []string{"REGISTER=200", "INVITE=200", "BYE=200"}, uuid.NewString())
+	out, err := service.RunDeskTest("Asterisk pairs", flow, []string{"REGISTER=200", "INVITE=200", "BYE=200"}, uuid.NewString(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -84,6 +84,7 @@ type SipInstanceConfig struct {
 	RegisterAuth            bool
 	AuthID                  string
 	AuthPassword            string
+	RequiresRegisterProfile bool                 `json:"-"`
 	DNAccounts              map[string]DNAccount `json:"-"`
 	RegisterCPS             int
 	Color                   string
@@ -122,6 +123,12 @@ type SipInstanceConfig struct {
 	NATSIPPort             int
 	NATMediaIP             string
 	NATSymmetricRTP        bool
+}
+
+type RegisterOverlay struct {
+	Interval  int                  `json:"-"`
+	Accounts  map[string]DNAccount `json:"-"`
+	Unmatched []string             `json:"-"`
 }
 
 type DispatchPair struct {

@@ -8,12 +8,16 @@ import { Create as $Create } from "@wailsio/runtime";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as testhistory$0 from "../testhistory/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as ports$0 from "../../../core/execution/ports/models.js";
 
 export class Item {
     "scenarioId": string;
     "expectations": string[];
     "gate": string;
     "localOnly"?: boolean;
+    "registerApproval"?: ports$0.RegisterApproval | null;
 
     /** Creates a new Item instance. */
     constructor($$source: Partial<Item> = {}) {
@@ -35,9 +39,13 @@ export class Item {
      */
     static createFrom($$source: any = {}): Item {
         const $$createField1_0 = $$createType0;
+        const $$createField4_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("expectations" in $$parsedSource) {
             $$parsedSource["expectations"] = $$createField1_0($$parsedSource["expectations"]);
+        }
+        if ("registerApproval" in $$parsedSource) {
+            $$parsedSource["registerApproval"] = $$createField4_0($$parsedSource["registerApproval"]);
         }
         return new Item($$parsedSource as Partial<Item>);
     }
@@ -65,7 +73,7 @@ export class Step {
      * Creates a new Step instance from a string or object.
      */
     static createFrom($$source: any = {}): Step {
-        const $$createField2_0 = $$createType2;
+        const $$createField2_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("outcome" in $$parsedSource) {
             $$parsedSource["outcome"] = $$createField2_0($$parsedSource["outcome"]);
@@ -98,7 +106,7 @@ export class Summary {
      * Creates a new Summary instance from a string or object.
      */
     static createFrom($$source: any = {}): Summary {
-        const $$createField2_0 = $$createType4;
+        const $$createField2_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("results" in $$parsedSource) {
             $$parsedSource["results"] = $$createField2_0($$parsedSource["results"]);
@@ -109,7 +117,9 @@ export class Summary {
 
 // Private type creation functions
 const $$createType0 = $Create.Array($Create.Any);
-const $$createType1 = testhistory$0.Outcome.createFrom;
+const $$createType1 = ports$0.RegisterApproval.createFrom;
 const $$createType2 = $Create.Nullable($$createType1);
-const $$createType3 = Step.createFrom;
-const $$createType4 = $Create.Array($$createType3);
+const $$createType3 = testhistory$0.Outcome.createFrom;
+const $$createType4 = $Create.Nullable($$createType3);
+const $$createType5 = Step.createFrom;
+const $$createType6 = $Create.Array($$createType5);

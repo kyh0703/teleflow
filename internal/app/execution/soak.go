@@ -106,7 +106,7 @@ func (s *Service) StartSoak(request templates.SoakRequest) (SoakStatus, error) {
 	if phone := request.Phone; phone != nil {
 		run.status.Host, run.status.Extension, run.status.Target = phone.PBXHost, phone.Extension, phone.TargetNumber
 	}
-	err = s.startRun(run.scenario.ID, nil, nil, nil, nil, run)
+	err = s.startRun(run.scenario.ID, nil, nil, nil, nil, run, nil)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	run.scenario.FlowData = ""
@@ -192,7 +192,7 @@ func (s *Service) finishSoakLocked(state, reason string) {
 		state, status.ElapsedSeconds, status.DurationSeconds, status.RegisterOK, status.SessionRefreshes, status.SIPFailures, status.Sent, status.Received, status.Lost, status.Dropped, status.AlertCount)
 	s.logSink.Append(runlog.Entry{RunID: status.LogRunID,
 		Event: runlog.Event{Kind: "action", Sequence: s.logSequence.Add(1), Timestamp: status.FinishedAt, Level: level, Source: "engine", Message: summary},
-		Data: map[string]any{"soak": status},
+		Data:  map[string]any{"soak": status},
 	})
 	s.logRun.EventCount++
 }

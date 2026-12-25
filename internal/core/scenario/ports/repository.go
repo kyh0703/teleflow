@@ -16,6 +16,10 @@ type Repository interface {
 	RenameScenario(ctx context.Context, id, newName string) error
 	Close() error
 }
+type MigratableRepository interface {
+	Repository
+	ReplaceRegisterFlow(ctx context.Context, id, previous, clean string) error
+}
 
 // Loader is the scenario read port required by execution.
 type Loader interface {

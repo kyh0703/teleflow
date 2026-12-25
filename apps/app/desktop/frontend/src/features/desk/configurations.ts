@@ -68,7 +68,7 @@ export function packFlow(title: string, groups: RoleBinding[], sources: Source[]
   const included = sources.filter(s => used.has(s.id));
   return flowSetup.parse({ kind: 'flow', name: title, sources: included.map(portable), groups: groups.map(g => ({
     ...g, role: included.find(s => s.id === g.scenarioId)?.flow.nodes.find(n => n.id === g.rootId)?.data.poolRole,
-    requireAuth: Boolean(g.requireAuth || g.group.authPassword || g.group.dnAccounts?.length),
+    requireAuth: g.group.registerAuth,
   })) });
 }
 
@@ -134,7 +134,7 @@ export function summarizeGroups(rows: SummaryRow[]) {
   let dns = 0, cps = 0, concurrency = 0, total = 0, seconds = 0;
   let fixed = true;
   for (const { group: range, load, holdSeconds } of rows) {
-    const size = groupSize({ ...range, endDn: range.endDn || range.startDn, authPassword: '' });
+    const size = groupSize({ ...range, endDn: range.endDn || range.startDn });
     dns += size;
     if (load.cps === undefined) continue;
     const stages = load.loadPlan?.stages;

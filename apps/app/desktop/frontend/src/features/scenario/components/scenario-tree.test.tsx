@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { OverlayProvider } from 'overlay-kit'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as WailsRuntime from '@wailsio/runtime'
+import { getRegisterOverlay, pinRegisterProfile, setDefaultRegisterProfile } from '@/features/register-profiles/overlay-store'
 import type { PbxInstanceSettings } from '@/features/settings/store/app-settings-store'
 import { chooseOption } from '@/test/choose-option'
 import { useSuiteRunStore } from '../store/suite-run-store'
@@ -42,6 +43,7 @@ const mocks = vi.hoisted(() => ({
   resetForFlowRoot: vi.fn(),
   listRecentTestRuns: vi.fn(),
   listBuiltInChecks: vi.fn(),
+  listRegisterProfiles: vi.fn(),
   navigate: vi.fn(),
   showConfirmModal: vi.fn<(...args: any[]) => Promise<boolean>>(),
   toastError: vi.fn(),
@@ -73,6 +75,8 @@ vi.mock('@tanstack/react-router', async (original) => ({
 vi.mock('../../../../bindings/teleflow/apps/app/desktop/app', () => ({
   ListRecentTestRuns: mocks.listRecentTestRuns,
   ListBuiltInChecks: mocks.listBuiltInChecks,
+  GetWorkspaces: async () => ({ activeId: 'default', workspaces: [{ id: 'default', name: 'Default', production: false }] }),
+  ListRegisterProfiles: mocks.listRegisterProfiles,
   CreateScenarioFromTemplate: mocks.createScenarioFromTemplate,
 }))
 
@@ -260,6 +264,7 @@ describe('ScenarioTree flow persistence', () => {
     ]
     mocks.listScenarios.mockReset()
     mocks.listBuiltInChecks.mockReset().mockResolvedValue([])
+    mocks.listRegisterProfiles.mockReset().mockResolvedValue([])
     mocks.createScenario.mockReset()
     mocks.createScenarioFromTemplate.mockReset()
     mocks.loadScenario.mockReset()
@@ -474,8 +479,9 @@ describe('ScenarioTree flow persistence', () => {
   it('resolves cancellation checks from the saved flow but respects a manually entered suite verdict', async () => {
     mocks.loadScenario.mockImplementation(async (id: string) => ({
       id, name: id, flow_data: JSON.stringify({ nodes: [
-        { type: 'command', data: { command: 'MakeCall' } }, { type: 'command', data: { command: 'Cancel' } },
-      ] }),
+        { id: 'dial', type: 'command', data: { command: 'MakeCall' } },
+        { id: 'cancel', type: 'command', data: { command: 'Cancel' } },
+      ], edges: [] }),
     }))
     mocks.runScenarioTestSuite.mockImplementation(async (suiteId) => ({ suiteId, stopped: false, results: [] }))
     render(<ScenarioTree />)
@@ -487,6 +493,36 @@ describe('ScenarioTree flow persistence', () => {
     await waitFor(() => expect(mocks.runScenarioTestSuite).toHaveBeenCalledWith(expect.any(String), [
       { scenarioId: 'scenario-2', expectations: ['CANCEL=200', 'INVITE=487'], gate: '' },
       { scenarioId: 'scenario-1', expectations: ['INVITE=486'], gate: '' },
+    ]))
+  })
+
+  it('runs a suite with the stored flow digest of each scenario and the REGISTER profile applied to it', async () => {
+    const digests: Record<string, string> = { 'scenario-1': '1'.repeat(64), 'scenario-2': '2'.repeat(64) }
+    mocks.loadScenario.mockImplementation(async (id: string) => ({
+      id, name: id, flow_data: JSON.stringify({ nodes: [], edges: [] }), flow_sha256: digests[id],
+    }))
+    mocks.listRegisterProfiles.mockResolvedValue([
+      { id: 'office', revision: 'office-r1', name: 'Office', interval: 0, hasDefault: true, defaultAuthId: '', dnCount: 0 },
+      { id: 'uat', revision: 'uat-r4', name: 'UAT', interval: 0, hasDefault: false, defaultAuthId: '', dnCount: 2 },
+    ])
+    setDefaultRegisterProfile('office')
+    pinRegisterProfile('scenario-2', 'uat')
+    mocks.runScenarioTestSuite.mockImplementation(async (suiteId) => ({ suiteId, stopped: false, results: [] }))
+    render(<ScenarioTree />)
+    const dialog = await openTestSuite()
+    fireEvent.click(dialog.getByRole('checkbox', { name: 'Scenario 2' }))
+    fireEvent.click(dialog.getByRole('checkbox', { name: 'Scenario 1' }))
+    fireEvent.click(dialog.getByRole('button', { name: 'Run suite' }))
+
+    await waitFor(() => expect(mocks.runScenarioTestSuite).toHaveBeenCalledWith(expect.any(String), [
+      {
+        scenarioId: 'scenario-2', expectations: ['INVITE=200'], gate: '',
+        registerApproval: { workspaceId: 'default', flowSha256: '2'.repeat(64), profileId: 'uat', revision: 'uat-r4' },
+      },
+      {
+        scenarioId: 'scenario-1', expectations: ['INVITE=200'], gate: '',
+        registerApproval: { workspaceId: 'default', flowSha256: '1'.repeat(64), profileId: 'office', revision: 'office-r1' },
+      },
     ]))
   })
 
@@ -956,8 +992,9 @@ describe('ScenarioTree flow persistence', () => {
     const template = modal.getByLabelText('Scenario type')
     await chooseOption(template, 'IVR handoff')
     change('PBX host', 'lab.example.test')
-    change('Auth password (optional)', 'not-for-a-listener')
+    fireEvent.click(modal.getByRole('switch', { name: 'Use REGISTER profile' }))
     await chooseOption(template, 'Answer registered handset')
+    expect(modal.queryByRole('switch', { name: 'Use REGISTER profile' })).not.toBeInTheDocument()
     expect(modal.getByText('ws://127.0.0.1:8080/sip')).toBeVisible()
     expect(modal.getByText(/30 seconds/)).toBeVisible()
     expect(modal.queryByLabelText('PBX host')).toBeNull()
@@ -1079,13 +1116,12 @@ describe('ScenarioTree flow persistence', () => {
       'Caller number': '200',
       'Extension': '340',
       'DTMF digit': '4',
-      'Auth ID (optional)': 'lab-account',
-      'Auth password (optional)': ' lab password ',
     }
     for (const [label, value] of Object.entries(fields)) {
       fireEvent.change(modal.getByLabelText(label), { target: { value } })
     }
-    expect(modal.getByLabelText('Auth password (optional)')).toHaveAttribute('type', 'password')
+    expect(modal.getByRole('switch', { name: 'Use REGISTER profile' })).not.toBeChecked()
+    fireEvent.click(modal.getByRole('switch', { name: 'Use REGISTER profile' }))
     fireEvent.click(modal.getByRole('button', { name: 'Create' }))
 
     await waitFor(() => expect(mocks.saveNow).toHaveBeenCalledOnce())
@@ -1104,8 +1140,7 @@ describe('ScenarioTree flow persistence', () => {
         extension: '340',
         digit: '4',
         dtmfMode: 'sip-info',
-        authId: 'lab-account',
-        authPassword: ' lab password ',
+        registerAuth: true,
       })
       expect(mocks.createScenario).not.toHaveBeenCalled()
       expect(mocks.navigate).toHaveBeenCalledWith({
@@ -1133,8 +1168,10 @@ describe('ScenarioTree flow persistence', () => {
 
     expect(modal.getByLabelText('Primary extension')).toBeInvalid()
     expect(modal.getByLabelText('Backup extension')).toBeInvalid()
-    expect(modal.getByLabelText('Primary auth password (optional)')).toHaveAttribute('type', 'password')
-    expect(modal.getByLabelText('Backup auth password (optional)')).toHaveAttribute('type', 'password')
+    expect(modal.getByRole('switch', { name: 'Primary uses REGISTER profile' })).not.toBeChecked()
+    expect(modal.getByRole('switch', { name: 'Use REGISTER profile' })).not.toBeChecked()
+    fireEvent.click(modal.getByRole('switch', { name: 'Primary uses REGISTER profile' }))
+    fireEvent.click(modal.getByRole('switch', { name: 'Use REGISTER profile' }))
     const fields = {
       'Scenario name': ' Lab failover ',
       'PBX host': 'lab-pbx.example.test',
@@ -1143,10 +1180,6 @@ describe('ScenarioTree flow persistence', () => {
       'Caller number': '200',
       'Primary extension': '310',
       'Backup extension': '340',
-      'Primary auth ID (optional)': ' primary-account ',
-      'Primary auth password (optional)': ' primary password ',
-      'Backup auth ID (optional)': ' backup-account ',
-      'Backup auth password (optional)': ' backup password ',
     }
     for (const [label, value] of Object.entries(fields)) {
       fireEvent.change(modal.getByLabelText(label), { target: { value } })
@@ -1174,10 +1207,8 @@ describe('ScenarioTree flow persistence', () => {
       callerNumber: '200',
       primaryExtension: '310',
       extension: '340',
-      primaryAuthId: 'primary-account',
-      primaryAuthPassword: ' primary password ',
-      authId: 'backup-account',
-      authPassword: ' backup password ',
+      primaryRegisterAuth: true,
+      registerAuth: true,
       ...(ringSeconds === undefined ? {} : { ringSeconds }),
     }))
   })
@@ -1457,6 +1488,37 @@ describe('ScenarioTree flow persistence', () => {
       expect(mocks.deleteScenario).toHaveBeenCalledWith('scenario-1')
       expect(mocks.clearScenarioSession).toHaveBeenCalledWith('scenario-1')
     })
+  })
+
+  it('forgets the REGISTER profile pinned to a scenario once it is deleted, leaving other pins and the default', async () => {
+    setDefaultRegisterProfile('office')
+    pinRegisterProfile('scenario-1', 'uat')
+    pinRegisterProfile('scenario-2', 'uat')
+    mocks.showConfirmModal.mockResolvedValue(true)
+    mocks.deleteScenario.mockResolvedValue(undefined)
+
+    render(<ScenarioTree />)
+
+    await screen.findAllByText('Scenario 2')
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'More actions: Scenario 1' }), { button: 0 })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+
+    await waitFor(() => expect(getRegisterOverlay()).toEqual({ defaultProfileId: 'office', pins: { 'scenario-2': 'uat' } }))
+  })
+
+  it('keeps the pinned REGISTER profile when the scenario could not be deleted', async () => {
+    pinRegisterProfile('scenario-1', 'uat')
+    mocks.showConfirmModal.mockResolvedValue(true)
+    mocks.deleteScenario.mockRejectedValue(new Error('database is locked'))
+
+    render(<ScenarioTree />)
+
+    await screen.findAllByText('Scenario 2')
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'More actions: Scenario 1' }), { button: 0 })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(expect.stringContaining('database is locked')))
+    expect(getRegisterOverlay()).toEqual({ pins: { 'scenario-1': 'uat' } })
   })
 
   it('shares the saved-scenario cache and keeps the last list visible while it refreshes', async () => {

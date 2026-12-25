@@ -2,7 +2,13 @@ import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { openSettings, useSettingsModal } from '../store/settings-modal-store';
 
-export type SettingsSection = 'general' | 'pbx';
+export type SettingsSection = 'general' | 'pbx' | 'register';
+
+const sectionRoutes = {
+  general: '/settings/general',
+  pbx: '/settings/sip',
+  register: '/settings/register',
+} as const satisfies Record<SettingsSection, string>;
 
 export function SettingsLink({
   section = 'general',
@@ -15,10 +21,9 @@ export function SettingsLink({
   children: ReactNode;
   disabled?: boolean;
 }) {
-  const to = section === 'pbx' ? '/settings/sip' : '/settings/general';
   return (
     <Link
-      to={to}
+      to={sectionRoutes[section]}
       disabled={disabled}
       className={className}
       onClick={(event) => {

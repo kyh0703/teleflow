@@ -247,7 +247,7 @@ function matchesCall(call: DeskCall, query: string) {
 export function DnTable({ state, running, onTrace }: ViewProps) {
   const {
     locale,
-    messages: { monitor, consoleInspector },
+    messages: { monitor },
   } = useI18n();
   const copy = callBoardMessages[locale];
   const reg = registrationMessages[locale];
@@ -270,7 +270,6 @@ export function DnTable({ state, running, onTrace }: ViewProps) {
       columns={['DN', 'REGISTER', 'PBX', copy.peer, copy.status, 'Call-ID', monitor.logs]}
       filters={[
         ['registered', reg.registered],
-        ['pending', reg.pending],
         ['failed', reg.failed],
         ['removed', reg.removed],
         ['expired', reg.expired],
@@ -321,7 +320,7 @@ export function DnTable({ state, running, onTrace }: ViewProps) {
                         : 'text-muted-foreground',
                   )}
                 >
-                  {phase === 'pending' && (code === 401 || code === 407) ? consoleInspector.challenge : reg[phase]}
+                  {reg[phase]}
                   {code && ` · ${code}`}
                 </span>
               </TraceButton>

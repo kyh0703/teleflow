@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, type ComponentPropsWithoutRef } from 'react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLocation, useNavigate } from '@tanstack/react-router';
-import { FileInput, FolderTree, Gauge, History, LayoutDashboard, Logs, Network, PanelLeftClose, PanelLeftOpen, Phone, PhoneIncoming, Play, Radio, Settings, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
+import { FileInput, FolderTree, Gauge, History, KeyRound, LayoutDashboard, Logs, Network, PanelLeftClose, PanelLeftOpen, Phone, PhoneIncoming, Play, Radio, Settings, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { usePhone } from '@/features/phone/phone-session';
 import { toast } from 'sonner';
@@ -37,7 +37,7 @@ const NavButton = forwardRef<HTMLButtonElement, NavButtonProps>(function NavButt
   </Tooltip>;
 });
 
-type Page = '/flow/dashboard' | '/flow/phone' | '/flow' | '/flow/soak' | '/flow/pcap' | '/settings/sip';
+type Page = '/flow/dashboard' | '/flow/phone' | '/flow' | '/flow/soak' | '/flow/pcap' | '/settings/sip' | '/settings/register';
 
 export function AppSidebar() {
   const { messages, locale } = useI18n();
@@ -77,6 +77,7 @@ export function AppSidebar() {
     '/flow/soak': ko ? '성능 시험' : 'Load',
     '/flow/pcap': 'PCAP',
     '/settings/sip': 'PBX',
+    '/settings/register': ko ? '등록' : 'Register',
   };
 
   async function go(to: Page, reports = false) {
@@ -141,6 +142,7 @@ export function AppSidebar() {
     <nav aria-label={nav.navigation} className="-mx-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1 pt-1 pb-3">
       {page('/flow/dashboard', nav.dashboard, LayoutDashboard)}
       {page('/settings/sip', messages.flowHome.pbxSettings, Network, location.pathname === '/settings/sip')}
+      {page('/settings/register', messages.registerProfiles.nav, KeyRound)}
       {page('/flow/phone', incoming ? `${phoneLabel} · ${incoming.instanceId} ← ${incoming.peer}` : phoneLabel, incoming ? PhoneIncoming : Phone)}
       {page('/flow', messages.flowHome.scenarios, Workflow, (isFlowRoot && !results) || isFlowScenarioRoute)}
       {isFlowScenarioRoute ? <NavButton compact={collapsed} label={nav.editorList} caption={ko ? '목록' : 'List'} aria-expanded={leftPanel === 'scenario'} onClick={() => toggleLeftPanel('scenario')}>

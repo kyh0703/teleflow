@@ -6,6 +6,7 @@ import queryClient from '@/lib/query-client';
 import { useExecutionStore } from '@/features/execution/store/execution-store';
 import { useSuiteRunStore } from '@/features/scenario/store/suite-run-store';
 import { AppSidebar } from '@/layouts/app-sidebar';
+import type * as App from '../../../bindings/teleflow/apps/app/desktop/app';
 import { TestDesk } from './test-desk';
 
 const suiteMocks = vi.hoisted(() => ({
@@ -16,6 +17,10 @@ const suiteMocks = vi.hoisted(() => ({
 vi.mock('../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding', () => ({
   RunScenarioTestSuite: suiteMocks.run,
   StopScenarioTestSuite: suiteMocks.stop,
+}));
+vi.mock('../../../bindings/teleflow/apps/app/desktop/app', async (original) => ({
+  ...(await original<typeof App>()),
+  ListRegisterProfiles: vi.fn().mockResolvedValue([]),
 }));
 vi.mock('@wailsio/runtime', async (original) => ({
   ...await original<typeof import('@wailsio/runtime')>(),
@@ -54,7 +59,10 @@ vi.mock('@/features/settings/store/app-settings-store', async (original) => {
   return { ...store, usePbxInstances: () => [] };
 });
 vi.mock('@/features/scenario/hooks/use-scenario-api', () => ({
-  useScenarioApi: () => ({ listScenarios: vi.fn().mockResolvedValue([]), loadScenario: vi.fn() }),
+  useScenarioApi: () => ({
+    listScenarios: vi.fn().mockResolvedValue([]),
+    loadScenario: vi.fn().mockResolvedValue({ id: 'scenario-1', name: 'Alpha', flow_data: '{"nodes":[],"edges":[]}', flow_sha256: 'flow-digest' }),
+  }),
 }));
 vi.mock('./preflight', () => ({ DeskPreflight: () => <div>Preflight</div> }));
 vi.mock('@/features/scenario/components/scenario-inspector', () => ({ RouteSummary: () => null }));
@@ -107,7 +115,7 @@ describe('TestDesk external scenario monitor', () => {
     await act(async () => {
       fireEvent.click(within(monitor).getByRole('button', { name: 'Run again' }));
     });
-    expect(suiteMocks.run).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(suiteMocks.run).toHaveBeenCalledTimes(2));
   });
 
   it('shows the live monitor for a scenario launched outside the desk and keeps logs after stop', async () => {

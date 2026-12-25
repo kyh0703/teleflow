@@ -108,11 +108,8 @@ function readTemplateRequest(
     return request;
   }
 
-  const authId = value('authId').trim();
-  const authPassword = value('authPassword');
   request.extension = value('extension');
-  if (authId) request.authId = authId;
-  if (authPassword) request.authPassword = authPassword;
+  request.registerAuth = data.has('registerAuth');
 
   if (kind === 'ivr-handoff') {
     request.digit = value('digit').toUpperCase();
@@ -120,11 +117,8 @@ function readTemplateRequest(
     return request;
   }
 
-  const primaryAuthId = value('primaryAuthId').trim();
-  const primaryAuthPassword = value('primaryAuthPassword');
   request.primaryExtension = value('primaryExtension');
-  if (primaryAuthId) request.primaryAuthId = primaryAuthId;
-  if (primaryAuthPassword) request.primaryAuthPassword = primaryAuthPassword;
+  request.primaryRegisterAuth = data.has('primaryRegisterAuth');
   if (kind === 'no-answer-failover') request.ringSeconds = Number(value('ringSeconds'));
   return request;
 }
@@ -161,7 +155,7 @@ function CreateScenarioForm({ copy, onClose }: {
         if (current.selectedProfile) return current;
         const first = profiles[0];
         return { ...defaultPbxCallTemplate(first), extension: current.extension, targetNumber: current.targetNumber,
-          authId: current.authId, password: current.password, duration: current.duration, customSeconds: current.customSeconds,
+          registerAuth: current.registerAuth, duration: current.duration, customSeconds: current.customSeconds,
           measureRtp: current.measureRtp, warnRtp: current.warnRtp, repeatAudio: current.repeatAudio,
           recordAudio: current.recordAudio, audio: current.audio };
       });
@@ -170,7 +164,7 @@ function CreateScenarioForm({ copy, onClose }: {
 
   const selectPbxProfile = (profileId: string) => {
     const selected = profiles.find(item => item.id === profileId) ?? null;
-    setPbxCall(current => ({ ...current, profileId: selected?.id ?? '', selectedProfile: selected, authId: '', password: '' }));
+    setPbxCall(current => ({ ...current, profileId: selected?.id ?? '', selectedProfile: selected }));
   };
   const isIvr = kind === 'ivr-handoff';
   const isLoad = kind === 'trunk-load';
@@ -223,7 +217,7 @@ function CreateScenarioForm({ copy, onClose }: {
         </p>
         {isWebSocketTemplate(kind) && <WebSocketTemplateFields />}
         {isPbxCall && <PbxCallTemplateFields direction={pbxDirection} state={pbxCall} profile={pbxProfile}
-          stale={pbxProfileStale} onSelectProfile={selectPbxProfile}
+          stale={pbxProfileStale} onSelectProfile={selectPbxProfile} registerAuthLabel={copy.fields.registerAuth}
           onChange={patch => setPbxCall(current => ({ ...current, ...patch }))} />}
         {(kind === 'local-transfer' || kind === 'local-hold-resume') && (
           <Field label={copy.fields.audioPath}>
@@ -330,12 +324,14 @@ function CreateScenarioForm({ copy, onClose }: {
               )}
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label={copy.fields.primaryAuthId}>
-                <Input name="primaryAuthId" />
-              </Field>
-              <Field label={copy.fields.primaryAuthPassword}>
-                <Input name="primaryAuthPassword" type="password" />
-              </Field>
+              <label className="flex items-center gap-2 text-sm">
+                <Switch name="primaryRegisterAuth" />
+                {copy.fields.primaryRegisterAuth}
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <Switch name="registerAuth" />
+                {copy.fields.registerAuth}
+              </label>
             </div>
           </>
         )}
@@ -355,15 +351,11 @@ function CreateScenarioForm({ copy, onClose }: {
             </Field>
           </div>
         )}
-        {(isIvr || isFailover) && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={isFailover ? copy.fields.backupAuthId : copy.fields.authId}>
-              <Input name="authId" />
-            </Field>
-            <Field label={isFailover ? copy.fields.backupAuthPassword : copy.fields.authPassword}>
-              <Input name="authPassword" type="password" />
-            </Field>
-          </div>
+        {isIvr && (
+          <label className="flex items-center gap-2 text-sm">
+            <Switch name="registerAuth" />
+            {copy.fields.registerAuth}
+          </label>
         )}
         {isLoad && (
           <div className="grid items-end gap-3 rounded-lg border bg-muted/20 p-3 sm:grid-cols-3">

@@ -154,6 +154,10 @@ vi.mock('./helper-lines', () => ({
   HelperLines: () => <div />,
 }));
 
+vi.mock('@/features/register-profiles/components/profile-chip', () => ({
+  ProfileChip: ({ scenarioId }: { scenarioId?: string }) => <button type="button">REGISTER profile for {scenarioId}</button>,
+}));
+
 vi.mock('@/features/scenario/hooks/use-current-flow-scenario', () => ({
   useCurrentFlowScenario: () => ({
     scenarioId: state.scenarioId,
@@ -1020,5 +1024,58 @@ describe('Canvas default interaction', () => {
       });
     });
     expect(state.showExecutionTimeline).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { start: 'a phone that registers with a profile', type: 'phone', data: { dn: '0200', register: true, registerAuth: true }, offered: true },
+    { start: 'a legacy SIP instance that registers with a profile', type: 'sipInstance', data: { dn: '0200', registerAuth: true }, offered: true },
+    { start: 'a phone pool that registers with a profile', type: 'phonePool', data: { startDn: '1000', endDn: '1099', register: true, registerAuth: true }, offered: true },
+    { start: 'a legacy start pool that registers with a profile', type: 'startPool', data: { startDn: '1000', endDn: '1099', registerAuth: true }, offered: true },
+    { start: 'a phone that registers without authentication', type: 'phone', data: { dn: '0200', register: true }, offered: false },
+    { start: 'a phone whose authentication is switched off', type: 'phone', data: { dn: '0200', register: true, registerAuth: false }, offered: false },
+    { start: 'a WebSocket server phone', type: 'phone', data: { dn: '0200', wsPeerDn: '0300', registerAuth: true }, offered: false },
+    { start: 'a loopback peer', type: 'phone', data: { dn: '0200', loopbackPeerId: 'other', registerAuth: true }, offered: false },
+    { start: 'a legacy SIP instance that does not register', type: 'sipInstance', data: { dn: '0200', register: false, registerAuth: true }, offered: false },
+    { start: 'a phone pool that does not register', type: 'phonePool', data: { startDn: '1000', endDn: '1099', register: false, registerAuth: true }, offered: false },
+    { start: 'a trunk', type: 'trunk', data: { ani: '0100888', register: false, registerAuth: true }, offered: false },
+    { start: 'a trunk pool', type: 'trunkPool', data: { ani: '0100888', registerAuth: true }, offered: false },
+  ])('offers the REGISTER profile of the open scenario in the run dock for $start: $offered', ({ type, data, offered }) => {
+    state.nodes = [{ id: 'caller', type: 'trunk', data: { ani: '0100' } }, { id: 'start', type, data }];
+
+    render(<Canvas />);
+
+    const dock = within(screen.getByRole('group', { name: 'Scenario controls' }));
+    expect(dock.getByTestId('canvas-toolbar-run')).toBeInTheDocument();
+    expect(dock.queryAllByRole('button', { name: 'REGISTER profile for scenario-1' })).toHaveLength(offered ? 1 : 0);
+  });
+
+  it('does not offer a REGISTER profile from the nodes of another scenario that is still loaded', () => {
+    state.nodes = [{ id: 'start', type: 'phone', data: { dn: '0200', register: true, registerAuth: true } }];
+    state.loadedScenarioId = 'scenario-0';
+
+    render(<Canvas />);
+
+    expect(screen.queryByRole('button', { name: /REGISTER profile/ })).not.toBeInTheDocument();
+  });
+
+  it('offers the same REGISTER profile inside SIP tests only when the scenario registers with one', async () => {
+    state.nodes = [
+      { id: 'start', type: 'phone', data: { dn: '0200', register: true, registerAuth: true } },
+      { id: 'dial', type: 'command', data: { command: 'MakeCall' } },
+    ];
+    const { rerender } = render(<Canvas />);
+    fireEvent.click(screen.getByRole('button', { name: 'SIP tests' }));
+
+    const tests = within(screen.getByRole('region', { name: 'SIP tests' }));
+    expect(await tests.findByRole('button', { name: 'REGISTER profile for scenario-1' })).toBeVisible();
+
+    state.nodes = [
+      { id: 'start', type: 'phone', data: { dn: '0200', register: true } },
+      { id: 'dial', type: 'command', data: { command: 'MakeCall' } },
+    ];
+    rerender(<Canvas />);
+
+    expect(screen.getByRole('button', { name: 'Run test' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /REGISTER profile/ })).not.toBeInTheDocument();
   });
 });

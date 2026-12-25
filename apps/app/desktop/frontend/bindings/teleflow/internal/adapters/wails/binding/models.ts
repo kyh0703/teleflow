@@ -39,6 +39,7 @@ export class ScenarioDTO {
     "project_id": string;
     "name": string;
     "flow_data": string;
+    "flow_sha256"?: string;
     "created_at": string;
     "updated_at": string;
 

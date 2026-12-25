@@ -69,7 +69,7 @@ func TestSoakRefreshEvidenceAndTerminalAlerts(t *testing.T) {
 			t.Fatalf("status exposed credentials: %s (%v)", payload, err)
 		}
 		runner.start = func(id string) error { return nil }
-		if err := service.StartScenario("ordinary"); err != nil {
+		if err := service.StartScenario("ordinary", nil); err != nil {
 			t.Fatal(err)
 		}
 		response("REGISTER", 6, 403, false)

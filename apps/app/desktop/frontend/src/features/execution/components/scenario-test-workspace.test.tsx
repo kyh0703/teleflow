@@ -2,8 +2,11 @@ import type { ComponentProps } from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as WailsRuntime from '@wailsio/runtime';
+import { formatMessage, getTranslations } from '@/lib/i18n/messages';
 import { I18nProvider } from '@/lib/i18n/provider';
 import { useRunLogStore } from '@/features/logs/store/run-log-store';
+import { pinRegisterProfile } from '@/features/register-profiles/overlay-store';
+import type { RegisterProfile, RegisterProfileErrorKey } from '@/features/register-profiles/types';
 import { useScenarioStore } from '@/features/scenario/store/scenario-store';
 import { useAppSettingsStore } from '@/features/settings/store/app-settings-store';
 import { useTestSchedule } from '../hooks/use-test-schedule';
@@ -13,7 +16,8 @@ import { Outcome, Page } from '../../../../bindings/teleflow/internal/app/execut
 import { ScenarioTestWorkspace } from './scenario-test-workspace';
 
 const api = vi.hoisted(() => ({
-  scheduled: vi.fn<(id: string, checks: string[], gate: string, runId: string, digest: string) => Promise<Outcome>>(),
+  scheduled: vi.fn<(id: string, checks: string[], gate: string, runId: string, digest: string, approval: unknown) => Promise<Outcome>>(),
+  listRegisterProfiles: vi.fn(),
   busy: vi.fn<() => Promise<boolean>>(),
   alert: vi.fn(),
   navigate: vi.fn(),
@@ -22,6 +26,13 @@ const api = vi.hoisted(() => ({
 
 vi.mock('../../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding', () => ({
   IsRunning: api.busy, RunScheduledScenarioTest: api.scheduled,
+}));
+vi.mock('../../../../bindings/teleflow/apps/app/desktop/app', () => ({
+  GetWorkspaces: async () => ({ activeId: 'default', workspaces: [{ id: 'default', name: 'Default', production: false }] }),
+  ListRegisterProfiles: api.listRegisterProfiles,
+}));
+vi.mock('@/features/register-profiles/components/profile-chip', () => ({
+  ProfileChip: ({ scenarioId }: { scenarioId?: string }) => <button type="button">REGISTER profile for {scenarioId}</button>,
 }));
 vi.mock('@/features/alerts/monitor-alerts', () => ({ sendMonitorAlert: api.alert }));
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => api.navigate, useLocation: () => ({ pathname: '/flow/lab' }) }));
@@ -37,6 +48,25 @@ it('runs both cancellation checks instead of expecting the unanswered INVITE to 
     onRun={onRun} onStop={async () => {}} onExport={async () => ''} onExportBundle={async () => ''} onBack={() => {}} /></I18nProvider>);
   fireEvent.click(screen.getByRole('button', { name: 'Run test' }));
   await vi.waitFor(() => expect(onRun).toHaveBeenCalledWith(['CANCEL=200', 'INVITE=487'], '', expect.any(String)));
+  await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Run test' })).toBeEnabled());
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('offers the REGISTER profile of the scenario beside Run test only when the scenario registers with one', () => {
+  const workspace = (usesRegisterProfile: boolean) => (
+    <I18nProvider><ScenarioTestWorkspace open scenarioId="lab" scenarioName="Lab" loadProfile={[]} engineRunning={false} canStop={false}
+      usesRegisterProfile={usesRegisterProfile} listRuns={async () => ({ runs: [], nextBefore: 0, pinnedBaseline: null })}
+      onRun={async () => undefined} onStop={async () => {}} onExport={async () => ''} onExportBundle={async () => ''} onBack={() => {}} /></I18nProvider>
+  );
+  const { rerender } = render(workspace(true));
+
+  const chip = screen.getByRole('button', { name: 'REGISTER profile for lab' });
+  expect(chip.parentElement).toContainElement(screen.getByRole('button', { name: 'Run test' }));
+
+  rerender(workspace(false));
+
+  expect(screen.getByRole('button', { name: 'Run test' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: /REGISTER profile/ })).not.toBeInTheDocument();
 });
 
 it('opens stored run logs from the result header and each failure, protocol, and response Call-ID', async () => {
@@ -164,8 +194,15 @@ describe('scheduled SIP tests', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-01T10:00:00Z'));
     vi.stubGlobal('crypto', webcrypto);
+    stored.clear();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => stored.set(key, value),
+      removeItem: (key: string) => stored.delete(key),
+    });
     prepare.mockReset().mockResolvedValue(flow);
     api.scheduled.mockReset().mockResolvedValue(success);
+    api.listRegisterProfiles.mockReset().mockResolvedValue([]);
     api.busy.mockReset().mockResolvedValue(false);
     api.alert.mockReset().mockResolvedValue(undefined);
     api.navigate.mockReset().mockResolvedValue(undefined);
@@ -184,7 +221,13 @@ describe('scheduled SIP tests', () => {
   });
 
   const flow = '{"nodes":[{"type":"phone","data":{"dn":"100"}},{"type":"command","data":{"number":"200"}}],"edges":[]}';
+  const flowSha256 = '18dff89bc6559a04421c892cffeb49592dc40badb9d33144edea2320df8eaad1';
   const prepare = vi.fn<() => Promise<string | undefined>>();
+  const stored = new Map<string, string>();
+
+  function registerProfile(id: string, revision: string): RegisterProfile {
+    return { id, revision, name: id, interval: 0, hasDefault: true, defaultAuthId: '', dnCount: 0 };
+  }
 
   function workspace() {
     const onRun = vi.fn<ComponentProps<typeof ScenarioTestWorkspace>['onRun']>().mockResolvedValue(success);
@@ -247,7 +290,7 @@ describe('scheduled SIP tests', () => {
     expect(api.scheduled).not.toHaveBeenCalled();
     await advance(1);
     expect(api.scheduled).toHaveBeenCalledWith('lab', ['CANCEL=200', 'INVITE=487'], 'loss<=1', expect.any(String),
-      '18dff89bc6559a04421c892cffeb49592dc40badb9d33144edea2320df8eaad1');
+      '18dff89bc6559a04421c892cffeb49592dc40badb9d33144edea2320df8eaad1', null);
     await advance(5 * minute);
     expect(api.scheduled).toHaveBeenCalledTimes(2);
     expect(api.scheduled.mock.calls[0][3]).not.toBe(api.scheduled.mock.calls[1][3]);
@@ -256,6 +299,52 @@ describe('scheduled SIP tests', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stop schedule' }));
     await advance(10 * minute);
     expect(api.scheduled).toHaveBeenCalledTimes(2);
+  });
+
+  it('approves the profile applied to the scenario once and repeats exactly that approval on every run', async () => {
+    api.listRegisterProfiles.mockResolvedValue([registerProfile('office', 'office-r1'), registerProfile('uat', 'uat-r4')]);
+    pinRegisterProfile('lab', 'uat');
+    workspace();
+    await arm();
+    api.listRegisterProfiles.mockResolvedValue([registerProfile('office', 'office-r2'), registerProfile('uat', 'uat-r5')]);
+    pinRegisterProfile('lab', 'office');
+
+    await advance(5 * minute);
+    await advance(5 * minute);
+
+    const approved = { workspaceId: 'default', flowSha256, profileId: 'uat', revision: 'uat-r4' };
+    expect(api.scheduled.mock.calls.map(call => [call[0], call[4], call[5]])).toEqual([
+      ['lab', flowSha256, approved],
+      ['lab', flowSha256, approved],
+    ]);
+    expect(api.listRegisterProfiles).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, (copy: Record<RegisterProfileErrorKey, string>) => string]>([
+    ['register_profile_changed', copy => copy.changed],
+    ['register_profile_required', copy => copy.required],
+    ['start scenario: register_profile_unmatched: 0201, 0202 (+3)', copy => formatMessage(copy.unmatched, { dns: '0201, 0202 (+3)' })],
+  ])('stops repeating and explains the profile problem when a run fails with %s', async (failure, explanation) => {
+    api.listRegisterProfiles.mockResolvedValue([registerProfile('office', 'office-r1')]);
+    api.scheduled.mockRejectedValueOnce(new Error(failure));
+    workspace();
+    await arm();
+
+    await advance(5 * minute);
+
+    expect(api.scheduled).toHaveBeenCalledExactlyOnceWith('lab', ['INVITE=200'], '', expect.any(String), flowSha256,
+      { workspaceId: 'default', flowSha256, profileId: 'office', revision: 'office-r1' });
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(explanation(getTranslations('en').registerProfiles.errors));
+    expect(alert).not.toHaveTextContent('register_profile_');
+    expect(within(alert).getByRole('button', { name: 'Open test workspace' })).toBeVisible();
+    expect(screen.queryByRole('time')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start schedule' })).toBeEnabled();
+    expect(api.alert).not.toHaveBeenCalled();
+
+    await advance(10 * minute);
+
+    expect(api.scheduled).toHaveBeenCalledTimes(1);
   });
 
   it('skips busy intervals without queueing a run behind a manual call or another scenario', async () => {
@@ -297,7 +386,7 @@ describe('scheduled SIP tests', () => {
     other.update({ scenarioId: 'other', scenarioName: 'Other' });
     act(() => useScenarioStore.getState().actions.setDirty('other', true));
     await advance(2 * minute);
-    expect(api.scheduled).toHaveBeenCalledExactlyOnceWith('lab', ['REGISTER=200'], 'asr>=99', expect.any(String), expect.any(String));
+    expect(api.scheduled).toHaveBeenCalledExactlyOnceWith('lab', ['REGISTER=200'], 'asr>=99', expect.any(String), expect.any(String), null);
     expect(onRun).not.toHaveBeenCalled();
     expect(other.onRun).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Start schedule' })).not.toBeInTheDocument();

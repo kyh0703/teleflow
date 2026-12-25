@@ -162,8 +162,6 @@ export interface SipInstanceNodeData extends Record<string, unknown>, PbxStartNo
   ani?: string;
   register: boolean;
   registerAuth?: boolean;
-  authId?: string;
-  authPassword?: string;
   useCustomLocalEndpoint?: boolean;
   localIp?: string;
   localPort?: string;

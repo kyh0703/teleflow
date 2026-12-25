@@ -18,6 +18,7 @@ import (
 	"github.com/emiago/sipgo/sip"
 	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
 	appexecution "teleflow/internal/app/execution"
+	executionports "teleflow/internal/core/execution/ports"
 	scenariodomain "teleflow/internal/core/scenario/domain"
 	"teleflow/internal/version"
 )
@@ -153,6 +154,32 @@ func TestExecuteListJSONUsesRepository(t *testing.T) {
 	}
 }
 
+func TestRegisterProfileExecuteRunRejectsLegacyInlineSecrets(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "legacy.db")
+	repo, err := scenariosqlite.NewRepository(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scn, err := repo.CreateScenario(context.Background(), "default", "Legacy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	flow := `{"nodes":[{"id":"p","type":"phone","data":{"registerAuth":true,"authId":"alice","authPassword":"secret"}}]}`
+	if err := repo.SaveScenario(context.Background(), scn.ID, flow); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	code := newCLI(&out, &errOut).execute([]string{"run", scn.ID, "--db", dbPath, "--no-log-db"})
+	if code != exitFailure || !strings.Contains(errOut.String(), "register_profile_migration_required") {
+		t.Fatalf("run code=%d stderr=%q stdout=%q", code, errOut.String(), out.String())
+	}
+	if strings.Contains(errOut.String(), "secret") {
+		t.Fatalf("CLI error exposed credential: %s", errOut.String())
+	}
+}
 func TestExecuteRunCompletesSavedScenario(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "scenarios.db")
 	repo, err := scenariosqlite.NewRepository(dbPath)
@@ -387,7 +414,7 @@ func (r *fakeRunner) SetEventEmitter(emitter appexecution.EventEmitter) {
 	r.emitter = emitter
 }
 
-func (r *fakeRunner) StartScenario(scenarioID string) error {
+func (r *fakeRunner) StartScenario(scenarioID string, _ *executionports.RegisterApproval) error {
 	if r.start != nil {
 		return r.start(r, scenarioID)
 	}
@@ -415,4 +442,31 @@ func (r *fakeRunner) stopCount() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.stops
+}
+
+func TestRegisterOverlayRegistrationEventsStayOutOfCLIOutput(t *testing.T) {
+	for _, jsonOutput := range []bool{true, false} {
+		run := func(registration bool) string {
+			runner := &fakeRunner{start: func(r *fakeRunner, id string) error {
+				if registration {
+					r.emit(executionports.EventRegistration, map[string]any{
+						"scenarioId": id, "instanceId": "phone", "total": 1, "registered": 1, "failed": 0, "done": true,
+						"items": []map[string]any{{"dn": "0200", "status": "registered", "code": 200, "reason": "", "authUser": "alice", "registrar": "pbx.internal:5060", "expires": 120}},
+					})
+				}
+				r.emit(appexecution.EventStarted, map[string]any{"scenarioId": id})
+				r.emit(appexecution.EventActionLog, map[string]any{"level": "info", "message": "Registered DN"})
+				r.emit(appexecution.EventCompleted, map[string]any{"scenarioId": id})
+				return nil
+			}}
+			var out bytes.Buffer
+			if code := runScenarioWithRunner(runner, runOptions{scenarioID: "scenario-1", out: &out, errOut: &bytes.Buffer{}, jsonOutput: jsonOutput}); code != exitSuccess {
+				t.Fatalf("run exited %d: %s", code, out.String())
+			}
+			return out.String()
+		}
+		if baseline, got := run(false), run(true); got != baseline || strings.Contains(got, "pbx.internal") || strings.Contains(got, "alice") {
+			t.Fatalf("registration events changed CLI output (json=%v):\n%s\nwant:\n%s", jsonOutput, got, baseline)
+		}
+	}
 }
