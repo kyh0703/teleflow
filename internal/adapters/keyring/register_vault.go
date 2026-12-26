@@ -39,7 +39,7 @@ type registerVault struct {
 }
 
 func NewRegisterVault() registerprofile.LegacyVault {
-	return newVault(registerScope(), systemBackend{})
+	return newVault(registerScope(), systemKeyring)
 }
 
 func newVault(scope string, backend backend) *registerVault {

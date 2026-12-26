@@ -20,6 +20,7 @@ var (
 	ErrRequired          = errors.New("register_profile_required")
 	ErrUnmatched         = errors.New("register_profile_unmatched")
 	ErrMigrationRequired = errors.New("register_profile_migration_required")
+	ErrTimeout           = errors.New("register_profile_timeout")
 	ErrVaultNotFound     = errors.New("register profile vault entry not found")
 	ErrRowNotFound       = errors.New("register profile row not found")
 	ErrRowConflict       = errors.New("register profile row conflict")

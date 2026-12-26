@@ -21,7 +21,7 @@ type registerKeyStore struct {
 }
 
 func NewRegisterKeyStore() registerprofile.KeyStore {
-	return newKeyStore(registerScope(), systemBackend{})
+	return newKeyStore(registerScope(), systemKeyring)
 }
 
 func newKeyStore(scope string, backend backend) *registerKeyStore {
