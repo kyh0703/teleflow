@@ -487,6 +487,51 @@ func TestRegisterOverlayRegistrationEventOmitsAuthUserWithoutChallenge(t *testin
 	requireRegisterOverlayItem(t, report, map[string]any{"dn": "0200", "status": "registered", "code": 200, "reason": "", "authUser": "", "registrar": pbx.registrar(), "expires": 45})
 }
 
+func TestRegisterOverlayChallengedDNWithoutPasswordReportsTheRefusal(t *testing.T) {
+	requireUDPNetworking(t)
+	workers := startPoolRegisterWorkers
+	startPoolRegisterWorkers = 1
+	t.Cleanup(func() { startPoolRegisterWorkers = workers })
+	for _, tc := range []struct {
+		instance   string
+		flow       string
+		registered []string
+	}{
+		{"phone", `{"nodes":[{"id":"phone","type":"phone","data":{"dn":"0201","pbxHost":"127.0.0.1","pbxPort":"%d","registerAuth":true,"registerIntervalSeconds":90}},{"id":"wait","type":"event","data":{"sipInstanceId":"phone","event":"Timeout","timeout":10}}],"edges":[{"source":"phone","target":"wait"}]}`, nil},
+		{"pool", `{"nodes":[{"id":"pool","type":"phonePool","data":{"register":true,"registerAuth":true,"startDn":"0200","endDn":"0201","pbxHost":"127.0.0.1","pbxPort":"%d","cps":1,"maxCall":1,"concurrencyCall":1}},{"id":"dial","type":"command","data":{"sipInstanceId":"pool","command":"MakeCall","number":"3100","timeout":1000}}],"edges":[{"source":"pool","target":"dial"}]}`, []string{"0200"}},
+	} {
+		t.Run(tc.instance, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+			defer cancel()
+			accounts := map[string]domain.DNAccount{"0200": {AuthID: "alice", Password: "alice-pass"}, "0201": {AuthID: "bob"}}
+			pbx := newRegisterOverlayPBX(t, ctx, accounts)
+			engine, events, started, _ := registerOverlayRun(t, ctx, fmt.Sprintf(tc.flow, pbx.port()), accounts)
+			for range tc.registered {
+				_, register, remote := pbx.authenticate()
+				pbx.reply(register, remote, 200, "OK")
+			}
+			register, remote := pbx.read()
+			if register.Method != sip.REGISTER || register.To().Address.User != "0201" || register.GetHeader("Authorization") != nil {
+				t.Fatalf("unexpected request for the DN without a password:\n%s", register)
+			}
+			challenge := sip.NewResponseFromRequest(register, 401, "Unauthorized", nil)
+			challenge.AppendHeader(sip.NewHeader("WWW-Authenticate", `Digest realm="pbx", nonce="nonce-0201", algorithm=MD5`))
+			writePRACKWire(t, pbx.socket, remote, challenge)
+			pbx.drain(tc.registered, "")
+			if err := <-started; err == nil {
+				t.Fatal("scenario started without an accepted REGISTER")
+			}
+			pbx.requireSilence("refused DN kept sending SIP")
+			if engine.IsRunning() || len(events.GetEventsByName(EventStarted)) != 0 {
+				t.Fatal("scenario started after the PBX asked for a missing password")
+			}
+			report := registerOverlayReports(t, events, []string{"alice-pass"})[tc.instance]
+			requireRegisterOverlayTotals(t, report, len(tc.registered)+1, len(tc.registered), 1)
+			requireRegisterOverlayItem(t, report, map[string]any{"dn": "0201", "status": "failed", "code": 401, "reason": "Unauthorized", "authUser": "", "registrar": pbx.registrar(), "expires": 0})
+		})
+	}
+}
+
 func TestRegisterOverlayDeskDraftRejectsApprovalForAnotherFlow(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	service, events, engine := newSoakWire(t)

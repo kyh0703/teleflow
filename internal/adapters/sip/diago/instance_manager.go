@@ -1727,7 +1727,7 @@ func (t *managedRegisterTransaction) exchangeRegister(ctx context.Context, req *
 		cseq.SeqNo = t.cseq
 	}
 	res, err := t.doRegisterRequest(ctx, req)
-	if err == nil && (!t.device || t.opts.Password != "") && (res.StatusCode == sip.StatusUnauthorized || res.StatusCode == sip.StatusProxyAuthRequired) {
+	if err == nil && t.opts.Password != "" && (res.StatusCode == sip.StatusUnauthorized || res.StatusCode == sip.StatusProxyAuthRequired) {
 		if err = ctx.Err(); err == nil {
 			req = cloneRegisterRequestForRetry(req)
 			res, err = t.doRegisterDigestAuth(ctx, req, res)
