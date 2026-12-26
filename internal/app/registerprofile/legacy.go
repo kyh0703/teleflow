@@ -30,7 +30,6 @@ type keyringProfile struct {
 	Revision string `json:"revision"`
 	Name     string `json:"name"`
 	AuthID   string `json:"authId"`
-	Interval int    `json:"interval"`
 	Password string `json:"password"`
 }
 
@@ -115,13 +114,13 @@ func (c *Catalog) ImportLegacy(workspaceID string, input LegacyImport) (Profile,
 	if err != nil {
 		return Profile{}, err
 	}
-	if dnCount == 0 || value.inherit(entries{}) != nil {
+	if dnCount == 0 {
 		return Profile{}, ErrInvalid
 	}
 	ctx := context.Background()
 	record, err := c.store.Get(ctx, scope, input.ID)
 	if errors.Is(err, ErrRowNotFound) {
-		return c.insert(ctx, workspaceID, newRecord(scope, input.ID, uuid.NewString(), name, 0, value, dnCount), value, true)
+		return c.insert(ctx, workspaceID, newRecord(scope, input.ID, uuid.NewString(), name, value, dnCount), value, true)
 	}
 	if err != nil {
 		return Profile{}, ErrUnavailable
@@ -136,56 +135,69 @@ func (c *Catalog) ImportLegacy(workspaceID string, input LegacyImport) (Profile,
 	return profileOf(record), nil
 }
 
-func (c *Catalog) absorbLegacy(ctx context.Context, scope, workspaceID string) {
+func (c *Catalog) absorbLegacy(ctx context.Context, scope, workspaceID string) bool {
 	if c.legacy == nil {
-		return
+		return false
 	}
 	users, err := c.legacy.ListUsers(workspaceID)
 	if err != nil {
-		return
+		return errors.Is(err, ErrTimeout)
 	}
 	for _, user := range users {
 		if _, err := uuid.Parse(user); err != nil {
 			continue
 		}
-		if c.absorbProfile(ctx, scope, workspaceID, user) {
-			_ = c.legacy.Delete(workspaceID, user)
+		err := c.absorbProfile(ctx, scope, workspaceID, user)
+		if err == nil {
+			err = c.legacy.Delete(workspaceID, user)
+		}
+		if errors.Is(err, ErrTimeout) {
+			return true
 		}
 	}
+	return false
 }
 
-func (c *Catalog) absorbProfile(ctx context.Context, scope, workspaceID, id string) bool {
+func (c *Catalog) absorbProfile(ctx context.Context, scope, workspaceID, id string) error {
 	raw, err := c.legacy.Get(workspaceID, id)
 	if err != nil {
-		return false
+		return err
 	}
 	var profile keyringProfile
 	if err := json.Unmarshal([]byte(raw), &profile); err != nil {
-		return false
+		return ErrInvalid
 	}
-	if _, err := uuid.Parse(profile.Revision); err != nil || profile.Password == "" || !validInterval(profile.Interval) {
-		return false
+	if _, err := uuid.Parse(profile.Revision); err != nil || profile.Password == "" {
+		return ErrInvalid
 	}
 	name, err := normalizeName(profile.Name)
 	if err != nil {
-		return false
+		return err
 	}
 	value, _, err := normalizeEntries(&DefaultInput{AuthID: profile.AuthID, Password: profile.Password}, nil, nil)
-	if err != nil || !value.wellFormed() {
-		return false
+	if err != nil {
+		return err
 	}
-	value.Interval = profile.Interval
+	if !value.wellFormed() {
+		return ErrInvalid
+	}
 	existing, err := c.store.Get(ctx, scope, id)
 	if err == nil {
 		stored, _, err := c.unseal(workspaceID, existing)
-		return err == nil && stored.Default != nil && *stored.Default == *value.Default
+		if err != nil {
+			return err
+		}
+		if stored.Default == nil || *stored.Default != *value.Default {
+			return ErrChanged
+		}
+		return nil
 	}
 	if !errors.Is(err, ErrRowNotFound) {
-		return false
+		return ErrUnavailable
 	}
-	_, err = c.insert(ctx, workspaceID, newRecord(scope, id, profile.Revision, name, profile.Interval, value, 0), value, true)
+	_, err = c.insert(ctx, workspaceID, newRecord(scope, id, profile.Revision, name, value, 0), value, true)
 	if errors.Is(err, ErrConflict) {
-		_, err = c.insert(ctx, workspaceID, newRecord(scope, id, profile.Revision, name+" ("+id[:8]+")", profile.Interval, value, 0), value, true)
+		_, err = c.insert(ctx, workspaceID, newRecord(scope, id, profile.Revision, name+" ("+id[:8]+")", value, 0), value, true)
 	}
-	return err == nil
+	return err
 }

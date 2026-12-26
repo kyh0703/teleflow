@@ -29,7 +29,7 @@ export type ShowTrace = (callId: string, quality?: boolean, leg?: TraceLeg) => v
 export type DeskEvent = { runId: string; logRunId?: string; timestamp?: number };
 export type DeskLog = ActionLogEvent & DeskEvent & { scenarioCleanup?: boolean; sipCallId?: string };
 export type DeskCall = Omit<ObservedCall, 'invite' | 'answer'>;
-export type LineRegistration = {
+type LineRegistration = {
   status: 'registered' | 'failed' | 'removed';
   endpoint: string;
   code?: number;
@@ -44,7 +44,7 @@ export type DeskLine = {
   registration?: LineRegistration;
   call?: DeskCall;
 };
-export type Rejection = Pick<RegistrationItem, 'dn' | 'code' | 'reason'> & { callId?: string };
+type Rejection = Pick<RegistrationItem, 'dn' | 'code' | 'reason'> & { callId?: string };
 export type GroupRegistrations = {
   total: number;
   confirmed: number;
@@ -52,7 +52,7 @@ export type GroupRegistrations = {
   done: boolean;
   rejection?: Rejection;
 };
-export type RegistrationResults = Readonly<Record<string, RegistrationSummary>>;
+type RegistrationResults = Readonly<Record<string, RegistrationSummary>>;
 export const traceLimit = 500;
 
 export function recordingTarget(calls: ActionLog[], tracks: Record<string, TrafficTrack>, runId?: string) {

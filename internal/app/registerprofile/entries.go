@@ -1,7 +1,6 @@
 package registerprofile
 
 import (
-	"math"
 	"slices"
 	"strings"
 	"unicode"
@@ -20,7 +19,6 @@ const (
 )
 
 type entries struct {
-	Interval int            `json:"interval"`
 	Default  *DefaultInput  `json:"default,omitempty"`
 	Accounts []AccountInput `json:"accounts"`
 	Ranges   []RangeInput   `json:"ranges"`
@@ -38,10 +36,6 @@ func nameKey(name string) string {
 	return strings.ToLower(strings.ToUpper(name))
 }
 
-func validInterval(interval int) bool {
-	return interval >= 0 && uint64(interval) <= math.MaxUint32
-}
-
 func validAuthID(id string) bool {
 	return !strings.ContainsAny(id, "\\\"") && !strings.ContainsFunc(id, unicode.IsControl)
 }
@@ -56,7 +50,9 @@ func normalizeEntries(fallback *DefaultInput, accounts []AccountInput, ranges []
 	}
 	next := entries{Accounts: make([]AccountInput, len(accounts)), Ranges: make([]RangeInput, len(ranges))}
 	if fallback != nil {
-		next.Default = &DefaultInput{AuthID: strings.TrimSpace(fallback.AuthID), Password: fallback.Password}
+		account := *fallback
+		account.AuthID = strings.TrimSpace(account.AuthID)
+		next.Default = &account
 	}
 	dnCount := len(accounts)
 	for i, span := range ranges {
@@ -70,12 +66,12 @@ func normalizeEntries(fallback *DefaultInput, accounts []AccountInput, ranges []
 	}
 	seen := make(map[string]struct{}, len(accounts))
 	for i, account := range accounts {
-		dn := strings.TrimSpace(account.DN)
-		if _, duplicate := seen[dn]; duplicate || dn == "" || next.rangeFor(dn) >= 0 {
+		account.DN, account.AuthID = strings.TrimSpace(account.DN), strings.TrimSpace(account.AuthID)
+		if _, duplicate := seen[account.DN]; duplicate || account.DN == "" || next.rangeFor(account.DN) >= 0 {
 			return entries{}, 0, ErrInvalid
 		}
-		seen[dn] = struct{}{}
-		next.Accounts[i] = AccountInput{DN: dn, AuthID: strings.TrimSpace(account.AuthID), Password: account.Password}
+		seen[account.DN] = struct{}{}
+		next.Accounts[i] = account
 	}
 	return next, dnCount, nil
 }
@@ -152,15 +148,15 @@ func (e entries) rangeFor(dn string) int {
 }
 
 func (e *entries) inherit(stored entries) error {
-	if e.Default != nil && e.Default.Password == "" {
+	if e.Default != nil && e.Default.KeepPassword {
 		if stored.Default == nil {
 			return ErrInvalid
 		}
-		e.Default.Password = stored.Default.Password
+		e.Default.Password, e.Default.KeepPassword = stored.Default.Password, false
 	}
 	var passwords map[string]string
 	for i := range e.Accounts {
-		if e.Accounts[i].Password != "" {
+		if !e.Accounts[i].KeepPassword {
 			continue
 		}
 		if passwords == nil {
@@ -173,10 +169,10 @@ func (e *entries) inherit(stored entries) error {
 		if !ok {
 			return ErrInvalid
 		}
-		e.Accounts[i].Password = password
+		e.Accounts[i].Password, e.Accounts[i].KeepPassword = password, false
 	}
 	for i := range e.Ranges {
-		if e.Ranges[i].Password != "" {
+		if !e.Ranges[i].KeepPassword {
 			continue
 		}
 		kept := slices.IndexFunc(stored.Ranges, func(span RangeInput) bool {
@@ -185,7 +181,7 @@ func (e *entries) inherit(stored entries) error {
 		if kept < 0 {
 			return ErrInvalid
 		}
-		e.Ranges[i].Password = stored.Ranges[kept].Password
+		e.Ranges[i].Password, e.Ranges[i].KeepPassword = stored.Ranges[kept].Password, false
 	}
 	return nil
 }
@@ -194,7 +190,7 @@ func (e entries) equal(other entries) bool {
 	if (e.Default == nil) != (other.Default == nil) || e.Default != nil && *e.Default != *other.Default {
 		return false
 	}
-	return e.Interval == other.Interval && slices.Equal(e.Accounts, other.Accounts) && slices.Equal(e.Ranges, other.Ranges)
+	return slices.Equal(e.Accounts, other.Accounts) && slices.Equal(e.Ranges, other.Ranges)
 }
 
 func (e entries) match(dns []string, overlay *domain.RegisterOverlay) error {

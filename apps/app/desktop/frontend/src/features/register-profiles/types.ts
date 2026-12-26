@@ -2,25 +2,24 @@ export type RegisterProfile = {
   id: string;
   revision: string;
   name: string;
-  interval: number;
   hasDefault: boolean;
   defaultAuthId: string;
   dnCount: number;
 };
 
 export type RegisterProfileDetail = RegisterProfile & {
-  accounts: { dn: string; authId: string }[];
-  ranges: { startDn: string; endDn: string }[];
+  defaultHasPassword: boolean;
+  accounts: { dn: string; authId: string; hasPassword: boolean }[];
+  ranges: { startDn: string; endDn: string; hasPassword: boolean }[];
 };
 
 export type RegisterProfileInput = {
   id: string;
   revision: string;
   name: string;
-  interval: number;
-  default: { authId: string; password: string } | null;
-  accounts: { dn: string; authId: string; password: string }[];
-  ranges: { startDn: string; endDn: string; password: string }[];
+  default: { authId: string; password: string; keepPassword?: boolean } | null;
+  accounts: { dn: string; authId: string; password: string; keepPassword?: boolean }[];
+  ranges: { startDn: string; endDn: string; password: string; keepPassword?: boolean }[];
 };
 
 export type RegisterApproval = {
@@ -37,4 +36,5 @@ export type RegisterProfileErrorKey =
   | 'unavailable'
   | 'invalid'
   | 'conflict'
-  | 'migrationRequired';
+  | 'migrationRequired'
+  | 'timeout';

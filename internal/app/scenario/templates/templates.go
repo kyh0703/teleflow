@@ -37,41 +37,40 @@ var (
 )
 
 type Request struct {
-	Kind                string `json:"kind"`
-	Name                string `json:"name"`
-	PBXHost             string `json:"pbxHost,omitempty"`
-	PBXPort             int    `json:"pbxPort,omitempty"`
-	Transport           string `json:"transport,omitempty"`
-	WSPath              string `json:"wsPath,omitempty"`
-	LocalPort           int    `json:"localPort,omitempty"`
-	WSPeerDN            string `json:"wsPeerDn,omitempty"`
-	WSWebRTC            bool   `json:"wsWebRTC,omitempty"`
-	TLSServerName       string `json:"tlsServerName,omitempty"`
-	TLSCAFile           string `json:"tlsCaFile,omitempty"`
-	TLSCertFile         string `json:"tlsCertFile,omitempty"`
-	TLSKeyFile          string `json:"tlsKeyFile,omitempty"`
-	SRTP                bool   `json:"srtp,omitempty"`
-	TargetNumber        string `json:"targetNumber,omitempty"`
-	Extension           string `json:"extension,omitempty"`
-	CallerNumber        string `json:"callerNumber,omitempty"`
-	Digit               string `json:"digit,omitempty"`
-	DTMFMode            string `json:"dtmfMode,omitempty"`
-	AuthID              string `json:"authId,omitempty"`
-	AuthPassword        string `json:"authPassword,omitempty"`
-	RegisterAuth        bool   `json:"registerAuth,omitempty"`
-	PrimaryExtension    string `json:"primaryExtension,omitempty"`
-	PrimaryRegisterAuth bool   `json:"primaryRegisterAuth,omitempty"`
-	RingSeconds         *int   `json:"ringSeconds,omitempty"`
-	CPS                 int    `json:"cps,omitempty"`
-	Concurrency         int    `json:"concurrency,omitempty"`
-	TotalCalls          int    `json:"totalCalls,omitempty"`
-	AudioPath           string `json:"audioPath,omitempty"`
-	BuiltinAudio        string `json:"builtinAudio,omitempty"`
-	RecordAudio         bool   `json:"recordAudio,omitempty"`
-	TransferTargetPort  int    `json:"-"`
-	SessionExpires      int    `json:"sessionExpires,omitempty"`
-	SessionMinSE        int    `json:"sessionMinSE,omitempty"`
-	SkipSessionRefresh  bool   `json:"skipSessionRefresh,omitempty"`
+	Kind               string `json:"kind"`
+	Name               string `json:"name"`
+	PBXHost            string `json:"pbxHost,omitempty"`
+	PBXPort            int    `json:"pbxPort,omitempty"`
+	Transport          string `json:"transport,omitempty"`
+	WSPath             string `json:"wsPath,omitempty"`
+	LocalPort          int    `json:"localPort,omitempty"`
+	WSPeerDN           string `json:"wsPeerDn,omitempty"`
+	WSWebRTC           bool   `json:"wsWebRTC,omitempty"`
+	TLSServerName      string `json:"tlsServerName,omitempty"`
+	TLSCAFile          string `json:"tlsCaFile,omitempty"`
+	TLSCertFile        string `json:"tlsCertFile,omitempty"`
+	TLSKeyFile         string `json:"tlsKeyFile,omitempty"`
+	SRTP               bool   `json:"srtp,omitempty"`
+	TargetNumber       string `json:"targetNumber,omitempty"`
+	Extension          string `json:"extension,omitempty"`
+	CallerNumber       string `json:"callerNumber,omitempty"`
+	Digit              string `json:"digit,omitempty"`
+	DTMFMode           string `json:"dtmfMode,omitempty"`
+	AuthID             string `json:"authId,omitempty"`
+	AuthPassword       string `json:"authPassword,omitempty"`
+	RegisterAuth       bool   `json:"registerAuth,omitempty"`
+	PrimaryExtension   string `json:"primaryExtension,omitempty"`
+	RingSeconds        *int   `json:"ringSeconds,omitempty"`
+	CPS                int    `json:"cps,omitempty"`
+	Concurrency        int    `json:"concurrency,omitempty"`
+	TotalCalls         int    `json:"totalCalls,omitempty"`
+	AudioPath          string `json:"audioPath,omitempty"`
+	BuiltinAudio       string `json:"builtinAudio,omitempty"`
+	RecordAudio        bool   `json:"recordAudio,omitempty"`
+	TransferTargetPort int    `json:"-"`
+	SessionExpires     int    `json:"sessionExpires,omitempty"`
+	SessionMinSE       int    `json:"sessionMinSE,omitempty"`
+	SkipSessionRefresh bool   `json:"skipSessionRefresh,omitempty"`
 
 	PBXInstanceID           string `json:"pbxInstanceId,omitempty"`
 	RegisterIntervalSeconds int    `json:"registerIntervalSeconds,omitempty"`
@@ -140,13 +139,10 @@ func Build(request Request, loopbackPort int) (Scenario, error) {
 	if request.AuthID != "" || request.AuthPassword != "" {
 		return Scenario{}, fmt.Errorf("saved templates cannot include inline authId or authPassword")
 	}
-	if (request.RegisterAuth || request.PrimaryRegisterAuth) &&
+	if request.RegisterAuth &&
 		request.Kind != PBXIncoming && request.Kind != PBXOutgoing && request.Kind != IVRHandoff &&
 		request.Kind != BusyFailover && request.Kind != NoAnswerFailover {
 		return Scenario{}, fmt.Errorf("registerAuth is only supported for registered phones")
-	}
-	if request.PrimaryRegisterAuth && request.Kind != BusyFailover && request.Kind != NoAnswerFailover {
-		return Scenario{}, fmt.Errorf("primaryRegisterAuth is only supported for failover templates")
 	}
 	request.Name = strings.TrimSpace(request.Name)
 	if request.Name == "" {
@@ -197,7 +193,7 @@ func Build(request Request, loopbackPort int) (Scenario, error) {
 }
 
 func BuildPhone(request Request) (Scenario, error) {
-	if request.RegisterAuth || request.PrimaryRegisterAuth {
+	if request.RegisterAuth {
 		return Scenario{}, fmt.Errorf("phone sessions cannot select saved REGISTER profiles")
 	}
 	if request.Kind != PBXIncoming && request.Kind != PBXOutgoing {
@@ -230,7 +226,7 @@ func buildWebSocketServer(r Request) (flowGraph, error) {
 	if r.PBXInstanceID != "" || r.RegisterIntervalSeconds != 0 || r.NATBindIP != "" || r.NATSIPIP != "" || r.NATSIPPort != "" || r.NATMediaIP != "" || r.NATSymmetricRTP ||
 		r.PBXHost != "" || r.PBXPort != 0 || r.AuthID != "" || r.AuthPassword != "" || r.SRTP ||
 		r.TLSCAFile != "" || r.TLSServerName != "" || r.TargetNumber != "" || r.CallerNumber != "" ||
-		r.PrimaryExtension != "" || r.RegisterAuth || r.PrimaryRegisterAuth || r.CPS != 0 || r.TotalCalls != 0 || r.Concurrency != 0 {
+		r.PrimaryExtension != "" || r.RegisterAuth || r.CPS != 0 || r.TotalCalls != 0 || r.Concurrency != 0 {
 		return flowGraph{}, fmt.Errorf("WebSocket handset scenarios cannot use remote PBX, credentials, SDES, or pool settings")
 	}
 	phone := flowNode{ID: "ws-phone", Type: "phone", Data: map[string]any{
@@ -489,7 +485,7 @@ func buildFailover(request Request) (flowGraph, error) {
 
 	caller := endpoint("caller-trunk", "trunk", "Failover caller trunk", "#3b82f6", request)
 	caller.Data["ani"] = request.CallerNumber
-	primary := registeredPhone("primary-phone", "Primary destination", "#f59e0b", request, request.PrimaryExtension, request.PrimaryRegisterAuth)
+	primary := registeredPhone("primary-phone", "Primary destination", "#f59e0b", request, request.PrimaryExtension, request.RegisterAuth)
 	backup := registeredPhone("backup-phone", "Backup destination", "#14b8a6", request, request.Extension, request.RegisterAuth)
 
 	var graph flowGraph

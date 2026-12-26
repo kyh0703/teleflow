@@ -1,10 +1,12 @@
-import type { RegisterProfileDetail } from './types';
-
-type ProfileAccounts = Pick<RegisterProfileDetail, 'hasDefault' | 'accounts' | 'ranges'>;
 type DnRange = { startDn: string; endDn: string };
 type Run = { width: number; low: bigint; high: bigint };
 
 export type AccountDn = { kind: 'default' } | { kind: 'account'; dn: string } | ({ kind: 'range' } & DnRange);
+export type ProfileAccounts = {
+  hasDefault: boolean;
+  accounts: readonly { dn: string }[];
+  ranges: readonly DnRange[];
+};
 
 const MAX_RANGE_SIZE = 10_000n;
 const MAX_UNMATCHED = 20;

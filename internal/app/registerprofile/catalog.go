@@ -30,59 +30,67 @@ type Profile struct {
 	ID            string `json:"id"`
 	Revision      string `json:"revision"`
 	Name          string `json:"name"`
-	Interval      int    `json:"interval"`
 	HasDefault    bool   `json:"hasDefault"`
 	DefaultAuthID string `json:"defaultAuthId"`
 	DNCount       int    `json:"dnCount"`
 }
 
 type Detail struct {
-	ID            string    `json:"id"`
-	Revision      string    `json:"revision"`
-	Name          string    `json:"name"`
-	Interval      int       `json:"interval"`
-	HasDefault    bool      `json:"hasDefault"`
-	DefaultAuthID string    `json:"defaultAuthId"`
-	DNCount       int       `json:"dnCount"`
-	Accounts      []Account `json:"accounts"`
-	Ranges        []Range   `json:"ranges"`
+	ID                 string    `json:"id"`
+	Revision           string    `json:"revision"`
+	Name               string    `json:"name"`
+	HasDefault         bool      `json:"hasDefault"`
+	DefaultAuthID      string    `json:"defaultAuthId"`
+	DefaultHasPassword bool      `json:"defaultHasPassword"`
+	DNCount            int       `json:"dnCount"`
+	Accounts           []Account `json:"accounts"`
+	Ranges             []Range   `json:"ranges"`
 }
 
 type Account struct {
-	DN     string `json:"dn"`
-	AuthID string `json:"authId"`
+	DN          string `json:"dn"`
+	AuthID      string `json:"authId"`
+	HasPassword bool   `json:"hasPassword"`
 }
 
 type Range struct {
-	StartDN string `json:"startDn"`
-	EndDN   string `json:"endDn"`
+	StartDN     string `json:"startDn"`
+	EndDN       string `json:"endDn"`
+	HasPassword bool   `json:"hasPassword"`
 }
 
 type Input struct {
 	ID       string         `json:"id"`
 	Revision string         `json:"revision"`
 	Name     string         `json:"name"`
-	Interval int            `json:"interval"`
 	Default  *DefaultInput  `json:"default"`
 	Accounts []AccountInput `json:"accounts"`
 	Ranges   []RangeInput   `json:"ranges"`
 }
 
 type DefaultInput struct {
-	AuthID   string `json:"authId"`
-	Password string `json:"password"`
+	AuthID       string `json:"authId"`
+	Password     string `json:"password"`
+	KeepPassword bool   `json:"keepPassword,omitempty"`
 }
 
 type AccountInput struct {
-	DN       string `json:"dn"`
-	AuthID   string `json:"authId"`
-	Password string `json:"password"`
+	DN           string `json:"dn"`
+	AuthID       string `json:"authId"`
+	Password     string `json:"password"`
+	KeepPassword bool   `json:"keepPassword,omitempty"`
 }
 
 type RangeInput struct {
-	StartDN  string `json:"startDn"`
-	EndDN    string `json:"endDn"`
-	Password string `json:"password"`
+	StartDN      string `json:"startDn"`
+	EndDN        string `json:"endDn"`
+	Password     string `json:"password"`
+	KeepPassword bool   `json:"keepPassword,omitempty"`
+}
+
+type Selection struct {
+	DefaultProfileID string            `json:"defaultProfileId"`
+	Pins             map[string]string `json:"pins"`
 }
 
 type Record struct {
@@ -91,7 +99,6 @@ type Record struct {
 	Revision      string
 	Name          string
 	NameKey       string
-	Interval      int
 	DNCount       int
 	HasDefault    bool
 	DefaultAuthID string
@@ -104,6 +111,10 @@ type Store interface {
 	Insert(ctx context.Context, record Record) error
 	Update(ctx context.Context, revision string, record Record) error
 	Delete(ctx context.Context, scope, id, revision string) error
+	Selection(ctx context.Context, scope string) (Selection, error)
+	SetDefault(ctx context.Context, scope, profileID string) error
+	Pin(ctx context.Context, scope, scenarioID, profileID string) error
+	PinIfUnset(ctx context.Context, scope, scenarioID, profileID string) error
 }
 
 type KeyStore interface {
@@ -154,8 +165,7 @@ func (c *Catalog) List(workspaceID string) ([]Profile, error) {
 	}
 	ctx := context.Background()
 	if !c.absorbed {
-		c.absorbed = true
-		c.absorbLegacy(ctx, scope, workspaceID)
+		c.absorbed = !c.absorbLegacy(ctx, scope, workspaceID)
 	}
 	records, err := c.store.List(ctx, scope)
 	if err != nil {
@@ -193,16 +203,17 @@ func (c *Catalog) Get(workspaceID, id string) (Detail, error) {
 		return Detail{}, err
 	}
 	detail := Detail{
-		ID: record.ID, Revision: record.Revision, Name: record.Name, Interval: stored.Interval,
+		ID: record.ID, Revision: record.Revision, Name: record.Name,
 		HasDefault: record.HasDefault, DefaultAuthID: record.DefaultAuthID, DNCount: record.DNCount,
-		Accounts: make([]Account, len(stored.Accounts)),
-		Ranges:   make([]Range, len(stored.Ranges)),
+		DefaultHasPassword: stored.Default != nil && stored.Default.Password != "",
+		Accounts:           make([]Account, len(stored.Accounts)),
+		Ranges:             make([]Range, len(stored.Ranges)),
 	}
 	for i, account := range stored.Accounts {
-		detail.Accounts[i] = Account{DN: account.DN, AuthID: account.AuthID}
+		detail.Accounts[i] = Account{DN: account.DN, AuthID: account.AuthID, HasPassword: account.Password != ""}
 	}
 	for i, span := range stored.Ranges {
-		detail.Ranges[i] = Range{StartDN: span.StartDN, EndDN: span.EndDN}
+		detail.Ranges[i] = Range{StartDN: span.StartDN, EndDN: span.EndDN, HasPassword: span.Password != ""}
 	}
 	return detail, nil
 }
@@ -214,7 +225,7 @@ func (c *Catalog) Save(workspaceID string, input Input) (Profile, error) {
 	if err != nil {
 		return Profile{}, err
 	}
-	if (input.ID == "") != (input.Revision == "") || !validInterval(input.Interval) {
+	if (input.ID == "") != (input.Revision == "") {
 		return Profile{}, ErrInvalid
 	}
 	name, err := normalizeName(input.Name)
@@ -228,13 +239,12 @@ func (c *Catalog) Save(workspaceID string, input Input) (Profile, error) {
 	if len(name) > maxNameBytes || !next.wellFormed() || !next.withinLimits() {
 		return Profile{}, ErrInvalid
 	}
-	next.Interval = input.Interval
 	ctx := context.Background()
 	if input.ID == "" {
 		if err := next.inherit(entries{}); err != nil {
 			return Profile{}, err
 		}
-		return c.insert(ctx, workspaceID, newRecord(scope, uuid.NewString(), uuid.NewString(), name, input.Interval, next, dnCount), next, false)
+		return c.insert(ctx, workspaceID, newRecord(scope, uuid.NewString(), uuid.NewString(), name, next, dnCount), next, false)
 	}
 	if _, err := uuid.Parse(input.ID); err != nil {
 		return Profile{}, ErrInvalid
@@ -253,7 +263,7 @@ func (c *Catalog) Save(workspaceID string, input Input) (Profile, error) {
 	if err := next.inherit(stored); err != nil {
 		return Profile{}, err
 	}
-	record := newRecord(scope, input.ID, uuid.NewString(), name, input.Interval, next, dnCount)
+	record := newRecord(scope, input.ID, uuid.NewString(), name, next, dnCount)
 	if record.Sealed, err = sealEntries(key, workspaceID, record.ID, record.Revision, next); err != nil {
 		return Profile{}, err
 	}
@@ -309,7 +319,7 @@ func (c *Catalog) Resolve(ctx context.Context, workspaceID, profileID, revision 
 	if err != nil {
 		return domain.RegisterOverlay{}, err
 	}
-	overlay := domain.RegisterOverlay{Interval: stored.Interval, Accounts: make(map[string]domain.DNAccount, len(dns))}
+	overlay := domain.RegisterOverlay{Accounts: make(map[string]domain.DNAccount, len(dns))}
 	if err := stored.match(dns, &overlay); err != nil {
 		return domain.RegisterOverlay{}, err
 	}
@@ -350,6 +360,9 @@ func (c *Catalog) find(ctx context.Context, scope, id, revision string) (Record,
 
 func (c *Catalog) key(workspaceID string, create bool) ([]byte, error) {
 	key, err := c.keys.Key(workspaceID, create)
+	if errors.Is(err, ErrTimeout) {
+		return nil, ErrTimeout
+	}
 	if err != nil || len(key) != sealingKeyBytes {
 		return nil, ErrUnavailable
 	}
@@ -403,8 +416,8 @@ func storeError(err error) error {
 	}
 }
 
-func newRecord(scope, id, revision, name string, interval int, value entries, dnCount int) Record {
-	record := Record{Scope: scope, ID: id, Revision: revision, Name: name, NameKey: nameKey(name), Interval: interval, DNCount: dnCount}
+func newRecord(scope, id, revision, name string, value entries, dnCount int) Record {
+	record := Record{Scope: scope, ID: id, Revision: revision, Name: name, NameKey: nameKey(name), DNCount: dnCount}
 	if value.Default != nil {
 		record.HasDefault = true
 		record.DefaultAuthID = value.Default.AuthID
@@ -414,7 +427,7 @@ func newRecord(scope, id, revision, name string, interval int, value entries, dn
 
 func profileOf(record Record) Profile {
 	return Profile{
-		ID: record.ID, Revision: record.Revision, Name: record.Name, Interval: record.Interval,
+		ID: record.ID, Revision: record.Revision, Name: record.Name,
 		HasDefault: record.HasDefault, DefaultAuthID: record.DefaultAuthID, DNCount: record.DNCount,
 	}
 }

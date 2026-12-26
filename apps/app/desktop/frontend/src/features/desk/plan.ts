@@ -25,9 +25,9 @@ export type Setup = {
   measure: boolean;
 };
 type Flow = { nodes: Node[]; edges: Edge[] };
-type PoolPlan = Pick<Setup, 'registerCps' | 'codec'>;
+type PoolPlan = Pick<Setup, 'registerCps' | 'codec'> & { registerAuth: boolean };
 
-export function defaults(mode: GroupMode, registerAuth = false): Setup {
+export function defaults(mode: GroupMode): Setup {
   const single = mode === 'basic';
   const load: Load = single
     ? { cps: 1, concurrencyCall: 1, maxCall: 1 }
@@ -50,8 +50,8 @@ export function defaults(mode: GroupMode, registerAuth = false): Setup {
     load,
     profileId: '',
     registerCps: single ? '1' : '20',
-    caller: { startDn: '4000', endDn: single ? '4000' : '4099', registerAuth },
-    receiver: { startDn: '5000', endDn: single ? '5000' : '5099', registerAuth },
+    caller: { startDn: '4000', endDn: single ? '4000' : '4099' },
+    receiver: { startDn: '5000', endDn: single ? '5000' : '5099' },
     match: { mode: single ? 'sequential' : 'queue', target: '' },
     hold: mode === 'register' ? '300' : '10',
     cooldown: single ? '0' : '5',
@@ -61,15 +61,13 @@ export function defaults(mode: GroupMode, registerAuth = false): Setup {
   };
 }
 
-const publicGroup = z.object({ startDn: z.string(), endDn: z.string() });
+const range = z.object({ startDn: z.string(), endDn: z.string() });
 const positive = z.union([z.string(), z.number()]);
-const stored = z.object({
+export const setupSchema = z.object({
   mode: z.enum(['basic', 'load', 'stress', 'register']),
   profileId: z.string(),
-  caller: publicGroup,
-  receiver: publicGroup,
-  requireCaller: z.boolean(),
-  requireReceiver: z.boolean(),
+  caller: range,
+  receiver: range,
   match: z.object({
     mode: z.enum(['sequential', 'random', 'roundRobin', 'pilot', 'queue', 'csv', 'external', 'listen']),
     target: z.string(),
@@ -89,23 +87,6 @@ const stored = z.object({
     loadPlan: z.custom<PoolLoadPlan>(isPoolLoadPlan).optional(),
   }),
 });
-export function publicSetup(input: Setup) {
-  return stored.parse({
-    ...input,
-    requireCaller: input.caller.registerAuth,
-    requireReceiver: input.receiver.registerAuth,
-  });
-}
-export function loadSetup(value: unknown): Setup | undefined {
-  const { data } = stored.safeParse(value);
-  if (!data) return;
-  const { requireCaller, requireReceiver, caller, receiver, ...setup } = data;
-  return {
-    ...setup,
-    caller: { ...caller, registerAuth: requireCaller },
-    receiver: { ...receiver, registerAuth: requireReceiver },
-  };
-}
 export const usesPeer = (plan: Setup) => plan.mode !== 'register' && plan.match.mode !== 'external';
 const integer = (value: string, min: number, max: number) =>
   /^\d+$/.test(value) && Number(value) >= min && Number(value) <= max;
@@ -164,7 +145,7 @@ function poolBuilder({ nodes, edges }: Flow, plan: PoolPlan, profile: PbxInstanc
       endDn: group.endDn,
       register: true,
       registerCps: Number(plan.registerCps),
-      registerAuth: group.registerAuth,
+      registerAuth: plan.registerAuth,
       codecs: plan.codec === 'both' ? ['PCMU', 'PCMA'] : [plan.codec],
       cps: 1,
       concurrencyCall: 1,
@@ -190,21 +171,24 @@ function poolBuilder({ nodes, edges }: Flow, plan: PoolPlan, profile: PbxInstanc
 }
 
 export function composeRegistration(
-  groups: readonly Group[], plan: PoolPlan & Pick<Setup, 'hold'>, profile: PbxInstanceSettings,
+  groups: readonly Group[], plan: PoolPlan & Pick<Setup, 'hold'> & { failureLimit?: number }, profile: PbxInstanceSettings,
 ): Flow {
   const flow: Flow = { nodes: [], edges: [] };
   const addGroup = poolBuilder(flow, plan, profile);
   const timeout = Number(plan.hold) * 1000;
+  const { failureLimit = 1 } = plan;
+  const settings = failureLimit > 1 ? { registerFailureLimit: failureLimit } : {};
   groups.forEach((group, index) => {
-    addGroup(index ? `caller-${index + 1}` : 'caller', group, index * 430, {})('hold', { event: 'Timeout', timeout });
+    addGroup(index ? `caller-${index + 1}` : 'caller', group, index * 430, settings)('hold', { event: 'Timeout', timeout });
   });
   return flow;
 }
 
-export function compose(plan: Setup, profile: PbxInstanceSettings): Flow {
-  if (plan.mode === 'register') return composeRegistration([plan.caller], plan, profile);
+export function compose(plan: Setup, profile: PbxInstanceSettings, registerAuth: boolean): Flow {
+  const pools = { ...plan, registerAuth };
+  if (plan.mode === 'register') return composeRegistration([plan.caller], pools, profile);
   const flow: Flow = { nodes: [], edges: [] };
-  const addGroup = poolBuilder(flow, plan, profile);
+  const addGroup = poolBuilder(flow, pools, profile);
   const peer = usesPeer(plan);
   const { mode, target, pairs } = plan.match;
   const voice = plan.audio !== 'silent';

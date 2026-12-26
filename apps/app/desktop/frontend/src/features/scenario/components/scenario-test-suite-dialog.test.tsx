@@ -5,7 +5,6 @@ import { getTranslations } from '@/lib/i18n/messages';
 import { I18nProvider } from '@/lib/i18n/provider';
 import { chooseOption } from '@/test/choose-option';
 import { useRunLogStore } from '@/features/logs/store/run-log-store';
-import { pinRegisterProfile, setDefaultRegisterProfile } from '@/features/register-profiles/overlay-store';
 import type { RegisterProfile } from '@/features/register-profiles/types';
 import { useSuiteRunStore } from '../store/suite-run-store';
 import { Summary } from '../../../../bindings/teleflow/internal/app/execution/testsuite/models';
@@ -18,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   persist: vi.fn(),
   verify: vi.fn(),
   listRegisterProfiles: vi.fn(),
+  registerSelection: vi.fn(),
   listener: undefined as undefined | ((event: { data: unknown }) => void),
 }));
 vi.mock('../../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding', () => ({ RunScenarioTestSuite: mocks.run, StopScenarioTestSuite: mocks.stop }));
@@ -25,6 +25,7 @@ vi.mock('../../../../bindings/teleflow/internal/adapters/wails/binding/scenariob
 vi.mock('../../../../bindings/teleflow/apps/app/desktop/app', () => ({
   GetWorkspaces: async () => ({ activeId: 'default', workspaces: [{ id: 'default', name: 'Default', production: false }] }),
   ListRegisterProfiles: mocks.listRegisterProfiles,
+  GetRegisterSelection: mocks.registerSelection,
 }));
 vi.mock('@wailsio/runtime', async (original) => ({
   ...await original<typeof WailsRuntime>(),
@@ -45,6 +46,7 @@ beforeEach(() => {
   mocks.persist.mockReset().mockResolvedValue(true);
   mocks.verify.mockReset().mockResolvedValue(new Map());
   mocks.listRegisterProfiles.mockReset().mockResolvedValue([]);
+  mocks.registerSelection.mockReset().mockResolvedValue({ defaultProfileId: '', pins: {} });
 });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -60,7 +62,7 @@ const storedFlows = new Map([
 ]);
 
 function registerProfile(id: string, revision: string): RegisterProfile {
-  return { id, revision, name: id, interval: 0, hasDefault: true, defaultAuthId: '', dnCount: 0 };
+  return { id, revision, name: id, hasDefault: true, defaultAuthId: '', dnCount: 0 };
 }
 
 function openSavedSuite() {
@@ -232,9 +234,7 @@ it('runs each remote scenario with the profile applied to it and its stored flow
   mocks.run.mockImplementationOnce(async (suiteId) => ({ suiteId, stopped: false, results: [] }));
   mocks.verify.mockResolvedValue(storedFlows);
   mocks.listRegisterProfiles.mockResolvedValue([registerProfile('office', 'office-r1'), registerProfile('uat', 'uat-r4')]);
-  setDefaultRegisterProfile('office');
-  pinRegisterProfile('lab', 'uat');
-  pinRegisterProfile('beta', 'uat');
+  mocks.registerSelection.mockResolvedValue({ defaultProfileId: 'office', pins: { lab: 'uat', beta: 'uat' } });
   await renderSavedSuite([alpha, beta, lab]);
 
   fireEvent.click(screen.getByRole('button', { name: 'Run suite' }));
@@ -257,7 +257,7 @@ it('runs a remote scenario without an approval when no profile applies to it', a
   mocks.run.mockImplementationOnce(async (suiteId) => ({ suiteId, stopped: false, results: [] }));
   mocks.verify.mockResolvedValue(storedFlows);
   mocks.listRegisterProfiles.mockResolvedValue([registerProfile('office', 'office-r1'), registerProfile('uat', 'uat-r4')]);
-  pinRegisterProfile('lab', 'uat');
+  mocks.registerSelection.mockResolvedValue({ defaultProfileId: '', pins: { lab: 'uat' } });
   await renderSavedSuite([alpha, lab]);
 
   fireEvent.click(screen.getByRole('button', { name: 'Run suite' }));

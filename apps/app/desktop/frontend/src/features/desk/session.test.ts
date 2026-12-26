@@ -1,6 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useExecutionStore } from '@/features/execution/store/execution-store';
-import { pinRegisterProfile, setDefaultRegisterProfile } from '@/features/register-profiles/overlay-store';
 import type { RegisterProfile } from '@/features/register-profiles/types';
 import { workspaceQuery } from '@/features/workspaces/initialize';
 import { formatMessage, getTranslations } from '@/lib/i18n/messages';
@@ -10,11 +9,16 @@ import { Outcome } from '../../../bindings/teleflow/internal/app/execution/testh
 import { launch, useDeskSession, type RunSpec } from './session';
 
 const engine = vi.hoisted(() => ({ run: vi.fn() }));
-const vault = vi.hoisted(() => ({ list: vi.fn() }));
+const vault = vi.hoisted(() => ({ list: vi.fn(), selection: vi.fn(), setDefault: vi.fn(), pin: vi.fn() }));
 vi.mock('../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding', () => ({
   RunDeskTest: engine.run,
 }));
-vi.mock('../../../bindings/teleflow/apps/app/desktop/app', () => ({ ListRegisterProfiles: vault.list }));
+vi.mock('../../../bindings/teleflow/apps/app/desktop/app', () => ({
+  ListRegisterProfiles: vault.list,
+  GetRegisterSelection: vault.selection,
+  SetRegisterDefault: vault.setDefault,
+  PinRegisterProfile: vault.pin,
+}));
 vi.mock('@/features/execution/hooks/use-test-schedule', () => ({
   executeTestRun: (_source: string, _scenarioId: string, run: () => Promise<unknown>) => run(),
 }));
@@ -25,6 +29,7 @@ const flowSha256 = 'f5141e10a3056d3504c6a67e0e596b31afeb57c557dda4a3c3e7a0e58d48
 const spec: RunSpec = {
   name: 'Load',
   checks: ['REGISTER=200'],
+  registerScenarioId: 'desk',
   flow: {
     nodes: [
       {
@@ -38,30 +43,25 @@ const spec: RunSpec = {
   },
 };
 const finished = new Outcome({ logRunId: 'archive', result: new Result({ execution: 'completed', passed: true }) });
-const stored = new Map<string, string>();
 
 function profile(id: string, revision: string): RegisterProfile {
-  return { id, revision, name: id, interval: 0, hasDefault: true, defaultAuthId: '', dnCount: 0 };
+  return { id, revision, name: id, hasDefault: true, defaultAuthId: '', dnCount: 0 };
 }
 
 beforeEach(() => {
-  stored.clear();
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => stored.get(key) ?? null,
-    setItem: (key: string, value: string) => stored.set(key, value),
-  });
   engine.run.mockReset().mockResolvedValue(finished);
   vault.list.mockReset().mockResolvedValue([profile('lab', 'lab-r1'), profile('uat', 'uat-r2'), profile('poc', 'poc-r3')]);
+  vault.selection.mockReset().mockResolvedValue({ defaultProfileId: '', pins: {} });
+  vault.setDefault.mockReset();
+  vault.pin.mockReset();
   queryClient.setQueryData(workspaceQuery.queryKey, { activeId: 'workspace-a', workspaces: [] });
   useDeskSession.setState({ run: undefined, error: undefined });
   useExecutionStore.setState(useExecutionStore.getInitialState(), true);
 });
 
-afterEach(() => vi.unstubAllGlobals());
-
 describe('launch', () => {
   it('approves the workspace default profile for the exact flow string it sends', async () => {
-    setDefaultRegisterProfile('lab');
+    vault.selection.mockResolvedValue({ defaultProfileId: 'lab', pins: {} });
     await launch(spec, 'en');
 
     expect(engine.run).toHaveBeenCalledTimes(1);
@@ -72,8 +72,7 @@ describe('launch', () => {
   });
 
   it('follows the profile pinned to the saved scenario the desk runs', async () => {
-    setDefaultRegisterProfile('lab');
-    pinRegisterProfile('scenario-1', 'uat');
+    vault.selection.mockResolvedValue({ defaultProfileId: 'lab', pins: { 'scenario-1': 'uat' } });
     await launch({ ...spec, registerScenarioId: 'scenario-1' }, 'en');
 
     expect(engine.run.mock.calls[0][4]).toEqual({
@@ -81,15 +80,15 @@ describe('launch', () => {
     });
   });
 
-  it('uses an explicitly requested profile over the pin and the default', async () => {
-    setDefaultRegisterProfile('lab');
-    pinRegisterProfile('scenario-1', 'uat');
+  it('uses an explicitly requested profile over the pin and the default and stores neither', async () => {
+    vault.selection.mockResolvedValue({ defaultProfileId: 'lab', pins: { 'scenario-1': 'uat' } });
     await launch({ ...spec, registerScenarioId: 'scenario-1', registerProfileId: 'poc' }, 'en');
 
     expect(engine.run.mock.calls[0][4]).toEqual({
       workspaceId: 'workspace-a', flowSha256, profileId: 'poc', revision: 'poc-r3',
     });
-    expect(JSON.parse(stored.values().next().value ?? '')).toEqual({ defaultProfileId: 'lab', pins: { 'scenario-1': 'uat' } });
+    expect(vault.setDefault).not.toHaveBeenCalled();
+    expect(vault.pin).not.toHaveBeenCalled();
   });
 
   it('starts without an approval when no profile is determined and leaves the verdict to the engine', async () => {
@@ -98,7 +97,7 @@ describe('launch', () => {
   });
 
   it('retries once under the same run with the revision the profile has now', async () => {
-    setDefaultRegisterProfile('lab');
+    vault.selection.mockResolvedValue({ defaultProfileId: 'lab', pins: {} });
     vault.list
       .mockResolvedValueOnce([profile('lab', 'lab-r1')])
       .mockResolvedValueOnce([profile('lab', 'lab-r2')]);
@@ -113,7 +112,7 @@ describe('launch', () => {
   });
 
   it('stops after the one retry and tells in the user language that the profile changed', async () => {
-    setDefaultRegisterProfile('lab');
+    vault.selection.mockResolvedValue({ defaultProfileId: 'lab', pins: {} });
     engine.run.mockRejectedValue(new Error('register_profile_changed'));
     await launch(spec, 'ko');
 
@@ -123,7 +122,7 @@ describe('launch', () => {
   });
 
   it('does not retry other profile errors and names the DNs without an account', async () => {
-    setDefaultRegisterProfile('lab');
+    vault.selection.mockResolvedValue({ defaultProfileId: 'lab', pins: {} });
     engine.run.mockRejectedValue(new Error('register_profile_unmatched: 0201, 0202 (+3)'));
     await launch(spec, 'en');
 

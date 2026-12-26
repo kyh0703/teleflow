@@ -29,7 +29,6 @@ import { useScenarioApi, type ScenarioListItem } from '../hooks/use-scenario-api
 import { usePersistFlowSession } from '../hooks/use-persist-flow-session';
 import { useEngineApi } from '@/features/execution/hooks/use-engine-api';
 import { useEngineRunningSync } from '@/features/execution/hooks/use-engine-running-sync';
-import { forgetRegisterScenario } from '@/features/register-profiles/overlay-store';
 import {
     useExecutionActiveScenarioId,
     useExecutionActions,
@@ -184,7 +183,6 @@ export function ScenarioTree({ onScenarioChanged, library = false, renderRecent,
 
     try {
       await api.deleteScenario(scenario.id);
-      forgetRegisterScenario(scenario.id);
       if (favoriteIds.has(scenario.id)) setScenarioFavorite(scenario.id, false);
       onScenarioChanged?.();
       clearScenarioSession(scenario.id);

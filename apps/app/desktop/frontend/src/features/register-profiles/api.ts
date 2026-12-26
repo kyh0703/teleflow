@@ -9,7 +9,6 @@ import {
   ListRegisterProfiles,
   SaveRegisterProfile,
 } from '../../../bindings/teleflow/apps/app/desktop/app';
-import { forgetRegisterProfile } from './overlay-store';
 import type {
   RegisterProfile,
   RegisterProfileDetail,
@@ -21,7 +20,6 @@ const profileSchema = z.object({
   id: z.string().min(1),
   revision: z.string().min(1),
   name: z.string(),
-  interval: z.number().int().min(0),
   hasDefault: z.boolean(),
   defaultAuthId: z.string(),
   dnCount: z.number().int().min(0),
@@ -30,8 +28,9 @@ const profileSchema = z.object({
 const profileListSchema = z.array(profileSchema);
 
 const profileDetailSchema = profileSchema.extend({
-  accounts: z.array(z.object({ dn: z.string(), authId: z.string() })),
-  ranges: z.array(z.object({ startDn: z.string(), endDn: z.string() })),
+  defaultHasPassword: z.boolean(),
+  accounts: z.array(z.object({ dn: z.string(), authId: z.string(), hasPassword: z.boolean() })),
+  ranges: z.array(z.object({ startDn: z.string(), endDn: z.string(), hasPassword: z.boolean() })),
 }) satisfies z.ZodType<RegisterProfileDetail>;
 
 const errorKeys: Record<string, RegisterProfileErrorKey> = {
@@ -42,6 +41,7 @@ const errorKeys: Record<string, RegisterProfileErrorKey> = {
   invalid: 'invalid',
   conflict: 'conflict',
   migration_required: 'migrationRequired',
+  timeout: 'timeout',
 };
 const errorCode = new RegExp(`register_profile_(${Object.keys(errorKeys).join('|')})`);
 const unmatchedPrefix = 'register_profile_unmatched: ';
@@ -49,6 +49,7 @@ const unmatchedPrefix = 'register_profile_unmatched: ';
 export const registerProfileKeys = {
   list: (workspaceId: string) => ['register-profiles', workspaceId, 'list'] as const,
   detail: (workspaceId: string, id: string) => ['register-profiles', workspaceId, 'detail', id] as const,
+  overlay: (workspaceId: string) => ['register-profiles', workspaceId, 'overlay'] as const,
 };
 
 async function loadProfiles(workspaceId: string): Promise<RegisterProfile[]> {
@@ -100,9 +101,15 @@ export async function deleteRegisterProfile({ id, revision }: Pick<RegisterProfi
   await runTransientMutation(['register-profiles', workspaceId, 'delete'], () =>
     DeleteRegisterProfile(workspaceId, id, revision),
   );
-  forgetRegisterProfile(id);
   queryClient.removeQueries({ queryKey: registerProfileKeys.detail(workspaceId, id) });
-  await queryClient.invalidateQueries({ queryKey: registerProfileKeys.list(workspaceId) });
+  await refreshRegisterProfiles();
+}
+
+export function refreshRegisterProfiles(): Promise<void> {
+  return queryClient.invalidateQueries({
+    queryKey: ['register-profiles'],
+    predicate: ({ queryKey }) => queryKey[2] === 'list' || queryKey[2] === 'overlay',
+  });
 }
 
 export function useRegisterProfiles() {

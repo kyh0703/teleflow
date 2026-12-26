@@ -1,7 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type * as WailsRuntime from '@wailsio/runtime';
-import { pinRegisterProfile, setDefaultRegisterProfile } from '@/features/register-profiles/overlay-store';
 import type { RegisterProfile } from '@/features/register-profiles/types';
 import type * as AppSettingsStore from '@/features/settings/store/app-settings-store';
 import { I18nProvider } from '@/lib/i18n/provider';
@@ -11,6 +10,7 @@ import { SuiteMonitor } from './suite-monitor';
 const mocks = vi.hoisted(() => ({
   loadScenario: vi.fn(),
   listRegisterProfiles: vi.fn(),
+  registerSelection: vi.fn(),
   persist: vi.fn(),
   run: vi.fn(),
   listener: undefined as undefined | ((event: { data: unknown }) => void),
@@ -29,6 +29,7 @@ vi.mock('@/features/settings/store/app-settings-store', async (original) => ({
 vi.mock('../../../../bindings/teleflow/apps/app/desktop/app', () => ({
   GetWorkspaces: async () => ({ activeId: 'default', workspaces: [{ id: 'default', name: 'Default', production: false }] }),
   ListRegisterProfiles: mocks.listRegisterProfiles,
+  GetRegisterSelection: mocks.registerSelection,
 }));
 vi.mock('../../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding', () => ({
   RunScenarioTestSuite: mocks.run,
@@ -42,21 +43,14 @@ vi.mock('@wailsio/runtime', async (original) => ({
   } },
 }));
 
-const stored = new Map<string, string>();
 const storedDigests: Record<string, string> = { alpha: 'a'.repeat(64), beta: 'b'.repeat(64), gamma: 'c'.repeat(64) };
 const previousApproval = { workspaceId: 'default', flowSha256: 'f'.repeat(64), profileId: 'office', revision: 'office-r1' };
 
 function registerProfile(id: string, revision: string): RegisterProfile {
-  return { id, revision, name: id, interval: 0, hasDefault: true, defaultAuthId: '', dnCount: 0 };
+  return { id, revision, name: id, hasDefault: true, defaultAuthId: '', dnCount: 0 };
 }
 
 beforeEach(() => {
-  stored.clear();
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => stored.get(key) ?? null,
-    setItem: (key: string, value: string) => stored.set(key, value),
-    removeItem: (key: string) => stored.delete(key),
-  });
   useSuiteRunStore.setState({
     run: {
       id: 'previous-suite',
@@ -79,6 +73,7 @@ beforeEach(() => {
     flow_sha256: storedDigests[id],
   }));
   mocks.listRegisterProfiles.mockReset().mockResolvedValue([]);
+  mocks.registerSelection.mockReset().mockResolvedValue({ defaultProfileId: '', pins: {} });
   mocks.persist.mockReset().mockResolvedValue(true);
   mocks.run.mockReset().mockImplementation(async (suiteId: string) => ({
     suiteId,
@@ -87,16 +82,11 @@ beforeEach(() => {
   }));
 });
 
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
+afterEach(cleanup);
 
 it('reruns with approvals rebuilt from the stored scenarios and the profiles applied now, not the previous approvals', async () => {
   mocks.listRegisterProfiles.mockResolvedValue([registerProfile('office', 'office-r2'), registerProfile('uat', 'uat-r4')]);
-  setDefaultRegisterProfile('office');
-  pinRegisterProfile('alpha', 'uat');
-  pinRegisterProfile('beta', 'uat');
+  mocks.registerSelection.mockResolvedValue({ defaultProfileId: 'office', pins: { alpha: 'uat', beta: 'uat' } });
   render(<I18nProvider><SuiteMonitor onBack={() => {}} /></I18nProvider>);
 
   fireEvent.click(screen.getByRole('button', { name: 'Run again' }));

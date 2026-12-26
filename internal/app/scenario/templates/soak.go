@@ -35,7 +35,7 @@ func BuildSoak(r SoakRequest) (Scenario, error) {
 			return Scenario{}, errors.New("PBX soak requires a phone and cannot simulate network faults")
 		}
 		phone := *r.Phone
-		if phone.RegisterAuth || phone.PrimaryRegisterAuth {
+		if phone.RegisterAuth {
 			return Scenario{}, errors.New("soak cannot select saved REGISTER profiles")
 		}
 		if phone.AudioPath != "" || phone.BuiltinAudio != "" || phone.RecordAudio || phone.CallDurationSeconds != nil || phone.WaitForPeerHangup || phone.MeasureRTP != nil || phone.WarnRTP != nil {

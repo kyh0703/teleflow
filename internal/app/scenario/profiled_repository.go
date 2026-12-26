@@ -45,14 +45,22 @@ func (r *profiledRepository) LoadScenario(ctx context.Context, id string) (*doma
 	if err != nil {
 		return nil, registerprofile.ErrMigrationRequired
 	}
+	firstLayerID := ""
 	for index, layer := range legacyLayers(legacy) {
-		if err := r.importLayer(workspaceID, scenario, index+1, layer); err != nil {
+		profileID, err := r.importLayer(workspaceID, scenario, index+1, layer)
+		if err != nil {
 			return nil, err
+		}
+		if index == 0 {
+			firstLayerID = profileID
 		}
 	}
 	replaceErr := r.MigratableRepository.ReplaceRegisterFlow(ctx, scenario.ID, scenario.FlowData, clean)
 	current, err := r.MigratableRepository.LoadScenario(ctx, id)
 	if replaceErr == nil {
+		if firstLayerID != "" {
+			_ = r.profiles.PinIfUnset(workspaceID, scenario.ID, firstLayerID)
+		}
 		return current, err
 	}
 	if err != nil {
@@ -64,7 +72,20 @@ func (r *profiledRepository) LoadScenario(ctx context.Context, id string) (*doma
 	return current, nil
 }
 
-func (r *profiledRepository) importLayer(workspaceID string, scenario *domain.Scenario, number int, layer registerprofile.LegacyImport) error {
+func (r *profiledRepository) DeleteScenario(ctx context.Context, id string) error {
+	if err := r.MigratableRepository.DeleteScenario(ctx, id); err != nil {
+		return err
+	}
+	if r.profiles == nil {
+		return nil
+	}
+	if workspaceID, err := r.profiles.ActiveWorkspaceID(); err == nil {
+		_ = r.profiles.Pin(workspaceID, id, "")
+	}
+	return nil
+}
+
+func (r *profiledRepository) importLayer(workspaceID string, scenario *domain.Scenario, number int, layer registerprofile.LegacyImport) (string, error) {
 	seed := []any{workspaceID, scenario.ID, scenario.UpdatedAt.UTC().Format(time.RFC3339Nano)}
 	layer.Name = strings.Map(dropControl, scenario.Name) + " · REGISTER"
 	if number > 1 {
@@ -73,7 +94,7 @@ func (r *profiledRepository) importLayer(workspaceID string, scenario *domain.Sc
 	}
 	encoded, err := json.Marshal(seed)
 	if err != nil {
-		return err
+		return "", err
 	}
 	layer.ID = uuid.NewSHA1(uuid.NameSpaceURL, encoded).String()
 	_, err = r.profiles.ImportLegacy(workspaceID, layer)
@@ -81,7 +102,7 @@ func (r *profiledRepository) importLayer(workspaceID string, scenario *domain.Sc
 		layer.Name += " (" + layer.ID[:8] + ")"
 		_, err = r.profiles.ImportLegacy(workspaceID, layer)
 	}
-	return err
+	return layer.ID, err
 }
 
 func dropControl(char rune) rune {

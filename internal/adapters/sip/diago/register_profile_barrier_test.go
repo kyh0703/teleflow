@@ -23,32 +23,25 @@ func TestRegisterProfileWaitsForAllPhonesBeforeCalling(t *testing.T) {
 	defer cancel()
 	pbx := prackWireSocket(t, ctx)
 	port := pbx.LocalAddr().(*net.UDPAddr).Port
-	flowData := fmt.Sprintf(`{"nodes":[{"id":"phone-a","type":"phone","data":{"dn":"0200","pbxHost":"127.0.0.1","pbxPort":"%d","registerAuth":true}},{"id":"phone-b","type":"phone","data":{"dn":"0201","pbxHost":"127.0.0.1","pbxPort":"%d","registerAuth":true}},{"id":"dial","type":"command","data":{"sipInstanceId":"phone-a","command":"MakeCall","number":"3100","timeout":1000}}],"edges":[{"source":"phone-a","target":"dial"}]}`, port, port)
+	flowData := fmt.Sprintf(`{"nodes":[{"id":"phone-a","type":"phone","data":{"dn":"0200","pbxHost":"127.0.0.1","pbxPort":"%d","registerAuth":true,"registerIntervalSeconds":90}},{"id":"phone-b","type":"phone","data":{"dn":"0201","pbxHost":"127.0.0.1","pbxPort":"%d","registerAuth":true,"registerIntervalSeconds":45}},{"id":"dial","type":"command","data":{"sipInstanceId":"phone-a","command":"MakeCall","number":"3100","timeout":1000}}],"edges":[{"source":"phone-a","target":"dial"}]}`, port, port)
 	engine, repo, events := newTestEngine(t, nextAvailableUDPPort(t))
 	scenario, err := repo.CreateScenarioWithFlowData(ctx, "default", "Two REGISTER phones", flowData)
 	if err != nil {
 		t.Fatal(err)
 	}
 	flowDigest := sha256.Sum256([]byte(scenario.FlowData))
-	type account struct {
-		domain.DNAccount
-		Interval int
+	credentialsByDN := map[string]domain.DNAccount{
+		"0200": {AuthID: "alice", Password: "alice-pass"},
+		"0201": {AuthID: "bob", Password: "bob-pass"},
 	}
-	credentialsByDN := map[string]account{
-		"0200": {domain.DNAccount{AuthID: "alice", Password: "alice-pass"}, 120},
-		"0201": {domain.DNAccount{AuthID: "bob", Password: "bob-pass"}, 120},
-	}
+	pbxExpires := map[string]string{"0200": "90", "0201": "45"}
 	resolverCalls := 0
 	engine.SetRegisterProfileResolver(func(_ context.Context, workspaceID, profileID, revision string, dns []string) (domain.RegisterOverlay, error) {
 		resolverCalls++
 		if workspaceID != "workspace" || profileID != "11111111-1111-4111-8111-111111111111" || revision != "revision" {
 			return domain.RegisterOverlay{}, fmt.Errorf("invalid resolver scope")
 		}
-		accounts := make(map[string]domain.DNAccount, len(credentialsByDN))
-		for dn, credentials := range credentialsByDN {
-			accounts[dn] = credentials.DNAccount
-		}
-		return registerOverlayLookup(120, accounts, dns), nil
+		return registerOverlayLookup(credentialsByDN, dns), nil
 	})
 	engine.SetContext(ports.WithRegisterApproval(ctx, &ports.RegisterApproval{
 		WorkspaceID: "workspace",
@@ -71,8 +64,8 @@ func TestRegisterProfileWaitsForAllPhonesBeforeCalling(t *testing.T) {
 			t.Fatalf("REGISTER repeated for DN %q before both phones completed", dn)
 		}
 		if initial.From().Address.User != dn || initial.Contact() == nil || initial.Contact().Address.User != dn ||
-			headerValue(initial.GetHeader("Expires")) != fmt.Sprint(credentials.Interval) {
-			t.Fatalf("REGISTER identity or expiry changed for %s: %s", dn, initial)
+			headerValue(initial.GetHeader("Expires")) != pbxExpires[dn] {
+			t.Fatalf("REGISTER for %s changed identity or did not send the PBX register interval %s: %s", dn, pbxExpires[dn], initial)
 		}
 		challenge := sip.NewResponseFromRequest(initial, 401, "Unauthorized", nil)
 		nonce := fmt.Sprintf("phone-%d", index)
@@ -164,11 +157,12 @@ func TestRegisterProfileWaitsForAllPhonesBeforeCalling(t *testing.T) {
 		t.Fatal("scenario remained running after failed call cleanup")
 	}
 	reports := registerOverlayReports(t, events, []string{"alice-pass", "bob-pass", "phone-0", "phone-1"})
+	granted := map[string]int{"0200": 90, "0201": 45}
 	for id, dn := range map[string]string{"phone-a": "0200", "phone-b": "0201"} {
 		requireRegisterOverlayTotals(t, reports[id], 1, 1, 0)
 		requireRegisterOverlayItem(t, reports[id], map[string]any{
 			"dn": dn, "status": "registered", "code": 200, "reason": "", "authUser": credentialsByDN[dn].AuthID,
-			"registrar": fmt.Sprintf("127.0.0.1:%d", port), "expires": 120,
+			"registrar": fmt.Sprintf("127.0.0.1:%d", port), "expires": granted[dn],
 		})
 	}
 }

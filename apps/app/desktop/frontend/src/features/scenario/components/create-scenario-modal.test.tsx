@@ -11,6 +11,7 @@ import { pbxConnectionEn } from '@/features/settings/pbx-connection-messages';
 
 const mocks = vi.hoisted(() => ({
   profiles: [] as PbxInstanceSettings[],
+  registerProfiles: [] as { id: string }[],
   selectAudio: vi.fn(),
   createScenario: vi.fn(),
 }));
@@ -19,6 +20,9 @@ vi.mock('@/features/settings/store/app-settings-store', () => ({
   usePbxInstances: () => mocks.profiles,
   useAppLocale: () => 'en',
   useAppSettingsActions: () => ({ setLocale: () => {} }),
+}));
+vi.mock('@/features/register-profiles/api', () => ({
+  useRegisterProfiles: () => ({ data: mocks.registerProfiles }),
 }));
 vi.mock('../../../../bindings/teleflow/internal/adapters/wails/binding/mediabinding', () => ({
   SelectWAVFile: mocks.selectAudio,
@@ -40,6 +44,7 @@ afterEach(() => {
   mocks.selectAudio.mockReset();
   mocks.createScenario.mockReset();
   mocks.profiles = [];
+  mocks.registerProfiles = [];
 });
 
 const defaultProfile: PbxInstanceSettings = {
@@ -85,19 +90,16 @@ async function chooseTemplate(dialog: ReturnType<typeof within>, kind: string) {
 }
 
 describe('PBX call scenario templates', () => {
-  it('creates an outbound call from a saved PBX profile with optional REGISTER profile use, timing and audio', async () => {
+  it('creates an outbound call from a saved PBX profile with timing and audio, authenticated when a REGISTER profile exists', async () => {
     mocks.profiles = [defaultProfile];
+    mocks.registerProfiles = [{ id: 'lab' }];
     mocks.selectAudio.mockResolvedValueOnce('/tmp/test.MP3');
     const { dialog } = await openCreateModal();
     fireEvent.change(dialog.getByLabelText('Scenario name'), { target: { value: 'Branch out' } });
     await chooseTemplate(dialog, 'Call through a saved PBX');
     fireEvent.change(dialog.getByLabelText('My extension (DN)'), { target: { value: '0100' } });
     fireEvent.change(dialog.getByLabelText('Destination'), { target: { value: '200' } });
-    const registerAuth = dialog.getByRole('switch', {
-      name: getTranslations('en').scenarioTree.createModal.fields.registerAuth,
-    });
-    expect(registerAuth).not.toBeChecked();
-    fireEvent.click(registerAuth);
+    expect(dialog.queryByRole('switch')).toBeNull();
     fireEvent.click(dialog.getByLabelText('Record call'));
     fireEvent.click(dialog.getByLabelText('Loop audio during the call'));
     fireEvent.click(dialog.getByRole('button', { name: 'Select File' }));
@@ -119,9 +121,6 @@ describe('PBX call scenario templates', () => {
     await chooseTemplate(dialog, 'Receive through a saved PBX');
     expect(dialog.queryByLabelText('Destination')).toBeNull();
     fireEvent.change(dialog.getByLabelText('My extension (DN)'), { target: { value: '001' } });
-    expect(dialog.getByRole('switch', {
-      name: getTranslations('en').scenarioTree.createModal.fields.registerAuth,
-    })).not.toBeChecked();
     const create = dialog.getByRole('button', { name: 'Create' });
     fireEvent.click(dialog.getByLabelText('Until the other party hangs up'));
     expect(create).toBeEnabled();
@@ -148,7 +147,11 @@ describe('PBX call scenario templates', () => {
     expect(second.getByRole('button', { name: 'Create' })).toBeEnabled();
   });
 
-  it('keeps primary and backup REGISTER profile choices independent in failover templates', async () => {
+  it.each([
+    { workspace: 'has a REGISTER profile', profiles: [{ id: 'lab' }], registerAuth: true },
+    { workspace: 'has no REGISTER profile', profiles: [], registerAuth: false },
+  ])('registers both failover phones the same way when the workspace $workspace', async ({ profiles, registerAuth }) => {
+    mocks.registerProfiles = profiles;
     const { dialog } = await openCreateModal();
     fireEvent.change(dialog.getByLabelText('Scenario name'), { target: { value: 'Split registration' } });
     await chooseTemplate(dialog, getTranslations('en').scenarioTree.createModal.kinds['busy-failover']);
@@ -158,20 +161,14 @@ describe('PBX call scenario templates', () => {
     fireEvent.change(dialog.getByLabelText('Primary extension'), { target: { value: '1001' } });
     fireEvent.change(dialog.getByLabelText('Backup extension'), { target: { value: '1002' } });
 
-    const fields = getTranslations('en').scenarioTree.createModal.fields;
-    const primaryAuth = dialog.getByRole('switch', { name: fields.primaryRegisterAuth });
-    const backupAuth = dialog.getByRole('switch', { name: fields.registerAuth });
-    expect(primaryAuth).not.toBeChecked();
-    expect(backupAuth).not.toBeChecked();
-
-    fireEvent.click(primaryAuth);
+    expect(dialog.queryByRole('switch')).toBeNull();
     fireEvent.click(dialog.getByRole('button', { name: 'Create' }));
 
     await waitFor(() => expect(mocks.createScenario).toHaveBeenCalledWith(expect.objectContaining({
       kind: 'busy-failover',
-      primaryRegisterAuth: true,
-      registerAuth: false,
+      registerAuth,
     })));
+    expect(mocks.createScenario.mock.calls[0][0]).not.toHaveProperty('primaryRegisterAuth');
     expect(mocks.createScenario.mock.calls[0][0]).not.toHaveProperty('authId');
     expect(mocks.createScenario.mock.calls[0][0]).not.toHaveProperty('authPassword');
     expect(mocks.createScenario.mock.calls[0][0]).not.toHaveProperty('primaryAuthId');

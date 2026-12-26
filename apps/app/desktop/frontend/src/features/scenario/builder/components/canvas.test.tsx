@@ -22,6 +22,7 @@ const state = {
   syncEdgeAnimations: vi.fn(),
   addElements: vi.fn(),
   commitGraph: vi.fn(),
+  setRegisterAuth: vi.fn(),
   onNodesChange: vi.fn(),
   connectionEnd: null as FinalConnectionState | null,
   saveNow: vi.fn(),
@@ -155,7 +156,13 @@ vi.mock('./helper-lines', () => ({
 }));
 
 vi.mock('@/features/register-profiles/components/profile-chip', () => ({
-  ProfileChip: ({ scenarioId }: { scenarioId?: string }) => <button type="button">REGISTER profile for {scenarioId}</button>,
+  ProfileChip: ({ scenarioId, enabled, onEnabledChange }: {
+    scenarioId: string; enabled: boolean; onEnabledChange?: (enabled: boolean) => void;
+  }) => (
+    <button type="button" aria-pressed={enabled} onClick={() => onEnabledChange?.(!enabled)}>
+      REGISTER profile for {scenarioId}
+    </button>
+  ),
 }));
 
 vi.mock('@/features/scenario/hooks/use-current-flow-scenario', () => ({
@@ -187,6 +194,7 @@ vi.mock('../store/flow-editor-context', () => ({
     onNodesChange: state.onNodesChange,
     onEdgesChange: vi.fn(),
     commitGraph: state.commitGraph,
+    setRegisterAuth: state.setRegisterAuth,
     onConnect: vi.fn(),
     addNode: vi.fn(),
     addElements: state.addElements,
@@ -1027,29 +1035,42 @@ describe('Canvas default interaction', () => {
   });
 
   it.each([
-    { start: 'a phone that registers with a profile', type: 'phone', data: { dn: '0200', register: true, registerAuth: true }, offered: true },
-    { start: 'a legacy SIP instance that registers with a profile', type: 'sipInstance', data: { dn: '0200', registerAuth: true }, offered: true },
-    { start: 'a phone pool that registers with a profile', type: 'phonePool', data: { startDn: '1000', endDn: '1099', register: true, registerAuth: true }, offered: true },
-    { start: 'a legacy start pool that registers with a profile', type: 'startPool', data: { startDn: '1000', endDn: '1099', registerAuth: true }, offered: true },
-    { start: 'a phone that registers without authentication', type: 'phone', data: { dn: '0200', register: true }, offered: false },
-    { start: 'a phone whose authentication is switched off', type: 'phone', data: { dn: '0200', register: true, registerAuth: false }, offered: false },
-    { start: 'a WebSocket server phone', type: 'phone', data: { dn: '0200', wsPeerDn: '0300', registerAuth: true }, offered: false },
-    { start: 'a loopback peer', type: 'phone', data: { dn: '0200', loopbackPeerId: 'other', registerAuth: true }, offered: false },
-    { start: 'a legacy SIP instance that does not register', type: 'sipInstance', data: { dn: '0200', register: false, registerAuth: true }, offered: false },
-    { start: 'a phone pool that does not register', type: 'phonePool', data: { startDn: '1000', endDn: '1099', register: false, registerAuth: true }, offered: false },
-    { start: 'a trunk', type: 'trunk', data: { ani: '0100888', register: false, registerAuth: true }, offered: false },
-    { start: 'a trunk pool', type: 'trunkPool', data: { ani: '0100888', registerAuth: true }, offered: false },
-  ])('offers the REGISTER profile of the open scenario in the run dock for $start: $offered', ({ type, data, offered }) => {
-    state.nodes = [{ id: 'caller', type: 'trunk', data: { ani: '0100' } }, { id: 'start', type, data }];
+    { start: 'a phone without authentication', nodes: [{ type: 'phone', data: { dn: '0200', register: true } }], enabled: false },
+    { start: 'a phone with authentication', nodes: [{ type: 'phone', data: { dn: '0200', register: true, registerAuth: true } }], enabled: true },
+    {
+      start: 'one phone of two with authentication',
+      nodes: [
+        { type: 'phone', data: { dn: '0200', register: true } },
+        { type: 'phonePool', data: { startDn: '1000', endDn: '1099', register: true, registerAuth: true } },
+      ],
+      enabled: true,
+    },
+  ])('shows the REGISTER choice beside Run for $start and switches it from there', ({ nodes, enabled }) => {
+    state.nodes = [{ id: 'caller', type: 'trunk', data: { ani: '0100' } }, ...nodes.map((node, index) => ({ id: `start-${index}`, ...node }))];
 
     render(<Canvas />);
 
     const dock = within(screen.getByRole('group', { name: 'Scenario controls' }));
     expect(dock.getByTestId('canvas-toolbar-run')).toBeInTheDocument();
-    expect(dock.queryAllByRole('button', { name: 'REGISTER profile for scenario-1' })).toHaveLength(offered ? 1 : 0);
+    const chip = dock.getByRole('button', { name: 'REGISTER profile for scenario-1' });
+    expect(chip).toHaveAttribute('aria-pressed', String(enabled));
+    fireEvent.click(chip);
+    expect(state.setRegisterAuth.mock.calls).toEqual([[!enabled]]);
   });
 
-  it('does not offer a REGISTER profile from the nodes of another scenario that is still loaded', () => {
+  it('shows no REGISTER choice when nothing in the scenario registers', () => {
+    state.nodes = [
+      { id: 'caller', type: 'trunk', data: { ani: '0100' } },
+      { id: 'local', type: 'phone', data: { dn: '0200', loopbackPeerId: 'other' } },
+    ];
+
+    render(<Canvas />);
+
+    expect(screen.getByTestId('canvas-toolbar-run')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /REGISTER profile/ })).not.toBeInTheDocument();
+  });
+
+  it('shows no REGISTER choice from the nodes of another scenario that is still loaded', () => {
     state.nodes = [{ id: 'start', type: 'phone', data: { dn: '0200', register: true, registerAuth: true } }];
     state.loadedScenarioId = 'scenario-0';
 
@@ -1058,24 +1079,29 @@ describe('Canvas default interaction', () => {
     expect(screen.queryByRole('button', { name: /REGISTER profile/ })).not.toBeInTheDocument();
   });
 
-  it('offers the same REGISTER profile inside SIP tests only when the scenario registers with one', async () => {
+  it('shows the same REGISTER choice inside SIP tests and switches the scenario from there', async () => {
     state.nodes = [
       { id: 'start', type: 'phone', data: { dn: '0200', register: true, registerAuth: true } },
       { id: 'dial', type: 'command', data: { command: 'MakeCall' } },
     ];
-    const { rerender } = render(<Canvas />);
+    render(<Canvas />);
     fireEvent.click(screen.getByRole('button', { name: 'SIP tests' }));
 
     const tests = within(screen.getByRole('region', { name: 'SIP tests' }));
-    expect(await tests.findByRole('button', { name: 'REGISTER profile for scenario-1' })).toBeVisible();
+    const chip = await tests.findByRole('button', { name: 'REGISTER profile for scenario-1' });
+    expect(chip).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(chip);
+    expect(state.setRegisterAuth.mock.calls).toEqual([[false]]);
+  });
 
-    state.nodes = [
-      { id: 'start', type: 'phone', data: { dn: '0200', register: true } },
-      { id: 'dial', type: 'command', data: { command: 'MakeCall' } },
-    ];
-    rerender(<Canvas />);
+  it('does not switch authentication while the scenario runs', () => {
+    state.nodes = [{ id: 'start', type: 'phone', data: { dn: '0200', register: true, registerAuth: true } }];
+    state.executionStatus = 'running';
+    state.activeExecutionScenarioId = 'scenario-1';
 
-    expect(screen.getByRole('button', { name: 'Run test' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: /REGISTER profile/ })).not.toBeInTheDocument();
+    render(<Canvas />);
+    fireEvent.click(screen.getByRole('button', { name: 'REGISTER profile for scenario-1' }));
+
+    expect(state.setRegisterAuth).not.toHaveBeenCalled();
   });
 });

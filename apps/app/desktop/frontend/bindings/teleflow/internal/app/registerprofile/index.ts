@@ -9,5 +9,6 @@ export {
     Input,
     Profile,
     Range,
-    RangeInput
+    RangeInput,
+    Selection
 } from "./models.js";

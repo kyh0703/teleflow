@@ -28,3 +28,21 @@ func (a *App) DeleteRegisterProfile(workspaceID, id, revision string) error {
 	defer binding.WorkspaceGate.RUnlock()
 	return a.registerProfiles.Delete(workspaceID, id, revision)
 }
+
+func (a *App) GetRegisterSelection(workspaceID string) (registerprofile.Selection, error) {
+	binding.WorkspaceGate.RLock()
+	defer binding.WorkspaceGate.RUnlock()
+	return a.registerProfiles.Selection(workspaceID)
+}
+
+func (a *App) SetRegisterDefault(workspaceID, profileID string) error {
+	binding.WorkspaceGate.RLock()
+	defer binding.WorkspaceGate.RUnlock()
+	return a.registerProfiles.SetDefault(workspaceID, profileID)
+}
+
+func (a *App) PinRegisterProfile(workspaceID, scenarioID, profileID string) error {
+	binding.WorkspaceGate.RLock()
+	defer binding.WorkspaceGate.RUnlock()
+	return a.registerProfiles.Pin(workspaceID, scenarioID, profileID)
+}

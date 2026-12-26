@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useIsMutating, useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
+import type { Node } from '@xyflow/react';
 import {
   BadgeCheck,
   BookOpen,
@@ -28,8 +29,9 @@ import { ConfigurationLibrary, useConfigurations } from './configuration-library
 import { packQuick, type Configuration, type FlowSetup } from './configurations';
 import { DeskPreflight } from './preflight';
 import { Input } from '@/components/ui/input';
-import { formatRegisterProfileError } from '@/features/register-profiles/api';
+import { formatRegisterProfileError, useRegisterProfiles } from '@/features/register-profiles/api';
 import { ProfileChip } from '@/features/register-profiles/components/profile-chip';
+import { DESK_SCENARIO_ID } from '@/features/register-profiles/overlay-store';
 import { RouteSummary } from '@/features/scenario/components/scenario-inspector';
 import { workspaceQuery } from '@/features/workspaces/initialize';
 import { usePbxInstances } from '@/features/settings/store/app-settings-store';
@@ -44,7 +46,10 @@ import { testWorkKey, useTestSchedule } from '@/features/execution/hooks/use-tes
 import { useScenarioApi } from '@/features/scenario/hooks/use-scenario-api';
 import { prepareScenario } from '@/features/scenario/builder/lib/prepare-scenario';
 import { defaultCallExpectations } from '@/features/scenario/builder/lib/call-expectations';
-import { getPoolRole, isPoolNodeType, isRoleTemplate, isStartSourceNodeType, type StartPoolNodeData } from '@/features/scenario/builder/types/scenario';
+import {
+  getPoolRole, isPhoneNodeType, isPhonePoolNodeType, isPoolNodeType, isRoleTemplate, isStartSourceNodeType, isWebSocketServer,
+  type StartPoolNodeData,
+} from '@/features/scenario/builder/types/scenario';
 import { StoredTemplateSetup, TemplateSetup } from './template-setup';
 import { isolateRole, RoleReview } from './pool-roles';
 import { PoolPerformanceFields } from '@/features/scenario/builder/components/properties/pool-performance-fields';
@@ -53,10 +58,9 @@ import { poolPerformanceIssue } from '@/features/scenario/builder/lib/pool-load-
 import { DeskSetup } from './desk-setup';
 import { LiveDesk } from './live-desk';
 import { SuiteMonitor } from '@/features/scenario/components/suite-monitor';
-import { suiteRunPending, useSuiteRunStore } from '@/features/scenario/store/suite-run-store';
+import { useSuiteRunStore } from '@/features/scenario/store/suite-run-store';
 import { groupError, groupSize } from './group-input';
-import { compose, defaults, loadSetup, usesPeer, setupIssue, recordingTarget, withRecording, type Setup } from './plan';
-import { useRegisterAuthDefault } from './register-profile';
+import { compose, defaults, usesPeer, setupIssue, recordingTarget, withRecording, type Setup } from './plan';
 import { launch, useDeskSession, type RunSpec } from './session';
 
 const presets = [
@@ -69,6 +73,9 @@ const presets = [
 ] as const;
 type Mode = (typeof presets)[number][0] | 'saved';
 const frame = 'mx-auto w-full max-w-[1360px] px-4 @min-[60rem]/desk:px-7';
+const registers = ({ type, data }: Node) =>
+  (isPhoneNodeType(type) || isPhonePoolNodeType(type)) && data.register !== false && !isWebSocketServer(data) &&
+  !data.loopbackPeerId;
 
 export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: string }) {
   const { locale, messages } = useI18n();
@@ -89,19 +96,13 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
   const activeSoak = useSoakActive();
   const [mode, setMode] = useState<Mode>('saved');
   const [search, setSearch] = useState('');
-  const registerAuth = useRegisterAuthDefault();
-  const [initialPlan] = useState(() => ({
-    ...defaults('load', !!registerAuth),
+  const hasProfiles = !!useRegisterProfiles().data?.length;
+  const [registerChoice, setRegisterChoice] = useState<boolean>();
+  const registerAuth = registerChoice ?? hasProfiles;
+  const [plan, setPlan] = useState(() => ({
+    ...defaults('load'),
     profileId: profiles.find((p) => p.host.trim() && isSingleRegistration(p.registrationPolicy))?.id ?? '',
   }));
-  const [plan, setPlan] = useState(initialPlan);
-  if (registerAuth && plan === initialPlan && !plan.caller.registerAuth) {
-    setPlan({
-      ...plan,
-      caller: { ...plan.caller, registerAuth: true },
-      receiver: { ...plan.receiver, registerAuth: true },
-    });
-  }
   const [chosen, setChosen] = useState(initialScenarioId);
   const library = useConfigurations();
   const [restored, setRestored] = useState<FlowSetup>();
@@ -157,6 +158,10 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
       return;
     }
   }, [query.data, chosen, profiles, messages, edits, locale]);
+  const scenarioAuth = useMemo(() => {
+    const registering = selected?.flow.nodes.filter(registers);
+    return registering?.length ? registering.some((node) => node.data.registerAuth === true) : undefined;
+  }, [selected]);
   const profile = plan.profileId || library.current
     ? profiles.find((p) => p.id === plan.profileId)
     : profiles.find((p) => p.host.trim() && isSingleRegistration(p.registrationPolicy));
@@ -216,14 +221,13 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
   function selectConfig(item: Configuration) {
     selectScenario('');
     library.setCurrent(item.name);
+    setRegisterChoice(item.registerAuth);
     if (item.kind === 'flow') {
       setRestored(item);
       setMode('saved');
     } else {
-      const data = loadSetup(item.plan);
-      if (!data) return;
-      setMode(data.mode);
-      setPlan(data);
+      setMode(item.plan.mode);
+      setPlan(item.plan);
     }
   }
   function switchTo(next: Mode) {
@@ -232,7 +236,7 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
     setRestored(undefined);
     useDeskSession.setState({ error: undefined });
     if (next !== 'soak' && next !== 'dr' && next !== 'saved' && next !== plan.mode) {
-      const fresh = defaults(next, !!registerAuth);
+      const fresh = defaults(next);
       setPlan({
         ...fresh,
         profileId: plan.profileId,
@@ -254,7 +258,7 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
   }
   function save() {
     const title = library.current || `${name} · ${listen ? plan.receiver.startDn : plan.caller.startDn}`;
-    return library.save(packQuick(title, { ...plan, profileId: profile?.id ?? '' }), library.current);
+    return library.save(packQuick(title, { ...plan, profileId: profile?.id ?? '' }, registerAuth), library.current);
   }
   function reviewTemplate(spec: RunSpec) {
     if (issue) return;
@@ -280,8 +284,9 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
         name: library.current || (listen
           ? `UAS · ${profile.name || profile.host} · ${plan.receiver.startDn}–${plan.receiver.endDn}`
           : `${name} · ${profile.name || profile.host} · ${plan.caller.startDn}–${plan.caller.endDn}`),
-        flow: compose(plan, profile),
+        flow: compose(plan, profile, registerAuth),
         checks: registration ? ['REGISTER=200'] : listen ? ['REGISTER=200', 'CALL RX INVITE -> TX INVITE=200 -> RX ACK'] : ['REGISTER=200', 'INVITE=200', 'BYE=200'],
+        registerScenarioId: DESK_SCENARIO_ID,
       });
     }
   }
@@ -333,7 +338,9 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
             {current?.name}
           </span>
           <div className="flex-1" />
-          <ProfileChip />
+          {!soak && !dr && (saved && !template
+            ? scenarioAuth !== undefined && <ProfileChip scenarioId={chosen} enabled={scenarioAuth} />
+            : <ProfileChip scenarioId={DESK_SCENARIO_ID} enabled={registerAuth} onEnabledChange={setRegisterChoice} />)}
           {!activeSoak && (
             <>
               <div role="group" aria-label={ko ? '시험 방식' : 'Test method'} className="flex rounded-lg bg-muted p-0.5">
@@ -425,7 +432,7 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
                   <div className="min-w-0 space-y-4">
                     {restored ? (
                       <StoredTemplateSetup key={`${restored.name}:${profileKey}`} setup={restored} testName={name}
-                        profiles={profiles} scenarios={catalog.data ?? []} onReview={reviewTemplate}
+                        profiles={profiles} scenarios={catalog.data ?? []} registerAuth={registerAuth} onReview={reviewTemplate}
                         onSave={item => void library.save(item, library.current)} />
                     ) : !source ? (
                       <section className="operator-panel grid min-h-64 place-content-center justify-items-center gap-3 p-6 text-center">
@@ -440,6 +447,7 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
                         source={{ id: source.id, name: source.name, flow: selected.flow, legs: selected.legs }}
                         profiles={profiles}
                         scenarios={catalog.data ?? []}
+                        registerAuth={registerAuth}
                         testName={name}
                         onSave={item => void library.save(item, library.current)}
                         onReview={reviewTemplate}

@@ -31,7 +31,7 @@ func TestRegisterProfileCredentialsSwapOnWire(t *testing.T) {
 	duration := 1
 	built, err := templates.Build(templates.Request{
 		Kind: templates.PBXOutgoing, Name: "REGISTER profile swap", Extension: "0200", TargetNumber: "3100",
-		PBXInstanceID: "loopback-pbx", PBXHost: "127.0.0.1", PBXPort: port, Transport: "UDP", RegisterAuth: true, CallDurationSeconds: &duration,
+		PBXInstanceID: "loopback-pbx", PBXHost: "127.0.0.1", PBXPort: port, Transport: "UDP", RegisterAuth: true, RegisterIntervalSeconds: 90, CallDurationSeconds: &duration,
 	}, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -40,14 +40,10 @@ func TestRegisterProfileCredentialsSwapOnWire(t *testing.T) {
 		t.Fatal("stored flow contains a credential or profile reference")
 	}
 	engine, repo, events := newTestEngine(t, nextAvailableUDPPort(t))
-	type profile struct {
-		account  domain.DNAccount
-		interval int
-	}
-	profiles := map[string]profile{
-		"11111111-1111-4111-8111-111111111111": {domain.DNAccount{AuthID: "alice", Password: "alice-pass"}, 120},
-		"22222222-2222-4222-8222-222222222222": {domain.DNAccount{AuthID: "bob", Password: "bob-pass"}, 600},
-		"33333333-3333-4333-8333-333333333333": {domain.DNAccount{AuthID: "0200", Password: "dn-pass"}, 300},
+	profiles := map[string]domain.DNAccount{
+		"11111111-1111-4111-8111-111111111111": {AuthID: "alice", Password: "alice-pass"},
+		"22222222-2222-4222-8222-222222222222": {AuthID: "bob", Password: "bob-pass"},
+		"33333333-3333-4333-8333-333333333333": {AuthID: "0200", Password: "dn-pass"},
 	}
 	engine.SetRegisterProfileResolver(func(_ context.Context, workspaceID, profileID, revision string, dns []string) (domain.RegisterOverlay, error) {
 		if workspaceID != "workspace" || revision == "" {
@@ -57,7 +53,7 @@ func TestRegisterProfileCredentialsSwapOnWire(t *testing.T) {
 		if !ok {
 			return domain.RegisterOverlay{}, errors.New("missing profile")
 		}
-		return registerOverlayLookup(selected.interval, map[string]domain.DNAccount{"0200": selected.account}, dns), nil
+		return registerOverlayLookup(map[string]domain.DNAccount{"0200": selected}, dns), nil
 	})
 	scenario, err := repo.CreateScenarioWithFlowData(ctx, "default", built.Name, built.FlowData)
 	if err != nil {
@@ -67,11 +63,10 @@ func TestRegisterProfileCredentialsSwapOnWire(t *testing.T) {
 	digestResponses := make([]string, 0, 3)
 	for _, tc := range []struct {
 		name, profileID, username, password string
-		interval                            int
 	}{
-		{"profile-a", "11111111-1111-4111-8111-111111111111", "alice", "alice-pass", 120},
-		{"profile-b", "22222222-2222-4222-8222-222222222222", "bob", "bob-pass", 600},
-		{"dn-default", "33333333-3333-4333-8333-333333333333", "0200", "dn-pass", 300},
+		{"profile-a", "11111111-1111-4111-8111-111111111111", "alice", "alice-pass"},
+		{"profile-b", "22222222-2222-4222-8222-222222222222", "bob", "bob-pass"},
+		{"dn-default", "33333333-3333-4333-8333-333333333333", "0200", "dn-pass"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			runCtx, stop := context.WithTimeout(ctx, 5*time.Second)
@@ -88,8 +83,8 @@ func TestRegisterProfileCredentialsSwapOnWire(t *testing.T) {
 			initial, remote := readCorrelationWireRequest(t, pbx, sip.REGISTER)
 			if initial.From().Address.User != "0200" || initial.To().Address.User != "0200" ||
 				initial.Contact() == nil || initial.Contact().Address.User != "0200" ||
-				headerValue(initial.GetHeader("Expires")) != fmt.Sprint(tc.interval) {
-				t.Fatalf("initial REGISTER changed DN or expiry: %s", initial)
+				headerValue(initial.GetHeader("Expires")) != "90" {
+				t.Fatalf("initial REGISTER changed DN or did not send the PBX register interval 90: %s", initial)
 			}
 			challenge := sip.NewResponseFromRequest(initial, 401, "Unauthorized", nil)
 			challenge.AppendHeader(sip.NewHeader("WWW-Authenticate", `Digest realm="pbx", nonce="`+tc.name+`-nonce", algorithm=MD5`))
@@ -103,8 +98,8 @@ func TestRegisterProfileCredentialsSwapOnWire(t *testing.T) {
 				register.CallID().Value() != initial.CallID().Value() || register.CSeq().SeqNo <= initial.CSeq().SeqNo ||
 				register.From().Address.User != "0200" || register.To().Address.User != "0200" ||
 				register.Contact() == nil || register.Contact().Address.User != "0200" ||
-				headerValue(register.GetHeader("Expires")) != fmt.Sprint(tc.interval) {
-				t.Fatalf("profile did not supply the selected Digest credentials and expiry: %v", parseErr)
+				headerValue(register.GetHeader("Expires")) != "90" {
+				t.Fatalf("profile did not supply the selected Digest credentials or changed the PBX register interval: %v", parseErr)
 			}
 			digestResponses = append(digestResponses, expected)
 			writePRACKWire(t, pbx, remote, sip.NewResponseFromRequest(register, 200, "OK", nil))
@@ -200,7 +195,7 @@ func TestRegisterProfileMissingApprovalDoesNotOpenSIPSocket(t *testing.T) {
 	resolverCalls := 0
 	engine.SetRegisterProfileResolver(func(_ context.Context, _, _, _ string, dns []string) (domain.RegisterOverlay, error) {
 		resolverCalls++
-		return registerOverlayLookup(120, map[string]domain.DNAccount{"0200": {AuthID: "alice", Password: "private"}}, dns), nil
+		return registerOverlayLookup(map[string]domain.DNAccount{"0200": {AuthID: "alice", Password: "private"}}, dns), nil
 	})
 	engine.SetContext(ctx)
 	if err := engine.StartScenario(scenario.ID); !errors.Is(err, registerprofile.ErrRequired) {
@@ -240,7 +235,7 @@ func TestRegisterProfileApprovalHashMismatchDoesNotResolveOrOpenSocket(t *testin
 	resolverCalls := 0
 	engine.SetRegisterProfileResolver(func(_ context.Context, _, _, _ string, dns []string) (domain.RegisterOverlay, error) {
 		resolverCalls++
-		return registerOverlayLookup(120, map[string]domain.DNAccount{"0200": {AuthID: "alice", Password: "private"}}, dns), nil
+		return registerOverlayLookup(map[string]domain.DNAccount{"0200": {AuthID: "alice", Password: "private"}}, dns), nil
 	})
 	engine.SetContext(ports.WithRegisterApproval(ctx, &ports.RegisterApproval{
 		WorkspaceID: "workspace",
@@ -298,7 +293,7 @@ func TestPBXRegisteredTemplateOnWire(t *testing.T) {
 			}
 			engine, repo, events := newTestEngine(t, nextAvailableUDPPort(t))
 			engine.SetRegisterProfileResolver(func(_ context.Context, _, _, _ string, dns []string) (domain.RegisterOverlay, error) {
-				return registerOverlayLookup(720, map[string]domain.DNAccount{"200": {AuthID: "alice", Password: "wire-pass"}}, dns), nil
+				return registerOverlayLookup(map[string]domain.DNAccount{"200": {AuthID: "alice", Password: "wire-pass"}}, dns), nil
 			})
 			sum := sha256.Sum256([]byte(built.FlowData))
 			approval := &ports.RegisterApproval{

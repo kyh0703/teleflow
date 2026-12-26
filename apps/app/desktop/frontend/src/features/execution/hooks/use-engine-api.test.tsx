@@ -1,6 +1,5 @@
 import { cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getRegisterOverlay, pinRegisterProfile, setDefaultRegisterProfile } from '@/features/register-profiles/overlay-store';
 import type { RegisterProfile } from '@/features/register-profiles/types';
 import type { PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
 import { workspaceQuery } from '@/features/workspaces/initialize';
@@ -10,6 +9,7 @@ import { useEngineApi } from './use-engine-api';
 const mocks = vi.hoisted(() => ({
   loadScenario: vi.fn(),
   listRegisterProfiles: vi.fn(),
+  registerSelection: vi.fn(),
   startScenario: vi.fn(),
   runTest: vi.fn(),
   registrations: vi.fn(),
@@ -49,6 +49,7 @@ const mocks = vi.hoisted(() => ({
     invalid: 'Check the profile.',
     conflict: 'Profile name taken.',
     migrationRequired: 'Move the old credentials first.',
+    timeout: 'The keychain did not answer.',
   },
 }));
 
@@ -71,6 +72,7 @@ vi.mock('../../../../bindings/teleflow/internal/adapters/wails/binding/scenariob
 
 vi.mock('../../../../bindings/teleflow/apps/app/desktop/app', () => ({
   ListRegisterProfiles: mocks.listRegisterProfiles,
+  GetRegisterSelection: mocks.registerSelection,
 }));
 
 vi.mock('@/features/settings/store/app-settings-store', () => ({
@@ -100,14 +102,13 @@ vi.mock('@/lib/i18n/provider', () => ({
 
 const flowSha256 = '18dff89bc6559a04421c892cffeb49592dc40badb9d33144edea2320df8eaad1';
 const laterFlowSha256 = '9884ef1bc69c271eb60b4a1cc38df41f5d770c02d51a3eaca127bb684101fe28';
-const stored = new Map<string, string>();
 
 function profile(id: string, host: string): PbxInstanceSettings {
   return { id, name: id, host, port: '5060', transport: 'UDP', registerInterval: '300' };
 }
 
 function registerProfile(id: string, revision: string): RegisterProfile {
-  return { id, revision, name: id, interval: 0, hasDefault: true, defaultAuthId: '', dnCount: 0 };
+  return { id, revision, name: id, hasDefault: true, defaultAuthId: '', dnCount: 0 };
 }
 
 function approval(profileId: string, revision: string) {
@@ -130,15 +131,10 @@ function setScenario(ids: string[], extra: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
-  stored.clear();
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => stored.get(key) ?? null,
-    setItem: (key: string, value: string) => stored.set(key, value),
-    removeItem: (key: string) => stored.delete(key),
-  });
   queryClient.setQueryData(workspaceQuery.queryKey, { activeId: 'workspace-a', workspaces: [] });
   mocks.loadScenario.mockReset();
   mocks.listRegisterProfiles.mockReset().mockResolvedValue([]);
+  mocks.registerSelection.mockReset().mockResolvedValue({ defaultProfileId: '', pins: {} });
   mocks.startScenario.mockReset().mockResolvedValue(undefined);
   mocks.runTest.mockReset().mockResolvedValue(undefined);
   mocks.registrations.mockReset().mockResolvedValue({});
@@ -152,7 +148,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
 });
 
 describe('useEngineApi.startScenario PBX readiness', () => {
@@ -269,8 +264,7 @@ describe('useEngineApi.startScenario PBX readiness', () => {
 describe('useEngineApi REGISTER profile approval', () => {
   it('starts with the profile pinned to the scenario and the stored flow digest', async () => {
     mocks.listRegisterProfiles.mockResolvedValue([registerProfile('lab', 'lab-r1'), registerProfile('uat', 'uat-r4')]);
-    setDefaultRegisterProfile('lab');
-    pinRegisterProfile('scenario-1', 'uat');
+    mocks.registerSelection.mockResolvedValue({ defaultProfileId: 'lab', pins: { 'scenario-1': 'uat' } });
     const { result } = renderHook(() => useEngineApi());
 
     await result.current.startScenario('scenario-1');
@@ -280,8 +274,7 @@ describe('useEngineApi REGISTER profile approval', () => {
 
   it('falls back to the workspace default when another scenario holds the pin', async () => {
     mocks.listRegisterProfiles.mockResolvedValue([registerProfile('lab', 'lab-r1'), registerProfile('uat', 'uat-r4')]);
-    setDefaultRegisterProfile('lab');
-    pinRegisterProfile('scenario-2', 'uat');
+    mocks.registerSelection.mockResolvedValue({ defaultProfileId: 'lab', pins: { 'scenario-2': 'uat' } });
     const { result } = renderHook(() => useEngineApi());
 
     await result.current.startScenario('scenario-1');
@@ -310,51 +303,33 @@ describe('useEngineApi REGISTER profile approval', () => {
     expect(mocks.startScenario).toHaveBeenCalledExactlyOnceWith('scenario-1', null);
   });
 
-  it('runs once with the requested profile and leaves the pin and the default as they were', async () => {
-    mocks.listRegisterProfiles.mockResolvedValue([
-      registerProfile('lab', 'lab-r1'), registerProfile('uat', 'uat-r4'), registerProfile('poc', 'poc-r9'),
-    ]);
-    setDefaultRegisterProfile('lab');
-    pinRegisterProfile('scenario-1', 'uat');
-    const { result } = renderHook(() => useEngineApi());
-
-    await result.current.startScenario('scenario-1', { registerProfileId: 'poc' });
-
-    expect(mocks.startScenario).toHaveBeenCalledExactlyOnceWith('scenario-1', approval('poc', 'poc-r9'));
-    expect(getRegisterOverlay()).toEqual({ defaultProfileId: 'lab', pins: { 'scenario-1': 'uat' } });
-
-    await result.current.startScenario('scenario-1');
-
-    expect(mocks.startScenario).toHaveBeenLastCalledWith('scenario-1', approval('uat', 'uat-r4'));
-  });
-
-  it('keeps the requested profile when it retries after a change', async () => {
-    mocks.listRegisterProfiles
-      .mockResolvedValueOnce([registerProfile('uat', 'uat-r4'), registerProfile('poc', 'poc-r9')])
-      .mockResolvedValueOnce([registerProfile('uat', 'uat-r4'), registerProfile('poc', 'poc-r10')]);
-    pinRegisterProfile('scenario-1', 'uat');
-    mocks.startScenario.mockRejectedValueOnce(new Error('register_profile_changed'));
-    const { result } = renderHook(() => useEngineApi());
-
-    await result.current.startScenario('scenario-1', { registerProfileId: 'poc' });
-
-    expect(mocks.startScenario.mock.calls).toEqual([
-      ['scenario-1', approval('poc', 'poc-r9')],
-      ['scenario-1', approval('poc', 'poc-r10')],
-    ]);
-  });
-
-  it('does not start or look again when the requested profile no longer exists', async () => {
-    mocks.listRegisterProfiles.mockResolvedValue([registerProfile('lab', 'lab-r1')]);
+  it('does not start when the selection cannot be read and says why', async () => {
+    mocks.listRegisterProfiles.mockResolvedValue([registerProfile('lab', 'lab-r1'), registerProfile('uat', 'uat-r4')]);
+    mocks.registerSelection.mockRejectedValue(new Error('register_profile_unavailable'));
     const { result } = renderHook(() => useEngineApi());
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    await expect(result.current.startScenario('scenario-1', { registerProfileId: 'deleted' })).rejects.toMatchObject({
-      message: 'The profile changed. Run again.',
+    await expect(result.current.startScenario('scenario-1')).rejects.toMatchObject({
+      message: 'The profile store is locked.',
     });
 
     expect(mocks.startScenario).not.toHaveBeenCalled();
-    expect(mocks.listRegisterProfiles).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies the selection as it is at the retry, not as it was at the first attempt', async () => {
+    mocks.listRegisterProfiles.mockResolvedValue([registerProfile('lab', 'lab-r1'), registerProfile('uat', 'uat-r4')]);
+    mocks.registerSelection
+      .mockResolvedValueOnce({ defaultProfileId: '', pins: { 'scenario-1': 'uat' } })
+      .mockResolvedValueOnce({ defaultProfileId: 'lab', pins: {} });
+    mocks.startScenario.mockRejectedValueOnce(new Error('register_profile_changed'));
+    const { result } = renderHook(() => useEngineApi());
+
+    await result.current.startScenario('scenario-1');
+
+    expect(mocks.startScenario.mock.calls).toEqual([
+      ['scenario-1', approval('uat', 'uat-r4')],
+      ['scenario-1', approval('lab', 'lab-r1')],
+    ]);
   });
 
   it('retries once with the newest revision when the profile changed under the run', async () => {
@@ -410,7 +385,7 @@ describe('useEngineApi REGISTER profile approval', () => {
     const outcome = { logRunId: 'log-1', testRunId: 7 };
     mocks.runTest.mockResolvedValue(outcome);
     mocks.listRegisterProfiles.mockResolvedValue([registerProfile('lab', 'lab-r1'), registerProfile('uat', 'uat-r4')]);
-    pinRegisterProfile('scenario-1', 'uat');
+    mocks.registerSelection.mockResolvedValue({ defaultProfileId: '', pins: { 'scenario-1': 'uat' } });
     const { result } = renderHook(() => useEngineApi());
 
     await expect(result.current.runScenarioTest('scenario-1', ['INVITE=200'], 'p95<=300', 'test-run')).resolves.toBe(outcome);

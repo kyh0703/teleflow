@@ -35,7 +35,7 @@ type Entry = { node: Node; incoming: number; outgoing: Edge[] };
 type Fail = (message: string) => never;
 
 const profileSchema = createPbxSettingsSchema();
-const groupSchema = z.object({ startDn: z.string(), endDn: z.string(), registerAuth: z.boolean() });
+const groupSchema = z.object({ startDn: z.string(), endDn: z.string() });
 const text = z.string().optional();
 const flag = z.boolean().optional();
 const numeric = z.number().optional();
@@ -145,6 +145,7 @@ function copyStep(node: Node, ids: ReadonlyMap<string, string>, rootId: string, 
 
 export function materialize(
   bindings: RoleBinding[], sources: ReadonlyMap<string, Flow>, profiles: PbxInstanceSettings[], locale: AppLocale,
+  registerAuth: boolean,
 ): Flow {
   const ko = locale === 'ko';
   if (!bindings.length) throw new Error(ko ? 'UAC 또는 UAS 그룹을 추가하세요.' : 'Add a UAC or UAS group.');
@@ -184,10 +185,10 @@ export function materialize(
       fail(ko ? '설정이 유효한 단일 등록 PBX를 선택하세요.' : 'Choose a valid PBX profile with a single registrar.');
     }
     const { data: group } = groupSchema.safeParse(binding.group);
-    if (!group) fail(ko ? '그룹 DN과 REGISTER 인증 사용 여부를 확인하세요.' : 'Check the group DNs and REGISTER auth setting.');
+    if (!group) fail(ko ? '그룹 DN을 확인하세요.' : 'Check the group DNs.');
     const issue = inputError(group, ko);
     if (issue) fail(issue);
-    const { startDn, endDn, registerAuth } = group;
+    const { startDn, endDn } = group;
     for (let i = 0; i < index; i++) {
       const other = bindings[i].group;
       const last = Math.min(Number(endDn), Number(other.endDn));

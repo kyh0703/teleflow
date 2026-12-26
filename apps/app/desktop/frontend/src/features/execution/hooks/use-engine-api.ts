@@ -100,18 +100,13 @@ export function useEngineApi() {
   const profileErrors = messages.registerProfiles.errors;
   const launch = async <T>(
     scenarioId: string,
-    registerProfileId: string | undefined,
     start: (approval: RegisterApproval | null) => Promise<T>,
   ): Promise<T> => {
     const scenario = await LoadScenario(scenarioId);
     if (!scenario) throw new Error(copy.scenarioPbxStateUnavailable);
     await verifySelectedPbxProfiles(scenario.flow_data, profiles, copy);
     for (let retried = false; ; retried = true) {
-      const approval = await registerApprovalFor({
-        scenarioId,
-        flowSha256: scenario.flow_sha256 ?? '',
-        profileId: registerProfileId,
-      });
+      const approval = await registerApprovalFor({ scenarioId, flowSha256: scenario.flow_sha256 ?? '' });
       try {
         return await start(approval);
       } catch (error) {
@@ -120,9 +115,9 @@ export function useEngineApi() {
     }
   };
 
-  const startScenario = async (scenarioId: string, options?: { registerProfileId?: string }): Promise<void> => {
+  const startScenario = async (scenarioId: string): Promise<void> => {
     try {
-      await launch(scenarioId, options?.registerProfileId, (approval) => StartScenario(scenarioId, approval));
+      await launch(scenarioId, (approval) => StartScenario(scenarioId, approval));
     } catch (error) {
       const mapped = mappedRegisterProfileError(error, profileErrors);
       console.error('Failed to start scenario:', mapped);
@@ -137,7 +132,7 @@ export function useEngineApi() {
     runId: string,
   ) => {
     try {
-      return await launch(scenarioId, undefined, (approval) => RunScenarioTest(scenarioId, expectations, gate, runId, approval));
+      return await launch(scenarioId, (approval) => RunScenarioTest(scenarioId, expectations, gate, runId, approval));
     } catch (error) {
       const mapped = mappedRegisterProfileError(error, profileErrors);
       console.error('Failed to run scenario test:', mapped);

@@ -1,6 +1,13 @@
-import { useSyncExternalStore } from 'react';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { z } from 'zod';
-import { workspaceStorageKey } from '@/features/workspaces/storage';
+import { workspaceQuery } from '@/features/workspaces/initialize';
+import queryClient, { runTransientMutation } from '@/lib/query-client';
+import {
+  GetRegisterSelection,
+  PinRegisterProfile,
+  SetRegisterDefault,
+} from '../../../bindings/teleflow/apps/app/desktop/app';
+import { activeWorkspaceId, registerProfileKeys } from './api';
 import type { RegisterProfile } from './types';
 
 export type RegisterOverlay = {
@@ -8,96 +15,75 @@ export type RegisterOverlay = {
   readonly pins: Readonly<Record<string, string>>;
 };
 
-export type AppliedRegisterProfile = {
-  profile?: RegisterProfile;
-  source: 'pin' | 'default' | 'only' | 'none';
-};
+export const DESK_SCENARIO_ID = 'desk';
 
-const overlaySchema = z.object({
-  defaultProfileId: z.string().optional(),
+const selectionSchema = z.object({
+  defaultProfileId: z.string(),
   pins: z.record(z.string(), z.string()),
 });
 
-const storageName = 'teleflow:register-overlay';
-const emptyOverlay: RegisterOverlay = { pins: {} };
-const listeners = new Set<() => void>();
-let snapshot: { raw: string | null; overlay: RegisterOverlay } = { raw: null, overlay: emptyOverlay };
-
-function decode(raw: string): RegisterOverlay {
-  try {
-    return overlaySchema.parse(JSON.parse(raw));
-  } catch {
-    return emptyOverlay;
-  }
+async function loadOverlay(workspaceId: string): Promise<RegisterOverlay> {
+  const { defaultProfileId, pins } = selectionSchema.parse(await GetRegisterSelection(workspaceId));
+  return defaultProfileId ? { defaultProfileId, pins } : { pins };
 }
 
-export function getRegisterOverlay(): RegisterOverlay {
-  const key = workspaceStorageKey(storageName);
-  let raw: string | null;
-  try {
-    raw = localStorage.getItem(key);
-  } catch {
-    raw = null;
-  }
-  if (raw !== snapshot.raw) snapshot = { raw, overlay: raw === null ? emptyOverlay : decode(raw) };
-  return snapshot.overlay;
+async function change(
+  name: 'default' | 'pin',
+  store: (workspaceId: string) => Promise<void>,
+  apply: (overlay: RegisterOverlay) => RegisterOverlay,
+): Promise<void> {
+  const workspaceId = await activeWorkspaceId();
+  await runTransientMutation(['register-profiles', workspaceId, name], () => store(workspaceId));
+  const queryKey = registerProfileKeys.overlay(workspaceId);
+  await queryClient.cancelQueries({ queryKey });
+  const overlay = queryClient.getQueryData<RegisterOverlay>(queryKey);
+  if (overlay) queryClient.setQueryData<RegisterOverlay>(queryKey, apply(overlay));
+  else await queryClient.invalidateQueries({ queryKey });
 }
 
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  window.addEventListener('storage', listener);
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener('storage', listener);
-  };
+export async function fetchRegisterOverlay(): Promise<RegisterOverlay> {
+  const workspaceId = await activeWorkspaceId();
+  const overlay = await loadOverlay(workspaceId);
+  queryClient.setQueryData(registerProfileKeys.overlay(workspaceId), overlay);
+  return overlay;
 }
 
-export function useRegisterOverlay(): RegisterOverlay {
-  return useSyncExternalStore(subscribe, getRegisterOverlay);
-}
-
-function save(defaultProfileId: string | undefined, pins: RegisterOverlay['pins']) {
-  const raw = JSON.stringify(defaultProfileId ? { defaultProfileId, pins } : { pins });
-  if (raw === JSON.stringify(getRegisterOverlay())) return;
-  localStorage.setItem(workspaceStorageKey(storageName), raw);
-  for (const listener of listeners) listener();
-}
-
-export function setDefaultRegisterProfile(id: string | null) {
-  save(id ?? undefined, getRegisterOverlay().pins);
-}
-
-export function pinRegisterProfile(scenarioId: string, profileId: string | null) {
-  const { defaultProfileId, pins } = getRegisterOverlay();
-  const next = { ...pins };
-  if (profileId) next[scenarioId] = profileId;
-  else delete next[scenarioId];
-  save(defaultProfileId, next);
-}
-
-export function forgetRegisterProfile(profileId: string) {
-  const { defaultProfileId, pins } = getRegisterOverlay();
-  save(
-    defaultProfileId === profileId ? undefined : defaultProfileId,
-    Object.fromEntries(Object.entries(pins).filter(([, pinned]) => pinned !== profileId)),
+export function useRegisterOverlay(): UseQueryResult<RegisterOverlay, Error> {
+  const workspaceId = useQuery(workspaceQuery, queryClient).data?.activeId ?? '';
+  return useQuery(
+    {
+      queryKey: registerProfileKeys.overlay(workspaceId),
+      queryFn: () => loadOverlay(workspaceId),
+      enabled: Boolean(workspaceId),
+    },
+    queryClient,
   );
 }
 
-export function forgetRegisterScenario(scenarioId: string) {
-  pinRegisterProfile(scenarioId, null);
+export function setDefaultRegisterProfile(id: string): Promise<void> {
+  return change(
+    'default',
+    (workspaceId) => SetRegisterDefault(workspaceId, id),
+    ({ pins }) => ({ defaultProfileId: id, pins }),
+  );
+}
+
+export function pinRegisterProfile(scenarioId: string, profileId: string): Promise<void> {
+  return change(
+    'pin',
+    (workspaceId) => PinRegisterProfile(workspaceId, scenarioId, profileId),
+    (overlay) => ({ ...overlay, pins: { ...overlay.pins, [scenarioId]: profileId } }),
+  );
 }
 
 export function appliedRegisterProfile(
   profiles: readonly RegisterProfile[],
-  scenarioId?: string,
-  overlay: RegisterOverlay = getRegisterOverlay(),
-): AppliedRegisterProfile {
-  const pinnedId = scenarioId === undefined ? undefined : overlay.pins[scenarioId];
-  const pinned = pinnedId ? profiles.find((profile) => profile.id === pinnedId) : undefined;
-  if (pinned) return { profile: pinned, source: 'pin' };
-  const preferred = overlay.defaultProfileId
-    ? profiles.find((profile) => profile.id === overlay.defaultProfileId)
-    : undefined;
-  if (preferred) return { profile: preferred, source: 'default' };
-  return profiles.length === 1 ? { profile: profiles[0], source: 'only' } : { source: 'none' };
+  scenarioId: string,
+  overlay: RegisterOverlay,
+): RegisterProfile | undefined {
+  return (
+    profiles.find(({ id }) => id === overlay.pins[scenarioId]) ??
+    profiles.find(({ id }) => id === overlay.defaultProfileId) ??
+    (profiles.length === 1 ? profiles[0] : undefined)
+  );
 }

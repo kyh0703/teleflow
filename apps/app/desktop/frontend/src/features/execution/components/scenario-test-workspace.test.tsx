@@ -5,7 +5,6 @@ import type * as WailsRuntime from '@wailsio/runtime';
 import { formatMessage, getTranslations } from '@/lib/i18n/messages';
 import { I18nProvider } from '@/lib/i18n/provider';
 import { useRunLogStore } from '@/features/logs/store/run-log-store';
-import { pinRegisterProfile } from '@/features/register-profiles/overlay-store';
 import type { RegisterProfile, RegisterProfileErrorKey } from '@/features/register-profiles/types';
 import { useScenarioStore } from '@/features/scenario/store/scenario-store';
 import { useAppSettingsStore } from '@/features/settings/store/app-settings-store';
@@ -18,6 +17,7 @@ import { ScenarioTestWorkspace } from './scenario-test-workspace';
 const api = vi.hoisted(() => ({
   scheduled: vi.fn<(id: string, checks: string[], gate: string, runId: string, digest: string, approval: unknown) => Promise<Outcome>>(),
   listRegisterProfiles: vi.fn(),
+  registerSelection: vi.fn(),
   busy: vi.fn<() => Promise<boolean>>(),
   alert: vi.fn(),
   navigate: vi.fn(),
@@ -30,9 +30,7 @@ vi.mock('../../../../bindings/teleflow/internal/adapters/wails/binding/enginebin
 vi.mock('../../../../bindings/teleflow/apps/app/desktop/app', () => ({
   GetWorkspaces: async () => ({ activeId: 'default', workspaces: [{ id: 'default', name: 'Default', production: false }] }),
   ListRegisterProfiles: api.listRegisterProfiles,
-}));
-vi.mock('@/features/register-profiles/components/profile-chip', () => ({
-  ProfileChip: ({ scenarioId }: { scenarioId?: string }) => <button type="button">REGISTER profile for {scenarioId}</button>,
+  GetRegisterSelection: api.registerSelection,
 }));
 vi.mock('@/features/alerts/monitor-alerts', () => ({ sendMonitorAlert: api.alert }));
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => api.navigate, useLocation: () => ({ pathname: '/flow/lab' }) }));
@@ -52,21 +50,15 @@ it('runs both cancellation checks instead of expecting the unanswered INVITE to 
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
-it('offers the REGISTER profile of the scenario beside Run test only when the scenario registers with one', () => {
-  const workspace = (usesRegisterProfile: boolean) => (
+it('puts the REGISTER choice of the scenario beside Run test', () => {
+  render(
     <I18nProvider><ScenarioTestWorkspace open scenarioId="lab" scenarioName="Lab" loadProfile={[]} engineRunning={false} canStop={false}
-      usesRegisterProfile={usesRegisterProfile} listRuns={async () => ({ runs: [], nextBefore: 0, pinnedBaseline: null })}
-      onRun={async () => undefined} onStop={async () => {}} onExport={async () => ''} onExportBundle={async () => ''} onBack={() => {}} /></I18nProvider>
+      registerChoice={<button type="button">REGISTER choice</button>} listRuns={async () => ({ runs: [], nextBefore: 0, pinnedBaseline: null })}
+      onRun={async () => undefined} onStop={async () => {}} onExport={async () => ''} onExportBundle={async () => ''} onBack={() => {}} /></I18nProvider>,
   );
-  const { rerender } = render(workspace(true));
 
-  const chip = screen.getByRole('button', { name: 'REGISTER profile for lab' });
-  expect(chip.parentElement).toContainElement(screen.getByRole('button', { name: 'Run test' }));
-
-  rerender(workspace(false));
-
-  expect(screen.getByRole('button', { name: 'Run test' })).toBeVisible();
-  expect(screen.queryByRole('button', { name: /REGISTER profile/ })).not.toBeInTheDocument();
+  const choice = screen.getByRole('button', { name: 'REGISTER choice' });
+  expect(choice.parentElement).toContainElement(screen.getByRole('button', { name: 'Run test' }));
 });
 
 it('opens stored run logs from the result header and each failure, protocol, and response Call-ID', async () => {
@@ -194,15 +186,10 @@ describe('scheduled SIP tests', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-01T10:00:00Z'));
     vi.stubGlobal('crypto', webcrypto);
-    stored.clear();
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => stored.get(key) ?? null,
-      setItem: (key: string, value: string) => stored.set(key, value),
-      removeItem: (key: string) => stored.delete(key),
-    });
     prepare.mockReset().mockResolvedValue(flow);
     api.scheduled.mockReset().mockResolvedValue(success);
     api.listRegisterProfiles.mockReset().mockResolvedValue([]);
+    api.registerSelection.mockReset().mockResolvedValue({ defaultProfileId: '', pins: {} });
     api.busy.mockReset().mockResolvedValue(false);
     api.alert.mockReset().mockResolvedValue(undefined);
     api.navigate.mockReset().mockResolvedValue(undefined);
@@ -223,10 +210,9 @@ describe('scheduled SIP tests', () => {
   const flow = '{"nodes":[{"type":"phone","data":{"dn":"100"}},{"type":"command","data":{"number":"200"}}],"edges":[]}';
   const flowSha256 = '18dff89bc6559a04421c892cffeb49592dc40badb9d33144edea2320df8eaad1';
   const prepare = vi.fn<() => Promise<string | undefined>>();
-  const stored = new Map<string, string>();
 
   function registerProfile(id: string, revision: string): RegisterProfile {
-    return { id, revision, name: id, interval: 0, hasDefault: true, defaultAuthId: '', dnCount: 0 };
+    return { id, revision, name: id, hasDefault: true, defaultAuthId: '', dnCount: 0 };
   }
 
   function workspace() {
@@ -303,11 +289,11 @@ describe('scheduled SIP tests', () => {
 
   it('approves the profile applied to the scenario once and repeats exactly that approval on every run', async () => {
     api.listRegisterProfiles.mockResolvedValue([registerProfile('office', 'office-r1'), registerProfile('uat', 'uat-r4')]);
-    pinRegisterProfile('lab', 'uat');
+    api.registerSelection.mockResolvedValue({ defaultProfileId: '', pins: { lab: 'uat' } });
     workspace();
     await arm();
     api.listRegisterProfiles.mockResolvedValue([registerProfile('office', 'office-r2'), registerProfile('uat', 'uat-r5')]);
-    pinRegisterProfile('lab', 'office');
+    api.registerSelection.mockResolvedValue({ defaultProfileId: '', pins: { lab: 'office' } });
 
     await advance(5 * minute);
     await advance(5 * minute);
@@ -318,6 +304,7 @@ describe('scheduled SIP tests', () => {
       ['lab', flowSha256, approved],
     ]);
     expect(api.listRegisterProfiles).toHaveBeenCalledTimes(1);
+    expect(api.registerSelection).toHaveBeenCalledTimes(1);
   });
 
   it.each<[string, (copy: Record<RegisterProfileErrorKey, string>) => string]>([

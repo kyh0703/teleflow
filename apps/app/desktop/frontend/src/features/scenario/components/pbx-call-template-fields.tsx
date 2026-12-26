@@ -2,7 +2,6 @@ import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { SelectField, SelectOption } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
 import { AudioSourcePicker } from '@/features/scenario/builder/components/properties/audio-source-picker';
 import { getPbxProfileLabel } from '@/features/settings/pbx-profile';
 import { usePbxInstances } from '@/features/settings/store/app-settings-store';
@@ -20,7 +19,6 @@ export function PbxCallTemplateFields({
   state,
   profile,
   stale,
-  registerAuthLabel,
   onChange,
   onSelectProfile,
 }: {
@@ -28,7 +26,6 @@ export function PbxCallTemplateFields({
   state: PbxCallTemplateState;
   profile: PbxInstanceSettings | undefined;
   stale: boolean;
-  registerAuthLabel: string;
   onChange: (patch: Partial<PbxCallTemplateState>) => void;
   onSelectProfile: (profileId: string) => void;
 }) {
@@ -70,10 +67,6 @@ export function PbxCallTemplateFields({
         {badDn && <p className="text-xs text-destructive sm:col-span-2" id="pbx-dn-error" aria-live="polite">{copy.dnInvalid}</p>}
         {badNumber && <p className="text-xs text-destructive sm:col-span-2" id="pbx-destination-error" aria-live="polite">{copy.destinationInvalid}</p>}
       </div>
-      <label className="flex items-center gap-2 text-sm">
-        <Switch checked={state.registerAuth} onCheckedChange={registerAuth => onChange({ registerAuth })} />
-        {registerAuthLabel}
-      </label>
       <div className="grid min-w-0 gap-3 border-y py-3 sm:grid-cols-2 sm:gap-4">
         <RadioGroup className="min-w-0 gap-2" name="duration" aria-labelledby="pbx-duration-label" value={state.duration}
           onValueChange={value => onChange({ duration: value })}>

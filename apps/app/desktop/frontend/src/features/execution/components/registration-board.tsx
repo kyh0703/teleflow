@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { Input } from '@/components/ui/input';
-import { Progress } from '@/components/ui/progress';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatMessage } from '@/lib/i18n/messages';
 import { useI18n } from '@/lib/i18n/provider';
@@ -11,11 +10,7 @@ import type { RegistrationItem, RegistrationSummary } from '../types/execution';
 
 const MAX_ROWS = 50;
 
-const stateTones = {
-  registered: 'text-[var(--flow-success-text)]',
-  failed: 'text-destructive',
-  waiting: 'text-muted-foreground',
-};
+const stateTones = { registered: 'text-[var(--flow-success-text)]', failed: 'text-destructive' };
 
 type Row = { key: string; item: RegistrationItem };
 
@@ -68,21 +63,14 @@ export function RegistrationBoard({ className }: { className?: string }) {
     <section className={cn('grid min-w-0 gap-2 text-sm', className)} aria-label={copy.title}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="font-semibold">{copy.title}</h2>
-        <span className="font-mono font-semibold">{formatMessage(copy.registered, { registered, total })}</span>
-        <span className={failed > 0 ? 'font-semibold text-destructive' : 'text-muted-foreground'}>
-          {formatMessage(copy.failed, { failed })}
-        </span>
-        <span className={cn('ml-auto font-medium', state && stateTones[state])} role="status">
+        <span className="font-semibold tabular-nums">{formatMessage(copy.registered, { registered, total })}</span>
+        {failed > 0 && (
+          <span className="font-semibold tabular-nums text-destructive">{formatMessage(copy.failed, { failed })}</span>
+        )}
+        <span className={state === 'waiting' ? 'ml-auto text-muted-foreground' : 'sr-only'} role="status">
           {state && stateLabels[state]}
         </span>
       </div>
-      <Progress
-        className="h-1.5 bg-secondary"
-        indicatorClassName="bg-[var(--flow-success)]"
-        aria-label={copy.title}
-        value={registered}
-        max={Math.max(total, 1)}
-      />
       {results > MAX_ROWS && (
         <Input
           type="search"
@@ -98,28 +86,23 @@ export function RegistrationBoard({ className }: { className?: string }) {
           <TableHeader>
             <TableRow className="bg-muted/35 text-xs">
               <TableHead className="h-8" scope="col">{copy.dn}</TableHead>
-              <TableHead className="h-8" scope="col">{copy.status}</TableHead>
+              <TableHead className="h-8" scope="col">{copy.result}</TableHead>
               <TableHead className="h-8" scope="col">{copy.authUser}</TableHead>
-              <TableHead className="h-8" scope="col">{copy.code}</TableHead>
               <TableHead className="h-8" scope="col">{copy.expires}</TableHead>
-              <TableHead className="h-8" scope="col">{copy.registrar}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.map(({ key, item }) => {
               const rejected = item.status === 'failed';
+              const answer = rejected && [item.code || '', redactSip(item.reason)].filter(Boolean).join(' ');
               return (
                 <TableRow key={key} className="text-xs">
                   <TableCell className="py-2 font-mono">{item.dn}</TableCell>
-                  <TableCell className={cn('py-2 font-semibold', stateTones[item.status])}>
-                    {rejected ? copy.statusFailed : copy.statusRegistered}
+                  <TableCell className={cn('py-2 font-semibold wrap-anywhere', stateTones[item.status])}>
+                    {answer || stateLabels[item.status]}
                   </TableCell>
                   <TableCell className="py-2 font-mono wrap-anywhere">{item.authUser || '—'}</TableCell>
-                  <TableCell className="py-2 wrap-anywhere">
-                    {[item.code || '', redactSip(item.reason)].filter(Boolean).join(' ') || '—'}
-                  </TableCell>
                   <TableCell className="py-2 font-mono">{rejected ? '—' : `${item.expires} s`}</TableCell>
-                  <TableCell className="py-2 font-mono wrap-anywhere">{item.registrar || '—'}</TableCell>
                 </TableRow>
               );
             })}

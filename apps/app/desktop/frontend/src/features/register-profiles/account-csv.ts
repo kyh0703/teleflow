@@ -78,7 +78,7 @@ function readAccount(values: string[] | null, seen: Set<string>): ImportedAccoun
   const authId = values[1].trim();
   if (refusedAuthId.test(authId) || (account.kind === 'range' && authId)) return 'authId';
   const password = values[2];
-  if (!password || controlCharacter.test(password)) return 'password';
+  if (controlCharacter.test(password)) return 'password';
   return { dn, authId, password };
 }
 

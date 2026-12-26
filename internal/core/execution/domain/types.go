@@ -127,7 +127,6 @@ type SipInstanceConfig struct {
 }
 
 type RegisterOverlay struct {
-	Interval  int                  `json:"-"`
 	Accounts  map[string]DNAccount `json:"-"`
 	Unmatched []string             `json:"-"`
 }

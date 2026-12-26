@@ -8,22 +8,25 @@ function source() {
   const flow = createPoolStarter('uac', undefined, [], 'en');
   return { id: 'source', name: 'Customer', flow };
 }
-function saved(): FlowSetup {
+function saved(registerAuth = true): FlowSetup {
   const s = source();
   const group: RoleBinding = { id: 'one', rootId: s.flow.nodes[0].id, scenarioId: s.id, label: 'Sales', profileId: 'pbx', target: '8000',
-    registerCps: '5', startPaused: false, group: { startDn: '0001', endDn: '0030', registerAuth: true },
+    registerCps: '5', startPaused: false, group: { startDn: '0001', endDn: '0030' },
     load: { cps: 5, concurrencyCall: 10, maxCall: 300, loadPlan: { durationSeconds: 90 } } };
-  return packFlow('Lab', [group], [s]);
+  return packFlow('Lab', [group], [s], registerAuth);
 }
 
-it('restores a reusable test with its REGISTER auth choice and without sending calls to an imported profile', () => {
+it('restores a reusable test with its one REGISTER setting and without sending calls to an imported profile', () => {
   const local = saved();
+  expect(local.registerAuth).toBe(true);
   expect(local.groups[0].group).toEqual({ startDn: '0001', endDn: '0030' });
+  expect(local.groups[0]).not.toHaveProperty('requireAuth');
   const [next] = decodeBook(JSON.stringify([local]));
   expect(next).toEqual(local);
   const shared = decodeShare(encodeShare(local));
   if (shared.kind !== 'flow') throw Error('Expected reusable setup');
-  expect(shared.groups[0]).toMatchObject({ profileId: '', requireAuth: true, startPaused: true, target: '8000', group: { startDn: '0001' } });
+  expect(shared.registerAuth).toBe(true);
+  expect(shared.groups[0]).toMatchObject({ profileId: '', startPaused: true, target: '8000', group: { startDn: '0001' } });
   expect(shared.sources[0].flow?.nodes.map(n => n.type)).toEqual(['phonePool', 'command', 'event', 'command', 'command']);
   expect(local.groups[0].profileId).toBe('pbx');
   expect(summarizeGroups(local.groups)).toMatchObject({ dns: 30, concurrency: 10, cps: 5, total: 300 });
@@ -41,23 +44,43 @@ it('retains the original reference rather than embedding a sensitive step or a l
   Object.assign(s.flow.nodes[1].data, { sipHeaders: [{ name: 'X-ID', value: 'private-header' }] });
   Object.assign(s.flow.nodes[3].data, { filePath: '/home/private-audio.wav' });
   const binding = saved().groups[0];
-  const item = packFlow('Local', [{ ...binding, rootId: s.flow.nodes[0].id, group: { ...binding.group, registerAuth: false } }], [s]);
+  const item = packFlow('Local', [{ ...binding, rootId: s.flow.nodes[0].id }], [s], false);
   expect(JSON.stringify(item)).not.toMatch(/private-header|private-audio/);
   expect(item.sources[0].flow).toBeUndefined();
   expect(item.sources[0].id).toBe('source');
-  expect(item.groups[0].requireAuth).toBe(false);
+  expect(item.registerAuth).toBe(false);
 });
 
-it('keeps legacy quick setups with their REGISTER auth choice and rejects corrupt or newer files', () => {
-  const old = defaults('load');
-  old.caller.registerAuth = true;
-  const quick = packQuick('Nightly', old);
-  const [loaded] = decodeBook(JSON.stringify([{ name: quick.name, plan: quick.plan }]));
-  expect(loaded).toEqual(quick);
+it('turns the REGISTER setting on for a reusable test saved with per-group flags when any group asked for auth', () => {
+  const { registerAuth: _single, ...old } = saved(false);
+  function legacy(...flags: boolean[]) {
+    const groups = flags.map((requireAuth, index) => ({
+      ...old.groups[0], id: `group-${index}`, requireAuth, group: { startDn: `1${index}00`, endDn: `1${index}09` },
+    }));
+    const [entry] = decodeBook(JSON.stringify([{ ...old, groups }]));
+    if (entry.kind !== 'flow') throw Error('Expected reusable setup');
+    return entry;
+  }
+  const mixed = legacy(false, true);
+  expect(mixed.registerAuth).toBe(true);
+  expect(mixed.groups.map((group) => [group.group.startDn, 'requireAuth' in group])).toEqual([['1000', false], ['1100', false]]);
+  expect(legacy(false, false).registerAuth).toBe(false);
+  expect(decodeBook(JSON.stringify([mixed]))).toEqual([mixed]);
+});
+
+it('turns the REGISTER setting on for a quick setup saved with per-group flags when either group asked for auth, and rejects corrupt or newer files', () => {
+  const quick = packQuick('Nightly', defaults('load'), true);
+  expect(quick).toMatchObject({ kind: 'quick', name: 'Nightly', registerAuth: true });
+  expect(JSON.stringify(quick.plan)).not.toMatch(/auth/i);
+  function legacy(requireCaller: boolean, requireReceiver: boolean) {
+    return decodeBook(JSON.stringify([{ name: 'Nightly', plan: { ...quick.plan, requireCaller, requireReceiver } }]))[0];
+  }
+  expect(legacy(true, false)).toEqual(quick);
+  expect(legacy(false, true)).toEqual(quick);
+  expect(legacy(false, false)).toEqual({ ...quick, registerAuth: false });
+  expect(decodeBook(JSON.stringify([quick]))).toEqual([quick]);
   const json = encodeShare(quick);
-  expect(decodeShare(json)).toMatchObject({
-    kind: 'quick', plan: { profileId: '', requireCaller: true, requireReceiver: false },
-  });
+  expect(decodeShare(json)).toMatchObject({ kind: 'quick', registerAuth: true, plan: { profileId: '' } });
   expect(() => decodeShare('{')).toThrow();
   expect(() => decodeShare(JSON.stringify({ ...JSON.parse(json), version: 9 }))).toThrow();
 });

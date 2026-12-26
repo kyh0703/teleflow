@@ -4,7 +4,17 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"teleflow/internal/core/execution/domain"
 )
+
+func useRegisterAccount(config *SipInstanceConfig, account domain.DNAccount) {
+	config.RegisterAuth = account.Password != ""
+	if !config.RegisterAuth {
+		account.AuthID = ""
+	}
+	config.AuthID, config.AuthPassword = account.AuthID, account.Password
+}
 
 func selectRegistrationDN(config *SipInstanceConfig, dn string) error {
 	config.DN = dn
@@ -15,8 +25,7 @@ func selectRegistrationDN(config *SipInstanceConfig, dn string) error {
 	if !ok {
 		return errors.New("no SIP account for the selected pool DN")
 	}
-	config.AuthID = account.AuthID
-	config.AuthPassword = account.Password
+	useRegisterAccount(config, account)
 	return nil
 }
 

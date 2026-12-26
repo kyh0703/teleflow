@@ -8,6 +8,7 @@ import { Create as $Create } from "@wailsio/runtime";
 export class Account {
     "dn": string;
     "authId": string;
+    "hasPassword": boolean;
 
     /** Creates a new Account instance. */
     constructor($$source: Partial<Account> = {}) {
@@ -16,6 +17,9 @@ export class Account {
         }
         if (!("authId" in $$source)) {
             this["authId"] = "";
+        }
+        if (!("hasPassword" in $$source)) {
+            this["hasPassword"] = false;
         }
 
         Object.assign(this, $$source);
@@ -34,6 +38,7 @@ export class AccountInput {
     "dn": string;
     "authId": string;
     "password": string;
+    "keepPassword"?: boolean;
 
     /** Creates a new AccountInput instance. */
     constructor($$source: Partial<AccountInput> = {}) {
@@ -62,6 +67,7 @@ export class AccountInput {
 export class DefaultInput {
     "authId": string;
     "password": string;
+    "keepPassword"?: boolean;
 
     /** Creates a new DefaultInput instance. */
     constructor($$source: Partial<DefaultInput> = {}) {
@@ -88,9 +94,9 @@ export class Detail {
     "id": string;
     "revision": string;
     "name": string;
-    "interval": number;
     "hasDefault": boolean;
     "defaultAuthId": string;
+    "defaultHasPassword": boolean;
     "dnCount": number;
     "accounts": Account[];
     "ranges": Range[];
@@ -106,14 +112,14 @@ export class Detail {
         if (!("name" in $$source)) {
             this["name"] = "";
         }
-        if (!("interval" in $$source)) {
-            this["interval"] = 0;
-        }
         if (!("hasDefault" in $$source)) {
             this["hasDefault"] = false;
         }
         if (!("defaultAuthId" in $$source)) {
             this["defaultAuthId"] = "";
+        }
+        if (!("defaultHasPassword" in $$source)) {
+            this["defaultHasPassword"] = false;
         }
         if (!("dnCount" in $$source)) {
             this["dnCount"] = 0;
@@ -149,7 +155,6 @@ export class Input {
     "id": string;
     "revision": string;
     "name": string;
-    "interval": number;
     "default": DefaultInput | null;
     "accounts": AccountInput[];
     "ranges": RangeInput[];
@@ -164,9 +169,6 @@ export class Input {
         }
         if (!("name" in $$source)) {
             this["name"] = "";
-        }
-        if (!("interval" in $$source)) {
-            this["interval"] = 0;
         }
         if (!("default" in $$source)) {
             this["default"] = null;
@@ -185,18 +187,18 @@ export class Input {
      * Creates a new Input instance from a string or object.
      */
     static createFrom($$source: any = {}): Input {
-        const $$createField4_0 = $$createType5;
-        const $$createField5_0 = $$createType7;
-        const $$createField6_0 = $$createType9;
+        const $$createField3_0 = $$createType5;
+        const $$createField4_0 = $$createType7;
+        const $$createField5_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("default" in $$parsedSource) {
-            $$parsedSource["default"] = $$createField4_0($$parsedSource["default"]);
+            $$parsedSource["default"] = $$createField3_0($$parsedSource["default"]);
         }
         if ("accounts" in $$parsedSource) {
-            $$parsedSource["accounts"] = $$createField5_0($$parsedSource["accounts"]);
+            $$parsedSource["accounts"] = $$createField4_0($$parsedSource["accounts"]);
         }
         if ("ranges" in $$parsedSource) {
-            $$parsedSource["ranges"] = $$createField6_0($$parsedSource["ranges"]);
+            $$parsedSource["ranges"] = $$createField5_0($$parsedSource["ranges"]);
         }
         return new Input($$parsedSource as Partial<Input>);
     }
@@ -206,7 +208,6 @@ export class Profile {
     "id": string;
     "revision": string;
     "name": string;
-    "interval": number;
     "hasDefault": boolean;
     "defaultAuthId": string;
     "dnCount": number;
@@ -221,9 +222,6 @@ export class Profile {
         }
         if (!("name" in $$source)) {
             this["name"] = "";
-        }
-        if (!("interval" in $$source)) {
-            this["interval"] = 0;
         }
         if (!("hasDefault" in $$source)) {
             this["hasDefault"] = false;
@@ -250,6 +248,7 @@ export class Profile {
 export class Range {
     "startDn": string;
     "endDn": string;
+    "hasPassword": boolean;
 
     /** Creates a new Range instance. */
     constructor($$source: Partial<Range> = {}) {
@@ -258,6 +257,9 @@ export class Range {
         }
         if (!("endDn" in $$source)) {
             this["endDn"] = "";
+        }
+        if (!("hasPassword" in $$source)) {
+            this["hasPassword"] = false;
         }
 
         Object.assign(this, $$source);
@@ -276,6 +278,7 @@ export class RangeInput {
     "startDn": string;
     "endDn": string;
     "password": string;
+    "keepPassword"?: boolean;
 
     /** Creates a new RangeInput instance. */
     constructor($$source: Partial<RangeInput> = {}) {
@@ -301,6 +304,35 @@ export class RangeInput {
     }
 }
 
+export class Selection {
+    "defaultProfileId": string;
+    "pins": { [_ in string]?: string };
+
+    /** Creates a new Selection instance. */
+    constructor($$source: Partial<Selection> = {}) {
+        if (!("defaultProfileId" in $$source)) {
+            this["defaultProfileId"] = "";
+        }
+        if (!("pins" in $$source)) {
+            this["pins"] = {};
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Selection instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Selection {
+        const $$createField1_0 = $$createType10;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("pins" in $$parsedSource) {
+            $$parsedSource["pins"] = $$createField1_0($$parsedSource["pins"]);
+        }
+        return new Selection($$parsedSource as Partial<Selection>);
+    }
+}
+
 // Private type creation functions
 const $$createType0 = Account.createFrom;
 const $$createType1 = $Create.Array($$createType0);
@@ -312,3 +344,4 @@ const $$createType6 = AccountInput.createFrom;
 const $$createType7 = $Create.Array($$createType6);
 const $$createType8 = RangeInput.createFrom;
 const $$createType9 = $Create.Array($$createType8);
+const $$createType10 = $Create.Map($Create.Any, $Create.Any);

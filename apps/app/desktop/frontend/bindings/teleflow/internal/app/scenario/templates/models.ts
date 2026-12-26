@@ -58,7 +58,6 @@ export class Request {
     "authPassword"?: string;
     "registerAuth"?: boolean;
     "primaryExtension"?: string;
-    "primaryRegisterAuth"?: boolean;
     "ringSeconds"?: number | null;
     "cps"?: number;
     "concurrency"?: number;

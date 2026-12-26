@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useIsMutating, useMutation } from '@tanstack/react-query';
 import queryClient from '@/lib/query-client';
 import { ArrowLeft, Download, Play, Square, Volume2, VolumeX } from 'lucide-react';
@@ -34,7 +34,6 @@ import { gateUnit } from './gate-unit';
 import { MAX_LOAD_SAMPLES, POOL_LOAD_EVENT, PoolLoadMonitor, type PoolLoadEvent, type PoolLoadSample } from './pool-load-monitor';
 import { openRunLog } from '@/features/logs/store/run-log-store';
 import { RunLogCallLink } from '@/features/logs/components/run-log-call-link';
-import { ProfileChip } from '@/features/register-profiles/components/profile-chip';
 
 interface ScenarioTestWorkspaceProps {
   open: boolean;
@@ -48,7 +47,7 @@ interface ScenarioTestWorkspaceProps {
   onUpdatePool?: UpdatePool;
   engineRunning: boolean;
   canStop: boolean;
-  usesRegisterProfile?: boolean;
+  registerChoice?: ReactNode;
   onRun: (expectations: string[], gate: string, runId: string) => Promise<Outcome | undefined>;
   onPrepareSchedule?: () => Promise<string | undefined>;
   onStop: () => Promise<void>;
@@ -60,7 +59,7 @@ interface ScenarioTestWorkspaceProps {
 const views = ['setup', 'monitor', 'result', 'history'] as const;
 const LivePoolMonitor = memo(PoolLoadMonitor);
 
-export function ScenarioTestWorkspace({ open, scenarioId, initialRunId, defaultExpectations, listRuns, scenarioName, loadProfile, roleGroups, onUpdatePool, engineRunning, canStop, usesRegisterProfile, onRun, onPrepareSchedule, onStop, onExport, onExportBundle, onBack }: ScenarioTestWorkspaceProps) {
+export function ScenarioTestWorkspace({ open, scenarioId, initialRunId, defaultExpectations, listRuns, scenarioName, loadProfile, roleGroups, onUpdatePool, engineRunning, canStop, registerChoice, onRun, onPrepareSchedule, onStop, onExport, onExportBundle, onBack }: ScenarioTestWorkspaceProps) {
   const { messages, locale } = useI18n();
   const copy = messages.scenarioTest;
   const inputId = useId();
@@ -379,7 +378,7 @@ export function ScenarioTestWorkspace({ open, scenarioId, initialRunId, defaultE
           />
           <p className="text-xs text-muted-foreground">{copy.ciBundleHint}</p>
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {usesRegisterProfile && <ProfileChip className="mr-auto" scenarioId={scenarioId} />}
+            {registerChoice}
             <Button type="button" variant="outline" size="sm" disabled={!canRun} onClick={() => void exportBundle()}>
               <Download aria-hidden="true" /> {copy.exportCIBundle}
             </Button>

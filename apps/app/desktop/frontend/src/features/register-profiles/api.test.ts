@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import queryClient from '@/lib/query-client';
 import { workspaceQuery } from '@/features/workspaces/initialize';
 import {
@@ -8,6 +8,7 @@ import {
   fetchRegisterProfile,
   fetchRegisterProfiles,
   formatRegisterProfileError,
+  refreshRegisterProfiles,
   registerProfileErrorKey,
   registerProfileKeys,
   saveRegisterProfile,
@@ -16,7 +17,7 @@ import {
   useRegisterProfiles,
 } from './api';
 import { registerProfilesEn, registerProfilesKo } from './messages';
-import { getRegisterOverlay, pinRegisterProfile, setDefaultRegisterProfile } from './overlay-store';
+import { useRegisterOverlay } from './overlay-store';
 import type { RegisterProfile, RegisterProfileDetail, RegisterProfileInput } from './types';
 
 const backend = vi.hoisted(() => ({
@@ -25,6 +26,7 @@ const backend = vi.hoisted(() => ({
   get: vi.fn(),
   save: vi.fn(),
   remove: vi.fn(),
+  selection: vi.fn(),
 }));
 
 vi.mock('../../../bindings/teleflow/apps/app/desktop/app', () => ({
@@ -33,16 +35,16 @@ vi.mock('../../../bindings/teleflow/apps/app/desktop/app', () => ({
   GetRegisterProfile: backend.get,
   SaveRegisterProfile: backend.save,
   DeleteRegisterProfile: backend.remove,
+  GetRegisterSelection: backend.selection,
 }));
 
-const stored = new Map<string, string>();
+const overlayKey = ['register-profiles', 'workspace-a', 'overlay'];
 const password = 'synthetic-Pa55-word';
 
 const lab: RegisterProfile = {
   id: 'lab',
   revision: 'lab-r1',
   name: 'Lab A',
-  interval: 0,
   hasDefault: true,
   defaultAuthId: '',
   dnCount: 102,
@@ -51,21 +53,20 @@ const uat: RegisterProfile = {
   id: 'uat',
   revision: 'uat-r1',
   name: 'Customer UAT',
-  interval: 120,
   hasDefault: false,
   defaultAuthId: '',
   dnCount: 2,
 };
 const labDetail: RegisterProfileDetail = {
   ...lab,
-  accounts: [{ dn: '0200', authId: 'alice' }, { dn: '0201', authId: '' }],
-  ranges: [{ startDn: '1000', endDn: '1099' }],
+  defaultHasPassword: true,
+  accounts: [{ dn: '0200', authId: 'alice', hasPassword: true }, { dn: '0201', authId: '', hasPassword: false }],
+  ranges: [{ startDn: '1000', endDn: '1099', hasPassword: true }],
 };
 const input: RegisterProfileInput = {
   id: 'lab',
   revision: 'lab-r1',
   name: 'Lab A',
-  interval: 0,
   default: { authId: '', password },
   accounts: [{ dn: '0200', authId: 'alice', password: `${password}-0200` }],
   ranges: [{ startDn: '1000', endDn: '1099', password: `${password}-range` }],
@@ -76,17 +77,9 @@ function cachedQueries() {
 }
 
 beforeEach(() => {
-  stored.clear();
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => stored.get(key) ?? null,
-    setItem: (key: string, value: string) => stored.set(key, value),
-    removeItem: (key: string) => stored.delete(key),
-  });
   for (const mock of Object.values(backend)) mock.mockReset();
   queryClient.setQueryData(workspaceQuery.queryKey, { activeId: 'workspace-a', workspaces: [] });
 });
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe('activeWorkspaceId', () => {
   it('returns the workspace that is already open', async () => {
@@ -144,8 +137,8 @@ describe('fetchRegisterProfile', () => {
     queryClient.setQueryData(registerProfileKeys.detail('workspace-a', 'lab'), { ...labDetail, revision: 'stale' });
     backend.get.mockResolvedValue({
       ...labDetail,
-      accounts: [{ dn: '0200', authId: 'alice', password }, { dn: '0201', authId: '' }],
-      ranges: [{ startDn: '1000', endDn: '1099', password }],
+      accounts: labDetail.accounts.map((account) => ({ ...account, password })),
+      ranges: labDetail.ranges.map((range) => ({ ...range, password })),
     });
 
     await expect(fetchRegisterProfile('lab')).resolves.toEqual(labDetail);
@@ -224,24 +217,26 @@ describe('saveRegisterProfile', () => {
 });
 
 describe('deleteRegisterProfile', () => {
-  it('deletes by ID and revision, forgets the profile and refreshes the list', async () => {
-    setDefaultRegisterProfile('lab');
-    pinRegisterProfile('scenario-1', 'lab');
-    pinRegisterProfile('scenario-2', 'uat');
+  it('deletes by ID and revision and reloads the list and the selection the backend cleaned up', async () => {
     backend.list.mockResolvedValue([lab, uat]);
+    backend.selection.mockResolvedValue({ defaultProfileId: 'lab', pins: { 'scenario-1': 'lab', 'scenario-2': 'uat' } });
     const list = renderHook(() => useRegisterProfiles());
+    const overlay = renderHook(() => useRegisterOverlay());
     await waitFor(() => expect(list.result.current.data).toEqual([lab, uat]));
+    await waitFor(() => expect(overlay.result.current.data?.defaultProfileId).toBe('lab'));
     queryClient.setQueryData(registerProfileKeys.detail('workspace-a', 'lab'), labDetail);
     queryClient.setQueryData(registerProfileKeys.detail('workspace-a', 'uat'), { ...uat, accounts: [], ranges: [] });
 
     backend.remove.mockResolvedValue(undefined);
     backend.list.mockResolvedValue([uat]);
+    backend.selection.mockResolvedValue({ defaultProfileId: '', pins: { 'scenario-2': 'uat' } });
     await act(async () => {
       await deleteRegisterProfile({ id: 'lab', revision: 'lab-r1' });
     });
 
     expect(backend.remove.mock.calls).toEqual([['workspace-a', 'lab', 'lab-r1']]);
-    expect(getRegisterOverlay()).toEqual({ pins: { 'scenario-2': 'uat' } });
+    expect(queryClient.getQueryData(overlayKey)).toStrictEqual({ pins: { 'scenario-2': 'uat' } });
+    await waitFor(() => expect(overlay.result.current.data).toEqual({ pins: { 'scenario-2': 'uat' } }));
     expect(queryClient.getQueryData(registerProfileKeys.list('workspace-a'))).toEqual([uat]);
     await waitFor(() => expect(list.result.current.data).toEqual([uat]));
     expect(queryClient.getQueryData(registerProfileKeys.detail('workspace-a', 'lab'))).toBeUndefined();
@@ -252,17 +247,73 @@ describe('deleteRegisterProfile', () => {
     });
   });
 
-  it('keeps the pins and the cached profile when the backend refuses', async () => {
-    setDefaultRegisterProfile('lab');
-    pinRegisterProfile('scenario-1', 'lab');
+  it('keeps the cached profile and reads nothing again when the backend refuses', async () => {
+    backend.list.mockResolvedValue([lab]);
+    backend.selection.mockResolvedValue({ defaultProfileId: 'lab', pins: { 'scenario-1': 'lab' } });
+    const list = renderHook(() => useRegisterProfiles());
+    const overlay = renderHook(() => useRegisterOverlay());
+    await waitFor(() => expect(list.result.current.data).toEqual([lab]));
+    await waitFor(() => expect(overlay.result.current.data?.defaultProfileId).toBe('lab'));
     queryClient.setQueryData(registerProfileKeys.detail('workspace-a', 'lab'), labDetail);
     backend.remove.mockRejectedValue(new Error('register_profile_changed'));
 
     await expect(deleteRegisterProfile({ id: 'lab', revision: 'lab-r0' })).rejects.toThrow('register_profile_changed');
 
-    expect(getRegisterOverlay()).toEqual({ defaultProfileId: 'lab', pins: { 'scenario-1': 'lab' } });
     expect(queryClient.getQueryData(registerProfileKeys.detail('workspace-a', 'lab'))).toEqual(labDetail);
+    expect(backend.list).toHaveBeenCalledTimes(1);
+    expect(backend.selection).toHaveBeenCalledTimes(1);
     expect(queryClient.isMutating()).toBe(0);
+  });
+});
+
+describe('refreshRegisterProfiles', () => {
+  it('reloads the profile list and the selection that are on screen', async () => {
+    backend.list.mockResolvedValue([lab]);
+    backend.selection.mockResolvedValue({ defaultProfileId: '', pins: {} });
+    const list = renderHook(() => useRegisterProfiles());
+    const overlay = renderHook(() => useRegisterOverlay());
+    await waitFor(() => expect(list.result.current.data).toEqual([lab]));
+    await waitFor(() => expect(overlay.result.current.data).toEqual({ pins: {} }));
+
+    backend.list.mockResolvedValue([lab, uat]);
+    backend.selection.mockResolvedValue({ defaultProfileId: '', pins: { 'scenario-1': 'uat' } });
+    await act(() => refreshRegisterProfiles());
+
+    expect(queryClient.getQueryData(registerProfileKeys.list('workspace-a'))).toEqual([lab, uat]);
+    expect(queryClient.getQueryData(overlayKey)).toEqual({ pins: { 'scenario-1': 'uat' } });
+    await waitFor(() => expect(list.result.current.data).toEqual([lab, uat]));
+    await waitFor(() => expect(overlay.result.current.data).toEqual({ pins: { 'scenario-1': 'uat' } }));
+  });
+
+  it('leaves the accounts of a profile alone, which only the keychain can read again', async () => {
+    backend.list.mockResolvedValue([lab]);
+    backend.get.mockResolvedValue(labDetail);
+    const list = renderHook(() => useRegisterProfiles());
+    const detail = renderHook(() => useRegisterProfile('lab'));
+    await waitFor(() => expect(list.result.current.data).toEqual([lab]));
+    await waitFor(() => expect(detail.result.current.data).toEqual(labDetail));
+
+    await act(() => refreshRegisterProfiles());
+
+    expect(backend.list).toHaveBeenCalledTimes(2);
+    expect(backend.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks the backend nothing once the profile views are closed', async () => {
+    backend.list.mockResolvedValue([lab]);
+    backend.selection.mockResolvedValue({ defaultProfileId: '', pins: {} });
+    const list = renderHook(() => useRegisterProfiles());
+    const overlay = renderHook(() => useRegisterOverlay());
+    await waitFor(() => expect(list.result.current.data).toEqual([lab]));
+    await waitFor(() => expect(overlay.result.current.data).toEqual({ pins: {} }));
+    list.unmount();
+    overlay.unmount();
+
+    await refreshRegisterProfiles();
+
+    expect(backend.list).toHaveBeenCalledTimes(1);
+    expect(backend.selection).toHaveBeenCalledTimes(1);
+    expect(backend.workspaces).not.toHaveBeenCalled();
   });
 });
 
@@ -305,6 +356,7 @@ describe('register profile errors', () => {
     invalid: 'bad input',
     conflict: 'duplicate',
     migrationRequired: 'migrate first',
+    timeout: 'keychain silent',
   };
 
   it.each([
@@ -315,6 +367,7 @@ describe('register profile errors', () => {
     ['register_profile_invalid', 'invalid'],
     ['register_profile_conflict', 'conflict'],
     ['register_profile_migration_required', 'migrationRequired'],
+    ['register_profile_timeout', 'timeout'],
   ])('maps %s to %s', (message, key) => {
     expect(registerProfileErrorKey(new Error(`start scenario: ${message}`))).toBe(key);
     expect(registerProfileErrorKey(message)).toBe(key);
@@ -338,6 +391,7 @@ describe('register profile errors', () => {
   it('formats known codes with the given copy and keeps other messages as they are', () => {
     expect(formatRegisterProfileError(new Error('run: register_profile_required'), copy)).toBe('pick one');
     expect(formatRegisterProfileError(new Error('register_profile_migration_required'), copy)).toBe('migrate first');
+    expect(formatRegisterProfileError(new Error('save profile: register_profile_timeout'), copy)).toBe('keychain silent');
     expect(formatRegisterProfileError(new Error('register_profile_unmatched: 0201, 0202 (+3)'), copy)).toBe(
       'no account for 0201, 0202 (+3)',
     );

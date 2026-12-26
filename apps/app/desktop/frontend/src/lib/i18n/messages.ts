@@ -52,8 +52,8 @@ export type ScenarioCreateModalCopy = {
   help: Record<ScenarioCreateKind, string>;
   fields: Record<
     'kind' | 'name' | 'pbxHost' | 'pbxPort' | 'transport' | 'ivrTargetNumber' | 'targetNumber' |
-    'callerNumber' | 'extension' | 'digit' | 'dtmfMode' | 'registerAuth' |
-    'primaryExtension' | 'primaryRegisterAuth' | 'backupExtension' | 'ringSeconds' |
+    'callerNumber' | 'extension' | 'digit' | 'dtmfMode' |
+    'primaryExtension' | 'backupExtension' | 'ringSeconds' |
     'cps' | 'concurrency' | 'totalCalls' | 'audioPath' | 'sessionExpires' | 'sessionMinSE' | 'skipSessionRefresh',
     string
   >;
@@ -401,9 +401,7 @@ export const translations = {
           extension: 'Extension',
           digit: 'DTMF digit',
           dtmfMode: 'DTMF mode',
-          registerAuth: 'Use REGISTER profile',
           primaryExtension: 'Primary extension',
-          primaryRegisterAuth: 'Primary uses REGISTER profile',
           backupExtension: 'Backup extension',
           ringSeconds: 'Minimum ring time (seconds)',
           cps: 'Calls per second (CPS)',
@@ -944,7 +942,6 @@ export const translations = {
     },
     sipInstanceProperties: {
       basicInfoTitle: 'DN Settings',
-      registerAuthLabel: 'Use authentication',
       localEndpointTitle: 'Port Settings',
       localEndpointModeLabel: 'Assignment mode',
       autoLocalEndpointLabel: 'Auto',
@@ -1298,9 +1295,7 @@ export const translations = {
           extension: '내선 번호',
           digit: 'DTMF 키',
           dtmfMode: 'DTMF 방식',
-          registerAuth: 'REGISTER 인증 프로파일 사용',
           primaryExtension: '기본 내선 번호',
-          primaryRegisterAuth: '기본 내선에서 REGISTER 프로파일 사용',
           backupExtension: '대체 내선 번호',
           ringSeconds: '최소 벨 울림 시간 (초)',
           cps: '초당 통화 수 (CPS)',
@@ -1841,7 +1836,6 @@ export const translations = {
     },
     sipInstanceProperties: {
       basicInfoTitle: 'DN 설정',
-      registerAuthLabel: '인증 사용',
       localEndpointTitle: '포트 설정',
       localEndpointModeLabel: '할당 방식',
       autoLocalEndpointLabel: '자동',
@@ -2163,7 +2157,6 @@ export const translations = {
   >;
   sipInstanceProperties: {
     basicInfoTitle: string;
-    registerAuthLabel: string;
     localEndpointTitle: string;
     localEndpointModeLabel: string;
     autoLocalEndpointLabel: string;

@@ -97,24 +97,16 @@ func (e *Engine) applyRegisterProfiles(ctx context.Context, graph *ExecutionGrap
 	}
 	for _, target := range targets {
 		config := &target.chain.Config
-		config.RegisterAuth = true
 		config.RequiresRegisterProfile = false
 		if target.chain.Pool == nil {
-			account := overlay.Accounts[config.DN]
-			config.AuthID = account.AuthID
-			config.AuthPassword = account.Password
+			useRegisterAccount(config, overlay.Accounts[config.DN])
 		} else {
+			config.RegisterAuth = true
 			config.AuthID = ""
 			config.AuthPassword = ""
 			config.DNAccounts = make(map[string]domain.DNAccount, len(target.dns))
 			for _, dn := range target.dns {
 				config.DNAccounts[dn] = overlay.Accounts[dn]
-			}
-		}
-		if overlay.Interval > 0 {
-			config.RegisterIntervalSeconds = overlay.Interval
-			if config.HasRedundantRegistration() {
-				config.SecondaryRegisterIntervalSeconds = overlay.Interval
 			}
 		}
 	}

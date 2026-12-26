@@ -23,6 +23,7 @@ import {
   buildPbxCallTemplateRequest, defaultPbxCallTemplate, isPbxCallKind, samePbxEndpoint, validatePbxCallTemplate,
   type PbxCallTemplateState,
 } from './pbx-call-template';
+import { useRegisterProfiles } from '@/features/register-profiles/api';
 import { usePbxInstances } from '@/features/settings/store/app-settings-store';
 
 type ScenarioKind = keyof ScenarioCreateModalCopy['kinds'];
@@ -39,6 +40,7 @@ function readTemplateRequest(
   kind: Exclude<ScenarioKind, 'empty'>,
   name: string,
   form: HTMLFormElement,
+  registerAuth: boolean,
 ): CreateScenarioResult {
   const data = new FormData(form);
   const value = (field: string) => String(data.get(field) ?? '');
@@ -109,7 +111,7 @@ function readTemplateRequest(
   }
 
   request.extension = value('extension');
-  request.registerAuth = data.has('registerAuth');
+  request.registerAuth = registerAuth;
 
   if (kind === 'ivr-handoff') {
     request.digit = value('digit').toUpperCase();
@@ -118,7 +120,6 @@ function readTemplateRequest(
   }
 
   request.primaryExtension = value('primaryExtension');
-  request.primaryRegisterAuth = data.has('primaryRegisterAuth');
   if (kind === 'no-answer-failover') request.ringSeconds = Number(value('ringSeconds'));
   return request;
 }
@@ -138,6 +139,7 @@ function CreateScenarioForm({ copy, onClose }: {
   const helpId = useId();
   const trimmedName = name.trim();
   const profiles = usePbxInstances();
+  const registerAuth = Boolean(useRegisterProfiles().data?.length);
   const [pbxCall, setPbxCall] = useState<PbxCallTemplateState>(() => defaultPbxCallTemplate());
   const isPbxCall = isPbxCallKind(kind);
   const pinnedProfile = pbxCall.selectedProfile;
@@ -155,7 +157,7 @@ function CreateScenarioForm({ copy, onClose }: {
         if (current.selectedProfile) return current;
         const first = profiles[0];
         return { ...defaultPbxCallTemplate(first), extension: current.extension, targetNumber: current.targetNumber,
-          registerAuth: current.registerAuth, duration: current.duration, customSeconds: current.customSeconds,
+          duration: current.duration, customSeconds: current.customSeconds,
           measureRtp: current.measureRtp, warnRtp: current.warnRtp, repeatAudio: current.repeatAudio,
           recordAudio: current.recordAudio, audio: current.audio };
       });
@@ -179,10 +181,10 @@ function CreateScenarioForm({ copy, onClose }: {
     }
     if (isPbxCallKind(kind)) {
       if (!pbxProfile || pbxProfileStale || validatePbxCallTemplate(pbxDirection, pbxCall)) return;
-      onClose(buildPbxCallTemplateRequest(pbxDirection, trimmedName, pbxCall, pbxProfile));
+      onClose(buildPbxCallTemplateRequest(pbxDirection, trimmedName, pbxCall, pbxProfile, registerAuth));
       return;
     }
-    onClose(readTemplateRequest(kind, trimmedName, event.currentTarget));
+    onClose(readTemplateRequest(kind, trimmedName, event.currentTarget, registerAuth));
   };
 
   return (
@@ -217,7 +219,7 @@ function CreateScenarioForm({ copy, onClose }: {
         </p>
         {isWebSocketTemplate(kind) && <WebSocketTemplateFields />}
         {isPbxCall && <PbxCallTemplateFields direction={pbxDirection} state={pbxCall} profile={pbxProfile}
-          stale={pbxProfileStale} onSelectProfile={selectPbxProfile} registerAuthLabel={copy.fields.registerAuth}
+          stale={pbxProfileStale} onSelectProfile={selectPbxProfile}
           onChange={patch => setPbxCall(current => ({ ...current, ...patch }))} />}
         {(kind === 'local-transfer' || kind === 'local-hold-resume') && (
           <Field label={copy.fields.audioPath}>
@@ -309,31 +311,19 @@ function CreateScenarioForm({ copy, onClose }: {
           </>
         )}
         {isFailover && (
-          <>
-            <div className={isNoAnswer ? 'grid gap-3 sm:grid-cols-3' : 'grid gap-3 sm:grid-cols-2'}>
-              <Field label={copy.fields.primaryExtension}>
-                <Input name="primaryExtension" inputMode="numeric" pattern="[0-9]+" required />
+          <div className={isNoAnswer ? 'grid gap-3 sm:grid-cols-3' : 'grid gap-3 sm:grid-cols-2'}>
+            <Field label={copy.fields.primaryExtension}>
+              <Input name="primaryExtension" inputMode="numeric" pattern="[0-9]+" required />
+            </Field>
+            <Field label={copy.fields.backupExtension}>
+              <Input name="extension" inputMode="numeric" pattern="[0-9]+" required />
+            </Field>
+            {isNoAnswer && (
+              <Field label={copy.fields.ringSeconds}>
+                <Input name="ringSeconds" type="number" min={1} max={60} defaultValue={5} required />
               </Field>
-              <Field label={copy.fields.backupExtension}>
-                <Input name="extension" inputMode="numeric" pattern="[0-9]+" required />
-              </Field>
-              {isNoAnswer && (
-                <Field label={copy.fields.ringSeconds}>
-                  <Input name="ringSeconds" type="number" min={1} max={60} defaultValue={5} required />
-                </Field>
-              )}
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="flex items-center gap-2 text-sm">
-                <Switch name="primaryRegisterAuth" />
-                {copy.fields.primaryRegisterAuth}
-              </label>
-              <label className="flex items-center gap-2 text-sm">
-                <Switch name="registerAuth" />
-                {copy.fields.registerAuth}
-              </label>
-            </div>
-          </>
+            )}
+          </div>
         )}
         {(isIvr || kind === 'local-dtmf') && (
           <div className="grid gap-3 sm:grid-cols-2">
@@ -350,12 +340,6 @@ function CreateScenarioForm({ copy, onClose }: {
               </SelectField>
             </Field>
           </div>
-        )}
-        {isIvr && (
-          <label className="flex items-center gap-2 text-sm">
-            <Switch name="registerAuth" />
-            {copy.fields.registerAuth}
-          </label>
         )}
         {isLoad && (
           <div className="grid items-end gap-3 rounded-lg border bg-muted/20 p-3 sm:grid-cols-3">

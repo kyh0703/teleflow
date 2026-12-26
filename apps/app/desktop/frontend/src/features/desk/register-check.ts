@@ -1,5 +1,6 @@
 import { useExecutionStore } from '@/features/execution/store/execution-store';
 import { dnBlocks } from '@/features/register-profiles/coverage';
+import { DESK_SCENARIO_ID } from '@/features/register-profiles/overlay-store';
 import type { RegisterProfileDetail } from '@/features/register-profiles/types';
 import { isSingleRegistration } from '@/features/settings/pbx-redundancy';
 import type { PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
@@ -9,17 +10,15 @@ import { maxLines, type Group } from './group-input';
 import { composeRegistration } from './plan';
 import { launch, useDeskSession } from './session';
 
+export const REGISTER_FAILURE_LIMIT = 3;
+
 function pools(profile: RegisterProfileDetail) {
   const groups: Group[] = [];
   for (const { startDn, endDn, count } of dnBlocks(profile)) {
     const first = BigInt(startDn);
     const dn = (offset: number) => (first + BigInt(offset)).toString().padStart(startDn.length, '0');
     for (let offset = 0; offset < count; offset += maxLines) {
-      groups.push({
-        startDn: dn(offset),
-        endDn: count - offset > maxLines ? dn(offset + maxLines - 1) : endDn,
-        registerAuth: true,
-      });
+      groups.push({ startDn: dn(offset), endDn: count - offset > maxLines ? dn(offset + maxLines - 1) : endDn });
     }
   }
   return groups;
@@ -40,8 +39,13 @@ export async function runRegisterCheck({ profile, pbx, locale }: {
   const ended = launch(
     {
       name: `${ko ? '등록 테스트' : 'Registration test'} · ${profile.name} · ${pbx.name || pbx.host}`,
-      flow: composeRegistration(groups, { registerCps: '20', codec: 'both', hold: '1' }, pbx),
+      flow: composeRegistration(
+        groups,
+        { registerCps: '20', codec: 'both', hold: '1', registerAuth: true, failureLimit: REGISTER_FAILURE_LIMIT },
+        pbx,
+      ),
       checks: ['REGISTER=200'],
+      registerScenarioId: DESK_SCENARIO_ID,
       registerProfileId: profile.id,
     },
     locale,

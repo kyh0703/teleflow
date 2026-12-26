@@ -41,7 +41,6 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
   }
 
   const copy = messages.sipInstanceProperties;
-  const registerAuthLabel = messages.scenarioTree.createModal.fields.registerAuth;
   const nodeLabel = typeof data.label === 'string' ? data.label.trim() : '';
   const isTrunk = isTrunkNodeType(node.type);
   const numberValue = data.dn || (nodeLabel && !isDefaultStartNodeLabel(nodeLabel) ? nodeLabel : '');
@@ -54,7 +53,6 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
     ? pbxPairLabel(profile, pairing.settings)
     : getPbxStartEndpoint(data, sipInstances);
   const registerEnabled = !isTrunk;
-  const registerAuthEnabled = registerEnabled && Boolean(data.registerAuth);
   const localEndpointMode = getLocalEndpointMode(data);
   const localEndpointEnabled = localEndpointMode === 'manual';
   const updateNodeData = (patch: Partial<SipInstanceNode['data']>) => {
@@ -97,30 +95,6 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
               placeholder={panel.enterDn}
             />
           </div>
-
-          {registerEnabled ? (
-            <div className="space-y-3 rounded-lg border border-border px-3 py-3">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <Label htmlFor="register-auth-enabled">{registerAuthLabel}</Label>
-                </div>
-                <Switch
-                  id="register-auth-enabled"
-                  checked={registerAuthEnabled}
-                  onCheckedChange={(checked) =>
-                    updateNodeData(
-                      checked
-                        ? {
-                            registerAuth: true,
-                            ...(profile && pairing.settings?.secondaryHost && pbxProfileFields(profile, pairing.settings)),
-                          }
-                        : { registerAuth: false }
-                    )
-                  }
-                />
-              </div>
-            </div>
-          ) : null}
         </section>
       )}
 

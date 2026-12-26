@@ -3,10 +3,7 @@ import { parseValuesCsv } from '@/features/scenario/builder/lib/values-csv';
 export type Group = {
   startDn: string;
   endDn: string;
-  registerAuth: boolean;
 };
-
-export type DnRange = Pick<Group, 'startDn' | 'endDn'>;
 
 export type Match = {
   mode: 'sequential' | 'random' | 'roundRobin' | 'pilot' | 'queue' | 'csv' | 'external' | 'listen';
@@ -16,27 +13,27 @@ export type Match = {
 
 export const maxLines = 10_000;
 const isDn = (dn: string) => /^\d+$/.test(dn) && Number.isSafeInteger(Number(dn));
-const formatDn = (group: DnRange, dn: number) => String(dn).padStart(group.startDn.length, '0');
+const formatDn = (group: Group, dn: number) => String(dn).padStart(group.startDn.length, '0');
 export const validTarget = (target: string) => /^\+?[0-9*#]+$/.test(target);
 
-export function groupSize(group: DnRange) {
+export function groupSize(group: Group) {
   const { startDn, endDn } = group;
   if (!isDn(startDn) || !isDn(endDn) || formatDn(group, Number(endDn)) !== endDn) return 0;
   const count = Number(endDn) - Number(startDn) + 1;
   return count > 0 && count <= maxLines ? count : 0;
 }
 
-export function groupDns(group: DnRange) {
+export function groupDns(group: Group) {
   const first = Number(group.startDn);
   return Array.from({ length: groupSize(group) }, (_, offset) => formatDn(group, first + offset));
 }
 
-function includesDn(group: DnRange, dn: string) {
+function includesDn(group: Group, dn: string) {
   const number = Number(dn);
   return number >= Number(group.startDn) && number <= Number(group.endDn) && formatDn(group, number) === dn;
 }
 
-export function inputError(group: DnRange, ko: boolean): string | undefined {
+export function inputError(group: Group, ko: boolean): string | undefined {
   const { startDn, endDn } = group;
   if (!isDn(startDn) || !isDn(endDn)) return ko ? '유효한 내선 번호를 숫자로 입력하세요.' : 'Use digits only for each DN.';
   if (Number(endDn) < Number(startDn))
@@ -48,7 +45,7 @@ export function inputError(group: DnRange, ko: boolean): string | undefined {
     return ko ? '그룹당 최대 10,000대까지 설정할 수 있습니다.' : 'Use up to 10,000 lines per group.';
 }
 
-function pairError(pairs: Match['pairs'], caller: DnRange, receiver: DnRange, ko: boolean) {
+function pairError(pairs: Match['pairs'], caller: Group, receiver: Group, ko: boolean) {
   if (!pairs?.length || pairs.length > 100_000) {
     return ko ? '발신·착신 번호를 1~100,000쌍 입력하세요.' : 'Enter 1 to 100,000 caller and receiver pairs.';
   }
@@ -58,8 +55,8 @@ function pairError(pairs: Match['pairs'], caller: DnRange, receiver: DnRange, ko
 }
 
 export function groupError(
-  caller: DnRange,
-  receiver: DnRange,
+  caller: Group,
+  receiver: Group,
   match: Match,
   registrationOnly: boolean,
   ko: boolean,
@@ -102,7 +99,7 @@ function rowsFor(text: string, header: string) {
   }
 }
 
-export function parsePairs(text: string, caller: DnRange, receiver: DnRange, ko: boolean): NonNullable<Match['pairs']> | string {
+export function parsePairs(text: string, caller: Group, receiver: Group, ko: boolean): NonNullable<Match['pairs']> | string {
   const csv = /^\s*"?\d/.test(text) ? `from,to\n${text.trimStart()}` : text;
   const rows = rowsFor(csv, 'from,to');
   if (!rows) return ko ? '한 줄에 발신 DN,착신 DN을 한 쌍씩 입력하세요.' : 'Enter one caller DN,receiver DN pair per line.';

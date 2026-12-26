@@ -1,5 +1,5 @@
 import { activeWorkspaceId, fetchRegisterProfiles, registerProfileErrorKey } from './api';
-import { appliedRegisterProfile } from './overlay-store';
+import { appliedRegisterProfile, fetchRegisterOverlay } from './overlay-store';
 import type { RegisterApproval } from './types';
 
 export async function sha256Hex(text: string): Promise<string> {
@@ -8,7 +8,7 @@ export async function sha256Hex(text: string): Promise<string> {
 }
 
 export async function registerApprovalFor(args: {
-  scenarioId?: string;
+  scenarioId: string;
   flowSha256: string;
   profileId?: string;
 }): Promise<RegisterApproval | null> {
@@ -19,7 +19,7 @@ export async function registerApprovalFor(args: {
   if (profiles.length === 0) return null;
   const profile = args.profileId
     ? profiles.find(({ id }) => id === args.profileId)
-    : appliedRegisterProfile(profiles, args.scenarioId).profile;
+    : appliedRegisterProfile(profiles, args.scenarioId, await fetchRegisterOverlay());
   if (!profile) {
     if (args.profileId) throw new Error('register_profile_changed');
     return null;

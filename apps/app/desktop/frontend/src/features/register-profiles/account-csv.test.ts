@@ -20,6 +20,15 @@ describe('parseAccountCsv', () => {
     });
   });
 
+  it('reads accounts without a password', () => {
+    expect(parseAccountCsv(csv('0200,alice,', '1000~1099,,'))).toEqual({
+      accounts: [
+        { dn: '0200', authId: 'alice', password: '' },
+        { dn: '1000~1099', authId: '', password: '' },
+      ],
+    });
+  });
+
   it('reads a file without a trailing line break', () => {
     expect(parseAccountCsv(csv('0200,,pw'))).toEqual({ accounts: [{ dn: '0200', authId: '', password: 'pw' }] });
   });
@@ -58,7 +67,7 @@ describe('parseAccountCsv', () => {
       '0202,carol,pw-4,extra',
       '0203,"da""ve",pw-5',
       '1000~1099,erin,pw-6',
-      '0204,frank,',
+      '0204,frank,"pw\u00006"',
       '0205,gina,"pw\t7"',
       '0200,alice,pw-8',
       '1000-1099,,pw-9',

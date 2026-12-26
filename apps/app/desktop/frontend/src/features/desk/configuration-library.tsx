@@ -53,7 +53,7 @@ export function useConfigurations() {
     const description = linked
       ? (ko ? '개인 음원·DTMF·사용자 헤더가 있는 흐름은 원본을 참조합니다. 원본이 있는 작업공간에서 사용하세요.' : 'Flows with private media, DTMF or headers require their original scenario in this workspace.')
       : action === 'import' ? (ko ? '가져온 뒤 PBX를 다시 선택하세요. 자동으로 실행되지 않습니다.' : 'Select a PBX after import. Nothing runs automatically.')
-      : (ko ? '이 기기의 현재 작업공간에 저장합니다. REGISTER 계정은 프로파일에 두고 여기에는 인증 사용 여부만 저장합니다.' : 'Save on this device in the active workspace. REGISTER accounts stay in the profile; only the auth choice is saved here.');
+      : (ko ? '이 기기의 현재 작업공간에 저장합니다. REGISTER 계정은 포함하지 않습니다.' : 'Save on this device in the active workspace. REGISTER accounts are not included.');
     const titleInput = await showTextInputModal({ title, description, defaultValue: action === 'copy' ? `${item.name} ${ko ? '복사본' : 'copy'}` : replace || item.name,
       confirmLabel: ko ? '저장' : 'Save', cancelLabel: ko ? '취소' : 'Cancel' });
     const name = titleInput?.trim();

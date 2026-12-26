@@ -72,7 +72,7 @@ export function AppSidebar() {
   const settingsOpen = useSettingsModal(state => state.open);
   const captions: Record<Page, string> = {
     '/flow/dashboard': ko ? '홈' : 'Home',
-    '/flow/phone': ko ? '전화' : 'Phone',
+    '/flow/phone': phoneLabel,
     '/flow': ko ? '시나리오' : 'Flows',
     '/flow/soak': ko ? '성능 시험' : 'Load',
     '/flow/pcap': 'PCAP',

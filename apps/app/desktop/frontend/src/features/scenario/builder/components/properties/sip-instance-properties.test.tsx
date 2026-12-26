@@ -112,7 +112,6 @@ describe('SipInstanceProperties', () => {
         id: 'phone', type: 'phone', position: { x: 0, y: 0 }, data,
       }} onUpdate={onUpdate} />);
       expect(screen.getByText(/secondary\.test:5070/)).toBeVisible();
-      expect(screen.getByRole('switch', { name: 'Use REGISTER profile' })).toBeChecked();
       expect(screen.getByRole('alert')).toHaveTextContent(/credentials/i);
       expect(onUpdate).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole('button', { name: /authorize both PBXs/i }));
@@ -156,39 +155,7 @@ describe('SipInstanceProperties', () => {
     expect(screen.queryByPlaceholderText('4300')).not.toBeInTheDocument();
   });
 
-  it('toggles REGISTER profile use without editing inline credentials', () => {
-    const onUpdate = vi.fn();
-    const node = {
-      id: 'sip-1',
-      type: 'sipInstance' as const,
-      position: { x: 0, y: 0 },
-      data: {
-        label: '4300',
-        color: '#14b8a6',
-        dn: '4300',
-        register: true,
-        registerAuth: false,
-      },
-    };
-    const { rerender } = render(<SipInstanceProperties node={node} onUpdate={onUpdate} />);
-    const toggle = screen.getByRole('switch', { name: 'Use REGISTER profile' });
-
-    expect(toggle).not.toBeChecked();
-    expect(screen.queryByLabelText('Auth ID')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Auth password')).not.toBeInTheDocument();
-
-    fireEvent.click(toggle);
-    expect(onUpdate).toHaveBeenLastCalledWith({ registerAuth: true, register: true });
-
-    rerender(<SipInstanceProperties node={{ ...node, data: { ...node.data, registerAuth: true } }} onUpdate={onUpdate} />);
-    const enabledToggle = screen.getByRole('switch', { name: 'Use REGISTER profile' });
-    expect(enabledToggle).toBeChecked();
-
-    fireEvent.click(enabledToggle);
-    expect(onUpdate).toHaveBeenLastCalledWith({ registerAuth: false, register: true });
-  });
-
-  it('keeps the existing PBX editor fields when REGISTER profile selection is enabled', () => {
+  it('shows the DN, port and PBX settings of an authenticated phone and nothing about its account', () => {
     const onUpdate = vi.fn();
     render(
       <SipInstanceProperties
@@ -202,6 +169,7 @@ describe('SipInstanceProperties', () => {
       />
     );
 
+    expect(screen.queryByText(/REGISTER|auth/i)).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'DN Settings' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Port Settings' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'PBX Settings' })).toBeInTheDocument();

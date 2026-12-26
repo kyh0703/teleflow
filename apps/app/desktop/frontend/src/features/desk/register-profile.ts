@@ -1,12 +1,10 @@
 import { useRegisterProfile, useRegisterProfiles } from '@/features/register-profiles/api';
-import { coverDns, coverRange } from '@/features/register-profiles/coverage';
+import { coverDns, coverRange, type ProfileAccounts } from '@/features/register-profiles/coverage';
 import { appliedRegisterProfile, useRegisterOverlay } from '@/features/register-profiles/overlay-store';
 import type { RegisterProfile, RegisterProfileDetail } from '@/features/register-profiles/types';
-import { groupDns, groupSize, type DnRange } from './group-input';
+import { groupDns, groupSize, type Group } from './group-input';
 
-type ProfileAccounts = Pick<RegisterProfileDetail, 'hasDefault' | 'accounts' | 'ranges'>;
-
-export type AppliedProfile =
+type AppliedProfile =
   | { status: 'pending' }
   | { status: 'none' }
   | { status: 'error'; error: unknown }
@@ -14,23 +12,21 @@ export type AppliedProfile =
 
 const MAX_NAMED_DNS = 20;
 
-export function useAppliedProfile(scenarioId?: string): AppliedProfile {
+export function useAppliedProfile(scenarioId: string): AppliedProfile {
   const profiles = useRegisterProfiles();
   const overlay = useRegisterOverlay();
-  const profile = profiles.data && appliedRegisterProfile(profiles.data, scenarioId, overlay).profile;
+  const profile = profiles.data && overlay.data && appliedRegisterProfile(profiles.data, scenarioId, overlay.data);
   const detail = useRegisterProfile(profile?.id);
-  if (!profiles.data) return profiles.isError ? { status: 'error', error: profiles.error } : { status: 'pending' };
+  if (!profiles.data || !overlay.data) {
+    const error = profiles.error ?? overlay.error;
+    return error ? { status: 'error', error } : { status: 'pending' };
+  }
   if (!profile) return { status: 'none' };
   if (!detail.data) return detail.isError ? { status: 'error', error: detail.error } : { status: 'pending' };
   return { status: 'ready', profile, detail: detail.data };
 }
 
-export function useRegisterAuthDefault() {
-  const { data } = useRegisterProfiles();
-  return data && data.length > 0;
-}
-
-export function coverGroups(detail: ProfileAccounts, groups: readonly DnRange[]) {
+export function coverGroups(detail: ProfileAccounts, groups: readonly Group[]) {
   const unmatched: string[] = [];
   let total = 0;
   let matched = 0;

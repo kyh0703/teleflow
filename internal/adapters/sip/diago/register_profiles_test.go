@@ -43,8 +43,8 @@ func registerOverlayAccounts(dns []string) domain.RegisterOverlay {
 	return overlay
 }
 
-func registerOverlayLookup(interval int, accounts map[string]domain.DNAccount, dns []string) domain.RegisterOverlay {
-	overlay := domain.RegisterOverlay{Interval: interval, Accounts: make(map[string]domain.DNAccount, len(dns))}
+func registerOverlayLookup(accounts map[string]domain.DNAccount, dns []string) domain.RegisterOverlay {
+	overlay := domain.RegisterOverlay{Accounts: make(map[string]domain.DNAccount, len(dns))}
 	for _, dn := range dns {
 		if account, ok := accounts[dn]; ok {
 			overlay.Accounts[dn] = account
@@ -66,7 +66,9 @@ func TestRegisterOverlayAppliesOneProfileToPhonesAndPools(t *testing.T) {
 	graph.Instances["primary"].Config.RegistrationPolicy = "dual"
 	graph.Instances["primary"].Config.SecondaryHost = "backup.test"
 	graph.Instances["primary"].Config.SecondaryPort = 5070
-	graph.Instances["primary"].Config.SecondaryRegisterIntervalSeconds = 300
+	graph.Instances["primary"].Config.RegisterIntervalSeconds = 77
+	graph.Instances["primary"].Config.SecondaryRegisterIntervalSeconds = 45
+	graph.Instances["pool"].Config.RegisterIntervalSeconds = 88
 	graph.Instances["pool"].Config.AuthID = "stale"
 	calls := 0
 	engine := &Engine{}
@@ -78,9 +80,7 @@ func TestRegisterOverlayAppliesOneProfileToPhonesAndPools(t *testing.T) {
 		if want := []string{"0200", "0201", "0300", "0301", "0302"}; !slices.Equal(dns, want) {
 			t.Fatalf("resolver DNs = %v, want %v", dns, want)
 		}
-		overlay := registerOverlayAccounts(dns)
-		overlay.Interval = 120
-		return overlay, nil
+		return registerOverlayAccounts(dns), nil
 	})
 	if err := engine.applyRegisterProfiles(ports.WithRegisterApproval(t.Context(), registerOverlayApproval()), graph); err != nil {
 		t.Fatal(err)
@@ -90,18 +90,16 @@ func TestRegisterOverlayAppliesOneProfileToPhonesAndPools(t *testing.T) {
 	}
 	for id, dn := range map[string]string{"primary": "0200", "backup": "0201"} {
 		config := graph.Instances[id].Config
-		if !config.RegisterAuth || config.RequiresRegisterProfile || config.DN != dn || config.AuthID != "user-"+dn || config.AuthPassword != "private-"+dn || config.RegisterIntervalSeconds != 120 || config.DNAccounts != nil {
+		if !config.RegisterAuth || config.RequiresRegisterProfile || config.DN != dn || config.AuthID != "user-"+dn || config.AuthPassword != "private-"+dn || config.DNAccounts != nil {
 			t.Fatalf("phone %s has wrong runtime registration: %+v", id, config)
 		}
 	}
-	if got := graph.Instances["primary"].Config.SecondaryRegisterIntervalSeconds; got != 120 {
-		t.Fatalf("secondary registration interval = %d, want 120", got)
-	}
-	if got := graph.Instances["backup"].Config.SecondaryRegisterIntervalSeconds; got != 0 {
-		t.Fatalf("single registrar gained a secondary interval %d", got)
+	primary, backup := graph.Instances["primary"].Config, graph.Instances["backup"].Config
+	if primary.RegisterIntervalSeconds != 77 || primary.SecondaryRegisterIntervalSeconds != 45 || backup.RegisterIntervalSeconds != 300 || backup.SecondaryRegisterIntervalSeconds != 0 {
+		t.Fatalf("profile changed the PBX register intervals: primary %d/%d, backup %d/%d", primary.RegisterIntervalSeconds, primary.SecondaryRegisterIntervalSeconds, backup.RegisterIntervalSeconds, backup.SecondaryRegisterIntervalSeconds)
 	}
 	pool := graph.Instances["pool"].Config
-	if !pool.RegisterAuth || pool.RequiresRegisterProfile || pool.AuthID != "" || pool.AuthPassword != "" || pool.RegisterIntervalSeconds != 120 || len(pool.DNAccounts) != 3 {
+	if !pool.RegisterAuth || pool.RequiresRegisterProfile || pool.AuthID != "" || pool.AuthPassword != "" || pool.RegisterIntervalSeconds != 88 || len(pool.DNAccounts) != 3 {
 		t.Fatalf("pool has wrong runtime registration: %+v", pool)
 	}
 	for _, dn := range []string{"0300", "0301", "0302"} {
@@ -120,18 +118,37 @@ func TestRegisterOverlayAppliesOneProfileToPhonesAndPools(t *testing.T) {
 	}
 }
 
-func TestRegisterOverlayKeepsScenarioIntervalWhenProfileHasNone(t *testing.T) {
-	graph := &ExecutionGraph{Instances: map[string]*InstanceChain{"phone": registerOverlayPhone("phone", "0200"), "pool": registerOverlayPool("pool", "0300", "0301")}}
-	graph.Instances["phone"].Config.RegisterIntervalSeconds = 77
-	graph.Instances["pool"].Config.RegisterIntervalSeconds = 88
+func TestRegisterOverlayAccountWithoutPasswordRegistersWithoutAuthentication(t *testing.T) {
+	graph := &ExecutionGraph{Instances: map[string]*InstanceChain{
+		"pair": registerOverlayPhone("pair", "0200"),
+		"pool": registerOverlayPool("pool", "0300", "0301"),
+	}}
+	graph.Instances["pair"].Config.RegistrationPolicy = "dual"
+	graph.Instances["pair"].Config.SecondaryHost = "backup.test"
+	graph.Instances["pair"].Config.SecondaryPort = 5070
+	accounts := map[string]domain.DNAccount{"0200": {AuthID: "alice"}, "0300": {AuthID: "0300"}, "0301": {AuthID: "bob", Password: "bob-pass"}}
 	engine := &Engine{registerProfileResolver: func(_ context.Context, _, _, _ string, dns []string) (domain.RegisterOverlay, error) {
-		return registerOverlayAccounts(dns), nil
+		return registerOverlayLookup(accounts, dns), nil
 	}}
 	if err := engine.applyRegisterProfiles(ports.WithRegisterApproval(t.Context(), registerOverlayApproval()), graph); err != nil {
 		t.Fatal(err)
 	}
-	if phone, pool := graph.Instances["phone"].Config, graph.Instances["pool"].Config; phone.RegisterIntervalSeconds != 77 || pool.RegisterIntervalSeconds != 88 || !phone.RegisterAuth || !pool.RegisterAuth {
-		t.Fatalf("intervals changed without a profile interval: %d %d", phone.RegisterIntervalSeconds, pool.RegisterIntervalSeconds)
+	pair := graph.Instances["pair"].Config
+	if pair.RegisterAuth || pair.RequiresRegisterProfile || pair.AuthID != "" || pair.AuthPassword != "" {
+		t.Fatalf("phone without a password still authenticates: %+v", pair)
+	}
+	if err := pair.NormalizeRegistration(); err != nil {
+		t.Fatalf("registrar pair without a password was rejected: %v", err)
+	}
+	for dn, want := range map[string][2]string{"0300": {"", ""}, "0301": {"bob", "bob-pass"}} {
+		config := graph.Instances["pool"].Config
+		if err := selectRegistrationDN(&config, dn); err != nil {
+			t.Fatal(err)
+		}
+		username, password, authenticates := resolveRegisterDigestAuth(config)
+		if authenticates != (want[1] != "") || username != want[0] || password != want[1] {
+			t.Fatalf("pool DN %s authenticates=%v as %q", dn, authenticates, username)
+		}
 	}
 }
 

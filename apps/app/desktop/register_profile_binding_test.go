@@ -78,7 +78,7 @@ func TestRegisterOverlayBindingSwap(t *testing.T) {
 	port := pbx.LocalAddr().(*net.UDPAddr).Port
 	scenarioID, err := app.CreateScenarioFromTemplate(templates.Request{
 		Kind: templates.PBXIncoming, Name: "REGISTER binding swap", Extension: "0200", PBXInstanceID: "loopback-pbx",
-		PBXHost: "127.0.0.1", PBXPort: port, Transport: "UDP", RegisterAuth: true,
+		PBXHost: "127.0.0.1", PBXPort: port, Transport: "UDP", RegisterAuth: true, RegisterIntervalSeconds: 90,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -88,14 +88,14 @@ func TestRegisterOverlayBindingSwap(t *testing.T) {
 		t.Fatalf("stored scenario contains private auth data or no digest: %+v %v", stored, err)
 	}
 	profileA, err := app.SaveRegisterProfile("default", registerprofile.Input{
-		Name: "A", Interval: 120,
+		Name:     "A",
 		Accounts: []registerprofile.AccountInput{{DN: "0200", AuthID: "alice", Password: "alice-pass"}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	profileB, err := app.SaveRegisterProfile("default", registerprofile.Input{
-		Name: "B", Interval: 600,
+		Name:    "B",
 		Default: &registerprofile.DefaultInput{AuthID: "bob", Password: "bob-pass"},
 	})
 	if err != nil {
@@ -166,8 +166,8 @@ func TestRegisterOverlayBindingSwap(t *testing.T) {
 		initial, remote := readDesktopRegisterRequest(t, pbx, sip.REGISTER)
 		if initial.From().Address.User != "0200" || initial.To().Address.User != "0200" ||
 			initial.Contact() == nil || initial.Contact().Address.User != "0200" ||
-			initial.GetHeader("Expires").Value() != fmt.Sprint(tc.profile.Interval) {
-			t.Fatalf("initial REGISTER changed scenario DN or expiry: %s", initial)
+			initial.GetHeader("Expires").Value() != "90" {
+			t.Fatalf("initial REGISTER changed scenario DN or did not send the PBX register interval 90: %s", initial)
 		}
 		challenge := sip.NewResponseFromRequest(initial, 401, "Unauthorized", nil)
 		challenge.AppendHeader(sip.NewHeader("WWW-Authenticate", `Digest realm="pbx", nonce="binding-nonce", algorithm=MD5`))
@@ -180,7 +180,7 @@ func TestRegisterOverlayBindingSwap(t *testing.T) {
 			register.CallID().Value() != initial.CallID().Value() || register.CSeq().SeqNo <= initial.CSeq().SeqNo ||
 			register.From().Address.User != "0200" || register.To().Address.User != "0200" ||
 			register.Contact() == nil || register.Contact().Address.User != "0200" ||
-			register.GetHeader("Expires").Value() != fmt.Sprint(tc.profile.Interval) {
+			register.GetHeader("Expires").Value() != "90" {
 			t.Fatalf("selected profile was not used for REGISTER: %v", parseErr)
 		}
 		writeDesktopSIPMessage(t, pbx, remote, sip.NewResponseFromRequest(register, 200, "OK", nil))

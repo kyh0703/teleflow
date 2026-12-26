@@ -53,7 +53,7 @@ export function RoleReview({ node, onChange, onSolo, bound, destination }: {
       {onSolo && <Button type="button" size="sm" variant="outline" className="ml-auto text-xs" onClick={onSolo}>{ko ? '이 그룹만 선택' : 'Select only this group'}</Button>}
     </div>
     <div className="min-w-0 space-y-1">
-      <p className="break-words text-[13px] font-medium">{bound && `${String(data.label)} · `}{data.registerAuth === true ? (ko ? 'REGISTER 인증' : 'REGISTER auth') : (ko ? '인증 없음' : 'No auth')}</p>
+      {bound && <p className="break-words text-[13px] font-medium">{String(data.label)}</p>}
       <p className="break-all font-mono text-xs text-muted-foreground">{String(data.pbxHost)}:{getPbxPort(String(data.pbxPort ?? ''), String(data.pbxTransport ?? 'UDP'))} · {String(data.pbxTransport ?? 'UDP')}</p>
     </div>
     <Select value={data.startPaused ? 'manual' : 'auto'} onValueChange={v => onChange(v === 'manual')}>

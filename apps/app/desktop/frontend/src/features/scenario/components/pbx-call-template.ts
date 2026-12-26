@@ -11,7 +11,6 @@ export type PbxCallTemplateState = {
   selectedProfile: PbxInstanceSettings | null;
   extension: string;
   targetNumber: string;
-  registerAuth: boolean;
   duration: string;
   customSeconds: string;
   measureRtp: boolean;
@@ -29,7 +28,6 @@ export function defaultPbxCallTemplate(profile?: PbxInstanceSettings): PbxCallTe
     selectedProfile: profile ?? null,
     extension: '',
     targetNumber: '',
-    registerAuth: false,
     duration: '30',
     customSeconds: '',
     measureRtp: true,
@@ -83,6 +81,7 @@ export function buildPbxCallTemplateRequest(
   name: string,
   state: PbxCallTemplateState,
   profile: PbxInstanceSettings,
+  registerAuth: boolean,
 ): Request & { kind: PbxCallKind } {
   const extension = state.extension.trim();
   const destination = state.targetNumber.trim();
@@ -100,7 +99,7 @@ export function buildPbxCallTemplateRequest(
     transport,
     ...(wsPath && { wsPath }),
     registrationPolicy: 'single',
-    registerAuth: state.registerAuth,
+    registerAuth,
     registerIntervalSeconds: Number(profile.registerInterval),
     ...(seconds === 'peer' ? { waitForPeerHangup: true } : { callDurationSeconds: seconds }),
     measureRtp: state.measureRtp,

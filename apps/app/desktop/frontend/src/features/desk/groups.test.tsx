@@ -1,21 +1,11 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { workspaceQuery } from '@/features/workspaces/initialize';
-import { getTranslations } from '@/lib/i18n/messages';
+import { describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '@/lib/i18n/provider';
-import queryClient from '@/lib/query-client';
-import { chooseOption } from '@/test/choose-option';
 import { parsePairs } from './group-input';
 import { GroupRoute, groupError, type Group, type Match } from './groups';
 
-const backend = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn() }));
-vi.mock('../../../bindings/teleflow/apps/app/desktop/app', () => ({
-  ListRegisterProfiles: backend.list,
-  GetRegisterProfile: backend.get,
-}));
-
-const caller: Group = { startDn: '0099', endDn: '0100', registerAuth: false };
-const receiver: Group = { startDn: '99', endDn: '100', registerAuth: false };
+const caller: Group = { startDn: '0099', endDn: '0100' };
+const receiver: Group = { startDn: '99', endDn: '100' };
 const sequential: Match = { mode: 'sequential', target: '' };
 
 describe('operator DN groups', () => {
@@ -84,20 +74,6 @@ describe('group editor', () => {
     registerInterval: '60',
     transport: 'UDP' as const,
   };
-  const lab = {
-    id: 'lab', revision: 'r1', name: 'Lab A', interval: 0, hasDefault: false, defaultAuthId: '', dnCount: 102,
-  };
-  const labAccounts = {
-    ...lab,
-    accounts: [{ dn: '0200', authId: 'alice' }, { dn: '0201', authId: '' }],
-    ranges: [{ startDn: '1000', endDn: '1099' }],
-  };
-
-  beforeEach(() => {
-    backend.list.mockReset().mockResolvedValue([]);
-    backend.get.mockReset();
-    queryClient.setQueryData(workspaceQuery.queryKey, { activeId: 'workspace-a', workspaces: [] });
-  });
 
   function openEditor(group: Group) {
     const onCaller = vi.fn<(group: Group) => void>();
@@ -118,49 +94,22 @@ describe('group editor', () => {
         />
       </I18nProvider>,
     );
-    fireEvent.click(screen.getByRole('button', { name: /caller group/i }));
-    return { onCaller, editor: within(screen.getByRole('dialog')) };
+    const tile = screen.getByRole('button', { name: /caller group/i });
+    const label = tile.textContent;
+    fireEvent.click(tile);
+    return { onCaller, label, editor: within(screen.getByRole('dialog')) };
   }
 
-  it('edits the DN range and the REGISTER auth choice without any password or account file input', () => {
-    const { onCaller, editor } = openEditor(caller);
+  it('shows and asks for the DN range only: no REGISTER switch, profile block select, coverage line or secret input', () => {
+    const { onCaller, label, editor } = openEditor(caller);
+    expect(label).toBe('Caller group0099 – 01002 lines');
+    expect(editor.getAllByRole('textbox')).toHaveLength(2);
+    expect(editor.queryByRole('switch')).toBeNull();
+    expect(editor.queryByRole('combobox')).toBeNull();
+    expect(editor.queryByRole('status')).toBeNull();
     expect(document.querySelector('input[type="password"], input[type="file"]')).toBeNull();
-    expect(editor.queryByText(/password|CSV/i)).toBeNull();
     fireEvent.change(editor.getByLabelText('End DN'), { target: { value: '0101' } });
-    fireEvent.click(editor.getByRole('switch', { name: 'Use REGISTER auth' }));
     fireEvent.click(editor.getByRole('button', { name: 'Apply' }));
-    expect(onCaller).toHaveBeenCalledWith({ startDn: '0099', endDn: '0101', registerAuth: true });
-  });
-
-  it('fills the DN range from a contiguous block of the applied profile and counts the DNs it covers', async () => {
-    backend.list.mockResolvedValue([lab]);
-    backend.get.mockResolvedValue(labAccounts);
-    const { onCaller, editor } = openEditor({ ...caller, registerAuth: true });
-    expect(await editor.findByText('Lab A covers 0 of 2 DNs')).toBeVisible();
-    expect(backend.get).toHaveBeenCalledWith('workspace-a', 'lab');
-    await chooseOption(editor.getByRole('combobox', { name: 'Fill DNs from profile' }), '1000–1099 · 100 DNs');
-    expect(editor.getByLabelText('Start DN')).toHaveValue('1000');
-    expect(editor.getByLabelText('End DN')).toHaveValue('1099');
-    expect(editor.getByText('Lab A covers 100 of 100 DNs')).toBeVisible();
-    fireEvent.change(editor.getByLabelText('End DN'), { target: { value: '1101' } });
-    expect(editor.getByText('Lab A covers 100 of 102 DNs')).toBeVisible();
-    fireEvent.click(editor.getByRole('button', { name: 'Apply' }));
-    expect(onCaller).toHaveBeenCalledWith({ startDn: '1000', endDn: '1101', registerAuth: true });
-  });
-
-  it('asks for a profile instead of offering blocks when no profile applies', async () => {
-    backend.list.mockResolvedValue([lab, { ...lab, id: 'uat', name: 'UAT' }]);
-    const { editor } = openEditor({ ...caller, registerAuth: true });
-    expect(await editor.findByText(getTranslations('en').registerProfiles.errors.required)).toBeVisible();
-    expect(editor.queryByRole('combobox', { name: 'Fill DNs from profile' })).toBeNull();
-    expect(backend.get).not.toHaveBeenCalled();
-  });
-
-  it('counts every DN as covered by a default account and offers no block when the profile lists no DN', async () => {
-    backend.list.mockResolvedValue([{ ...lab, hasDefault: true, dnCount: 0 }]);
-    backend.get.mockResolvedValue({ ...lab, hasDefault: true, dnCount: 0, accounts: [], ranges: [] });
-    const { editor } = openEditor({ ...caller, registerAuth: true });
-    expect(await editor.findByText('Lab A covers 2 of 2 DNs')).toBeVisible();
-    expect(editor.queryByRole('combobox', { name: 'Fill DNs from profile' })).toBeNull();
+    expect(onCaller).toHaveBeenCalledWith({ startDn: '0099', endDn: '0101' });
   });
 });

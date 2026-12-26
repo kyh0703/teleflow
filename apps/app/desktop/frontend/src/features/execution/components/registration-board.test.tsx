@@ -47,7 +47,7 @@ describe('RegistrationBoard', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('sums every instance and lists each DN with the account, response, expiry and registrar, failures first', () => {
+  it('sums every instance and lists each DN with its answer, account and expiry, failures first', () => {
     setRegistrations(
       summary('phone', { total: 1, registered: 1, failed: 0, done: true }, [item('0300', { authUser: 'alice' })]),
       summary('pool', { total: 101, registered: 99, failed: 1, done: true }, [
@@ -64,24 +64,36 @@ describe('RegistrationBoard', () => {
     expect(board).toHaveTextContent(formatMessage(copy.failed, { failed: 1 }));
     expect(screen.getByRole('status')).toHaveTextContent(copy.statusFailed);
 
-    const progress = screen.getByRole('progressbar');
-    expect(progress).toHaveAttribute('aria-valuenow', '100');
-    expect(progress).toHaveAttribute('aria-valuemax', '102');
-
     expect(rows().map(cells)).toEqual([
-      ['1057', copy.statusFailed, 'pool-1057', '403 Forbidden', '—', registrar],
-      ['0300', copy.statusRegistered, 'alice', '200 OK', '300 s', registrar],
-      ['1000', copy.statusRegistered, '1000', '200 OK', '300 s', registrar],
+      ['1057', '403 Forbidden', 'pool-1057', '—'],
+      ['0300', copy.statusRegistered, 'alice', '300 s'],
+      ['1000', copy.statusRegistered, '1000', '300 s'],
     ]);
     expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
       copy.dn,
-      copy.status,
+      copy.result,
       copy.authUser,
-      copy.code,
       copy.expires,
-      copy.registrar,
     ]);
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+  });
+
+  it('counts failures only once there are some', () => {
+    setRegistrations(summary('pool', { total: 2, registered: 2, failed: 0, done: true }, [item('1000'), item('1001')]));
+    render(<RegistrationBoard />, { wrapper: I18nProvider });
+
+    const board = screen.getByRole('region', { name: copy.title });
+    expect(board).toHaveTextContent(formatMessage(copy.registered, { registered: 2, total: 2 }));
+    expect(board).not.toHaveTextContent(formatMessage(copy.failed, { failed: 0 }));
+  });
+
+  it('shows the state word only while registration runs and leaves the result to the counts', () => {
+    setRegistrations(summary('pool', { total: 2, registered: 1, failed: 0, done: false }, [item('1000')]));
+    render(<RegistrationBoard />, { wrapper: I18nProvider });
+    expect(screen.getByRole('status')).not.toHaveClass('sr-only');
+
+    act(() => setRegistrations(summary('pool', { total: 2, registered: 1, failed: 1, done: true }, [item('1000'), rejected('1001')])));
+    expect(screen.getByRole('status')).toHaveClass('sr-only');
   });
 
   it('lists at most 50 DNs, failures before registered ones, and says how many are not shown', () => {
@@ -92,7 +104,7 @@ describe('RegistrationBoard', () => {
 
     const listed = rows();
     expect(listed).toHaveLength(50);
-    for (const row of listed) expect(cells(row)[1]).toBe(copy.statusFailed);
+    for (const row of listed) expect(cells(row)[1]).toBe('403 Forbidden');
     const board = screen.getByRole('region', { name: copy.title });
     expect(board).toHaveTextContent(formatMessage(copy.failed, { failed: 60 }));
     expect(board).toHaveTextContent(formatMessage(copy.more, { count: 20 }));
@@ -108,7 +120,7 @@ describe('RegistrationBoard', () => {
 
     const search = screen.getByRole('searchbox', { name: copy.search });
     fireEvent.change(search, { target: { value: ' 3119 ' } });
-    expect(rows().map(cells)).toEqual([['3119', copy.statusRegistered, 'u119', '200 OK', '300 s', registrar]]);
+    expect(rows().map(cells)).toEqual([['3119', copy.statusRegistered, 'u119', '300 s']]);
     expect(screen.queryByText(formatMessage(copy.more, { count: 70 }))).not.toBeInTheDocument();
 
     fireEvent.change(search, { target: { value: '9999' } });
@@ -117,18 +129,19 @@ describe('RegistrationBoard', () => {
     expect(screen.getByRole('searchbox', { name: copy.search })).toHaveValue('9999');
   });
 
-  it('describes a failure that has no SIP response by its reason and marks missing details', () => {
+  it('describes a failure that has no SIP response by its reason, or in words when there is none', () => {
     setRegistrations(
       summary('pool', { total: 2, registered: 0, failed: 2, done: true }, [
         rejected('1000', { code: 0, reason: 'transaction timeout', authUser: '' }),
-        rejected('1001', { code: 0, reason: '', registrar: '' }),
+        rejected('1001', { code: 0, reason: '' }),
       ]),
     );
     render(<RegistrationBoard />, { wrapper: I18nProvider });
 
-    const [timeout, unknown] = rows().map(cells);
-    expect(timeout).toEqual(['1000', copy.statusFailed, '—', 'transaction timeout', '—', registrar]);
-    expect(unknown).toEqual(['1001', copy.statusFailed, '1001', '—', '—', '—']);
+    expect(rows().map(cells)).toEqual([
+      ['1000', 'transaction timeout', '—', '—'],
+      ['1001', copy.statusFailed, '1001', '—'],
+    ]);
   });
 
   it('tells in words whether registration is running, complete or failed as events arrive', () => {
@@ -143,7 +156,6 @@ describe('RegistrationBoard', () => {
       ),
     );
     expect(screen.getByRole('status')).toHaveTextContent(copy.waiting);
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '2');
 
     act(() =>
       setRegistrations(
@@ -161,7 +173,7 @@ describe('RegistrationBoard', () => {
     );
     expect(screen.getByRole('status')).toHaveTextContent(copy.statusFailed);
     expect(rows().map((row) => cells(row).slice(0, 2))).toEqual([
-      ['0300', copy.statusFailed],
+      ['0300', '403 Forbidden'],
       ['1000', copy.statusRegistered],
       ['1001', copy.statusRegistered],
     ]);

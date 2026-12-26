@@ -62,6 +62,7 @@ func (k *memoryKeys) Key(workspaceID string, create bool) ([]byte, error) {
 type memoryLegacy struct {
 	values    map[string]map[string]string
 	listErr   error
+	getErr    error
 	deleteErr error
 }
 
@@ -78,6 +79,9 @@ func (v *memoryLegacy) ListUsers(workspaceID string) ([]string, error) {
 }
 
 func (v *memoryLegacy) Get(workspaceID, user string) (string, error) {
+	if v.getErr != nil {
+		return "", v.getErr
+	}
 	value, ok := v.values[workspaceID][user]
 	if !ok {
 		return "", registerprofile.ErrVaultNotFound
@@ -190,9 +194,8 @@ func TestRegisterOverlayResolveMatchesAccountThenRangeThenDefault(t *testing.T) 
 	f := newFixture(t)
 	catalog := f.catalog(f.repo)
 	profile := mustSave(t, catalog, f.active, registerprofile.Input{
-		Name:     " Lab A ",
-		Interval: 120,
-		Default:  &registerprofile.DefaultInput{AuthID: " shared ", Password: "pw-default"},
+		Name:    " Lab A ",
+		Default: &registerprofile.DefaultInput{AuthID: " shared ", Password: "pw-default"},
 		Accounts: []registerprofile.AccountInput{
 			{DN: " 0200 ", AuthID: " alice ", Password: " pw alice "},
 			{DN: "0300", Password: "pw-0300"},
@@ -210,8 +213,8 @@ func TestRegisterOverlayResolveMatchesAccountThenRangeThenDefault(t *testing.T) 
 		"1199":   {AuthID: "1199", Password: "pw-range"},
 		"7000":   {AuthID: "shared", Password: "pw-default"},
 	}
-	if overlay.Interval != 120 || len(overlay.Unmatched) != 0 || !reflect.DeepEqual(overlay.Accounts, want) {
-		t.Fatalf("overlay = %+v, want accounts %+v at interval 120", overlay, want)
+	if len(overlay.Unmatched) != 0 || !reflect.DeepEqual(overlay.Accounts, want) {
+		t.Fatalf("overlay = %+v, want accounts %+v", overlay, want)
 	}
 }
 
@@ -227,8 +230,8 @@ func TestRegisterOverlayResolveFallsBackToDNForBlankDefaultAuthID(t *testing.T) 
 		"0200": {AuthID: "0200", Password: "pw-default"},
 		"0201": {AuthID: "0201", Password: "pw-default"},
 	}
-	if overlay.Interval != 0 || !slices.Equal(overlay.Unmatched, []string{""}) || !reflect.DeepEqual(overlay.Accounts, want) {
-		t.Fatalf("overlay = %+v, want %+v with the PBX interval", overlay, want)
+	if !slices.Equal(overlay.Unmatched, []string{""}) || !reflect.DeepEqual(overlay.Accounts, want) {
+		t.Fatalf("overlay = %+v, want %+v", overlay, want)
 	}
 }
 
@@ -283,8 +286,6 @@ func TestRegisterOverlaySaveRejectsOverlapsAndLimits(t *testing.T) {
 	invalid := map[string]registerprofile.Input{
 		"blank name":               {Name: " ", Accounts: []registerprofile.AccountInput{account("1")}},
 		"control in name":          {Name: "line\nbreak"},
-		"negative interval":        {Name: "n", Interval: -1},
-		"interval above uint32":    {Name: "n", Interval: 4294967296},
 		"duplicate account":        {Name: "n", Accounts: []registerprofile.AccountInput{account("0200"), account(" 0200 ")}},
 		"account inside range":     {Name: "n", Accounts: []registerprofile.AccountInput{account("0150")}, Ranges: []registerprofile.RangeInput{span("0100", "0199")}},
 		"overlapping ranges":       {Name: "n", Ranges: []registerprofile.RangeInput{span("0100", "0199"), span("0199", "0250")}},
@@ -304,9 +305,9 @@ func TestRegisterOverlaySaveRejectsOverlapsAndLimits(t *testing.T) {
 		"control in auth id":       {Name: "n", Accounts: []registerprofile.AccountInput{{DN: "1", AuthID: "a\rb", Password: "pw"}}},
 		"quote in default auth id": {Name: "n", Default: &registerprofile.DefaultInput{AuthID: `a"b`, Password: "pw"}},
 		"control in password":      {Name: "n", Accounts: []registerprofile.AccountInput{{DN: "1", Password: "line\nbreak"}}},
-		"blank new account secret": {Name: "n", Accounts: []registerprofile.AccountInput{{DN: "1"}}},
-		"blank new range secret":   {Name: "n", Ranges: []registerprofile.RangeInput{{StartDN: "1", EndDN: "2"}}},
-		"blank new default secret": {Name: "n", Default: &registerprofile.DefaultInput{AuthID: "shared"}},
+		"kept new account secret":  {Name: "n", Accounts: []registerprofile.AccountInput{{DN: "1", KeepPassword: true}}},
+		"kept new range secret":    {Name: "n", Ranges: []registerprofile.RangeInput{{StartDN: "1", EndDN: "2", KeepPassword: true}}},
+		"kept new default secret":  {Name: "n", Default: &registerprofile.DefaultInput{AuthID: "shared", KeepPassword: true}},
 		"revision without id":      {Name: "n", Revision: "0b6f5c5e-4f43-4d53-9c35-6f6f3b9d7b11"},
 	}
 	for name, input := range invalid {
@@ -318,8 +319,7 @@ func TestRegisterOverlaySaveRejectsOverlapsAndLimits(t *testing.T) {
 		t.Fatalf("rejected input left rows behind: %+v, %v", profiles, err)
 	}
 	valid := map[string]registerprofile.Input{
-		"empty profile":            {Name: "Empty", Interval: 1},
-		"maximum interval":         {Name: "Max interval", Interval: 4294967295},
+		"empty profile":            {Name: "Empty"},
 		"range of exactly 10000":   {Name: "Full", Ranges: []registerprofile.RangeInput{span("0000", "9999")}},
 		"adjacent ranges":          {Name: "Adjacent", Ranges: []registerprofile.RangeInput{span("0100", "0199"), span("0200", "0299")}},
 		"same digits other length": {Name: "Lengths", Accounts: []registerprofile.AccountInput{account("11")}, Ranges: []registerprofile.RangeInput{span("20", "29"), span("100", "250")}},
@@ -339,12 +339,11 @@ func TestRegisterOverlaySaveSummarizesWithoutPasswords(t *testing.T) {
 	secrets := []string{"pw-default", "pw-alice", "pw-range"}
 	profile := mustSave(t, catalog, f.active, registerprofile.Input{
 		Name:     " Lab A ",
-		Interval: 600,
 		Default:  &registerprofile.DefaultInput{AuthID: " shared ", Password: "pw-default"},
 		Accounts: []registerprofile.AccountInput{{DN: " 0200 ", AuthID: " alice ", Password: "pw-alice"}, {DN: "0201", Password: "pw-alice"}},
 		Ranges:   []registerprofile.RangeInput{{StartDN: " 1000 ", EndDN: "1099", Password: "pw-range"}, {StartDN: "5", EndDN: "5", Password: "pw-range"}},
 	})
-	want := registerprofile.Profile{ID: profile.ID, Revision: profile.Revision, Name: "Lab A", Interval: 600, HasDefault: true, DefaultAuthID: "shared", DNCount: 103}
+	want := registerprofile.Profile{ID: profile.ID, Revision: profile.Revision, Name: "Lab A", HasDefault: true, DefaultAuthID: "shared", DNCount: 103}
 	if profile.ID == "" || profile.Revision == "" || profile != want {
 		t.Fatalf("profile = %+v, want %+v", profile, want)
 	}
@@ -357,12 +356,19 @@ func TestRegisterOverlaySaveSummarizesWithoutPasswords(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantDetail := registerprofile.Detail{
-		ID: profile.ID, Revision: profile.Revision, Name: "Lab A", Interval: 600, HasDefault: true, DefaultAuthID: "shared", DNCount: 103,
-		Accounts: []registerprofile.Account{{DN: "0200", AuthID: "alice"}, {DN: "0201"}},
-		Ranges:   []registerprofile.Range{{StartDN: "1000", EndDN: "1099"}, {StartDN: "5", EndDN: "5"}},
+		ID: profile.ID, Revision: profile.Revision, Name: "Lab A", HasDefault: true, DefaultAuthID: "shared", DefaultHasPassword: true, DNCount: 103,
+		Accounts: []registerprofile.Account{{DN: "0200", AuthID: "alice", HasPassword: true}, {DN: "0201", HasPassword: true}},
+		Ranges:   []registerprofile.Range{{StartDN: "1000", EndDN: "1099", HasPassword: true}, {StartDN: "5", EndDN: "5", HasPassword: true}},
 	}
 	if !reflect.DeepEqual(detail, wantDetail) {
 		t.Fatalf("detail = %+v, want %+v", detail, wantDetail)
+	}
+	encodedProfile, err := json.Marshal(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wantProfileJSON := `{"id":"` + profile.ID + `","revision":"` + profile.Revision + `","name":"Lab A","hasDefault":true,"defaultAuthId":"shared","dnCount":103}`; string(encodedProfile) != wantProfileJSON {
+		t.Fatalf("profile JSON = %s, want %s", encodedProfile, wantProfileJSON)
 	}
 	assertNoSecret(t, profile, secrets...)
 	assertNoSecret(t, listed, secrets...)
@@ -377,7 +383,7 @@ func TestRegisterOverlaySaveSummarizesWithoutPasswords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantJSON := `{"id":"` + empty.ID + `","revision":"` + empty.Revision + `","name":"Empty","interval":0,"hasDefault":false,"defaultAuthId":"","dnCount":0,"accounts":[],"ranges":[]}`
+	wantJSON := `{"id":"` + empty.ID + `","revision":"` + empty.Revision + `","name":"Empty","hasDefault":false,"defaultAuthId":"","defaultHasPassword":false,"dnCount":0,"accounts":[],"ranges":[]}`
 	if string(encoded) != wantJSON {
 		t.Fatalf("empty detail JSON = %s, want %s", encoded, wantJSON)
 	}
@@ -399,7 +405,54 @@ func TestRegisterOverlayListIsSortedAndNeverNil(t *testing.T) {
 	}
 }
 
-func TestRegisterOverlayUpdateKeepsBlankPasswordsAndReplacesOthers(t *testing.T) {
+func TestRegisterOverlaySavesAccountsWithoutPasswords(t *testing.T) {
+	f := newFixture(t)
+	catalog := f.catalog(f.repo)
+	created := mustSave(t, catalog, f.active, registerprofile.Input{
+		Name:     "No passwords",
+		Default:  &registerprofile.DefaultInput{AuthID: "shared"},
+		Accounts: []registerprofile.AccountInput{{DN: "0200", AuthID: "alice"}, {DN: "0201", Password: "pw-0201"}},
+		Ranges:   []registerprofile.RangeInput{{StartDN: "1000", EndDN: "1001"}},
+	})
+	flags := func(profile registerprofile.Profile) []bool {
+		t.Helper()
+		detail, err := catalog.Get(f.active, profile.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return []bool{detail.DefaultHasPassword, detail.Accounts[0].HasPassword, detail.Accounts[1].HasPassword, detail.Ranges[0].HasPassword}
+	}
+	if got := flags(created); !slices.Equal(got, []bool{false, false, true, false}) {
+		t.Fatalf("password flags = %v, want only 0201", got)
+	}
+	overlay := mustResolve(t, catalog, f.active, created, "0200", "0201", "1000", "9000")
+	want := map[string]domain.DNAccount{
+		"0200": {AuthID: "alice"},
+		"0201": {AuthID: "0201", Password: "pw-0201"},
+		"1000": {AuthID: "1000"},
+		"9000": {AuthID: "shared"},
+	}
+	if len(overlay.Unmatched) != 0 || !reflect.DeepEqual(overlay.Accounts, want) {
+		t.Fatalf("overlay = %+v, want %+v", overlay, want)
+	}
+
+	updated := mustSave(t, catalog, f.active, registerprofile.Input{
+		ID: created.ID, Revision: created.Revision, Name: "No passwords",
+		Default:  &registerprofile.DefaultInput{AuthID: "shared", KeepPassword: true},
+		Accounts: []registerprofile.AccountInput{{DN: "0200", AuthID: "alice", Password: "pw-0200"}, {DN: "0201"}},
+		Ranges:   []registerprofile.RangeInput{{StartDN: "1000", EndDN: "1001", KeepPassword: true}},
+	})
+	if got := flags(updated); !slices.Equal(got, []bool{false, true, false, false}) {
+		t.Fatalf("password flags after the update = %v, want only 0200", got)
+	}
+	overlay = mustResolve(t, catalog, f.active, updated, "0200", "0201", "1000", "9000")
+	want["0200"], want["0201"] = domain.DNAccount{AuthID: "alice", Password: "pw-0200"}, domain.DNAccount{AuthID: "0201"}
+	if !reflect.DeepEqual(overlay.Accounts, want) {
+		t.Fatalf("overlay after the update = %+v, want %+v", overlay, want)
+	}
+}
+
+func TestRegisterOverlayUpdateKeepsMarkedPasswordsAndReplacesOthers(t *testing.T) {
 	f := newFixture(t)
 	catalog := f.catalog(f.repo)
 	created := mustSave(t, catalog, f.active, registerprofile.Input{
@@ -409,12 +462,12 @@ func TestRegisterOverlayUpdateKeepsBlankPasswordsAndReplacesOthers(t *testing.T)
 		Ranges:   []registerprofile.RangeInput{{StartDN: "1000", EndDN: "1099", Password: "pw-range"}},
 	})
 	updated := mustSave(t, catalog, f.active, registerprofile.Input{
-		ID: created.ID, Revision: created.Revision, Name: "Lab B", Interval: 90,
-		Default:  &registerprofile.DefaultInput{AuthID: "other"},
-		Accounts: []registerprofile.AccountInput{{DN: "0201", AuthID: "bob", Password: "pw-bob"}, {DN: "0200", AuthID: "alice2"}, {DN: "0202", Password: "pw-0202"}},
-		Ranges:   []registerprofile.RangeInput{{StartDN: "1000", EndDN: "1099"}, {StartDN: "2000", EndDN: "2001", Password: "pw-second"}},
+		ID: created.ID, Revision: created.Revision, Name: "Lab B",
+		Default:  &registerprofile.DefaultInput{AuthID: "other", KeepPassword: true},
+		Accounts: []registerprofile.AccountInput{{DN: "0201", AuthID: "bob", Password: "pw-bob"}, {DN: "0200", AuthID: "alice2", KeepPassword: true}, {DN: "0202", Password: "pw-0202"}},
+		Ranges:   []registerprofile.RangeInput{{StartDN: "1000", EndDN: "1099", KeepPassword: true}, {StartDN: "2000", EndDN: "2001", Password: "pw-second"}},
 	})
-	if updated.ID != created.ID || updated.Revision == created.Revision || updated.Name != "Lab B" || updated.Interval != 90 || updated.DefaultAuthID != "other" || updated.DNCount != 105 {
+	if updated.ID != created.ID || updated.Revision == created.Revision || updated.Name != "Lab B" || updated.DefaultAuthID != "other" || updated.DNCount != 105 {
 		t.Fatalf("updated = %+v", updated)
 	}
 	if _, err := catalog.Resolve(t.Context(), f.active, created.ID, created.Revision, []string{"0200"}); !errors.Is(err, registerprofile.ErrChanged) {
@@ -429,13 +482,13 @@ func TestRegisterOverlayUpdateKeepsBlankPasswordsAndReplacesOthers(t *testing.T)
 		"2001": {AuthID: "2001", Password: "pw-second"},
 		"9000": {AuthID: "other", Password: "pw-default"},
 	}
-	if overlay.Interval != 90 || !reflect.DeepEqual(overlay.Accounts, want) {
+	if !reflect.DeepEqual(overlay.Accounts, want) {
 		t.Fatalf("overlay = %+v, want %+v", overlay, want)
 	}
 
 	for name, input := range map[string]registerprofile.Input{
-		"blank password for a new dn":    {Accounts: []registerprofile.AccountInput{{DN: "0300"}}},
-		"blank password for moved range": {Ranges: []registerprofile.RangeInput{{StartDN: "1000", EndDN: "1098"}}},
+		"kept password for a new dn":    {Accounts: []registerprofile.AccountInput{{DN: "0300", KeepPassword: true}}},
+		"kept password for moved range": {Ranges: []registerprofile.RangeInput{{StartDN: "1000", EndDN: "1098", KeepPassword: true}}},
 	} {
 		input.ID, input.Revision, input.Name = updated.ID, updated.Revision, "Lab B"
 		if _, err := catalog.Save(f.active, input); !errors.Is(err, registerprofile.ErrInvalid) {
@@ -445,9 +498,9 @@ func TestRegisterOverlayUpdateKeepsBlankPasswordsAndReplacesOthers(t *testing.T)
 
 	trimmed := mustSave(t, catalog, f.active, registerprofile.Input{
 		ID: updated.ID, Revision: updated.Revision, Name: "Lab B",
-		Accounts: []registerprofile.AccountInput{{DN: "0200"}},
+		Accounts: []registerprofile.AccountInput{{DN: "0200", KeepPassword: true}},
 	})
-	if trimmed.HasDefault || trimmed.DefaultAuthID != "" || trimmed.DNCount != 1 || trimmed.Interval != 0 {
+	if trimmed.HasDefault || trimmed.DefaultAuthID != "" || trimmed.DNCount != 1 {
 		t.Fatalf("whole row set was not replaced: %+v", trimmed)
 	}
 	overlay = mustResolve(t, catalog, f.active, trimmed, "0200", "0201", "1050", "9000")
@@ -455,7 +508,7 @@ func TestRegisterOverlayUpdateKeepsBlankPasswordsAndReplacesOthers(t *testing.T)
 		t.Fatalf("overlay after removing rows = %+v", overlay)
 	}
 	if _, err := catalog.Save(f.active, registerprofile.Input{
-		ID: trimmed.ID, Revision: trimmed.Revision, Name: "Lab B", Default: &registerprofile.DefaultInput{},
+		ID: trimmed.ID, Revision: trimmed.Revision, Name: "Lab B", Default: &registerprofile.DefaultInput{KeepPassword: true},
 	}); !errors.Is(err, registerprofile.ErrInvalid) {
 		t.Fatalf("removed default account kept a password: %v", err)
 	}
@@ -759,8 +812,8 @@ func TestRegisterOverlayAbsorbsKeyringProfilesOnFirstList(t *testing.T) {
 	catalog := f.catalog(f.repo)
 	listed, err := catalog.List(f.active)
 	want := []registerprofile.Profile{
-		{ID: legacyAlice, Revision: aliceRevision, Name: "Desk", Interval: 120, HasDefault: true, DefaultAuthID: "alice"},
-		{ID: legacyBob, Revision: bobRevision, Name: "Lobby", Interval: 300, HasDefault: true},
+		{ID: legacyAlice, Revision: aliceRevision, Name: "Desk", HasDefault: true, DefaultAuthID: "alice"},
+		{ID: legacyBob, Revision: bobRevision, Name: "Lobby", HasDefault: true},
 	}
 	if err != nil || !slices.Equal(listed, want) {
 		t.Fatalf("List() = %+v, %v; want %+v", listed, err, want)
@@ -768,8 +821,8 @@ func TestRegisterOverlayAbsorbsKeyringProfilesOnFirstList(t *testing.T) {
 	assertNoSecret(t, listed, "pw alice", "pw-bob")
 	alice := mustResolve(t, catalog, f.active, listed[0], "0200")
 	bob := mustResolve(t, catalog, f.active, listed[1], "0200")
-	if alice.Interval != 120 || alice.Accounts["0200"] != (domain.DNAccount{AuthID: "alice", Password: " pw alice "}) ||
-		bob.Interval != 300 || bob.Accounts["0200"] != (domain.DNAccount{AuthID: "0200", Password: "pw-bob"}) {
+	if alice.Accounts["0200"] != (domain.DNAccount{AuthID: "alice", Password: " pw alice "}) ||
+		bob.Accounts["0200"] != (domain.DNAccount{AuthID: "0200", Password: "pw-bob"}) {
 		t.Fatalf("absorbed credentials = %+v, %+v", alice, bob)
 	}
 	remaining := f.legacy.values[f.active]
@@ -798,7 +851,7 @@ func TestRegisterOverlayAbsorptionLeavesExistingProfileAlone(t *testing.T) {
 
 	catalog := f.catalog(f.repo)
 	listed, err := catalog.List(f.active)
-	want := registerprofile.Profile{ID: legacyAlice, Revision: revision, Name: "Desk", Interval: 120, HasDefault: true, DefaultAuthID: "alice"}
+	want := registerprofile.Profile{ID: legacyAlice, Revision: revision, Name: "Desk", HasDefault: true, DefaultAuthID: "alice"}
 	if err != nil || len(listed) != 1 || listed[0] != want {
 		t.Fatalf("List() = %+v, %v; want the stored row %+v", listed, err, want)
 	}
@@ -851,7 +904,7 @@ func TestRegisterOverlayAbsorptionSkipsFailingLegacyVault(t *testing.T) {
 
 	f.legacy.deleteErr = errors.New("keychain write denied")
 	want := []registerprofile.Profile{
-		{ID: legacyAlice, Revision: revision, Name: "Desk", Interval: 120, HasDefault: true, DefaultAuthID: "alice"},
+		{ID: legacyAlice, Revision: revision, Name: "Desk", HasDefault: true, DefaultAuthID: "alice"},
 		created,
 	}
 	if listed, err := f.catalog(f.repo).List(f.active); err != nil || !slices.Equal(listed, want) {
@@ -893,7 +946,7 @@ func TestRegisterOverlayImportLegacyCreatesOnceAndDetectsDifferences(t *testing.
 		"0201": {AuthID: "0201", Password: "pw-0201"},
 		"1042": {AuthID: "1042", Password: "pw-range"},
 	}
-	if overlay.Interval != 0 || !reflect.DeepEqual(overlay.Accounts, wantAccounts) || !slices.Equal(overlay.Unmatched, []string{"9000"}) {
+	if !reflect.DeepEqual(overlay.Accounts, wantAccounts) || !slices.Equal(overlay.Unmatched, []string{"9000"}) {
 		t.Fatalf("imported overlay = %+v", overlay)
 	}
 
@@ -925,7 +978,6 @@ func TestRegisterOverlayImportLegacyCreatesOnceAndDetectsDifferences(t *testing.
 	for name, bad := range map[string]registerprofile.LegacyImport{
 		"malformed id":   {ID: "scenario-a", Name: "n", Accounts: input.Accounts},
 		"nothing inside": {ID: legacyBob, Name: "n"},
-		"blank password": {ID: legacyBob, Name: "n", Accounts: []registerprofile.AccountInput{{DN: "1"}}},
 		"duplicate dn":   {ID: legacyBob, Name: "n", Accounts: []registerprofile.AccountInput{{DN: "1", Password: "a"}, {DN: "1", Password: "b"}}},
 	} {
 		if _, err := catalog.ImportLegacy(f.active, bad); !errors.Is(err, registerprofile.ErrInvalid) {
@@ -1049,7 +1101,7 @@ func TestRegisterOverlayAbsorptionRenamesKeyringProfileOnNameClash(t *testing.T)
 	listed, err := catalog.List(f.active)
 	want := []registerprofile.Profile{
 		local,
-		{ID: legacyAlice, Revision: revision, Name: "Desk (4f3e2d1c)", Interval: 120, HasDefault: true, DefaultAuthID: "alice"},
+		{ID: legacyAlice, Revision: revision, Name: "Desk (4f3e2d1c)", HasDefault: true, DefaultAuthID: "alice"},
 	}
 	if err != nil || !slices.Equal(listed, want) {
 		t.Fatalf("List() = %+v, %v; want %+v", listed, err, want)
@@ -1152,7 +1204,10 @@ func TestRegisterOverlayImportLegacyKeepsOddValuesButResolveRefusesThem(t *testi
 		t.Fatalf("ImportLegacy() error = %v, want legacy values stored as they were", err)
 	}
 	detail, err := catalog.Get(f.active, profile.ID)
-	wantAccounts := []registerprofile.Account{{DN: "0200", AuthID: `a"b`}, {DN: "0201"}, {DN: "0202", AuthID: `a\b`}, {DN: "02\t03"}, {DN: "0204", AuthID: "bob"}, {DN: "*"}}
+	wantAccounts := make([]registerprofile.Account, len(odd))
+	for i, account := range odd {
+		wantAccounts[i] = registerprofile.Account{DN: account.DN, AuthID: account.AuthID, HasPassword: true}
+	}
 	if err != nil || !slices.Equal(detail.Accounts, wantAccounts) {
 		t.Fatalf("detail = %+v, %v; want %+v", detail, err, wantAccounts)
 	}
@@ -1228,30 +1283,12 @@ func TestRegisterOverlaySaveEnforcesSizeCaps(t *testing.T) {
 	}
 }
 
-func TestRegisterOverlayResolveUsesTheSealedInterval(t *testing.T) {
-	f := newFixture(t)
-	store := &hookedStore{Store: f.repo}
-	catalog := f.catalog(store)
-	profile := mustSave(t, catalog, f.active, registerprofile.Input{Name: "Lab", Interval: 120, Default: &registerprofile.DefaultInput{Password: "pw-default"}})
-	store.loaded = func(record *registerprofile.Record) { record.Interval = 5 }
-	if overlay := mustResolve(t, catalog, f.active, profile, "0200"); overlay.Interval != 120 {
-		t.Fatalf("Resolve() interval = %d, want the sealed 120 although the row column says 5", overlay.Interval)
-	}
-	if detail, err := catalog.Get(f.active, profile.ID); err != nil || detail.Interval != 120 {
-		t.Fatalf("Get() interval = %d, %v; want the sealed 120", detail.Interval, err)
-	}
-	updated := mustSave(t, catalog, f.active, registerprofile.Input{ID: profile.ID, Revision: profile.Revision, Name: "Lab", Default: &registerprofile.DefaultInput{}})
-	if overlay := mustResolve(t, catalog, f.active, updated, "0200"); overlay.Interval != 0 || updated.Interval != 0 {
-		t.Fatalf("interval after an update to the PBX setting = %d (profile %d), want 0", overlay.Interval, updated.Interval)
-	}
-}
-
 func TestRegisterOverlayAbsorptionRetriesInterruptedKeyringDelete(t *testing.T) {
 	f := newFixture(t)
 	const revision = "11111111-2222-4333-8444-555555555555"
 	f.legacy.values[f.active] = map[string]string{legacyAlice: legacyEntry(revision, "Desk", " alice ", 120, "pw-alice")}
 	f.legacy.deleteErr = errors.New("keychain write denied")
-	want := registerprofile.Profile{ID: legacyAlice, Revision: revision, Name: "Desk", Interval: 120, HasDefault: true, DefaultAuthID: "alice"}
+	want := registerprofile.Profile{ID: legacyAlice, Revision: revision, Name: "Desk", HasDefault: true, DefaultAuthID: "alice"}
 	if listed, err := f.catalog(f.repo).List(f.active); err != nil || len(listed) != 1 || listed[0] != want {
 		t.Fatalf("first List() = %+v, %v", listed, err)
 	}
@@ -1295,5 +1332,286 @@ func TestRegisterOverlayAbsorptionKeepsKeyringEntryItCannotCompare(t *testing.T)
 	}
 	if f.legacy.values[f.active][legacyAlice] != entry {
 		t.Fatal("keyring entry removed although the stored row could not be opened")
+	}
+}
+
+func mustSelection(t *testing.T, catalog *registerprofile.Catalog, workspaceID string) registerprofile.Selection {
+	t.Helper()
+	selection, err := catalog.Selection(workspaceID)
+	if err != nil {
+		t.Fatalf("Selection() error = %v", err)
+	}
+	return selection
+}
+
+func assertSelected(t *testing.T, catalog *registerprofile.Catalog, workspaceID, wantDefault string, wantPins map[string]string) {
+	t.Helper()
+	selection := mustSelection(t, catalog, workspaceID)
+	if selection.DefaultProfileID != wantDefault || !reflect.DeepEqual(selection.Pins, wantPins) {
+		t.Fatalf("Selection() = %+v, want default %q and pins %v", selection, wantDefault, wantPins)
+	}
+}
+
+func TestRegisterOverlaySelectionStartsEmptyWithPinsObject(t *testing.T) {
+	f := newFixture(t)
+	encoded, err := json.Marshal(mustSelection(t, f.catalog(f.repo), f.active))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(encoded) != `{"defaultProfileId":"","pins":{}}` {
+		t.Fatalf("empty selection JSON = %s", encoded)
+	}
+}
+
+func TestRegisterOverlaySelectionSetsReplacesAndClears(t *testing.T) {
+	f := newFixture(t)
+	catalog := f.catalog(f.repo)
+	a := mustSave(t, catalog, f.active, registerprofile.Input{Name: "A", Default: &registerprofile.DefaultInput{Password: "pw-a"}})
+	b := mustSave(t, catalog, f.active, registerprofile.Input{Name: "B", Default: &registerprofile.DefaultInput{Password: "pw-b"}})
+	calls := f.keys.calls
+	steps := []struct {
+		name        string
+		run         func() error
+		wantDefault string
+		wantPins    map[string]string
+	}{
+		{"set default", func() error { return catalog.SetDefault(f.active, a.ID) }, a.ID, map[string]string{}},
+		{"replace default", func() error { return catalog.SetDefault(f.active, b.ID) }, b.ID, map[string]string{}},
+		{"pin", func() error { return catalog.Pin(f.active, "scenario-1", a.ID) }, b.ID, map[string]string{"scenario-1": a.ID}},
+		{"pin if unset keeps a pin", func() error { return catalog.PinIfUnset(f.active, "scenario-1", b.ID) }, b.ID, map[string]string{"scenario-1": a.ID}},
+		{"pin if unset writes", func() error { return catalog.PinIfUnset(f.active, "scenario-2", b.ID) }, b.ID, map[string]string{"scenario-1": a.ID, "scenario-2": b.ID}},
+		{"replace pin", func() error { return catalog.Pin(f.active, "scenario-1", b.ID) }, b.ID, map[string]string{"scenario-1": b.ID, "scenario-2": b.ID}},
+		{"pin if unset without a profile", func() error { return catalog.PinIfUnset(f.active, "scenario-3", "") }, b.ID, map[string]string{"scenario-1": b.ID, "scenario-2": b.ID}},
+		{"clear pin", func() error { return catalog.Pin(f.active, "scenario-2", "") }, b.ID, map[string]string{"scenario-1": b.ID}},
+		{"clear missing pin", func() error { return catalog.Pin(f.active, "scenario-9", "") }, b.ID, map[string]string{"scenario-1": b.ID}},
+		{"clear default", func() error { return catalog.SetDefault(f.active, "") }, "", map[string]string{"scenario-1": b.ID}},
+	}
+	for _, step := range steps {
+		if err := step.run(); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		selection := mustSelection(t, catalog, f.active)
+		if selection.DefaultProfileID != step.wantDefault || !reflect.DeepEqual(selection.Pins, step.wantPins) {
+			t.Fatalf("%s: selection = %+v, want default %q and pins %v", step.name, selection, step.wantDefault, step.wantPins)
+		}
+	}
+	if f.keys.calls != calls {
+		t.Fatalf("selection calls read the keyring %d times", f.keys.calls-calls)
+	}
+}
+
+func TestRegisterOverlaySelectionRejectsUnknownAndMalformedReferences(t *testing.T) {
+	f := newFixture(t)
+	catalog := f.catalog(f.repo)
+	profile := mustSave(t, catalog, f.active, registerprofile.Input{Name: "A", Default: &registerprofile.DefaultInput{Password: "pw-a"}})
+	if err := catalog.Pin(f.active, strings.Repeat("s", 128), profile.ID); err != nil {
+		t.Fatalf("128-byte scenario id rejected: %v", err)
+	}
+	want := map[string]string{strings.Repeat("s", 128): profile.ID}
+
+	for name, run := range map[string]func() error{
+		"SetDefault": func() error { return catalog.SetDefault(f.active, legacyBob) },
+		"Pin":        func() error { return catalog.Pin(f.active, "scenario-1", legacyBob) },
+		"PinIfUnset": func() error { return catalog.PinIfUnset(f.active, "scenario-1", legacyBob) },
+	} {
+		if err := run(); !errors.Is(err, registerprofile.ErrChanged) {
+			t.Fatalf("%s to a profile that does not exist error = %v, want ErrChanged", name, err)
+		}
+	}
+	for name, run := range map[string]func() error{
+		"malformed default":            func() error { return catalog.SetDefault(f.active, "profile-a") },
+		"malformed pin":                func() error { return catalog.Pin(f.active, "scenario-1", "profile-a") },
+		"malformed pin if unset":       func() error { return catalog.PinIfUnset(f.active, "scenario-1", "profile-a") },
+		"empty scenario":               func() error { return catalog.Pin(f.active, "", profile.ID) },
+		"empty scenario if unset":      func() error { return catalog.PinIfUnset(f.active, "", profile.ID) },
+		"empty scenario when clearing": func() error { return catalog.Pin(f.active, "", "") },
+		"129-byte scenario":            func() error { return catalog.Pin(f.active, strings.Repeat("s", 129), profile.ID) },
+		"129-byte scenario if unset":   func() error { return catalog.PinIfUnset(f.active, strings.Repeat("s", 129), profile.ID) },
+		"control in scenario":          func() error { return catalog.Pin(f.active, "scenario\n1", profile.ID) },
+		"control in scenario if unset": func() error { return catalog.PinIfUnset(f.active, "scenario\t1", "") },
+	} {
+		if err := run(); !errors.Is(err, registerprofile.ErrInvalid) {
+			t.Fatalf("%s error = %v, want ErrInvalid", name, err)
+		}
+	}
+	assertSelected(t, catalog, f.active, "", want)
+}
+
+func TestRegisterOverlayDeleteClearsDefaultAndPinsOfTheProfile(t *testing.T) {
+	f := newFixture(t)
+	catalog := f.catalog(f.repo)
+	a := mustSave(t, catalog, f.active, registerprofile.Input{Name: "A", Default: &registerprofile.DefaultInput{Password: "pw-a"}})
+	b := mustSave(t, catalog, f.active, registerprofile.Input{Name: "B", Default: &registerprofile.DefaultInput{Password: "pw-b"}})
+	for i, err := range []error{
+		catalog.SetDefault(f.active, a.ID),
+		catalog.Pin(f.active, "scenario-1", a.ID),
+		catalog.Pin(f.active, "scenario-2", b.ID),
+		catalog.Pin(f.active, "scenario-3", a.ID),
+	} {
+		if err != nil {
+			t.Fatalf("step %d: %v", i+1, err)
+		}
+	}
+	if err := catalog.Delete(f.active, a.ID, b.Revision); !errors.Is(err, registerprofile.ErrChanged) {
+		t.Fatalf("stale delete error = %v", err)
+	}
+	assertSelected(t, catalog, f.active, a.ID, map[string]string{"scenario-1": a.ID, "scenario-2": b.ID, "scenario-3": a.ID})
+	if err := catalog.Delete(f.active, a.ID, a.Revision); err != nil {
+		t.Fatal(err)
+	}
+	assertSelected(t, catalog, f.active, "", map[string]string{"scenario-2": b.ID})
+	updated := mustSave(t, catalog, f.active, registerprofile.Input{ID: b.ID, Revision: b.Revision, Name: "B2", Default: &registerprofile.DefaultInput{}})
+	if updated.ID != b.ID {
+		t.Fatalf("update changed the id: %+v", updated)
+	}
+	assertSelected(t, catalog, f.active, "", map[string]string{"scenario-2": b.ID})
+}
+
+func TestRegisterOverlaySelectionChecksWorkspaceAndScope(t *testing.T) {
+	f := newFixture(t)
+	desktop := f.catalog(f.repo)
+	profile := mustSave(t, desktop, f.active, registerprofile.Input{Name: "A", Default: &registerprofile.DefaultInput{Password: "pw-a"}})
+	if err := desktop.SetDefault(f.active, profile.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := desktop.Pin(f.active, "scenario-1", profile.ID); err != nil {
+		t.Fatal(err)
+	}
+	calls := func(catalog *registerprofile.Catalog, workspaceID string) map[string]error {
+		_, selectionErr := catalog.Selection(workspaceID)
+		return map[string]error{
+			"Selection":  selectionErr,
+			"SetDefault": catalog.SetDefault(workspaceID, ""),
+			"Pin":        catalog.Pin(workspaceID, "scenario-1", ""),
+			"PinIfUnset": catalog.PinIfUnset(workspaceID, "scenario-2", profile.ID),
+		}
+	}
+	for operation, err := range calls(desktop, "workspace-b") {
+		if !errors.Is(err, registerprofile.ErrChanged) {
+			t.Fatalf("%s for an inactive workspace error = %v, want ErrChanged", operation, err)
+		}
+	}
+	f.keys.scopeErr = registerprofile.ErrUnavailable
+	for operation, err := range calls(desktop, f.active) {
+		if !errors.Is(err, registerprofile.ErrUnavailable) {
+			t.Fatalf("%s on an unscoped server error = %v, want ErrUnavailable", operation, err)
+		}
+	}
+	f.keys.scopeErr = nil
+	assertSelected(t, desktop, f.active, profile.ID, map[string]string{"scenario-1": profile.ID})
+
+	serverKeys := &memoryKeys{keys: map[string][]byte{}, scope: "server.4f3e2d1c-0b9a-4876-8e5d-4c3b2a190817"}
+	server := registerprofile.New(f.repo, serverKeys, nil, func() (string, error) { return f.active, nil })
+	assertSelected(t, server, f.active, "", map[string]string{})
+	for name, err := range map[string]error{
+		"SetDefault": server.SetDefault(f.active, profile.ID),
+		"Pin":        server.Pin(f.active, "scenario-1", profile.ID),
+		"PinIfUnset": server.PinIfUnset(f.active, "scenario-3", profile.ID),
+	} {
+		if !errors.Is(err, registerprofile.ErrChanged) {
+			t.Fatalf("server %s to a desktop profile error = %v, want ErrChanged", name, err)
+		}
+	}
+	if err := server.Pin(f.active, "scenario-1", ""); err != nil {
+		t.Fatal(err)
+	}
+	assertSelected(t, desktop, f.active, profile.ID, map[string]string{"scenario-1": profile.ID})
+}
+
+func TestRegisterOverlayKeyringTimeoutPassesThrough(t *testing.T) {
+	f := newFixture(t)
+	catalog := f.catalog(f.repo)
+	profile := mustSave(t, catalog, f.active, registerprofile.Input{Name: "Lab", Default: &registerprofile.DefaultInput{Password: "pw-default"}})
+	f.keys.failure = fmt.Errorf("security helper pw-default: %w", registerprofile.ErrTimeout)
+
+	_, getErr := catalog.Get(f.active, profile.ID)
+	_, updateErr := catalog.Save(f.active, registerprofile.Input{ID: profile.ID, Revision: profile.Revision, Name: "Lab", Default: &registerprofile.DefaultInput{}})
+	_, createErr := catalog.Save(f.active, registerprofile.Input{Name: "Other", Default: &registerprofile.DefaultInput{Password: "pw-other"}})
+	_, resolveErr := catalog.Resolve(t.Context(), f.active, profile.ID, profile.Revision, []string{"0200"})
+	failures := map[string]error{"Get": getErr, "Save update": updateErr, "Save create": createErr, "Resolve": resolveErr}
+	if catalog.CanMigrateLegacy() {
+		_, failures["ImportLegacy"] = catalog.ImportLegacy(f.active, registerprofile.LegacyImport{ID: legacyAlice, Name: "Import", Accounts: []registerprofile.AccountInput{{DN: "1", Password: "pw"}}})
+	}
+	for operation, err := range failures {
+		if !errors.Is(err, registerprofile.ErrTimeout) || err.Error() != "register_profile_timeout" {
+			t.Fatalf("%s error = %v, want a bare ErrTimeout", operation, err)
+		}
+	}
+	if listed, err := catalog.List(f.active); err != nil || len(listed) != 1 || listed[0] != profile {
+		t.Fatalf("List() during a keyring timeout = %+v, %v", listed, err)
+	}
+	f.keys.failure = nil
+	if overlay := mustResolve(t, catalog, f.active, profile, "0200"); overlay.Accounts["0200"].Password != "pw-default" {
+		t.Fatalf("profile after the keyring answered again = %+v", overlay)
+	}
+}
+
+func TestRegisterOverlayAbsorptionRetriesAfterKeyringTimeout(t *testing.T) {
+	const revision = "11111111-2222-4333-8444-555555555555"
+	timeout := fmt.Errorf("security helper: %w", registerprofile.ErrTimeout)
+	want := registerprofile.Profile{ID: legacyAlice, Revision: revision, Name: "Desk", HasDefault: true, DefaultAuthID: "alice"}
+	for name, stage := range map[string]struct {
+		stall   func(*fixture)
+		recover func(*fixture)
+		first   int
+	}{
+		"listing users":  {func(f *fixture) { f.legacy.listErr = timeout }, func(f *fixture) { f.legacy.listErr = nil }, 0},
+		"reading entry":  {func(f *fixture) { f.legacy.getErr = timeout }, func(f *fixture) { f.legacy.getErr = nil }, 0},
+		"creating key":   {func(f *fixture) { f.keys.failure = timeout }, func(f *fixture) { f.keys.failure = nil }, 0},
+		"deleting entry": {func(f *fixture) { f.legacy.deleteErr = timeout }, func(f *fixture) { f.legacy.deleteErr = nil }, 1},
+	} {
+		f := newFixture(t)
+		f.legacy.values[f.active] = map[string]string{legacyAlice: legacyEntry(revision, "Desk", "alice", 120, "pw-alice")}
+		catalog := f.catalog(f.repo)
+		stage.stall(f)
+		listed, err := catalog.List(f.active)
+		if err != nil || len(listed) != stage.first {
+			t.Fatalf("%s: List() during the timeout = %+v, %v; want %d stored profiles and no error", name, listed, err, stage.first)
+		}
+		if len(f.legacy.values[f.active]) != 1 {
+			t.Fatalf("%s: keyring entry lost during the timeout", name)
+		}
+		stage.recover(f)
+		listed, err = catalog.List(f.active)
+		if err != nil || len(listed) != 1 || listed[0] != want {
+			t.Fatalf("%s: later List() on the same catalog = %+v, %v; want the absorbed %+v", name, listed, err, want)
+		}
+		if len(f.legacy.values[f.active]) != 0 {
+			t.Fatalf("%s: keyring entry kept after the retry", name)
+		}
+		if overlay := mustResolve(t, catalog, f.active, want, "0200"); overlay.Accounts["0200"] != (domain.DNAccount{AuthID: "alice", Password: "pw-alice"}) {
+			t.Fatalf("%s: absorbed credentials = %+v", name, overlay)
+		}
+	}
+}
+
+func TestRegisterOverlayAbsorptionDropsTheV1Interval(t *testing.T) {
+	f := newFixture(t)
+	const aliceRevision = "11111111-2222-4333-8444-555555555555"
+	const bobRevision = "66666666-7777-4888-9999-aaaaaaaaaaaa"
+	f.legacy.values[f.active] = map[string]string{
+		legacyAlice: legacyEntry(aliceRevision, "Desk", "alice", -1, "pw-alice"),
+		legacyBob:   `{"revision":"` + bobRevision + `","name":"Lobby","authId":"","interval":"every hour","password":"pw-bob"}`,
+	}
+	f.legacy.deleteErr = errors.New("keychain write denied")
+	want := []registerprofile.Profile{
+		{ID: legacyAlice, Revision: aliceRevision, Name: "Desk", HasDefault: true, DefaultAuthID: "alice"},
+		{ID: legacyBob, Revision: bobRevision, Name: "Lobby", HasDefault: true},
+	}
+	catalog := f.catalog(f.repo)
+	if listed, err := catalog.List(f.active); err != nil || !slices.Equal(listed, want) {
+		t.Fatalf("List() = %+v, %v; want both v1 entries whatever their interval says", listed, err)
+	}
+	if overlay := mustResolve(t, catalog, f.active, want[1], "0200"); overlay.Accounts["0200"] != (domain.DNAccount{AuthID: "0200", Password: "pw-bob"}) {
+		t.Fatalf("absorbed credentials = %+v", overlay)
+	}
+
+	f.legacy.values[f.active][legacyAlice] = legacyEntry(aliceRevision, "Desk", "alice", 999999, "pw-alice")
+	f.legacy.deleteErr = nil
+	if listed, err := f.catalog(f.repo).List(f.active); err != nil || !slices.Equal(listed, want) {
+		t.Fatalf("second List() = %+v, %v", listed, err)
+	}
+	if len(f.legacy.values[f.active]) != 0 {
+		t.Fatalf("keyring entries kept although the stored accounts equal them: %v", f.legacy.values[f.active])
 	}
 }

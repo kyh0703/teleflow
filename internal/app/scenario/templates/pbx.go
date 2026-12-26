@@ -11,7 +11,7 @@ import (
 
 func buildRegisteredPBX(r Request, soakSeconds int) (flowGraph, error) {
 	if r.WSPeerDN != "" || r.WSWebRTC || r.LocalPort != 0 || r.CallerNumber != "" || r.PrimaryExtension != "" ||
-		r.PrimaryRegisterAuth || r.CPS != 0 || r.Concurrency != 0 || r.TotalCalls != 0 ||
+		r.CPS != 0 || r.Concurrency != 0 || r.TotalCalls != 0 ||
 		r.Digit != "" || r.DTMFMode != "" || r.RingSeconds != nil || r.SessionExpires != 0 || r.SessionMinSE != 0 || r.SkipSessionRefresh {
 		return flowGraph{}, fmt.Errorf("registered PBX calls require a single phone without handset, trunk, pool or other template settings")
 	}

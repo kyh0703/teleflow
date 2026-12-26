@@ -5,29 +5,35 @@ import { I18nProvider } from '@/lib/i18n/provider';
 import { isolateRole, RoleReview } from './pool-roles';
 import type { RunSpec } from './session';
 
-function pool(id: string, poolRole: 'uac' | 'uas', registerAuth: boolean): Node {
+function pool(id: string, poolRole: 'uac' | 'uas'): Node {
   return {
     id,
     type: 'phonePool',
     position: { x: 0, y: 0 },
     data: {
-      poolRole, registerAuth, label: id, startDn: '4000', endDn: '4009', pbxHost: 'pbx.example', pbxPort: '5060',
+      poolRole, registerAuth: true, label: id, startDn: '4000', endDn: '4009', pbxHost: 'pbx.example', pbxPort: '5060',
       pbxTransport: 'UDP', cps: 1, concurrencyCall: 1, maxCall: 1,
     },
   };
 }
 
-it.each([
-  [true, 'REGISTER auth'],
-  [false, 'No auth'],
-])('tells whether the group registers with auth (%s) and asks for no password', (registerAuth, label) => {
-  render(
+it('reviews a group by its DNs, name and PBX without an auth label or any input', () => {
+  const view = render(
     <I18nProvider>
-      <RoleReview node={pool('a', 'uas', registerAuth)} onChange={vi.fn()} />
+      <RoleReview node={pool('Agents', 'uas')} onChange={vi.fn()} />
     </I18nProvider>,
   );
-  expect(screen.getByText(label)).toBeVisible();
+  const review = screen.getByText('4000–4009').closest('section');
+  expect(review).toHaveTextContent('pbx.example:5060 · UDP');
+  expect(review).not.toHaveTextContent(/auth|Agents/i);
   expect(document.querySelector('input')).toBeNull();
+  view.rerender(
+    <I18nProvider>
+      <RoleReview node={pool('Agents', 'uas')} bound onChange={vi.fn()} />
+    </I18nProvider>,
+  );
+  expect(review).toHaveTextContent('Agents');
+  expect(review).not.toHaveTextContent(/auth/i);
 });
 
 it('isolates one group for a solo run under the same profile selection', () => {
@@ -38,9 +44,9 @@ it('isolates one group for a solo run under the same profile selection', () => {
     registerProfileId: 'poc',
     flow: {
       nodes: [
-        pool('a', 'uac', true),
+        pool('a', 'uac'),
         { id: 'dial', type: 'command', position: { x: 0, y: 0 }, data: { command: 'MakeCall', number: '8000' } },
-        pool('b', 'uas', false),
+        pool('b', 'uas'),
       ],
       edges: [{ id: 'a-dial', source: 'a', target: 'dial' }],
     },

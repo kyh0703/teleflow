@@ -349,7 +349,7 @@ func TestFailoverTemplatesVerifyPBXRoute(t *testing.T) {
 				CallerNumber: "0100888", TargetNumber: "8100", PrimaryExtension: " 230 ", Extension: " 240 ",
 			}
 			if tc.busy {
-				request.PrimaryRegisterAuth = true
+				request.RegisterAuth = true
 			}
 			if tc.ringSeconds != 0 {
 				request.RingSeconds = &tc.ringSeconds
@@ -376,11 +376,11 @@ func TestFailoverTemplatesVerifyPBXRoute(t *testing.T) {
 				t.Fatal("expected one caller trunk and separate registered primary and backup phones")
 			}
 			if tc.busy {
-				if primary.Config.RegisterAuth || !primary.Config.RequiresRegisterProfile || backup.Config.RegisterAuth || backup.Config.RequiresRegisterProfile ||
+				if primary.Config.RegisterAuth || !primary.Config.RequiresRegisterProfile || backup.Config.RegisterAuth || !backup.Config.RequiresRegisterProfile ||
 					primary.Config.AuthID != "" || primary.Config.AuthPassword != "" || backup.Config.AuthID != "" || backup.Config.AuthPassword != "" {
-					t.Error("failover profile flags must independently control each phone")
+					t.Error("one registerAuth flag must mark both failover phones for the REGISTER profile")
 				}
-			} else if primary.Config.RegisterAuth || backup.Config.RegisterAuth {
+			} else if primary.Config.RegisterAuth || backup.Config.RegisterAuth || primary.Config.RequiresRegisterProfile || backup.Config.RequiresRegisterProfile {
 				t.Error("both phones must support registration without digest credentials")
 			}
 			callerSteps := requireChain(t, caller, "MakeCall", "Connected", "Disconnected")

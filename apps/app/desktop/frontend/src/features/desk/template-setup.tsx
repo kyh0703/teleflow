@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { useI18n } from '@/lib/i18n/provider';
+import { DESK_SCENARIO_ID } from '@/features/register-profiles/overlay-store';
 import { useScenarioApi, type ScenarioListItem } from '@/features/scenario/hooks/use-scenario-api';
 import { PoolPerformanceFields } from '@/features/scenario/builder/components/properties/pool-performance-fields';
 import { defaultCallExpectations } from '@/features/scenario/builder/lib/call-expectations';
@@ -23,11 +24,9 @@ import { describeScenario } from '@/features/scenario/components/scenario-outlin
 import { getPbxProfileLabel } from '@/features/settings/pbx-profile';
 import { isSingleRegistration } from '@/features/settings/pbx-redundancy';
 import type { PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
-import { RegisterAuthFields } from './group-editors';
 import { groupSize, type Group } from './group-input';
 import { materialize, type RoleBinding } from './materialize';
 import { withRecording } from './plan';
-import { useRegisterAuthDefault } from './register-profile';
 import type { RunSpec } from './session';
 
 type Template = {
@@ -41,21 +40,22 @@ type Props = {
   source: Template;
   scenarios: ScenarioListItem[];
   profiles: PbxInstanceSettings[];
+  registerAuth: boolean;
   onReview: (spec: RunSpec) => void;
   onSave?: (setup: FlowSetup) => void;
   testName?: string;
   restored?: { sources: Template[]; groups: RoleBinding[] };
 };
 
-const blank = (registerAuth: boolean): Group => ({ startDn: '', endDn: '', registerAuth });
+const blank: Group = { startDn: '', endDn: '' };
 const asRange = (group: Group) => group.endDn ? group : { ...group, endDn: group.startDn };
 const field = 'grid min-w-0 gap-1.5 text-xs font-medium';
 
-function bindingFor(source: Template, root: Node, profileId: string, registerAuth: boolean): RoleBinding {
+function bindingFor(source: Template, root: Node, profileId: string): RoleBinding {
   return {
     id: crypto.randomUUID(), scenarioId: source.id, rootId: root.id,
     label: String(root.data.label || source.name), profileId,
-    group: blank(registerAuth), target: '', registerCps: '1', startPaused: root.data.poolRole === 'uac',
+    group: blank, target: '', registerCps: '1', startPaused: root.data.poolRole === 'uac',
     load: root.data.poolRole === 'uac' ? { cps: 1, concurrencyCall: 1 } : {},
   };
 }
@@ -134,9 +134,6 @@ function Assignment({ binding, source, profiles, update, duplicate, remove }: {
           <Input type="tel" placeholder="8000" className="font-mono" value={binding.target} onChange={event => patch({ target: event.target.value.trim() })} />
         </label> : <span className="flex min-h-9 items-center text-xs leading-5 text-muted-foreground">{ko ? '종료할 때까지 반복 수신' : 'Listen until stopped'}</span>}
       </div>
-      <div className="max-w-md">
-        <RegisterAuthFields group={group} onChange={next => patch({ group: next })} />
-      </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
         <label className="flex items-center gap-2">{ko ? '등록 속도' : 'Register rate'}
           <Input type="number" min={1} max={1000} className="h-8 w-20 tabular-nums" value={binding.registerCps} onChange={event => patch({ registerCps: event.target.value })} />
@@ -207,10 +204,10 @@ export function StoredTemplateSetup({ setup, ...props }: Omit<Props, 'source' | 
         if (errors.length) throw new Error(errors[0].message);
         return { id: source.id, name: source.name, flow, legs: describeScenario(raw, props.profiles, locale) };
       }));
-      const groups = setup.groups.map(({ role, requireAuth, ...g }) => {
+      const groups = setup.groups.map(({ role, ...g }) => {
         const root = sources.find(s => s.id === g.scenarioId)?.flow.nodes.find(n => n.id === g.rootId);
         if (!root || !isRoleTemplate(root.type, root.data) || root.data.poolRole !== role) throw new Error(g.label);
-        return { ...g, group: { ...g.group, registerAuth: requireAuth } };
+        return g;
       });
       return { sources, groups };
     },
@@ -220,18 +217,13 @@ export function StoredTemplateSetup({ setup, ...props }: Omit<Props, 'source' | 
   return <TemplateSetup {...props} source={loaded.data.sources[0]} restored={loaded.data} />;
 }
 
-export function TemplateSetup({ source, scenarios, profiles, onReview, onSave, restored, testName }: Props) {
+export function TemplateSetup({ source, scenarios, profiles, registerAuth, onReview, onSave, restored, testName }: Props) {
   const { locale, messages } = useI18n();
   const ko = locale === 'ko';
   const available = profiles.filter(profile => profile.host.trim() && isSingleRegistration(profile.registrationPolicy));
   const profileId = available.length === 1 ? available[0].id : '';
-  const registerAuth = useRegisterAuthDefault();
   const [sources, setSources] = useState(() => new Map((restored?.sources ?? [source]).map(s => [s.id, s])));
-  const [initial] = useState(() => restored?.groups ?? source.flow.nodes.filter(n => isRoleTemplate(n.type, n.data)).map(root => bindingFor(source, root, profileId, !!registerAuth)));
-  const [groups, setGroups] = useState(initial);
-  if (registerAuth && !restored && groups === initial && groups.some(binding => !binding.group.registerAuth)) {
-    setGroups(groups.map(binding => ({ ...binding, group: { ...binding.group, registerAuth: true } })));
-  }
+  const [groups, setGroups] = useState(() => restored?.groups ?? source.flow.nodes.filter(n => isRoleTemplate(n.type, n.data)).map(root => bindingFor(source, root, profileId)));
   const runName = testName || source.name;
   const summary = useMemo(() => summarizeGroups(groups.map(binding => ({
     group: binding.group, load: binding.load,
@@ -248,13 +240,16 @@ export function TemplateSetup({ source, scenarios, profiles, onReview, onSave, r
       const bound = materialize(groups.map(binding => {
         const group = asRange(binding.group);
         return { ...binding, group, load: assignedLoad(binding, groupSize(group)) };
-      }), graphs, profiles, locale);
+      }), graphs, profiles, locale, registerAuth);
       const { poolRole, pbxConnection, sipHeaders, audioSource } = messages;
       const errors = validateScenario(bound.nodes, bound.edges, { poolRole, pbxInstances: profiles, pbxConnection, sipHeaders, audioSource });
       if (errors.length) return setError(errors[0].message);
       const flow = withRecording(bound, undefined);
-      if (save) onSave?.(packFlow(runName, groups, Array.from(sources.values())));
-      else onReview({ name: runName, flow, checks: ['REGISTER=200', ...defaultCallExpectations(flow.nodes).split('\n')] });
+      if (save) onSave?.(packFlow(runName, groups, Array.from(sources.values()), registerAuth));
+      else onReview({
+        name: runName, flow, checks: ['REGISTER=200', ...defaultCallExpectations(flow.nodes).split('\n')],
+        registerScenarioId: DESK_SCENARIO_ID,
+      });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     }
@@ -267,7 +262,7 @@ export function TemplateSetup({ source, scenarios, profiles, onReview, onSave, r
         {onSave && <Button type="button" size="sm" variant="outline" onClick={() => prepare(true)}><Save />{ko ? '구성 저장' : 'Save configuration'}</Button>}
         <AddFlow scenarios={scenarios} profiles={profiles} onAdd={(next, root) => {
           if (!sources.has(next.id)) setSources(new Map(sources).set(next.id, next));
-          change([...groups, bindingFor(next, root, profileId, !!registerAuth)]);
+          change([...groups, bindingFor(next, root, profileId)]);
         }} />
       </div>
     </div>
@@ -291,7 +286,7 @@ export function TemplateSetup({ source, scenarios, profiles, onReview, onSave, r
       update={next => change(groups.map(g => g.id === group.id ? next : g))}
       duplicate={() => {
         const next = groups.slice();
-        next.splice(i + 1, 0, { ...group, id: crypto.randomUUID(), label: `${group.label} ${groups.length + 1}`, group: blank(group.group.registerAuth) });
+        next.splice(i + 1, 0, { ...group, id: crypto.randomUUID(), label: `${group.label} ${groups.length + 1}`, group: blank });
         change(next);
       }}
       remove={groups.length > 1 ? () => change(groups.filter(g => g.id !== group.id)) : undefined} />)}

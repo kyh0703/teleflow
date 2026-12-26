@@ -15,14 +15,14 @@ import { getPbxPort, getPbxWebSocketPath, isSecureSipTransport } from '@/feature
 import { createPbxSettingsSchema } from '@/features/settings/pbx-settings-schema';
 import { PreflightDesk } from '../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding';
 import type { DeskResources } from '../../../bindings/teleflow/internal/adapters/wails/binding/models';
-import { groupSize, type DnRange } from './group-input';
+import { groupSize, type Group } from './group-input';
 import { coverGroups, useAppliedProfile } from './register-profile';
 
 type Flow = { nodes: Node[]; edges: Edge[] };
 const profileSchema = createPbxSettingsSchema();
 
 function registerAuthGroups(nodes: Node[]) {
-  const groups: DnRange[] = [];
+  const groups: Group[] = [];
   for (const { type, data } of nodes) {
     const { startDn, endDn } = data;
     if (isPhonePoolNodeType(type) && data.register !== false && data.registerAuth === true &&
@@ -32,8 +32,8 @@ function registerAuthGroups(nodes: Node[]) {
 }
 
 function RegisterProfileCheck({ groups, scenarioId, onReady }: {
-  groups: DnRange[];
-  scenarioId?: string;
+  groups: Group[];
+  scenarioId: string;
   onReady: (ready: boolean) => void;
 }) {
   const { locale, messages } = useI18n();
@@ -130,7 +130,7 @@ function summarize({ nodes, edges }: Flow) {
 
 export function DeskPreflight({ flow, scenarioId, onReady }: {
   flow: Flow;
-  scenarioId?: string;
+  scenarioId: string;
   onReady: (ready: boolean) => void;
 }) {
   const { locale, messages } = useI18n();

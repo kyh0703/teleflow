@@ -4,7 +4,7 @@ import { isPoolLoadPlan } from '@/features/scenario/builder/lib/pool-load-plan';
 import { AVAILABLE_CODECS, COMMAND_TYPES, EVENT_TYPES, type PoolLoadPlan } from '@/features/scenario/builder/types/scenario';
 import { workspaceStorageKey } from '@/features/workspaces/storage';
 import { groupSize } from './group-input';
-import { loadSetup, publicSetup, type Setup } from './plan';
+import { setupSchema, type Setup } from './plan';
 import type { RoleBinding } from './materialize';
 
 const key = () => workspaceStorageKey('teleflow:desk-configurations');
@@ -15,7 +15,7 @@ const numeric = z.union([z.number().int().positive(), z.string().regex(/^\d+$/)]
 const dial = z.string().regex(/^\+?[\d*#]*$/).max(128);
 const group = z.object({
   id, scenarioId: id, rootId: id, label: name, profileId: z.string(), target: dial,
-  role: z.enum(['uac', 'uas']), requireAuth: z.boolean(), registerCps: z.string().regex(/^\d+$/), startPaused: z.boolean(),
+  role: z.enum(['uac', 'uas']), requireAuth: z.boolean().optional(), registerCps: z.string().regex(/^\d+$/), startPaused: z.boolean(),
   group: z.object({ startDn: z.string().regex(/^\d+$/), endDn: z.string().regex(/^\d*$/) }),
   load: z.object({ cps: numeric.optional(), maxCall: numeric.optional(), concurrencyCall: numeric.optional(),
     continueOnCallFailure: z.boolean().optional(), loadPlan: z.custom<PoolLoadPlan>(isPoolLoadPlan).optional() }),
@@ -37,7 +37,7 @@ const graph = z.object({
     data: z.object({ branchType: z.enum(['success', 'failure']).optional() }).optional() })).max(4096),
 });
 const flowSetup = z.object({
-  kind: z.literal('flow'), name, groups: z.array(group).min(1).max(256),
+  kind: z.literal('flow'), name, registerAuth: z.boolean().optional(), groups: z.array(group).min(1).max(256),
   sources: z.array(z.object({ id, name, flow: graph.optional() })).min(1).max(256),
 }).refine(value => {
   const sources = new Map(value.sources.map(source => [source.id, source]));
@@ -46,9 +46,13 @@ const flowSetup = z.object({
       const source = sources.get(g.scenarioId);
       return source && (!source.flow || source.flow.nodes.some(n => n.id === g.rootId && n.type === 'phonePool' && n.data.template && n.data.poolRole === g.role));
     });
-});
+}).transform(({ kind, name: title, registerAuth, groups, sources }) => ({
+  kind, name: title, registerAuth: registerAuth ?? groups.some(({ requireAuth }) => requireAuth),
+  groups: groups.map(({ requireAuth: _legacy, ...binding }) => binding), sources,
+}));
+const legacyPlan = z.object({ requireCaller: z.boolean().optional(), requireReceiver: z.boolean().optional() });
 export type FlowSetup = z.infer<typeof flowSetup>;
-export type QuickSetup = { kind: 'quick'; name: string; plan: ReturnType<typeof publicSetup> };
+export type QuickSetup = { kind: 'quick'; name: string; registerAuth: boolean; plan: z.infer<typeof setupSchema> };
 export type Configuration = FlowSetup | QuickSetup;
 type Source = { id: string; name: string; flow: { nodes: Node[]; edges: Edge[] } };
 
@@ -63,25 +67,28 @@ function portable(source: Source) {
   return result.success ? { ...linked, flow: result.data } : linked;
 }
 
-export function packFlow(title: string, groups: RoleBinding[], sources: Source[]): FlowSetup {
+export function packFlow(title: string, groups: RoleBinding[], sources: Source[], registerAuth: boolean): FlowSetup {
   const used = new Set(groups.map(g => g.scenarioId));
   const included = sources.filter(s => used.has(s.id));
-  return flowSetup.parse({ kind: 'flow', name: title, sources: included.map(portable), groups: groups.map(g => ({
+  return flowSetup.parse({ kind: 'flow', name: title, registerAuth, sources: included.map(portable), groups: groups.map(g => ({
     ...g, role: included.find(s => s.id === g.scenarioId)?.flow.nodes.find(n => n.id === g.rootId)?.data.poolRole,
-    requireAuth: g.group.registerAuth,
   })) });
 }
 
-export function packQuick(title: string, setup: Setup): QuickSetup {
-  return { kind: 'quick', name: name.parse(title), plan: publicSetup(setup) };
+export function packQuick(title: string, setup: Setup, registerAuth: boolean): QuickSetup {
+  return { kind: 'quick', name: name.parse(title), registerAuth, plan: setupSchema.parse(setup) };
 }
 
 function parseEntry(raw: unknown): Configuration {
-  const meta = z.object({ kind: z.enum(['flow', 'quick']).optional(), name, plan: z.unknown().optional() }).parse(raw);
+  const meta = z.object({
+    kind: z.enum(['flow', 'quick']).optional(), name, registerAuth: z.boolean().optional(), plan: z.unknown().optional(),
+  }).parse(raw);
   if (meta.kind === 'flow') return flowSetup.parse(raw);
-  const setup = loadSetup(meta.plan);
-  if (!setup) throw new Error('Invalid quick setup');
-  return packQuick(meta.name, setup);
+  const { requireCaller, requireReceiver } = legacyPlan.parse(meta.plan);
+  return {
+    kind: 'quick', name: meta.name, registerAuth: meta.registerAuth ?? (requireCaller || requireReceiver) ?? false,
+    plan: setupSchema.parse(meta.plan),
+  };
 }
 
 export function decodeBook(raw: string | null): Configuration[] {

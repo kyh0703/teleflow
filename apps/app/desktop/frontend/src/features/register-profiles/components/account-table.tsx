@@ -5,8 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatMessage } from '@/lib/i18n/messages';
 import { useI18n } from '@/lib/i18n/provider';
-import { keepsStoredPassword, type AccountRow, type AccountRowIssue } from '../account-rows';
-import { parseAccountDn } from '../coverage';
+import { accountOf, keepsStoredPassword, type AccountRow, type AccountRowIssue } from '../account-rows';
 
 export type AccountField = 'dn' | 'authId' | 'password';
 
@@ -17,7 +16,6 @@ export const accountIssueFields: Record<AccountRowIssue, AccountField> = {
   duplicate: 'dn',
   overlap: 'dn',
   authId: 'authId',
-  password: 'password',
 };
 
 export function accountFieldId(rowId: number, field: AccountField): string {
@@ -35,8 +33,9 @@ type RowProps = {
 
 const AccountFields = memo(function AccountFields({ row, position, issue, disabled, onChange, onRemove }: RowProps) {
   const copy = useI18n().messages.registerProfiles.page;
-  const account = parseAccountDn(row.dn);
+  const account = accountOf(row);
   const range = account?.kind === 'range';
+  const passwordSaved = row.hasPassword && keepsStoredPassword(row, account);
   const flagged = issue && accountIssueFields[issue];
   const explanation = issue && copy.rowIssues[issue];
   const issueId = `register-account-${row.id}-issue`;
@@ -61,6 +60,7 @@ const AccountFields = memo(function AccountFields({ row, position, issue, disabl
           {...control('dn', copy.dn)}
           autoCapitalize="none"
           autoComplete="off"
+          placeholder={copy.dnPlaceholder}
           spellCheck={false}
           value={row.dn}
           disabled={disabled}
@@ -74,6 +74,7 @@ const AccountFields = memo(function AccountFields({ row, position, issue, disabl
           {...control('authId', copy.authId)}
           autoCapitalize="none"
           autoComplete="off"
+          placeholder={copy.authIdPlaceholder}
           spellCheck={false}
           value={range ? '' : row.authId}
           disabled={disabled || range}
@@ -87,12 +88,11 @@ const AccountFields = memo(function AccountFields({ row, position, issue, disabl
           {...control('password', copy.password)}
           type="password"
           autoComplete="new-password"
-          placeholder={keepsStoredPassword(row, account) ? copy.passwordSaved : undefined}
+          placeholder={passwordSaved ? copy.passwordSaved : copy.passwordPlaceholder}
           value={row.password}
           disabled={disabled}
           onChange={(event) => onChange(row.id, { password: event.target.value })}
         />
-        {explain('password')}
       </TableCell>
       <TableCell className="w-10 p-1.5">
         <Button

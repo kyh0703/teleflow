@@ -8,7 +8,7 @@ const profile: PbxInstanceSettings = {
 };
 const caller: RoleBinding = {
   id: 'a', scenarioId: 'example', rootId: 'out', label: 'Sales', profileId: 'lab',
-  group: { startDn: '0007', endDn: '0007', registerAuth: true },
+  group: { startDn: '0007', endDn: '0007' },
   target: '+1202', registerCps: '5', startPaused: true,
   load: { cps: '2', concurrencyCall: '1', maxCall: '8', continueOnCallFailure: true },
 };
@@ -42,11 +42,11 @@ function scenario() {
   return { nodes, edges };
 }
 
-function run(bindings: RoleBinding[], source = scenario(), profiles = [profile]) {
-  return materialize(bindings, new Map([['example', source]]), profiles, 'en');
+function run(bindings: RoleBinding[], source = scenario(), profiles = [profile], registerAuth = true) {
+  return materialize(bindings, new Map([['example', source]]), profiles, 'en', registerAuth);
 }
 
-it('registers one DN with REGISTER auth as a flag and dials the run target without importing saved endpoints, credentials or unrelated steps', () => {
+it('registers one DN with the desk REGISTER setting as a flag and dials the run target without importing saved endpoints, credentials or unrelated steps', () => {
   const source = scenario();
   const root = source.nodes.find(n => n.id === 'out')!;
   Object.assign(root.data, {
@@ -77,9 +77,11 @@ it('registers one DN with REGISTER auth as a flag and dials the run target witho
   expect(dial.data).toMatchObject({ number: '999', sipInstanceId: 'out' });
 });
 
-it('registers the whole padded UAS range without auth when the group turns it off and preserves caller filters without adding load', () => {
-  const group = { startDn: '0099', endDn: '0100', registerAuth: false };
-  const { nodes } = run([{ ...caller, rootId: 'in', group, target: '', load: { cps: 0 }, startPaused: false }]);
+it('registers the whole padded UAS range without auth when the desk turns it off and preserves caller filters without adding load', () => {
+  const group = { startDn: '0099', endDn: '0100' };
+  const { nodes } = run(
+    [{ ...caller, rootId: 'in', group, target: '', load: { cps: 0 }, startPaused: false }], scenario(), [profile], false,
+  );
   const pool = nodes.find(n => n.type === 'phonePool')!;
   expect(pool.data).toMatchObject({
     poolRole: 'uas', startDn: '0099', endDn: '0100', register: true, registerAuth: false, startPaused: false,
@@ -95,7 +97,7 @@ it('isolates duplicated branches, step references and editable settings with sta
   const source = scenario();
   const step = source.nodes.find(n => n.id === 'end')!;
   Object.assign(step.data, { afterSignalNodeId: 'connected', afterDtmfNodeId: 'dial' });
-  const group = { startDn: '7', endDn: '8', registerAuth: false };
+  const group = { startDn: '7', endDn: '8' };
   const load = { cps: 2, concurrencyCall: 2, maxCall: 5, loadPlan: { stages: [{ cps: 2, concurrent: 2, seconds: 10 }] } };
   const other = { ...caller, id: 'b', label: 'Support', target: '*81#', group, load };
   const { nodes, edges } = run([caller, other], source);
@@ -117,7 +119,8 @@ it('isolates duplicated branches, step references and editable settings with sta
     expect(next(connected.id).data).toMatchObject({ command: 'Release', afterSignalNodeId: connected.id, afterDtmfNodeId: dial.id });
   }
   const support = nodes.find(n => n.data.label === 'Support')!;
-  expect(support.data).toMatchObject({ ...load, registerAuth: false });
+  expect(support.data).toMatchObject(load);
+  expect(nodes.filter(n => n.type === 'phonePool').map(n => n.data.registerAuth)).toEqual([true, true]);
   const headers = nodes.filter(n => n.data.command === 'MakeCall').map(n => n.data.sipHeaders as { value: string }[]);
   headers[0][0].value = 'changed';
   expect(headers[1][0].value).toBe('sales');
@@ -127,7 +130,7 @@ it('isolates duplicated branches, step references and editable settings with sta
 it.each([
   { registerCps: '1001' }, { registerCps: '1.5' }, { target: 'sip:200@pbx.example' }, { target: '' },
   { group: { ...caller.group, endDn: '8' } }, { group: { ...caller.group, startDn: '7a' } },
-  { group: { startDn: '0007', endDn: '0007' } as RoleBinding['group'] }, { load: { ...caller.load, cps: '1.5' } },
+  { load: { ...caller.load, cps: '1.5' } },
   { load: { ...caller.load, maxCall: 100001 } }, { load: { ...caller.load, concurrencyCall: 2 } },
   { load: { ...caller.load, loadPlan: { stages: [{ seconds: 1, cps: 1, concurrent: 2 }] } } },
   { load: { ...caller.load, loadPlan: { repeat: true } } },
@@ -163,5 +166,5 @@ it('rejects foreign references, shared steps, missing nodes and credentials in S
 it('does not turn an existing concrete pool into a template and localizes the error', () => {
   const source = scenario();
   delete source.nodes.find(n => n.id === 'out')!.data.template;
-  expect(() => materialize([caller], new Map([['example', source]]), [profile], 'ko')).toThrow(/Sales.*[가-힣]/);
+  expect(() => materialize([caller], new Map([['example', source]]), [profile], 'ko', true)).toThrow(/Sales.*[가-힣]/);
 });

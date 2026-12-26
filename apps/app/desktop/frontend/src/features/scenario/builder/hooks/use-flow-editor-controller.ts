@@ -25,6 +25,7 @@ import { stripStoredSipInstanceIds } from '../lib/instance-assignment';
 import { applyEventTimeoutDefaults } from '../lib/event-defaults';
 import { normalizeLocalEndpointNodes } from '../lib/local-endpoint';
 import { snapshotPbxStartNode } from '../lib/pbx-snapshot';
+import { withRegisterAuth } from '../lib/register-auth';
 import { normalizeRoleTemplates } from '../lib/role-template';
 import type { ValidationError } from '../lib/validation';
 import { getHelperLines } from '../lib/helper-line';
@@ -51,6 +52,7 @@ export interface FlowEditorActions {
   removeEdge: (edgeId: string) => void;
   removeSelectedElements: () => void;
   updateNodeData: (nodeId: string, data: Partial<any>) => void;
+  setRegisterAuth: (enabled: boolean) => void;
   setSelectedNode: (nodeId: string | null) => void;
   setDirty: (dirty: boolean) => void;
   saveNow: (options?: { force?: boolean }) => Promise<void>;
@@ -521,6 +523,14 @@ export function useFlowEditorController(): FlowEditorContextValue {
         });
         setCurrentScenarioDirty(true);
       },
+      setRegisterAuth: (enabled) => {
+        const current = nodesRef.current;
+        const next = current.map((node) => withRegisterAuth(node, enabled, pbxInstances));
+        if (next.every((node, index) => node === current[index])) return;
+        pushHistory();
+        setNodes(next);
+        setCurrentScenarioDirty(true);
+      },
       setSelectedNode: (nodeId) => {
         setSelectedNodeId(nodeId);
       },
@@ -546,6 +556,7 @@ export function useFlowEditorController(): FlowEditorContextValue {
       loadFromJSON,
       onEdgesStateChange,
       onNodesStateChange,
+      pbxInstances,
       pushHistory,
       redo,
       saveNow,

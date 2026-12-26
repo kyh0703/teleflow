@@ -21,6 +21,7 @@ vi.mock('../../../bindings/teleflow/internal/adapters/wails/binding/enginebindin
 vi.mock('../../../bindings/teleflow/apps/app/desktop/app', async (original) => ({
   ...(await original<typeof App>()),
   ListRegisterProfiles: vi.fn().mockResolvedValue([]),
+  GetRegisterSelection: vi.fn().mockResolvedValue({ defaultProfileId: '', pins: {} }),
 }));
 vi.mock('@wailsio/runtime', async (original) => ({
   ...await original<typeof import('@wailsio/runtime')>(),

@@ -1,9 +1,8 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { useExecutionStore } from '@/features/execution/store/execution-store';
 import type { RegistrationSummary } from '@/features/execution/types/execution';
 import { sha256Hex } from '@/features/register-profiles/approval';
-import { setDefaultRegisterProfile } from '@/features/register-profiles/overlay-store';
 import type { RegisterProfile, RegisterProfileDetail } from '@/features/register-profiles/types';
 import { normalizePbxInstance } from '@/features/settings/store/app-settings-store';
 import { workspaceQuery } from '@/features/workspaces/initialize';
@@ -11,7 +10,7 @@ import { formatMessage, getTranslations } from '@/lib/i18n/messages';
 import queryClient from '@/lib/query-client';
 import { Result } from '../../../bindings/teleflow/internal/app/execution/sipcheck/models';
 import { Outcome } from '../../../bindings/teleflow/internal/app/execution/testhistory/models';
-import { runRegisterCheck } from './register-check';
+import { REGISTER_FAILURE_LIMIT, runRegisterCheck } from './register-check';
 import { useDeskSession } from './session';
 
 const engine = vi.hoisted(() => ({
@@ -29,24 +28,24 @@ vi.mock('@/features/execution/hooks/use-test-schedule', () => ({
 }));
 
 const lab: RegisterProfile = {
-  id: 'lab', revision: 'lab-r1', name: 'Lab', interval: 0, hasDefault: false, defaultAuthId: '', dnCount: 6,
+  id: 'lab', revision: 'lab-r1', name: 'Lab', hasDefault: false, defaultAuthId: '', dnCount: 6,
 };
 const uat: RegisterProfile = { ...lab, id: 'uat', revision: 'uat-r1', name: 'UAT' };
 const detail: RegisterProfileDetail = {
   ...lab,
+  defaultHasPassword: false,
   accounts: [
-    { dn: '0201', authId: '' },
-    { dn: '0200', authId: 'alice' },
-    { dn: 'front-desk', authId: '' },
+    { dn: '0201', authId: '', hasPassword: true },
+    { dn: '0200', authId: 'alice', hasPassword: true },
+    { dn: 'front-desk', authId: '', hasPassword: true },
   ],
-  ranges: [{ startDn: '1000', endDn: '1002' }],
+  ranges: [{ startDn: '1000', endDn: '1002', hasPassword: true }],
 };
 const pbx = normalizePbxInstance({ id: 'pbx-1', name: 'Main PBX', host: '10.0.0.5' }, 0);
 const stopped = new Outcome({ logRunId: 'archive', result: new Result({ execution: 'stopped', passed: false }) });
 const flowSchema = z.object({
   nodes: z.array(z.object({ id: z.string(), type: z.string(), data: z.record(z.string(), z.unknown()) })),
 });
-const stored = new Map<string, string>();
 
 function poolsOf(flow: string) {
   return flowSchema.parse(JSON.parse(flow)).nodes.filter((node) => node.type === 'phonePool');
@@ -67,11 +66,6 @@ async function started() {
 }
 
 beforeEach(() => {
-  stored.clear();
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => stored.get(key) ?? null,
-    setItem: (key: string, value: string) => stored.set(key, value),
-  });
   engine.run.mockReset().mockResolvedValue(stopped);
   engine.stop.mockReset().mockResolvedValue(undefined);
   vault.list.mockReset().mockResolvedValue([lab, uat]);
@@ -80,10 +74,7 @@ beforeEach(() => {
   useExecutionStore.setState(useExecutionStore.getInitialState(), true);
 });
 
-afterEach(() => vi.unstubAllGlobals());
-
 it('registers every numeric DN block as its own pool on the chosen PBX with that profile and stops once all reported done', async () => {
-  setDefaultRegisterProfile('uat');
   const run = Promise.withResolvers<Outcome>();
   engine.run.mockReturnValue(run.promise);
   const check = runRegisterCheck({ profile: detail, pbx, locale: 'en' });
@@ -159,7 +150,7 @@ it('rejects when the PBX refuses a DN and keeps the reported results readable', 
 });
 
 it('rejects without starting when the profile has no numeric DN to register', async () => {
-  const wildcard = { ...detail, hasDefault: true, accounts: [{ dn: 'front-desk', authId: '' }], ranges: [] };
+  const wildcard = { ...detail, hasDefault: true, accounts: [{ dn: 'front-desk', authId: '', hasPassword: true }], ranges: [] };
 
   await expect(runRegisterCheck({ profile: wildcard, pbx, locale: 'en' })).rejects.toThrow(/numeric DN/);
   expect(engine.run).not.toHaveBeenCalled();
@@ -206,8 +197,8 @@ it('splits a block that is larger than one pool can hold', async () => {
     ...detail,
     accounts: [],
     ranges: [
-      { startDn: '00000', endDn: '09999' },
-      { startDn: '10000', endDn: '10004' },
+      { startDn: '00000', endDn: '09999', hasPassword: true },
+      { startDn: '10000', endDn: '10004', hasPassword: true },
     ],
   };
 
@@ -217,4 +208,11 @@ it('splits a block that is larger than one pool can hold', async () => {
     ['00000', '09999'],
     ['10000', '10004'],
   ]);
+});
+
+it('lets every DN block go on until the third failure, below the five that common intrusion blockers ban at', async () => {
+  await runRegisterCheck({ profile: detail, pbx, locale: 'en' });
+  const { flow } = await started();
+  expect(REGISTER_FAILURE_LIMIT).toBe(3);
+  expect(poolsOf(flow).map(({ data }) => data.registerFailureLimit)).toEqual([3, 3]);
 });

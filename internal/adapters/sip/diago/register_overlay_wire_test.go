@@ -165,7 +165,7 @@ func registerOverlayRun(t *testing.T, ctx context.Context, flow string, accounts
 		if workspaceID != "workspace" || profileID != "profile" || revision != "revision" {
 			return domain.RegisterOverlay{}, errors.New("unexpected profile scope")
 		}
-		return registerOverlayLookup(120, accounts, dns), nil
+		return registerOverlayLookup(accounts, dns), nil
 	})
 	engine.SetContext(ports.WithRegisterApproval(ctx, &ports.RegisterApproval{
 		WorkspaceID: "workspace", FlowSHA256: registerProfileDigest(scenario.FlowData), ProfileID: "profile", Revision: "revision",
@@ -274,7 +274,7 @@ func TestRegisterOverlayPoolRegistersEveryDNBeforeCalling(t *testing.T) {
 		"0203": {AuthID: "0203", Password: "range-pass"},
 	}
 	pbx := newRegisterOverlayPBX(t, ctx, accounts)
-	flow := fmt.Sprintf(`{"nodes":[{"id":"pool","type":"phonePool","data":{"register":true,"registerAuth":true,"startDn":"0200","endDn":"0203","pbxHost":"127.0.0.1","pbxPort":"%d","cps":1,"maxCall":1,"concurrencyCall":1}},{"id":"dial","type":"command","data":{"sipInstanceId":"pool","command":"MakeCall","number":"3100","timeout":1000}}],"edges":[{"source":"pool","target":"dial"}]}`, pbx.port())
+	flow := fmt.Sprintf(`{"nodes":[{"id":"pool","type":"phonePool","data":{"register":true,"registerAuth":true,"startDn":"0200","endDn":"0203","pbxHost":"127.0.0.1","pbxPort":"%d","registerIntervalSeconds":75,"cps":1,"maxCall":1,"concurrencyCall":1}},{"id":"dial","type":"command","data":{"sipInstanceId":"pool","command":"MakeCall","number":"3100","timeout":1000}}],"edges":[{"source":"pool","target":"dial"}]}`, pbx.port())
 	engine, events, started, resolverCalls := registerOverlayRun(t, ctx, flow, accounts)
 
 	accepted := make([]string, 0, 4)
@@ -283,8 +283,8 @@ func TestRegisterOverlayPoolRegistersEveryDNBeforeCalling(t *testing.T) {
 		if slices.Contains(accepted, dn) {
 			t.Fatalf("DN %s authenticated twice", dn)
 		}
-		if headerValue(register.GetHeader("Expires")) != "120" {
-			t.Fatalf("profile interval was not applied to DN %s:\n%s", dn, register)
+		if headerValue(register.GetHeader("Expires")) != "75" {
+			t.Fatalf("pool DN %s did not send the PBX register interval 75:\n%s", dn, register)
 		}
 		accepted = append(accepted, dn)
 		if len(accepted) == 4 {
@@ -315,7 +315,7 @@ func TestRegisterOverlayPoolRegistersEveryDNBeforeCalling(t *testing.T) {
 	}
 	for dn, account := range accounts {
 		requireRegisterOverlayItem(t, report, map[string]any{
-			"dn": dn, "status": "registered", "code": 200, "reason": "", "authUser": account.AuthID, "registrar": pbx.registrar(), "expires": 120,
+			"dn": dn, "status": "registered", "code": 200, "reason": "", "authUser": account.AuthID, "registrar": pbx.registrar(), "expires": 75,
 		})
 	}
 }
@@ -380,7 +380,7 @@ func TestRegisterOverlayPoolStopsAtRejectedMemberAndReportsExactCounts(t *testin
 				t.Fatalf("pool reported %d DN results, want %d: %+v", len(report.items), len(tc.registered)+1, report.items)
 			}
 			for _, dn := range tc.registered {
-				requireRegisterOverlayItem(t, report, map[string]any{"dn": dn, "status": "registered", "code": 200, "reason": "", "authUser": accounts[dn].AuthID, "registrar": pbx.registrar(), "expires": 120})
+				requireRegisterOverlayItem(t, report, map[string]any{"dn": dn, "status": "registered", "code": 200, "reason": "", "authUser": accounts[dn].AuthID, "registrar": pbx.registrar(), "expires": 300})
 			}
 			requireRegisterOverlayItem(t, report, map[string]any{"dn": "0202", "status": "failed", "code": 403, "reason": "Forbidden", "authUser": "0202", "registrar": pbx.registrar(), "expires": 0})
 			failed := false
@@ -424,13 +424,13 @@ func TestRegisterOverlayRedundantPairIsReadyBeforeCalling(t *testing.T) {
 	defer cancel()
 	accounts := map[string]domain.DNAccount{"0200": {AuthID: "alice", Password: "alice-pass"}}
 	primary, secondary := newRegisterOverlayPBX(t, ctx, accounts), newRegisterOverlayPBX(t, ctx, accounts)
-	flow := fmt.Sprintf(`{"nodes":[{"id":"phone","type":"phone","data":{"dn":"0200","pbxHost":"127.0.0.1","pbxPort":"%d","registerAuth":true,"registrationPolicy":"dual","secondaryHost":"127.0.0.1","secondaryPort":%d}},{"id":"dial","type":"command","data":{"sipInstanceId":"phone","command":"MakeCall","number":"3100","timeout":1000}}],"edges":[{"source":"phone","target":"dial"}]}`, primary.port(), secondary.port())
+	flow := fmt.Sprintf(`{"nodes":[{"id":"phone","type":"phone","data":{"dn":"0200","pbxHost":"127.0.0.1","pbxPort":"%d","registerAuth":true,"registerIntervalSeconds":90,"registrationPolicy":"dual","secondaryHost":"127.0.0.1","secondaryPort":%d,"secondaryRegisterIntervalSeconds":45}},{"id":"dial","type":"command","data":{"sipInstanceId":"phone","command":"MakeCall","number":"3100","timeout":1000}}],"edges":[{"source":"phone","target":"dial"}]}`, primary.port(), secondary.port())
 	engine, events, started, _ := registerOverlayRun(t, ctx, flow, accounts)
 
 	_, first, firstRemote := primary.authenticate()
 	_, second, secondRemote := secondary.authenticate()
-	if headerValue(first.GetHeader("Expires")) != "120" || headerValue(second.GetHeader("Expires")) != "120" {
-		t.Fatal("profile interval was not applied to both registrars")
+	if headerValue(first.GetHeader("Expires")) != "90" || headerValue(second.GetHeader("Expires")) != "45" {
+		t.Fatal("registrars did not receive their own PBX register intervals")
 	}
 	primary.reply(first, firstRemote, 200, "OK")
 	primary.requireSilence("call started before the secondary registrar answered")
@@ -454,37 +454,49 @@ func TestRegisterOverlayRedundantPairIsReadyBeforeCalling(t *testing.T) {
 	if len(report.items) != 2 || len(events.GetEventsByName(ports.EventRegistration)) != 1 {
 		t.Fatalf("registrar pair reported %+v", events.GetEventsByName(ports.EventRegistration))
 	}
-	for _, pbx := range []*registerOverlayPBX{primary, secondary} {
-		requireRegisterOverlayItem(t, report, map[string]any{"dn": "0200", "status": "registered", "code": 200, "reason": "", "authUser": "alice", "registrar": pbx.registrar(), "expires": 120})
+	for pbx, expires := range map[*registerOverlayPBX]int{primary: 90, secondary: 45} {
+		requireRegisterOverlayItem(t, report, map[string]any{"dn": "0200", "status": "registered", "code": 200, "reason": "", "authUser": "alice", "registrar": pbx.registrar(), "expires": expires})
 	}
 }
 
 func TestRegisterOverlayRegistrationEventOmitsAuthUserWithoutChallenge(t *testing.T) {
 	requireUDPNetworking(t)
-	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
-	defer cancel()
-	pbx := newRegisterOverlayPBX(t, ctx, nil)
-	flow := fmt.Sprintf(`{"nodes":[{"id":"phone","type":"phone","data":{"dn":"0200","pbxHost":"127.0.0.1","pbxPort":"%d","registerIntervalSeconds":90}},{"id":"wait","type":"event","data":{"sipInstanceId":"phone","event":"Timeout","timeout":10}}],"edges":[{"source":"phone","target":"wait"}]}`, pbx.port())
-	engine, events, started, resolverCalls := registerOverlayRun(t, ctx, flow, nil)
-	register, remote := pbx.read()
-	if register.Method != sip.REGISTER || register.GetHeader("Authorization") != nil {
-		t.Fatalf("unexpected first request:\n%s", register)
+	for _, tc := range []struct {
+		name          string
+		registerAuth  bool
+		accounts      map[string]domain.DNAccount
+		resolverCalls int
+	}{
+		{"authentication off", false, nil, 0},
+		{"profile account without a password", true, map[string]domain.DNAccount{"0200": {AuthID: "alice"}}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+			defer cancel()
+			pbx := newRegisterOverlayPBX(t, ctx, nil)
+			flow := fmt.Sprintf(`{"nodes":[{"id":"phone","type":"phone","data":{"dn":"0200","pbxHost":"127.0.0.1","pbxPort":"%d","registerAuth":%t,"registerIntervalSeconds":90}},{"id":"wait","type":"event","data":{"sipInstanceId":"phone","event":"Timeout","timeout":10}}],"edges":[{"source":"phone","target":"wait"}]}`, pbx.port(), tc.registerAuth)
+			engine, events, started, resolverCalls := registerOverlayRun(t, ctx, flow, tc.accounts)
+			register, remote := pbx.read()
+			if register.Method != sip.REGISTER || register.GetHeader("Authorization") != nil {
+				t.Fatalf("unexpected first request:\n%s", register)
+			}
+			accepted := sip.NewResponseFromRequest(register, 200, "OK", nil)
+			accepted.AppendHeader(sip.NewHeader("Expires", "45"))
+			writePRACKWire(t, pbx.socket, remote, accepted)
+			if err := <-started; err != nil {
+				t.Fatalf("scenario start failed: %v", err)
+			}
+			pbx.contacts["0200"] = register.Contact().Address.String()
+			pbx.drain([]string{"0200"}, "")
+			waitRegisterOverlayRun(t, ctx, engine)
+			if *resolverCalls != tc.resolverCalls {
+				t.Fatalf("profile was resolved %d times, want %d", *resolverCalls, tc.resolverCalls)
+			}
+			report := registerOverlayReports(t, events, nil)["phone"]
+			requireRegisterOverlayTotals(t, report, 1, 1, 0)
+			requireRegisterOverlayItem(t, report, map[string]any{"dn": "0200", "status": "registered", "code": 200, "reason": "", "authUser": "", "registrar": pbx.registrar(), "expires": 45})
+		})
 	}
-	accepted := sip.NewResponseFromRequest(register, 200, "OK", nil)
-	accepted.AppendHeader(sip.NewHeader("Expires", "45"))
-	writePRACKWire(t, pbx.socket, remote, accepted)
-	if err := <-started; err != nil {
-		t.Fatalf("scenario start failed: %v", err)
-	}
-	pbx.contacts["0200"] = register.Contact().Address.String()
-	pbx.drain([]string{"0200"}, "")
-	waitRegisterOverlayRun(t, ctx, engine)
-	if *resolverCalls != 0 {
-		t.Fatal("profile was resolved for a phone without REGISTER authentication")
-	}
-	report := registerOverlayReports(t, events, nil)["phone"]
-	requireRegisterOverlayTotals(t, report, 1, 1, 0)
-	requireRegisterOverlayItem(t, report, map[string]any{"dn": "0200", "status": "registered", "code": 200, "reason": "", "authUser": "", "registrar": pbx.registrar(), "expires": 45})
 }
 
 func TestRegisterOverlayChallengedDNWithoutPasswordReportsTheRefusal(t *testing.T) {

@@ -63,6 +63,7 @@ import { SipPlan } from './sip-plan';
 import { activeGraph, insertBetween } from '../lib/editor-graph';
 import { NodePalette, poolStarterOptions } from './node-palette';
 import { createPoolStarter } from '../lib/pool-starter';
+import { registersWithPbx } from '../lib/register-auth';
 import { HelperLines } from './helper-lines';
 import {
   INSTANCE_COLORS,
@@ -73,13 +74,10 @@ import {
   TRUNK_POOL_TITLE,
   UPDATE_WAN_IP_TITLE,
   getPoolRole,
-  isPhoneNodeType,
-  isPhonePoolNodeType,
   isPoolNodeType,
   isPoolRole,
   isRoleTemplate,
   isStartSourceNodeType,
-  isWebSocketServer,
   type PoolRole,
   type StartPoolNode,
 } from '../types/scenario';
@@ -200,9 +198,10 @@ export function Canvas() {
     return [{ id: node.id, role, startDn: String(node.data.startDn ?? ''), endDn: String(node.data.endDn ?? ''), manual: node.data.startPaused === true }];
   }), [hasTemplates, nodes, linkedSources]);
   const needsOperator = roleGroups.some(group => group.role === 'uas' || group.manual);
-  const usesRegisterProfile = useMemo(() => loadedScenarioId === currentScenarioId && nodes.some(({ type, data }) =>
-    (isPhoneNodeType(type) || isPhonePoolNodeType(type)) && data.registerAuth === true && data.register !== false &&
-    !isWebSocketServer(data) && !data.loopbackPeerId), [loadedScenarioId, currentScenarioId, nodes]);
+  const registering = useMemo(
+    () => (loadedScenarioId === currentScenarioId ? nodes.filter(registersWithPbx) : []),
+    [loadedScenarioId, currentScenarioId, nodes],
+  );
   const status = useExecutionStatus();
   const activeScenarioId = useExecutionActiveScenarioId();
   const isCurrentScenarioRunning = status === 'running' && activeScenarioId === currentScenarioId;
@@ -387,6 +386,7 @@ export function Canvas() {
     addElements,
     commitGraph,
     updateNodeData,
+    setRegisterAuth,
     setSelectedNode,
     setDirty,
   } = useFlowEditorActions();
@@ -690,6 +690,16 @@ export function Canvas() {
     setSelectedNode(selectedNodes.length === 1 ? selectedNodes[0].id : null);
   };
 
+  const registerChoice = (className: string) =>
+    currentScenarioId && registering.length > 0 && (
+      <ProfileChip
+        className={className}
+        scenarioId={currentScenarioId}
+        enabled={registering.some(({ data }) => data.registerAuth === true)}
+        onEnabledChange={isCurrentScenarioRunning ? undefined : setRegisterAuth}
+      />
+    );
+
   const testWorkspace = canOpenTests && currentScenarioId && (
     <ScenarioTestWorkspace
       key={`${currentScenarioId}:${testRunId ?? ''}`}
@@ -704,7 +714,7 @@ export function Canvas() {
       onUpdatePool={updateNodeData}
       engineRunning={status === 'running'}
       canStop={isCurrentScenarioRunning}
-      usesRegisterProfile={usesRegisterProfile}
+      registerChoice={registerChoice('mr-auto')}
       onPrepareSchedule={needsOperator ? undefined : async () => {
         if (!validateForRun()) return;
         const flow = toFlowJSON();
@@ -1022,9 +1032,7 @@ export function Canvas() {
               {messages.monitor.ladder}
             </Button>
           )}
-          {currentScenarioId && usesRegisterProfile && (
-            <ProfileChip className="max-w-48 shrink rounded-full" scenarioId={currentScenarioId} />
-          )}
+          {registerChoice('max-w-48 shrink rounded-full')}
           <CanvasToolbar
             canSave={!readOnly}
             canRun={canRunCurrentScenario}

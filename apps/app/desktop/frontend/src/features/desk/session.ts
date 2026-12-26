@@ -18,8 +18,8 @@ export type RunSpec = {
   name: string;
   flow: { nodes: Node[]; edges: Edge[] };
   checks: string[];
+  registerScenarioId: string;
   registerProfileId?: string;
-  registerScenarioId?: string;
 };
 type Session = {
   runId: string;
