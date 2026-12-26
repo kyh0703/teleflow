@@ -85,3 +85,48 @@ func TestRegisterOverlayTrunkPoolNeverRequiresProfile(t *testing.T) {
 		t.Fatalf("trunk pool became a REGISTER target: %+v", config)
 	}
 }
+
+func TestRegisterOverlayFailureLimitIsReadFromRegisteredPools(t *testing.T) {
+	const pool = `{"nodes":[{"id":"pool","type":"phonePool","data":{"startDn":"0007","endDn":"0008","cps":1,"maxCall":2,"concurrencyCall":1%s}}],"edges":[]}`
+	for _, tc := range []struct {
+		settings string
+		want     int
+	}{
+		{``, 0},
+		{`,"registerFailureLimit":1`, 1},
+		{`,"registerFailureLimit":3`, 3},
+		{`,"register":true,"registerFailureLimit":1000`, 1000},
+	} {
+		graph, err := ParseScenario(strings.Replace(pool, "%s", tc.settings, 1))
+		if err != nil {
+			t.Fatalf("%s: %v", tc.settings, err)
+		}
+		if got := graph.Instances["pool"].Config.RegisterFailureLimit; got != tc.want {
+			t.Fatalf("%s: failure limit = %d, want %d", tc.settings, got, tc.want)
+		}
+	}
+}
+
+func TestRegisterOverlayFailureLimitRejectsInvalidValuesAndNodes(t *testing.T) {
+	const pool = `"startDn":"0007","endDn":"0008","cps":1,"maxCall":2,"concurrencyCall":1`
+	for _, tc := range []struct{ name, nodeType, data, want string }{
+		{"zero", "phonePool", pool + `,"registerFailureLimit":0`, "registerFailureLimit must be an integer between 1 and 1000"},
+		{"above range", "phonePool", pool + `,"registerFailureLimit":1001`, "registerFailureLimit must be an integer between 1 and 1000"},
+		{"negative", "phonePool", pool + `,"registerFailureLimit":-1`, "registerFailureLimit must be an integer between 1 and 1000"},
+		{"string", "phonePool", pool + `,"registerFailureLimit":"3"`, "registerFailureLimit must be an integer between 1 and 1000"},
+		{"fraction", "phonePool", pool + `,"registerFailureLimit":2.5`, "registerFailureLimit must be an integer between 1 and 1000"},
+		{"null", "phonePool", pool + `,"registerFailureLimit":null`, "registerFailureLimit must be an integer between 1 and 1000"},
+		{"unregistered pool", "phonePool", pool + `,"register":false,"registerFailureLimit":3`, "registerFailureLimit requires a registered phonePool"},
+		{"malformed registration", "phonePool", pool + `,"register":"true","registerFailureLimit":3`, ""},
+		{"trunk pool", "trunkPool", `"pbxHost":"pbx.test","cps":1,"maxCall":2,"concurrencyCall":1,"registerFailureLimit":3`, "registerFailureLimit requires a registered phonePool"},
+		{"phone", "phone", `"dn":"100","pbxHost":"pbx.test","registerFailureLimit":3`, "registerFailureLimit requires a registered phonePool"},
+		{"trunk", "trunk", `"pbxHost":"pbx.test","registerFailureLimit":3`, "registerFailureLimit requires a registered phonePool"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := ParseScenario(`{"nodes":[{"id":"node","type":"` + tc.nodeType + `","data":{` + tc.data + `}}],"edges":[]}`)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}

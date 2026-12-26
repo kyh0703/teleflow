@@ -201,3 +201,69 @@ func TestCallTxPoolStopsLaunchingAfterFirstWorkerError(t *testing.T) {
 		t.Fatalf("expected launch to stop after first call, got %d", got)
 	}
 }
+
+func TestRegisterTxPoolKeepsRegisteringBelowFailureLimit(t *testing.T) {
+	first, second := errors.New("first rejection"), errors.New("second rejection")
+	for _, tc := range []struct {
+		name    string
+		limit   int
+		results []error
+		ran     int32
+	}{
+		{"default stops at the first failure", 0, []error{nil, first, nil, second, nil}, 2},
+		{"limit one stops at the first failure", 1, []error{nil, first, nil, second, nil}, 2},
+		{"limit not reached runs every transaction", 3, []error{nil, first, nil, second, nil, nil}, 6},
+		{"limit reached stops the rest", 2, []error{first, nil, second, nil, nil}, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var ran atomic.Int32
+			txs := make([]Tx, len(tc.results))
+			for i, result := range tc.results {
+				txs[i] = funcTx{run: func(context.Context) error {
+					ran.Add(1)
+					return result
+				}}
+			}
+			err := (RegisterTxPool{Workers: 1, FailureLimit: tc.limit}).Register(context.Background(), txs)
+			if !errors.Is(err, first) || errors.Is(err, second) || err.Error() != "first rejection" {
+				t.Fatalf("Register returned %v, want the first failure unchanged", err)
+			}
+			if got := ran.Load(); got != tc.ran {
+				t.Fatalf("%d transactions ran, want %d", got, tc.ran)
+			}
+		})
+	}
+}
+
+func TestRegisterTxPoolCancelsInFlightRegistrationsAtFailureLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		rejection := errors.New("rejected")
+		var cancelled, late, rejections atomic.Int32
+		waiting := funcTx{run: func(ctx context.Context) error {
+			<-ctx.Done()
+			cancelled.Add(1)
+			return ctx.Err()
+		}}
+		rejected := funcTx{run: func(ctx context.Context) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			time.Sleep(time.Millisecond)
+			rejections.Add(1)
+			return rejection
+		}}
+		never := funcTx{run: func(ctx context.Context) error {
+			if ctx.Err() == nil {
+				late.Add(1)
+			}
+			return ctx.Err()
+		}}
+		err := (RegisterTxPool{Workers: 2, FailureLimit: 2}).Register(t.Context(), []Tx{waiting, rejected, rejected, never, never, never})
+		if !errors.Is(err, rejection) {
+			t.Fatalf("Register returned %v, want the first rejection", err)
+		}
+		if rejections.Load() != 2 || cancelled.Load() != 1 || late.Load() != 0 {
+			t.Fatalf("%d rejections, cancelled %d in-flight registrations and started %d after the limit", rejections.Load(), cancelled.Load(), late.Load())
+		}
+	})
+}

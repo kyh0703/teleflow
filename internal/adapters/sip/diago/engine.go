@@ -72,12 +72,18 @@ type poolRegistrationStartTx struct {
 	mu         *sync.Mutex
 	registered *[]registerTransactionEntry
 	results    *registrationBatcher
+	failures   *atomic.Int64
 }
 
 func (t *poolRegistrationStartTx) Run(ctx context.Context) error {
 	tx, outcome, err := t.im.startPoolRegistrationTx(ctx, t.instanceID, t.dn)
-	if outcome != nil && t.results != nil {
-		t.results.record(*outcome)
+	if outcome != nil {
+		if !outcome.registered {
+			t.failures.Add(1)
+		}
+		if t.results != nil {
+			t.results.record(*outcome)
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("register failed for DN %s: %w", t.dn, err)
@@ -294,10 +300,14 @@ func (e *Engine) DescribeScenarioLabel(ctx context.Context, scenarioID string) s
 	return preferLogLabel(scn.Name, fallback)
 }
 
-func (e *Engine) startInstanceRegistrations(ctx context.Context, instanceID string, chain *InstanceChain) ([]registrationLoop, error) {
+func registerFailureLimit(config SipInstanceConfig) int64 {
+	return int64(max(config.RegisterFailureLimit, 1))
+}
+
+func (e *Engine) startInstanceRegistrations(ctx context.Context, instanceID string, chain *InstanceChain, failures *atomic.Int64) ([]registrationLoop, error) {
 	keepAlive := len(chain.StartNodes) > 0 || ports.PhoneLines(ctx) != nil
 	if chain.Pool != nil {
-		return e.startPoolRegistrations(ctx, instanceID, chain, keepAlive)
+		return e.startPoolRegistrations(ctx, instanceID, chain, keepAlive, failures)
 	}
 
 	return e.startStandardRegistration(ctx, instanceID, chain, keepAlive)
@@ -325,7 +335,7 @@ func (e *Engine) startStandardRegistration(ctx context.Context, instanceID strin
 	return []registrationLoop{{instanceID: instanceID, errCh: regErrCh}}, nil
 }
 
-func (e *Engine) startPoolRegistrations(ctx context.Context, instanceID string, chain *InstanceChain, keepAlive bool) ([]registrationLoop, error) {
+func (e *Engine) startPoolRegistrations(ctx context.Context, instanceID string, chain *InstanceChain, keepAlive bool, failures *atomic.Int64) ([]registrationLoop, error) {
 	if chain.Pool.Kind == "trunkPool" {
 		return nil, nil
 	}
@@ -353,10 +363,14 @@ func (e *Engine) startPoolRegistrations(ctx context.Context, instanceID string, 
 			mu:         &registeredMu,
 			registered: &registeredTxs,
 			results:    results,
+			failures:   failures,
 		})
 	}
 
-	registerPool := txpool.RegisterTxPool{Workers: startPoolRegisterWorkers}
+	registerPool := txpool.RegisterTxPool{
+		Workers:      startPoolRegisterWorkers,
+		FailureLimit: int(registerFailureLimit(chain.Config) - failures.Load()),
+	}
 	err = registerPool.Register(ctx, registerTxs)
 	if results != nil {
 		results.finish()
@@ -482,6 +496,8 @@ func (e *Engine) StartScenario(scenarioID string) error {
 
 	registerLoops := make([]registrationLoop, 0, len(graph.Instances))
 	hasRegistrations := false
+	var registerFailures atomic.Int64
+	var registerErr error
 
 	for _, receiversFirst := range [...]bool{true, false} {
 		for instanceID, chain := range graph.Instances {
@@ -489,22 +505,39 @@ func (e *Engine) StartScenario(scenarioID string) error {
 			if !chain.Config.Register || receiver != receiversFirst {
 				continue
 			}
+			failed := registerFailures.Load()
+			if failed >= registerFailureLimit(chain.Config) || registerErr != nil && execCtx.Err() != nil {
+				continue
+			}
 
 			hasRegistrations = true
 			e.emitInstanceState(instanceID, instancePhaseRegister, NodeStatePending, NodeStateRunning)
 
-			instanceRegisterLoops, err := e.startInstanceRegistrations(execCtx, instanceID, chain)
+			instanceRegisterLoops, err := e.startInstanceRegistrations(execCtx, instanceID, chain, &registerFailures)
 			if err != nil {
 				e.emitInstanceState(instanceID, instancePhaseRegister, NodeStateRunning, NodeStateFailed)
 				if lines != nil && execCtx.Err() == nil {
 					e.emitPhoneState(instanceID, "error", "", "", err)
 				}
-				e.cleanupOnError()
-				return err
+				if registerErr == nil {
+					registerErr = err
+				}
+				if execCtx.Err() == nil {
+					registerFailures.CompareAndSwap(failed, failed+1)
+				}
+				continue
 			}
 			e.emitInstanceState(instanceID, instancePhaseRegister, NodeStateRunning, NodeStateCompleted)
 			registerLoops = append(registerLoops, instanceRegisterLoops...)
 		}
+	}
+
+	if registerErr != nil {
+		e.cleanupOnError()
+		if more := registerFailures.Load() - 1; more > 0 {
+			return fmt.Errorf("%w (+%d more)", registerErr, more)
+		}
+		return registerErr
 	}
 
 	if err := execCtx.Err(); err != nil {

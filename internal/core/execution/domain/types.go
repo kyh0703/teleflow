@@ -87,6 +87,7 @@ type SipInstanceConfig struct {
 	RequiresRegisterProfile bool                 `json:"-"`
 	DNAccounts              map[string]DNAccount `json:"-"`
 	RegisterCPS             int
+	RegisterFailureLimit    int
 	Color                   string
 	Codecs                  []string
 	PBXHost                 string

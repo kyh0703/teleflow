@@ -14,14 +14,25 @@ import (
 func configurePoolRegistration(config *SipInstanceConfig, nodeType string, data map[string]any) error {
 	rawAccounts, accounts := data["dnAccounts"]
 	rawRate, rate := data["registerCps"]
+	rawLimit, limited := data["registerFailureLimit"]
 	if nodeType != "phonePool" || !config.Register {
 		if accounts || rate {
 			return errors.New("dnAccounts and registerCps require a registered phonePool")
 		}
+		if limited {
+			return errors.New("registerFailureLimit requires a registered phonePool")
+		}
 		return nil
 	}
-	if raw, present := data["register"]; present && (accounts || rate || config.RegisterAuth) && raw != true {
+	if raw, present := data["register"]; present && (accounts || rate || limited || config.RegisterAuth) && raw != true {
 		return errors.New("pool registration requires register to be true")
+	}
+	if limited {
+		limit, ok := rawLimit.(float64)
+		if !ok || limit < 1 || limit > 1000 || limit != math.Trunc(limit) {
+			return errors.New("registerFailureLimit must be an integer between 1 and 1000")
+		}
+		config.RegisterFailureLimit = int(limit)
 	}
 	if rate {
 		cps, ok := rawRate.(float64)

@@ -18,9 +18,10 @@ type Tx interface {
 }
 
 // Runner executes Tx values with a bounded worker count and cancels all workers
-// after the first transaction error.
+// once FailureLimit transactions have failed. A limit below 1 means 1.
 type Runner struct {
-	Workers int
+	Workers      int
+	FailureLimit int
 }
 
 func (r Runner) workerCount() int {
@@ -30,8 +31,8 @@ func (r Runner) workerCount() int {
 	return r.Workers
 }
 
-// Run consumes transactions until txs is closed, ctx is canceled, or the first
-// transaction error is observed.
+// Run consumes transactions until txs is closed, ctx is canceled, or the
+// failure limit is reached. It returns the first transaction error.
 func (r Runner) Run(ctx context.Context, txs <-chan Tx) error {
 	if ctx == nil {
 		ctx = context.Background()
@@ -42,6 +43,7 @@ func (r Runner) Run(ctx context.Context, txs <-chan Tx) error {
 	var wg sync.WaitGroup
 	var errMu sync.Mutex
 	var firstErr error
+	failures := 0
 
 	recordErr := func(err error) {
 		if err == nil {
@@ -50,6 +52,9 @@ func (r Runner) Run(ctx context.Context, txs <-chan Tx) error {
 		errMu.Lock()
 		if firstErr == nil {
 			firstErr = err
+		}
+		failures++
+		if failures >= r.FailureLimit {
 			cancel()
 		}
 		errMu.Unlock()
@@ -69,6 +74,9 @@ func (r Runner) Run(ctx context.Context, txs <-chan Tx) error {
 					}
 					if tx == nil {
 						continue
+					}
+					if runCtx.Err() != nil {
+						return
 					}
 					runErr := tx.Run(runCtx)
 					closeErr := tx.Close()
@@ -132,11 +140,12 @@ func (r Runner) RunBatch(ctx context.Context, txs []Tx) error {
 // RegisterTxPool runs initial REGISTER transactions and shared keepalive
 // qualify transactions without creating one long-lived goroutine per DN.
 type RegisterTxPool struct {
-	Workers int
+	Workers      int
+	FailureLimit int
 }
 
 func (p RegisterTxPool) Register(ctx context.Context, txs []Tx) error {
-	return Runner{Workers: p.Workers}.RunBatch(ctx, txs)
+	return Runner{Workers: p.Workers, FailureLimit: p.FailureLimit}.RunBatch(ctx, txs)
 }
 
 // KeepAlive schedules every transaction once per interval and runs them through
