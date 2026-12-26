@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { CallCheckResults } from '@/features/execution/components/scenario-test-rules';
 import { gateUnit } from '@/features/execution/components/gate-unit';
+import { formatRegisterProfileError } from '@/features/register-profiles/api';
 import { useI18n } from '@/lib/i18n/provider';
 import { cn } from '@/lib/utils';
 import type { Step } from '../../../../bindings/teleflow/internal/app/execution/testsuite/models';
@@ -53,7 +54,7 @@ export function SuiteResults({ selection, steps, onOpenLogs }: {
             <TableRow key={id} aria-live="polite" aria-atomic="true" className="text-xs [&>td]:align-top">
               <TableCell className="space-y-2 wrap-anywhere">
                 <OrderedScenarioName index={index} name={name} />
-                {error && <p className="pl-7 text-destructive">{error}</p>}
+                {error && <p className="pl-7 text-destructive">{formatRegisterProfileError(error, messages.registerProfiles.errors)}</p>}
                 {state === 'failed' && result && <SuiteFailureDetails result={result} />}
                 {result && <CallCheckResults checks={result.callChecks} stopped={state === 'stopped'} className="ml-7" />}
                 {historyError && <p className="pl-7 text-destructive">{messages.scenarioTest.historySaveError}: {historyError}</p>}

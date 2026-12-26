@@ -15,7 +15,10 @@ const api = vi.hoisted(() => ({
 vi.mock('../../../../bindings/teleflow/internal/adapters/wails/binding/scenariobinding', () => ({
   LoadScenario: api.load, SaveScenario: api.save, ListScenarios: api.list, DeleteScenario: api.remove,
 }));
-vi.mock('../../../../bindings/teleflow/apps/app/desktop/app', () => ({ ListBuiltInChecks: async () => [] }));
+vi.mock('../../../../bindings/teleflow/apps/app/desktop/app', () => ({
+  ListBuiltInChecks: async () => [],
+  ListRegisterProfiles: vi.fn(async () => []),
+}));
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
 vi.mock('@/features/execution/hooks/use-engine-running-sync', () => ({ useEngineRunningSync: () => undefined }));
 vi.mock('@/features/execution/hooks/use-engine-api', () => ({ useEngineApi: () => ({}) }));
@@ -107,7 +110,7 @@ describe('Scenario version history', () => {
     expect(JSON.parse(saved).nodes[1].data.timeout).toBe(9000);
   });
 
-  it('keeps live credentials and SIP headers out of the archive and uses only current inputs after restore', async () => {
+  it('keeps phone profile credentials out of history while restoring other current private inputs', async () => {
     const source = JSON.parse(flow(7000));
     source.nodes[0] = { id: 'pool', type: 'phone', position: { x: 0, y: 0 }, data: {
       dn: '1234', register: true, registerAuth: true, authId: 'private-login', authPassword: 'private-old',
@@ -120,7 +123,6 @@ describe('Scenario version history', () => {
     saved = JSON.stringify(source);
     const { result, unmount } = await openEditor();
     act(() => {
-      result.current.actions.updateNodeData('pool', { authPassword: 'private-current' });
       result.current.actions.updateNodeData('step', { timeout: 9500, sipHeaders: [{ name: 'Authorization', value: 'Bearer private-current' }] });
     });
     await act(() => result.current.actions.saveNow());
@@ -133,7 +135,11 @@ describe('Scenario version history', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Restore this version' }));
     fireEvent.click(dialog.getByRole('button', { name: 'Save as new version' }));
     await waitFor(() => expect(JSON.parse(saved).nodes[1].data.timeout).toBe(7000));
-    expect(JSON.parse(saved).nodes[0].data.authPassword).toBe('private-current');
+    expect(JSON.parse(saved).nodes[0].data).not.toHaveProperty('authId');
+    expect(JSON.parse(saved).nodes[0].data).not.toHaveProperty('authPassword');
+    expect(JSON.parse(saved).nodes[0].data.tlsKeyFile).toBe('/private-key.pem');
+    expect(JSON.parse(saved).nodes[0].data.dnAccounts).toEqual([{ password: 'private-account' }]);
+    expect(JSON.parse(saved).nodes[0].data.valuesCsv).toBe('id,password\\n1,private-csv');
     expect(JSON.parse(saved).nodes[1].data.sipHeaders).toEqual([{ name: 'Authorization', value: 'Bearer private-current' }]);
     expect(persisted()).not.toContain('private-');
   });

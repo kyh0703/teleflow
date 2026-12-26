@@ -1,9 +1,7 @@
-import { Link } from '@tanstack/react-router';
 import { SettingsLink } from '@/features/settings/components/settings-link';
 import {
   ChevronRight,
   Globe2,
-  LockKeyhole,
   Network,
   Pencil,
   Phone,
@@ -111,7 +109,7 @@ function GroupTile({ role, group, onChange, disabled }: GroupTileProps) {
               </>
             )}
           </span>
-          <span className="flex flex-wrap items-center gap-1 text-xs tabular-nums">
+          <span className="text-xs tabular-nums">
             {size
               ? ko
                 ? `단말 ${count}대`
@@ -119,12 +117,6 @@ function GroupTile({ role, group, onChange, disabled }: GroupTileProps) {
               : ko
                 ? 'DN 범위 확인'
                 : 'Check DN range'}
-            {(group.authPassword || group.dnAccounts) && (
-              <span className="ml-auto inline-flex items-center gap-1 text-[11px] font-medium">
-                <LockKeyhole aria-hidden className="size-3" />
-                {group.dnAccounts ? 'CSV' : ko ? '공통' : 'Shared'}
-              </span>
-            )}
           </span>
         </Button>
       </DialogTrigger>

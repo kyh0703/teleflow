@@ -26,7 +26,7 @@ func TestLocalPCAPReopensOwnSIPAndMedia(t *testing.T) {
 		t.Fatal(err)
 	}
 	check := a.ListBuiltInChecks()[0]
-	outcome, err := a.execution.RunMonitoredTest(check.ScenarioID, check.Expectations, "", "local-capture")
+	outcome, err := a.execution.RunMonitoredTest(check.ScenarioID, check.Expectations, "", "local-capture", nil)
 	if err != nil || !outcome.Result.Passed {
 		t.Fatalf("loopback failed %v: %+v", err, outcome.Result)
 	}

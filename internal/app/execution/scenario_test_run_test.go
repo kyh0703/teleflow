@@ -55,7 +55,7 @@ func TestScenarioTestCannotCaptureAnotherRun(t *testing.T) {
 		close(started)
 		return nil
 	}
-	if err := service.StartScenario("regular"); err != nil {
+	if err := service.StartScenario("regular", nil); err != nil {
 		t.Fatal(err)
 	}
 	<-started

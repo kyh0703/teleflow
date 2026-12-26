@@ -21,7 +21,7 @@ func TestDeskDoesNotPassPartialCallFailure(t *testing.T) {
 			runner.emitter.Emit(EventCompleted, map[string]any{"scenarioId": id})
 			return nil
 		}
-		out, err := service.RunDeskTest("Group", `{}`, []string{"INVITE=200"}, "66c11752-376c-4613-95c9-ed4d37593a13")
+		out, err := service.RunDeskTest("Group", `{}`, []string{"INVITE=200"}, "66c11752-376c-4613-95c9-ed4d37593a13", nil)
 		if err != nil || out.Result.Passed != (sample.Failed+sample.TimedOut+sample.OneWay == 0) {
 			t.Fatalf("unexpected verdict %+v: %v", out.Result, err)
 		}
@@ -50,7 +50,7 @@ func TestDeskRunOwnsEarlyRegistrationAndCancellation(t *testing.T) {
 			return runner.ctx.Err()
 		}
 		go func() {
-			out, err := s.RunDeskTest("Load", flow, []string{"REGISTER=200"}, id)
+			out, err := s.RunDeskTest("Load", flow, []string{"REGISTER=200"}, id, nil)
 			if err != nil || out.Result.Execution != "stopped" {
 				t.Errorf("stop reported %v %v", out.Result.Execution, err)
 			}

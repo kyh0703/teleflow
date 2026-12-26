@@ -1,5 +1,6 @@
 import { toast } from 'sonner';
 import { runTransientMutation } from '@/lib/query-client';
+import { refreshRegisterProfiles } from '@/features/register-profiles/api';
 import { useAppSettingsStore } from '@/features/settings/store/app-settings-store';
 import { useScenarioStore } from '../store/scenario-store';
 import {
@@ -87,6 +88,7 @@ export function useScenarioApi() {
       if (!scenario) {
         throw new Error('Scenario load returned no scenario.');
       }
+      void refreshRegisterProfiles();
       return scenario;
     } catch (error) {
       console.error('Failed to load scenario:', error);

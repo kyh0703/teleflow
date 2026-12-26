@@ -3,6 +3,7 @@ package scenario
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/url"
 	"path/filepath"
@@ -231,6 +232,23 @@ func (r *Repository) SaveScenario(ctx context.Context, id, flowData string) erro
 		Exec(ctx)
 
 	return checkScenarioMutationResult(result, err, id, "failed to save scenario")
+}
+func (r *Repository) ReplaceRegisterFlow(ctx context.Context, id, previous, clean string) error {
+	result, err := r.db.NewRaw(
+		"UPDATE scenarios SET flow_data = ?, updated_at = ? WHERE id = ? AND flow_data = ?",
+		clean, time.Now(), id, previous,
+	).Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to replace legacy register flow: %w", err)
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get rows affected: %w", err)
+	}
+	if rows != 1 {
+		return errors.New("register_profile_changed")
+	}
+	return nil
 }
 
 // LoadScenario retrieves a scenario by ID

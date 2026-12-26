@@ -156,7 +156,7 @@ func TestLocalSessionTimerTemplateKeepsCallOpenForRenewalOrExpiry(t *testing.T) 
 func TestIVRHandoffWaitsForRoutedExtensionAndRemoteRelease(t *testing.T) {
 	graph := compileTemplate(t, templates.Request{
 		Kind: "ivr-handoff", Name: "Lab IVR", PBXHost: "pbx.lab", PBXPort: 5072, Transport: "tcp",
-		CallerNumber: "0100888", TargetNumber: "1000", Extension: "230", Digit: "4", AuthID: "test-phone", AuthPassword: "test-password",
+		CallerNumber: "0100888", TargetNumber: "1000", Extension: "230", Digit: "4", RegisterAuth: true,
 	}, 0)
 	caller, receiver := graph.Instances["caller-trunk"], graph.Instances["receiver-phone"]
 	if caller == nil || receiver == nil {
@@ -168,8 +168,8 @@ func TestIVRHandoffWaitsForRoutedExtensionAndRemoteRelease(t *testing.T) {
 			t.Errorf("%s does not use the requested PBX endpoint", config.ID)
 		}
 	}
-	if caller.Config.ANI != "0100888" || !receiver.Config.Register || receiver.Config.DN != "230" || !receiver.Config.RegisterAuth || receiver.Config.AuthID != "test-phone" || receiver.Config.AuthPassword != "test-password" {
-		t.Error("expected configured caller identity and digest registration for the destination")
+	if caller.Config.ANI != "0100888" || !receiver.Config.Register || receiver.Config.DN != "230" || receiver.Config.RegisterAuth || !receiver.Config.RequiresRegisterProfile || receiver.Config.AuthID != "" || receiver.Config.AuthPassword != "" {
+		t.Error("expected configured caller identity and profile-required registration for the destination")
 	}
 	a := requireChain(t, caller, "MakeCall", "Connected", "Timeout", "SendDTMF", "Disconnected")
 	b := requireChain(t, receiver, "Incoming", "Answer", "Release")
@@ -178,6 +178,62 @@ func TestIVRHandoffWaitsForRoutedExtensionAndRemoteRelease(t *testing.T) {
 	}
 	if b[0].Data["calledNumber"] != "230" || b[0].Data["afterDtmfNodeId"] != a[3].ID || b[0].Timeout <= 0 || b[0].Timeout > time.Minute {
 		t.Errorf("receiver must bound its wait and only accept the post-DTMF handoff to the extension")
+	}
+}
+
+func TestRegisterProfileSavedTemplatesNeverPersistCredentials(t *testing.T) {
+	for _, request := range []templates.Request{
+		{Kind: templates.PBXOutgoing, Name: "PBX", PBXInstanceID: "lab", PBXHost: "pbx.test", Extension: "100", TargetNumber: "200", RegisterAuth: true},
+		{Kind: templates.IVRHandoff, Name: "IVR", PBXHost: "pbx.test", CallerNumber: "101", TargetNumber: "200", Extension: "300", Digit: "1", RegisterAuth: true},
+	} {
+		built, err := templates.Build(request, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(built.FlowData, "private") || strings.Contains(built.FlowData, `"authId"`) || strings.Contains(built.FlowData, `"authPassword"`) {
+			t.Fatalf("saved template contains credentials: %s", built.FlowData)
+		}
+		if !strings.Contains(built.FlowData, `"registerAuth":true`) {
+			t.Fatalf("saved template omitted profile-required flag: %s", built.FlowData)
+		}
+	}
+}
+
+func TestRegisterProfileBuildRejectsInlineCredentials(t *testing.T) {
+	for _, request := range []templates.Request{
+		{Kind: templates.PBXOutgoing, Name: "PBX", PBXInstanceID: "lab", PBXHost: "pbx.test", Extension: "100", TargetNumber: "200", AuthID: "alice"},
+		{Kind: templates.PBXOutgoing, Name: "PBX", PBXInstanceID: "lab", PBXHost: "pbx.test", Extension: "100", TargetNumber: "200", AuthPassword: "secret"},
+		{Kind: templates.IVRHandoff, Name: "IVR", PBXHost: "pbx.test", CallerNumber: "101", TargetNumber: "200", Extension: "300", Digit: "1", AuthID: "alice", AuthPassword: "secret"},
+		{Kind: templates.LocalDTMF, Name: "Local", RegisterAuth: true},
+	} {
+		if _, err := templates.Build(request, 0); err == nil {
+			t.Errorf("accepted stored inline credentials or unsupported profile flags for %s", request.Kind)
+		}
+	}
+}
+
+func TestRegisterProfileBuildPhonePreservesInlineCredentials(t *testing.T) {
+	request := templates.Request{Kind: templates.PBXIncoming, Name: "Phone", PBXInstanceID: "lab", PBXHost: "pbx.test", Extension: "100", AuthID: " alice ", AuthPassword: " secret "}
+	built, err := templates.BuildPhone(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	graph, err := compiler.ParseScenario(built.FlowData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := graph.Instances["pbx-phone"].Config
+	if !config.RegisterAuth || config.AuthID != "alice" || config.AuthPassword != " secret " {
+		t.Fatalf("ephemeral credentials changed: %+v", config)
+	}
+	for _, flags := range []templates.Request{
+		{Kind: templates.PBXIncoming, Name: "Phone", PBXInstanceID: "lab", PBXHost: "pbx.test", Extension: "100", RegisterAuth: true},
+		{Kind: templates.PBXIncoming, Name: "Phone", PBXInstanceID: "lab", PBXHost: "pbx.test", Extension: "100", RegisterAuth: true, AuthID: "alice", AuthPassword: "secret"},
+		{Kind: templates.PBXIncoming, Name: "Phone", PBXInstanceID: "lab", PBXHost: "pbx.test", Extension: "100", AuthID: "alice"},
+	} {
+		if _, err := templates.BuildPhone(flags); err == nil {
+			t.Errorf("accepted profile flag in ephemeral phone request: %+v", flags)
+		}
 	}
 }
 
@@ -293,8 +349,7 @@ func TestFailoverTemplatesVerifyPBXRoute(t *testing.T) {
 				CallerNumber: "0100888", TargetNumber: "8100", PrimaryExtension: " 230 ", Extension: " 240 ",
 			}
 			if tc.busy {
-				request.PrimaryAuthID, request.PrimaryAuthPassword = " primary-user ", "primary-secret"
-				request.AuthID, request.AuthPassword = " backup-user ", "backup-secret"
+				request.RegisterAuth = true
 			}
 			if tc.ringSeconds != 0 {
 				request.RingSeconds = &tc.ringSeconds
@@ -321,11 +376,11 @@ func TestFailoverTemplatesVerifyPBXRoute(t *testing.T) {
 				t.Fatal("expected one caller trunk and separate registered primary and backup phones")
 			}
 			if tc.busy {
-				if !primary.Config.RegisterAuth || primary.Config.AuthID != "primary-user" || primary.Config.AuthPassword != "primary-secret" ||
-					!backup.Config.RegisterAuth || backup.Config.AuthID != "backup-user" || backup.Config.AuthPassword != "backup-secret" {
-					t.Error("each phone must use its own registration credentials")
+				if primary.Config.RegisterAuth || !primary.Config.RequiresRegisterProfile || backup.Config.RegisterAuth || !backup.Config.RequiresRegisterProfile ||
+					primary.Config.AuthID != "" || primary.Config.AuthPassword != "" || backup.Config.AuthID != "" || backup.Config.AuthPassword != "" {
+					t.Error("one registerAuth flag must mark both failover phones for the REGISTER profile")
 				}
-			} else if primary.Config.RegisterAuth || backup.Config.RegisterAuth {
+			} else if primary.Config.RegisterAuth || backup.Config.RegisterAuth || primary.Config.RequiresRegisterProfile || backup.Config.RequiresRegisterProfile {
 				t.Error("both phones must support registration without digest credentials")
 			}
 			callerSteps := requireChain(t, caller, "MakeCall", "Connected", "Disconnected")
@@ -372,10 +427,7 @@ func TestFailoverTemplatesRejectInvalidRouteInputs(t *testing.T) {
 		{"missing backup", "extension", func(r *templates.Request) { r.Extension = " " }},
 		{"nonnumeric backup", "extension", func(r *templates.Request) { r.Extension = "abc" }},
 		{"same phone", "distinct", func(r *templates.Request) { r.Extension = " 230 " }},
-		{"missing primary auth ID", "primaryAuthId", func(r *templates.Request) { r.PrimaryAuthPassword = password }},
-		{"missing primary password", "primaryAuthPassword", func(r *templates.Request) { r.PrimaryAuthID = "primary-user" }},
-		{"missing backup auth ID", "authId", func(r *templates.Request) { r.AuthPassword = password }},
-		{"missing backup password", "authPassword", func(r *templates.Request) { r.AuthID = "backup-user" }},
+		{"inline auth ID", "authId", func(r *templates.Request) { r.AuthID = "backup-user"; r.AuthPassword = password }},
 		{"negative ring interval", "ringSeconds", func(r *templates.Request) { seconds := -1; r.RingSeconds = &seconds }},
 		{"zero ring interval", "ringSeconds", func(r *templates.Request) { seconds := 0; r.RingSeconds = &seconds }},
 		{"excessive ring interval", "ringSeconds", func(r *templates.Request) { seconds := 61; r.RingSeconds = &seconds }},

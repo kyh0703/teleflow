@@ -1,11 +1,11 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '@/lib/i18n/provider';
-import { parseAccounts, parsePairs } from './group-input';
+import { parsePairs } from './group-input';
 import { GroupRoute, groupError, type Group, type Match } from './groups';
 
-const caller: Group = { startDn: '0099', endDn: '0100', authPassword: '' };
-const receiver: Group = { startDn: '99', endDn: '100', authPassword: '' };
+const caller: Group = { startDn: '0099', endDn: '0100' };
+const receiver: Group = { startDn: '99', endDn: '100' };
 const sequential: Match = { mode: 'sequential', target: '' };
 
 describe('operator DN groups', () => {
@@ -63,32 +63,10 @@ describe('operator DN groups', () => {
       ),
     ).toBeTruthy();
   });
-
-  it('derives a contiguous group from unsorted CSV and preserves quoted credentials', () => {
-    expect(parseAccounts('\uFEFFdn,authId,password\r\n0100,user2,"x, y"\r\n0099, user1 ," a""b "', false)).toEqual({
-      ...caller,
-      dnAccounts: [
-        { dn: '0100', authId: 'user2', password: 'x, y' },
-        { dn: '0099', authId: 'user1', password: ' a"b ' },
-      ],
-    });
-  });
-
-  it.each([
-    'dn,authId,password\n0099,u,secret\n0099,v,secret',
-    'dn,authId,password\n0099,u,secret\n0101,v,secret',
-    'dn,authId,password\n0099,"u""v",secret',
-    'dn,authId,password\n0099,u,"secret\nextra"',
-    'dn,authId,secret+bad\n0099,u,secret',
-  ])('rejects invalid account files without echoing their contents', (text) => {
-    const error = parseAccounts(text, false);
-    expect(typeof error).toBe('string');
-    expect(error).not.toContain('secret');
-  });
 });
 
-it('keeps stored passwords out of the route and dialog while editing a DN range', () => {
-  const profile = {
+describe('group editor', () => {
+  const pbx = {
     id: 'a',
     name: 'Lab',
     host: 'localhost',
@@ -96,29 +74,42 @@ it('keeps stored passwords out of the route and dialog while editing a DN range'
     registerInterval: '60',
     transport: 'UDP' as const,
   };
-  let edited: Group | undefined;
-  render(
-    <I18nProvider>
-      <GroupRoute
-        caller={{ ...caller, authPassword: 'existing-secret' }}
-        receiver={receiver}
-        match={sequential}
-        profile={profile}
-        profiles={[profile]}
-        onProfile={() => {}}
-        onReceiver={() => {}}
-        onMatch={() => {}}
-        onCaller={(value) => {
-          edited = value;
-        }}
-        registrationOnly={false}
-        disabled={false}
-      />
-    </I18nProvider>,
-  );
-  fireEvent.click(screen.getByRole('button', { name: /caller group/i }));
-  expect(document.body.innerHTML).not.toContain('existing-secret');
-  fireEvent.change(screen.getByLabelText('End DN'), { target: { value: '0101' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
-  expect(edited).toEqual({ ...caller, endDn: '0101', authPassword: 'existing-secret' });
+
+  function openEditor(group: Group) {
+    const onCaller = vi.fn<(group: Group) => void>();
+    render(
+      <I18nProvider>
+        <GroupRoute
+          caller={group}
+          receiver={receiver}
+          match={sequential}
+          profile={pbx}
+          profiles={[pbx]}
+          onProfile={() => {}}
+          onReceiver={() => {}}
+          onMatch={() => {}}
+          onCaller={onCaller}
+          registrationOnly={false}
+          disabled={false}
+        />
+      </I18nProvider>,
+    );
+    const tile = screen.getByRole('button', { name: /caller group/i });
+    const label = tile.textContent;
+    fireEvent.click(tile);
+    return { onCaller, label, editor: within(screen.getByRole('dialog')) };
+  }
+
+  it('shows and asks for the DN range only: no REGISTER switch, profile block select, coverage line or secret input', () => {
+    const { onCaller, label, editor } = openEditor(caller);
+    expect(label).toBe('Caller group0099 – 01002 lines');
+    expect(editor.getAllByRole('textbox')).toHaveLength(2);
+    expect(editor.queryByRole('switch')).toBeNull();
+    expect(editor.queryByRole('combobox')).toBeNull();
+    expect(editor.queryByRole('status')).toBeNull();
+    expect(document.querySelector('input[type="password"], input[type="file"]')).toBeNull();
+    fireEvent.change(editor.getByLabelText('End DN'), { target: { value: '0101' } });
+    fireEvent.click(editor.getByRole('button', { name: 'Apply' }));
+    expect(onCaller).toHaveBeenCalledWith({ startDn: '0099', endDn: '0101' });
+  });
 });

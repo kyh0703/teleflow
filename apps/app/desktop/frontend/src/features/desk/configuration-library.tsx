@@ -52,8 +52,8 @@ export function useConfigurations() {
     const title = action === 'copy' ? (ko ? '시험 구성 복제' : 'Duplicate configuration') : action === 'import' ? (ko ? '시험 구성 가져오기' : 'Import configuration') : action === 'rename' ? (ko ? '구성 이름 변경' : 'Rename configuration') : (ko ? '시험 구성 저장' : 'Save configuration');
     const description = linked
       ? (ko ? '개인 음원·DTMF·사용자 헤더가 있는 흐름은 원본을 참조합니다. 원본이 있는 작업공간에서 사용하세요.' : 'Flows with private media, DTMF or headers require their original scenario in this workspace.')
-      : action === 'import' ? (ko ? '가져온 뒤 PBX와 인증 정보를 다시 설정하세요. 자동으로 실행되지 않습니다.' : 'Select a PBX and enter credentials after import. Nothing runs automatically.')
-      : (ko ? '이 기기의 현재 작업공간에 저장합니다. 비밀번호와 계정 CSV는 저장하지 않습니다.' : 'Save on this device in the active workspace without passwords or account rows.');
+      : action === 'import' ? (ko ? '가져온 뒤 PBX를 다시 선택하세요. 자동으로 실행되지 않습니다.' : 'Select a PBX after import. Nothing runs automatically.')
+      : (ko ? '이 기기의 현재 작업공간에 저장합니다. REGISTER 계정은 포함하지 않습니다.' : 'Save on this device in the active workspace. REGISTER accounts are not included.');
     const titleInput = await showTextInputModal({ title, description, defaultValue: action === 'copy' ? `${item.name} ${ko ? '복사본' : 'copy'}` : replace || item.name,
       confirmLabel: ko ? '저장' : 'Save', cancelLabel: ko ? '취소' : 'Cancel' });
     const name = titleInput?.trim();

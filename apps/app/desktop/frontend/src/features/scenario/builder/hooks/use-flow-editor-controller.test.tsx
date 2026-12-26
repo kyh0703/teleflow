@@ -189,6 +189,34 @@ describe('useFlowEditorController dirty tracking', () => {
     expect(result.current.actions.toFlowJSON()).toBe(before);
   });
 
+  it('switches authentication for every registering phone in one step and saves it with the scenario', async () => {
+    bindingMocks.loadScenario.mockResolvedValue({ flow_data: JSON.stringify({
+      nodes: [
+        { id: 'caller', type: 'phone', position: { x: 0, y: 0 }, data: { dn: '0200', register: true } },
+        { id: 'pool', type: 'phonePool', position: { x: 400, y: 0 }, data: { startDn: '1000', endDn: '1009', register: true } },
+        { id: 'trunk', type: 'trunk', position: { x: 800, y: 0 }, data: { ani: '0100888', register: false } },
+      ],
+      edges: [],
+    }) });
+    const { result } = renderHook(() => useFlowEditorController());
+    await waitFor(() => expect(result.current.nodes).toHaveLength(3));
+    const auth = () => result.current.nodes.map(({ data }) => data.registerAuth);
+
+    act(() => result.current.actions.setRegisterAuth(false));
+    expect(useScenarioStore.getState().dirtyByScenarioId['scenario-1']).toBeFalsy();
+    expect(result.current.canUndo).toBe(false);
+
+    act(() => result.current.actions.setRegisterAuth(true));
+    expect(auth()).toEqual([true, true, undefined]);
+    expect(useScenarioStore.getState().dirtyByScenarioId['scenario-1']).toBe(true);
+    const saved = JSON.parse(result.current.actions.toFlowJSON());
+    expect(saved.nodes.map((node: Node) => node.data.registerAuth)).toEqual([true, true, undefined]);
+
+    act(() => result.current.actions.undo());
+    expect(auth()).toEqual([undefined, undefined, undefined]);
+    expect(result.current.canUndo).toBe(false);
+  });
+
   it('marks the scenario modified for persistent node changes', async () => {
     const { result } = renderHook(() => useFlowEditorController());
 

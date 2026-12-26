@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type * as WailsRuntime from '@wailsio/runtime';
+import { getTranslations } from '@/lib/i18n/messages';
 import { I18nProvider } from '@/lib/i18n/provider';
 import { chooseOption } from '@/test/choose-option';
 import { useRunLogStore } from '@/features/logs/store/run-log-store';
+import type { RegisterProfile } from '@/features/register-profiles/types';
 import { useSuiteRunStore } from '../store/suite-run-store';
 import { Summary } from '../../../../bindings/teleflow/internal/app/execution/testsuite/models';
 import { ScenarioTestSuiteDialog } from './scenario-test-suite-dialog';
@@ -14,10 +16,17 @@ const mocks = vi.hoisted(() => ({
   exportCI: vi.fn(),
   persist: vi.fn(),
   verify: vi.fn(),
+  listRegisterProfiles: vi.fn(),
+  registerSelection: vi.fn(),
   listener: undefined as undefined | ((event: { data: unknown }) => void),
 }));
 vi.mock('../../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding', () => ({ RunScenarioTestSuite: mocks.run, StopScenarioTestSuite: mocks.stop }));
 vi.mock('../../../../bindings/teleflow/internal/adapters/wails/binding/scenariobinding', () => ({ SaveScenarioCISuite: mocks.exportCI }));
+vi.mock('../../../../bindings/teleflow/apps/app/desktop/app', () => ({
+  GetWorkspaces: async () => ({ activeId: 'default', workspaces: [{ id: 'default', name: 'Default', production: false }] }),
+  ListRegisterProfiles: mocks.listRegisterProfiles,
+  GetRegisterSelection: mocks.registerSelection,
+}));
 vi.mock('@wailsio/runtime', async (original) => ({
   ...await original<typeof WailsRuntime>(),
   Events: { On: (_name: string, listener: typeof mocks.listener) => {
@@ -36,13 +45,25 @@ beforeEach(() => {
   mocks.exportCI.mockReset();
   mocks.persist.mockReset().mockResolvedValue(true);
   mocks.verify.mockReset().mockResolvedValue(new Map());
+  mocks.listRegisterProfiles.mockReset().mockResolvedValue([]);
+  mocks.registerSelection.mockReset().mockResolvedValue({ defaultProfileId: '', pins: {} });
 });
 
 afterEach(() => vi.unstubAllGlobals());
 
 const alpha = { id: 'alpha', name: 'Alpha', expectations: 'INVITE=200', gate: '' };
 const beta = { id: 'beta', name: 'Beta', expectations: 'REGISTER=200\nOPTIONS=200', gate: 'p95<=350', localOnly: true };
+const lab = { id: 'lab', name: 'Lab', expectations: 'BYE=200', gate: '' };
 const missing = { id: 'gone', name: 'Retired', expectations: '', gate: '' };
+const storedFlows = new Map([
+  ['alpha', { expectations: 'INVITE=200', flowSha256: 'a'.repeat(64) }],
+  ['beta', { expectations: 'REGISTER=200', flowSha256: 'b'.repeat(64) }],
+  ['lab', { expectations: 'BYE=200', flowSha256: 'c'.repeat(64) }],
+]);
+
+function registerProfile(id: string, revision: string): RegisterProfile {
+  return { id, revision, name: id, hasDefault: true, defaultAuthId: '', dnCount: 0 };
+}
 
 function openSavedSuite() {
   fireEvent.click(screen.getByRole('button', { name: 'Test suite' }));
@@ -139,7 +160,7 @@ it('tracks the enabled rows during stop and retry even when switching back to se
   expect(screen.getByRole('row', { name: /Alpha/ })).toHaveTextContent('Queued');
   expect(screen.queryByRole('row', { name: /Retired/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
-  expect(screen.getByRole('switch', { name: 'Enable Beta' })).toBeDisabled();
+  expect(screen.getByRole('switch', { name: 'Enable Beta' })).toHaveAttribute('aria-disabled', 'true');
   fireEvent.click(screen.getByRole('button', { name: 'Stop suite' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Stop unavailable');
   fireEvent.click(screen.getByRole('button', { name: 'Stop suite' }));
@@ -163,6 +184,8 @@ it('persists before CI export, sends only enabled rules in order and clears the 
   const saving = Promise.withResolvers<boolean>();
   mocks.persist.mockReturnValueOnce(saving.promise);
   mocks.exportCI.mockResolvedValueOnce('/tmp/Team checks').mockResolvedValueOnce('');
+  mocks.verify.mockResolvedValue(storedFlows);
+  mocks.listRegisterProfiles.mockResolvedValue([registerProfile('office', 'office-r1')]);
   await renderSavedSuite([
     { ...missing, enabled: false }, { ...beta, expectations: ' REGISTER=200 \r\n \r\n OPTIONS=200 ' },
     { id: 'lab', name: 'Lab', enabled: false, expectations: '', gate: '' }, { ...alpha, expectations: '', gate: ' asr>=95 ' },
@@ -178,6 +201,8 @@ it('persists before CI export, sends only enabled rules in order and clears the 
     { scenarioId: 'beta', expectations: ['REGISTER=200', 'OPTIONS=200'], gate: 'p95<=350', localOnly: true },
     { scenarioId: 'alpha', expectations: [], gate: 'asr>=95' },
   ]);
+  for (const item of mocks.exportCI.mock.calls[0][0]) expect(item).not.toHaveProperty('registerApproval');
+  expect(mocks.listRegisterProfiles).not.toHaveBeenCalled();
   expect(screen.getByText(/\/tmp\/Team checks/)).toBeVisible();
   expect(screen.getByText('teleflow run --suite suite.json --output-dir results')).toBeVisible();
   expect(screen.getByText(/suite-result\.xml/)).toBeVisible();
@@ -203,6 +228,61 @@ it('blocks CI export on failed persistence or stale endpoints and reports export
   exportSuite();
   expect(await screen.findByRole('alert')).toHaveTextContent('Directory already exists');
   expect(screen.getByRole('button', { name: 'Run suite' })).toBeEnabled();
+});
+
+it('runs each remote scenario with the profile applied to it and its stored flow digest, and local-only steps without one', async () => {
+  mocks.run.mockImplementationOnce(async (suiteId) => ({ suiteId, stopped: false, results: [] }));
+  mocks.verify.mockResolvedValue(storedFlows);
+  mocks.listRegisterProfiles.mockResolvedValue([registerProfile('office', 'office-r1'), registerProfile('uat', 'uat-r4')]);
+  mocks.registerSelection.mockResolvedValue({ defaultProfileId: 'office', pins: { lab: 'uat', beta: 'uat' } });
+  await renderSavedSuite([alpha, beta, lab]);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Run suite' }));
+
+  await waitFor(() => expect(mocks.run).toHaveBeenCalledExactlyOnceWith(expect.any(String), [
+    {
+      scenarioId: 'alpha', expectations: ['INVITE=200'], gate: '',
+      registerApproval: { workspaceId: 'default', flowSha256: 'a'.repeat(64), profileId: 'office', revision: 'office-r1' },
+    },
+    { scenarioId: 'beta', expectations: ['REGISTER=200', 'OPTIONS=200'], gate: 'p95<=350', localOnly: true },
+    {
+      scenarioId: 'lab', expectations: ['BYE=200'], gate: '',
+      registerApproval: { workspaceId: 'default', flowSha256: 'c'.repeat(64), profileId: 'uat', revision: 'uat-r4' },
+    },
+  ]));
+  expect(mocks.run.mock.calls[0][1][1]).not.toHaveProperty('registerApproval');
+});
+
+it('runs a remote scenario without an approval when no profile applies to it', async () => {
+  mocks.run.mockImplementationOnce(async (suiteId) => ({ suiteId, stopped: false, results: [] }));
+  mocks.verify.mockResolvedValue(storedFlows);
+  mocks.listRegisterProfiles.mockResolvedValue([registerProfile('office', 'office-r1'), registerProfile('uat', 'uat-r4')]);
+  mocks.registerSelection.mockResolvedValue({ defaultProfileId: '', pins: { lab: 'uat' } });
+  await renderSavedSuite([alpha, lab]);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Run suite' }));
+
+  await waitFor(() => expect(mocks.run).toHaveBeenCalledExactlyOnceWith(expect.any(String), [
+    { scenarioId: 'alpha', expectations: ['INVITE=200'], gate: '' },
+    {
+      scenarioId: 'lab', expectations: ['BYE=200'], gate: '',
+      registerApproval: { workspaceId: 'default', flowSha256: 'c'.repeat(64), profileId: 'uat', revision: 'uat-r4' },
+    },
+  ]));
+  expect(mocks.run.mock.calls[0][1][0]).not.toHaveProperty('registerApproval');
+});
+
+it.each(['Run suite', 'Export CI suite'])('explains in the user language why %s stops on a stored scenario with old credentials', async (action) => {
+  mocks.verify.mockRejectedValue(new Error('load scenario: register_profile_migration_required'));
+  await renderSavedSuite([alpha]);
+
+  fireEvent.click(screen.getByRole('button', { name: action }));
+
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent(getTranslations('en').registerProfiles.errors.migrationRequired);
+  expect(alert).not.toHaveTextContent('register_profile_');
+  expect(mocks.run).not.toHaveBeenCalled();
+  expect(mocks.exportCI).not.toHaveBeenCalled();
 });
 
 it('closes the completed suite dialog before opening a step run log', async () => {

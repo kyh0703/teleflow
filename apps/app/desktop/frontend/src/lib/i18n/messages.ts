@@ -9,6 +9,7 @@ import { pendingCall } from '@/features/scenario/builder/lib/pending-call-messag
 import { poolRoleMessages } from '@/features/scenario/builder/lib/pool-role-messages';
 import { sipHeaders } from '@/features/scenario/builder/lib/sip-header-messages';
 import { pbxConnectionEn, pbxConnectionKo } from '@/features/settings/pbx-connection-messages';
+import { registerProfilesEn, registerProfilesKo } from '@/features/register-profiles/messages';
 import type { AppLocale } from './types';
 
 export type PbxSettingsModalCopy = {
@@ -51,9 +52,8 @@ export type ScenarioCreateModalCopy = {
   help: Record<ScenarioCreateKind, string>;
   fields: Record<
     'kind' | 'name' | 'pbxHost' | 'pbxPort' | 'transport' | 'ivrTargetNumber' | 'targetNumber' |
-    'callerNumber' | 'extension' | 'digit' | 'dtmfMode' | 'authId' | 'authPassword' |
-    'primaryExtension' | 'backupExtension' | 'primaryAuthId' | 'primaryAuthPassword' |
-    'backupAuthId' | 'backupAuthPassword' | 'ringSeconds' |
+    'callerNumber' | 'extension' | 'digit' | 'dtmfMode' |
+    'primaryExtension' | 'backupExtension' | 'ringSeconds' |
     'cps' | 'concurrency' | 'totalCalls' | 'audioPath' | 'sessionExpires' | 'sessionMinSE' | 'skipSessionRefresh',
     string
   >;
@@ -67,6 +67,7 @@ export const translations = {
     monitor: monitor.en,
     consoleInspector: consoleInspector.en,
     pbxConnection: pbxConnectionEn,
+    registerProfiles: registerProfilesEn,
     audioSource: audioSource.en,
     poolRole: poolRoleMessages.en,
     nextNode: nextNodeMessages.en,
@@ -400,14 +401,8 @@ export const translations = {
           extension: 'Extension',
           digit: 'DTMF digit',
           dtmfMode: 'DTMF mode',
-          authId: 'Auth ID (optional)',
-          authPassword: 'Auth password (optional)',
           primaryExtension: 'Primary extension',
           backupExtension: 'Backup extension',
-          primaryAuthId: 'Primary auth ID (optional)',
-          primaryAuthPassword: 'Primary auth password (optional)',
-          backupAuthId: 'Backup auth ID (optional)',
-          backupAuthPassword: 'Backup auth password (optional)',
           ringSeconds: 'Minimum ring time (seconds)',
           cps: 'Calls per second (CPS)',
           concurrency: 'Concurrency',
@@ -947,7 +942,6 @@ export const translations = {
     },
     sipInstanceProperties: {
       basicInfoTitle: 'DN Settings',
-      registerAuthLabel: 'Use authentication',
       localEndpointTitle: 'Port Settings',
       localEndpointModeLabel: 'Assignment mode',
       autoLocalEndpointLabel: 'Auto',
@@ -967,6 +961,7 @@ export const translations = {
     monitor: monitor.ko,
     consoleInspector: consoleInspector.ko,
     pbxConnection: pbxConnectionKo,
+    registerProfiles: registerProfilesKo,
     audioSource: audioSource.ko,
     poolRole: poolRoleMessages.ko,
     nextNode: nextNodeMessages.ko,
@@ -1300,14 +1295,8 @@ export const translations = {
           extension: '내선 번호',
           digit: 'DTMF 키',
           dtmfMode: 'DTMF 방식',
-          authId: '인증 ID (선택)',
-          authPassword: '인증 비밀번호 (선택)',
           primaryExtension: '기본 내선 번호',
           backupExtension: '대체 내선 번호',
-          primaryAuthId: '기본 내선 인증 ID (선택)',
-          primaryAuthPassword: '기본 내선 인증 비밀번호 (선택)',
-          backupAuthId: '대체 내선 인증 ID (선택)',
-          backupAuthPassword: '대체 내선 인증 비밀번호 (선택)',
           ringSeconds: '최소 벨 울림 시간 (초)',
           cps: '초당 통화 수 (CPS)',
           concurrency: '동시 통화 수',
@@ -1847,7 +1836,6 @@ export const translations = {
     },
     sipInstanceProperties: {
       basicInfoTitle: 'DN 설정',
-      registerAuthLabel: '인증 사용',
       localEndpointTitle: '포트 설정',
       localEndpointModeLabel: '할당 방식',
       autoLocalEndpointLabel: '자동',
@@ -1867,6 +1855,7 @@ export const translations = {
   monitor: (typeof monitor)[AppLocale];
   consoleInspector: (typeof consoleInspector)[AppLocale];
   pbxConnection: typeof pbxConnectionEn | typeof pbxConnectionKo;
+  registerProfiles: typeof registerProfilesEn;
   audioSource: (typeof audioSource)[AppLocale];
   poolRole: (typeof poolRoleMessages)[AppLocale];
   nextNode: (typeof nextNodeMessages)[AppLocale];
@@ -2168,7 +2157,6 @@ export const translations = {
   >;
   sipInstanceProperties: {
     basicInfoTitle: string;
-    registerAuthLabel: string;
     localEndpointTitle: string;
     localEndpointModeLabel: string;
     autoLocalEndpointLabel: string;

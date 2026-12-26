@@ -18,7 +18,7 @@ func TestSaveCIBundlePreservesExistingFilesAndWritesReplayableArtifact(t *testin
 	rules := []string{"INVITE=200"}
 	scenario := domain.Scenario{
 		ID: "test-call", Name: "Independent SIP test",
-		FlowData: `{"nodes":[{"id":"ua","type":"sipInstance","data":{"dn":"1100","pbxHost":"127.0.0.1","registerAuth":true,"authPassword":"saved-fixture-password"}}],"edges":[]}`,
+		FlowData: `{"nodes":[{"id":"ua","type":"sipInstance","data":{"dn":"1100","pbxHost":"127.0.0.1","registerAuth":true,"authId":"saved-fixture-user","authPassword":"saved-fixture-password"}}],"edges":[]}`,
 	}
 	bundle, err := cibundle.Export(scenario, rules, gate)
 	if err != nil {
@@ -36,7 +36,7 @@ func TestSaveCIBundlePreservesExistingFilesAndWritesReplayableArtifact(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(loaded.Expectations, rules) || loaded.Gate != gate || bytes.Contains(data, []byte("saved-fixture-password")) {
+	if !slices.Equal(loaded.Expectations, rules) || loaded.Gate != gate || bytes.Contains(data, []byte("saved-fixture-user")) || bytes.Contains(data, []byte("saved-fixture-password")) {
 		t.Fatal("export omitted the test rules or leaked a saved password")
 	}
 	other, err := cibundle.Export(scenario, []string{"INVITE=486"}, "")

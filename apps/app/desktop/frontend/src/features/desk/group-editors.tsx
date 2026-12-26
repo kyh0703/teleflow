@@ -1,4 +1,4 @@
-import { FileUp, LockKeyhole, X } from 'lucide-react';
+import { FileUp } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { MAX_VALUES_BYTES } from '@/features/scenario/builder/lib/values-csv';
 import { useI18n } from '@/lib/i18n/provider';
-import { groupSize, inputError, parseAccounts, parsePairs, type Group, type Match } from './group-input';
+import { groupSize, inputError, parsePairs, type Group, type Match } from './group-input';
 
 function useCsvImport(ko: boolean, onRead: (text: string) => string | undefined) {
   const [busy, setBusy] = useState(false);
@@ -83,17 +83,8 @@ interface GroupEditorProps {
 export function GroupEditor({ title, group, disabled, onApply }: GroupEditorProps) {
   const ko = useI18n().locale === 'ko';
   const [draft, setDraft] = useState(group);
-  const [keepPassword, setKeepPassword] = useState(Boolean(group.authPassword));
-  const csv = useCsvImport(ko, (text) => {
-    const next = parseAccounts(text, ko);
-    if (typeof next === 'string') return next;
-    setDraft(next);
-    setKeepPassword(false);
-  });
-  const error = csv.error ?? inputError(draft, ko);
-  const locked = disabled || csv.busy;
+  const error = inputError(draft, ko);
   const count = groupSize(draft);
-  const accounts = draft.dnAccounts;
   return (
     <form
       className="min-w-0 space-y-5"
@@ -101,7 +92,7 @@ export function GroupEditor({ title, group, disabled, onApply }: GroupEditorProp
       onSubmit={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (!locked && !error) onApply(draft);
+        if (!disabled && !error) onApply(draft);
       }}
     >
       <DialogHeader className="pr-6 text-left">
@@ -112,7 +103,7 @@ export function GroupEditor({ title, group, disabled, onApply }: GroupEditorProp
             : 'For a single line, enter the same DN in both fields.'}
         </DialogDescription>
       </DialogHeader>
-      <fieldset className="min-w-0 space-y-4" disabled={locked}>
+      <fieldset className="min-w-0 space-y-4" disabled={disabled}>
         <div className="grid grid-cols-2 gap-3">
           {(['startDn', 'endDn'] as const).map((key, i) => (
             <label key={key} className="grid min-w-0 gap-1.5 text-[13px] font-medium">
@@ -121,12 +112,8 @@ export function GroupEditor({ title, group, disabled, onApply }: GroupEditorProp
                 className="font-mono"
                 inputMode="numeric"
                 value={draft[key]}
-                readOnly={!!accounts}
                 aria-invalid={!count}
-                onChange={(event) => {
-                  csv.setError(undefined);
-                  setDraft({ ...draft, [key]: event.target.value.trim() });
-                }}
+                onChange={(event) => setDraft({ ...draft, [key]: event.target.value.trim() })}
               />
             </label>
           ))}
@@ -136,81 +123,8 @@ export function GroupEditor({ title, group, disabled, onApply }: GroupEditorProp
             {ko ? `단말 ${count.toLocaleString('ko')}대` : `${count.toLocaleString('en')} ${count === 1 ? 'line' : 'lines'}`}
           </p>
         )}
-        {!accounts && (
-          <div className="space-y-1.5">
-            <div className="flex items-end gap-2">
-              <label className="grid min-w-0 flex-1 gap-1.5 text-[13px] font-medium">
-                {ko ? '공통 비밀번호' : 'Shared password'}
-                <Input
-                  type="password"
-                  autoComplete="new-password"
-                  placeholder={
-                    keepPassword
-                      ? ko
-                        ? '기존 비밀번호 유지'
-                        : 'Keep current password'
-                      : ko
-                        ? '인증이 없으면 비워 두세요'
-                        : 'Leave blank for no authentication'
-                  }
-                  onChange={(event) => {
-                    csv.setError(undefined);
-                    setKeepPassword(false);
-                    setDraft({ ...draft, authPassword: event.target.value });
-                  }}
-                />
-              </label>
-              {keepPassword && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setKeepPassword(false);
-                    setDraft({ ...draft, authPassword: '' });
-                  }}
-                >
-                  {ko ? '지우기' : 'Clear'}
-                </Button>
-              )}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {ko ? '각 단말의 DN을 인증 ID로 사용합니다.' : 'Each DN is used as its own auth ID.'}
-            </p>
-          </div>
-        )}
-        <div className="space-y-2 border-t pt-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold">
-              <LockKeyhole aria-hidden className="size-3.5" />
-              {ko ? 'DN별 계정' : 'Per-DN accounts'}
-            </span>
-            {csv.picker}
-          </div>
-          <p className="text-xs leading-5 text-muted-foreground">
-            {ko ? '첫 줄은 ' : 'Header: '}
-            <code className="font-mono text-foreground">dn,authId,password</code>
-            {ko
-              ? '. 연속된 DN을 한 줄에 하나씩 입력하세요. 파일을 불러오면 번호 범위와 비밀번호가 바뀝니다.'
-              : '. Include each consecutive DN once. Importing replaces the range and password.'}
-          </p>
-          {accounts && (
-            <Button
-              className="text-xs"
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                csv.setError(undefined);
-                setDraft({ startDn: draft.startDn, endDn: draft.endDn, authPassword: '' });
-              }}
-            >
-              <X aria-hidden />
-              {ko ? '계정 CSV 해제' : 'Remove account CSV'}
-            </Button>
-          )}
-        </div>
       </fieldset>
-      <EditorFooter error={error} disabled={locked} />
+      <EditorFooter error={error} disabled={disabled} />
     </form>
   );
 }

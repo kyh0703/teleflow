@@ -67,6 +67,35 @@ func TestSoakHoldsOneDialogForFullDuration(t *testing.T) {
 	}
 }
 
+func TestRegisterProfileSoakKeepsInlineCredentialsEphemeral(t *testing.T) {
+	built, err := BuildSoak(SoakRequest{
+		Mode: SoakRegistration, DurationSeconds: 10,
+		Phone: &Request{PBXInstanceID: "lab", PBXHost: "pbx.test", Extension: "100", AuthID: "alice", AuthPassword: " secret "},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	graph, err := compiler.ParseScenario(built.FlowData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := graph.Instances["pbx-phone"].Config
+	if !config.RegisterAuth || config.AuthID != "alice" || config.AuthPassword != " secret " {
+		t.Fatalf("soak inline credentials changed: %+v", config)
+	}
+}
+
+func TestRegisterProfileSoakRejectsProfileFlagsAndInlineCredentials(t *testing.T) {
+	for _, request := range []SoakRequest{
+		{Mode: SoakRegistration, DurationSeconds: 5, Phone: &Request{PBXInstanceID: "lab", PBXHost: "pbx.test", Extension: "100", RegisterAuth: true}},
+		{Mode: SoakCall, DurationSeconds: 5, Phone: &Request{PBXInstanceID: "lab", PBXHost: "pbx.test", Extension: "100", AuthID: "alice", AuthPassword: "secret", RegisterAuth: true}},
+	} {
+		if _, err := BuildSoak(request); err == nil {
+			t.Errorf("accepted profile flags mixed with soak request: %+v", request)
+		}
+	}
+}
+
 func TestSoakRejectsUnsafeConfiguration(t *testing.T) {
 	phone := &Request{PBXInstanceID: "lab", PBXHost: "127.0.0.1", Extension: "300", TargetNumber: "400"}
 	for _, cfg := range []SoakRequest{

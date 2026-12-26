@@ -1,14 +1,18 @@
 package testsuite
 
-import "teleflow/internal/app/execution/testhistory"
+import (
+	"teleflow/internal/app/execution/testhistory"
+	"teleflow/internal/core/execution/ports"
+)
 
 const MaxItems = 50
 
 type Item struct {
-	ScenarioID   string   `json:"scenarioId"`
-	Expectations []string `json:"expectations"`
-	Gate         string   `json:"gate"`
-	LocalOnly    bool     `json:"localOnly,omitempty"`
+	ScenarioID       string                  `json:"scenarioId"`
+	Expectations     []string                `json:"expectations"`
+	Gate             string                  `json:"gate"`
+	LocalOnly        bool                    `json:"localOnly,omitempty"`
+	RegisterApproval *ports.RegisterApproval `json:"registerApproval,omitempty"`
 }
 
 type Step struct {

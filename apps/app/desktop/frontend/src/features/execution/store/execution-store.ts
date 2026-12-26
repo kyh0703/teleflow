@@ -1,4 +1,5 @@
 import { useShallow } from 'zustand/react/shallow';
+import { z } from 'zod';
 import { createStore } from '@/lib/store';
 import { Events } from '@wailsio/runtime';
 import type { CallRTPPoint } from '@/features/logs/api';
@@ -13,6 +14,8 @@ import type {
   LastRunResult,
   NodeExecutionState,
   NodeStateEvent,
+  RegistrationItem,
+  RegistrationSummary,
   ScenarioCompletedEvent,
   ScenarioExecutionStatus,
   ScenarioFailedEvent,
@@ -48,6 +51,8 @@ interface ExecutionStoreState {
   edgeAnimations: EdgeAnimationMessage[];
   scenarioError: string | null;
   lastRunResult: LastRunResult | null;
+  registrations: Record<string, RegistrationSummary>;
+  registrationScenarioId?: string;
 }
 
 interface ExecutionStoreActions {
@@ -74,6 +79,26 @@ type ExecutionStore = ExecutionStoreState & {
 
 const MAX_ACTION_LOGS = 500;
 const MAX_LIVE_RTP_POINTS = 600;
+
+const registrationItemSchema = z.object({
+  dn: z.string().min(1),
+  status: z.enum(['registered', 'failed']),
+  code: z.number(),
+  reason: z.string(),
+  authUser: z.string(),
+  registrar: z.string(),
+  expires: z.number(),
+}) satisfies z.ZodType<RegistrationItem>;
+
+const registrationEventSchema = z.object({
+  scenarioId: z.string(),
+  instanceId: z.string().min(1),
+  total: z.number(),
+  registered: z.number(),
+  failed: z.number(),
+  done: z.boolean(),
+  items: z.array(registrationItemSchema),
+});
 
 type QualitySample = {
   received: number;
@@ -308,6 +333,7 @@ function resetExecutionVisualState(
   state.activeScenarioId = null;
   state.engineSyncEpoch += 1;
   state.timelinePrimedForRun = false;
+  state.registrationScenarioId = undefined;
   state.edgeAnimations = [];
   state.scenarioError = null;
 
@@ -337,6 +363,15 @@ function prepareTimelineForRun(state: ExecutionStoreState) {
 
   resetTimelineState(state);
   state.timelinePrimedForRun = true;
+}
+
+function prepareRegistrationsForRun(state: ExecutionStoreState, scenarioId: string) {
+  if (state.registrationScenarioId === scenarioId) {
+    return;
+  }
+
+  state.registrations = {};
+  state.registrationScenarioId = scenarioId;
 }
 
 function prepareExecutionStateForRun(state: ExecutionStoreState) {
@@ -375,6 +410,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
     edgeAnimations: [],
     scenarioError: null,
     lastRunResult: null,
+    registrations: {},
     actions: {
       startListening: () => {
         Events.On(EXECUTION_EVENTS.NODE_STATE, (event) => {
@@ -411,11 +447,31 @@ export const useExecutionStore = createStore<ExecutionStore>(
           });
         }
 
+        Events.On(EXECUTION_EVENTS.REGISTRATION, (event) => {
+          const parsed = registrationEventSchema.safeParse(runtimeData<unknown>(event));
+          if (!parsed.success) return;
+          const { scenarioId, instanceId, items, ...counts } = parsed.data;
+          set((state) => {
+            prepareRegistrationsForRun(state, scenarioId);
+            const summary = (state.registrations[instanceId] ??= {
+              instanceId, total: 0, registered: 0, failed: 0, done: false, items: {},
+            });
+            Object.assign(summary, counts);
+            for (const item of items) {
+              if (item.status === 'registered') summary.items[item.dn] = item;
+            }
+            for (const item of items) {
+              if (item.status === 'failed') summary.items[item.dn] = item;
+            }
+          });
+        });
+
         Events.On(EXECUTION_EVENTS.STARTED, (event) => {
           const data = runtimeData<ScenarioStartedEvent>(event);
           set((state) => {
             prepareTimelineForRun(state);
             state.logRunId = data.logRunId;
+            prepareRegistrationsForRun(state, data.scenarioId);
             prepareExecutionStateForRun(state);
             state.engineSyncEpoch += 1;
             state.status = 'running';
@@ -438,6 +494,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
             snapshotRunResult(state, 'failed', state.activeScenarioId, data.timestamp, data.error);
             state.status = 'failed';
             state.activeScenarioId = null;
+            state.registrationScenarioId = undefined;
             state.engineSyncEpoch += 1;
             state.edgeAnimations = [];
             state.scenarioError = data.error;
@@ -458,6 +515,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
           EXECUTION_EVENTS.RTP_TRAFFIC,
           EXECUTION_EVENTS.RTP_TREND,
           EXECUTION_EVENTS.RTP_QUALITY,
+          EXECUTION_EVENTS.REGISTRATION,
           EXECUTION_EVENTS.STARTED,
           EXECUTION_EVENTS.COMPLETED,
           EXECUTION_EVENTS.FAILED,
@@ -585,6 +643,7 @@ export const useExecutionStore = createStore<ExecutionStore>(
         set((state) => {
           resetExecutionVisualState(state, { clearInspection: options?.clearInspection ?? true });
           state.actionLogs = [];
+          state.registrations = {};
           resetTimelineState(state);
         });
       },
@@ -620,6 +679,9 @@ export const useExecutionScenarioError = () =>
 
 export const useExecutionLastRunResult = () =>
   useExecutionStore((state) => state.lastRunResult);
+
+export const useRegistrations = () =>
+  useExecutionStore((state) => state.registrations);
 
 const noExecutionStates: Record<string, never> = {};
 

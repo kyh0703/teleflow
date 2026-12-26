@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { Edge, Node } from '@xyflow/react';
-import { RefreshCw, Server } from 'lucide-react';
+import { KeyRound, RefreshCw, Server } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { formatRegisterProfileError } from '@/features/register-profiles/api';
+import { formatMessage } from '@/lib/i18n/messages';
 import { useI18n } from '@/lib/i18n/provider';
 import { resolveInstanceAssignments } from '@/features/scenario/builder/lib/instance-assignment';
 import { isPoolLoadPlan } from '@/features/scenario/builder/lib/pool-load-plan';
@@ -13,10 +15,57 @@ import { getPbxPort, getPbxWebSocketPath, isSecureSipTransport } from '@/feature
 import { createPbxSettingsSchema } from '@/features/settings/pbx-settings-schema';
 import { PreflightDesk } from '../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding';
 import type { DeskResources } from '../../../bindings/teleflow/internal/adapters/wails/binding/models';
-import { groupSize } from './group-input';
+import { groupSize, type Group } from './group-input';
+import { coverGroups, useAppliedProfile } from './register-profile';
 
 type Flow = { nodes: Node[]; edges: Edge[] };
 const profileSchema = createPbxSettingsSchema();
+
+function registerAuthGroups(nodes: Node[]) {
+  const groups: Group[] = [];
+  for (const { type, data } of nodes) {
+    const { startDn, endDn } = data;
+    if (isPhonePoolNodeType(type) && data.register !== false && data.registerAuth === true &&
+      typeof startDn === 'string' && typeof endDn === 'string') groups.push({ startDn, endDn });
+  }
+  return groups;
+}
+
+function RegisterProfileCheck({ groups, scenarioId, onReady }: {
+  groups: Group[];
+  scenarioId: string;
+  onReady: (ready: boolean) => void;
+}) {
+  const { locale, messages } = useI18n();
+  const ko = locale === 'ko';
+  const copy = messages.registerProfiles.errors;
+  const applied = useAppliedProfile(scenarioId);
+  const detail = applied.status === 'ready' ? applied.detail : undefined;
+  const cover = useMemo(() => detail && coverGroups(detail, groups), [detail, groups]);
+  const missing = cover ? cover.total - cover.matched : 0;
+  const ready = !!cover && !missing;
+  useLayoutEffect(() => {
+    onReady(ready);
+    return () => onReady(false);
+  }, [ready, onReady]);
+  const issue = applied.status === 'none' ? copy.required
+    : applied.status === 'error' ? formatRegisterProfileError(applied.error, copy)
+    : cover && missing ? formatMessage(copy.unmatched, {
+      dns: cover.unmatched.join(', ') + (missing > cover.unmatched.length ? ` (+${missing - cover.unmatched.length})` : ''),
+    })
+    : undefined;
+  return <div className="space-y-1 px-3 py-2">
+    <div className="flex flex-wrap items-center gap-x-2">
+      <KeyRound aria-hidden className="size-3.5 text-muted-foreground" />
+      <span className="font-semibold">{ko ? 'REGISTER 프로파일' : 'REGISTER profile'}</span>
+      {applied.status === 'ready' && <span className="min-w-0 font-medium wrap-anywhere">{applied.profile.name}</span>}
+    </div>
+    {issue ? <p role="alert" className="font-medium wrap-anywhere text-destructive">{issue}</p>
+      : <p role="status" className="text-muted-foreground tabular-nums">{!cover ? (ko ? '프로파일 확인 중…' : 'Checking the profile…')
+        : ko ? `REGISTER 인증을 쓰는 DN ${cover.total.toLocaleString(locale)}개 모두 계정이 있습니다.`
+          : `Accounts found for all ${cover.total.toLocaleString(locale)} ${cover.total === 1 ? 'DN' : 'DNs'} that use REGISTER auth.`}</p>}
+  </div>;
+}
 
 function profileFor(data: Node['data']) {
   const { data: profile } = profileSchema.safeParse({
@@ -53,7 +102,7 @@ function summarize({ nodes, edges }: Flow) {
     const pool = isPhonePoolNodeType(type);
     const { startDn, endDn, registerCps } = data;
     const size = !pool ? 1 : typeof startDn === 'string' && typeof endDn === 'string'
-      ? groupSize({ startDn, endDn, authPassword: '' }) : 0;
+      ? groupSize({ startDn, endDn }) : 0;
     if (!size || data.template) return;
     if (registerCps !== undefined && (!pool || data.register === false || typeof registerCps !== 'number' ||
       !Number.isInteger(registerCps) || registerCps < 1 || registerCps > 1000)) return;
@@ -79,10 +128,16 @@ function summarize({ nodes, edges }: Flow) {
   return { profiles, registrations, legs, estimated: signaling + 2 * legs };
 }
 
-export function DeskPreflight({ flow, onReady }: { flow: Flow; onReady: (ready: boolean) => void }) {
+export function DeskPreflight({ flow, scenarioId, onReady }: {
+  flow: Flow;
+  scenarioId: string;
+  onReady: (ready: boolean) => void;
+}) {
   const { locale, messages } = useI18n();
   const ko = locale === 'ko';
   const summary = useMemo(() => summarize(flow), [flow]);
+  const authGroups = useMemo(() => registerAuthGroups(flow.nodes), [flow]);
+  const [profiled, setProfiled] = useState(false);
   const [resources, setResources] = useState<DeskResources | null>();
   const [attempt, setAttempt] = useState(0);
   const [checks, setChecks] = useState<Map<string, PbxCheck | undefined>>(() => new Map());
@@ -105,7 +160,8 @@ export function DeskPreflight({ flow, onReady }: { flow: Flow; onReady: (ready: 
   const probing = targets.some(([key]) => checks.get(key)?.status === 'checking');
   const denied = targets.some(([key]) => checks.get(key)?.status === 'license');
   const canProbe = !!resources && !problem && !probing && !denied;
-  const ready = canProbe && !targets.some(([key]) => checks.get(key)?.status === 'invalid');
+  const ready = canProbe && (!authGroups.length || profiled) &&
+    !targets.some(([key]) => checks.get(key)?.status === 'invalid');
   useLayoutEffect(() => { onReady(ready); }, [ready, onReady]);
 
   function recheck() {
@@ -146,6 +202,7 @@ export function DeskPreflight({ flow, onReady }: { flow: Flow; onReady: (ready: 
       {resources?.access === 'unverified' && <p className="text-muted-foreground">{ko ? '체험판 권한은 요청을 보낼 때 확인합니다.' : 'Trial access will be verified when sending a request.'}</p>}
       {problem && <p role="alert" className="font-medium text-destructive">{problem}</p>}
     </div>
+    {authGroups.length > 0 && <RegisterProfileCheck groups={authGroups} scenarioId={scenarioId} onReady={setProfiled} />}
     {targets.length > 0 && <div className="space-y-2 px-3 py-2">
       <p className="text-muted-foreground">{ko ? 'OPTIONS 전송은 선택 사항입니다. 단말 인증은 다음 단계에서 REGISTER로 확인합니다.' : 'OPTIONS is optional. The next step checks authentication with REGISTER.'}</p>
       {targets.map(([key, profile]) => <div key={key} className="min-w-0">

@@ -121,7 +121,7 @@ describe('AppSidebar flow persistence guard', () => {
     expect(mocks.navigate).not.toHaveBeenCalled()
   })
 
-  it.each(['Settings', 'PBX settings', 'Dashboard', 'Softphone', 'Run logs', 'Performance testing', 'PCAP analysis', 'Scenarios'])('blocks navigation to %s when saving the current scenario fails', async (item) => {
+  it.each(['Settings', 'PBX settings', 'REGISTER profiles', 'Dashboard', 'Softphone', 'Run logs', 'Performance testing', 'PCAP analysis', 'Scenarios'])('blocks navigation to %s when saving the current scenario fails', async (item) => {
     mocks.isDirty = true
     mocks.saveNow.mockRejectedValue(new Error('save failed'))
 

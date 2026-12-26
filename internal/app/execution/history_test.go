@@ -30,7 +30,7 @@ func TestMonitoredRunStoresSummaryAndKeepsVerdictOnDiskError(t *testing.T) {
 		runner.emitter.Emit(EventCompleted, map[string]any{"scenarioId": id})
 		return nil
 	}
-	first, err := service.RunMonitoredTest(scn.ID, []string{"INVITE=486"}, "", "recorded")
+	first, err := service.RunMonitoredTest(scn.ID, []string{"INVITE=486"}, "", "recorded", nil)
 	if err != nil || first.HistoryError != "" || !first.Result.Passed {
 		t.Fatal(first, err)
 	}
@@ -44,7 +44,7 @@ func TestMonitoredRunStoresSummaryAndKeepsVerdictOnDiskError(t *testing.T) {
 	if err := repo.Close(); err != nil {
 		t.Fatal(err)
 	}
-	second, err := service.RunMonitoredTest(scn.ID, []string{"INVITE=486"}, "", "disk-unavailable")
+	second, err := service.RunMonitoredTest(scn.ID, []string{"INVITE=486"}, "", "disk-unavailable", nil)
 	if err != nil || second.HistoryError == "" || !second.Result.Passed {
 		t.Fatalf("store error hid test result: %+v (%v)", second, err)
 	}
@@ -74,7 +74,7 @@ func TestMonitoredHistoryPersistsBoundedProtocolEvidenceWithoutRaw(t *testing.T)
 		runner.emitter.Emit(EventCompleted, map[string]any{"scenarioId": id})
 		return nil
 	}
-	outcome, err := service.RunMonitoredTest(scenario.ID, nil, "problems<=0", "recorded")
+	outcome, err := service.RunMonitoredTest(scenario.ID, nil, "problems<=0", "recorded", nil)
 	if err != nil || outcome.HistoryError != "" {
 		t.Fatalf("run failed: %+v, %v", outcome, err)
 	}

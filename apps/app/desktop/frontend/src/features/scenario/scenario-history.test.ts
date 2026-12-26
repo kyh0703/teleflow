@@ -53,6 +53,50 @@ it('can restore a flow after saving an empty scenario', () => {
   const restored = prepareRestore(readScenarioHistory(id, blank), 1, blank);
   expect(JSON.parse(restored).nodes[0].data.label).toBe('Front desk');
 });
+it('does not restore inline REGISTER credentials to a phone but preserves other live private inputs', () => {
+  function phone(color: string) {
+    const item = scenario('Front desk');
+    const parsed = JSON.parse(item.flow_data);
+    parsed.nodes[0].data = {
+      label: 'Front desk', color, dn: '1000', register: true, registerAuth: true, pbxHost: 'pbx.test',
+    };
+    return { ...item, flow_data: JSON.stringify(parsed) };
+  }
+
+  const previous = phone('#111111');
+  const current = phone('#222222');
+  const live = JSON.parse(current.flow_data);
+  Object.assign(live.nodes[0].data, {
+    authId: 'alice', authPassword: 'private-password', tlsKeyFile: '/private-key.pem',
+  });
+  current.flow_data = JSON.stringify(live);
+  recordScenarioSave(id, previous, current.flow_data);
+
+  const restored = JSON.parse(prepareRestore(readScenarioHistory(id, current), 1, current));
+  expect(restored.nodes[0].data).toMatchObject({ color: '#111111', tlsKeyFile: '/private-key.pem' });
+  expect(restored.nodes[0].data).not.toHaveProperty('authId');
+  expect(restored.nodes[0].data).not.toHaveProperty('authPassword');
+});
+
+it('preserves live pool authentication when restoring another pool-node edit', () => {
+  function pool(color: string) {
+    const item = scenario('Operators');
+    const parsed = JSON.parse(item.flow_data);
+    parsed.nodes[0].type = 'phonePool';
+    parsed.nodes[0].data = { label: 'Operators', color, startDn: '2000', endDn: '2009', register: true };
+    return { ...item, flow_data: JSON.stringify(parsed) };
+  }
+
+  const previous = pool('#111111');
+  const current = pool('#222222');
+  const live = JSON.parse(current.flow_data);
+  live.nodes[0].data.authPassword = 'pool-secret';
+  current.flow_data = JSON.stringify(live);
+  recordScenarioSave(id, previous, current.flow_data);
+
+  const restored = JSON.parse(prepareRestore(readScenarioHistory(id, current), 1, current));
+  expect(restored.nodes[0].data).toMatchObject({ color: '#111111', authPassword: 'pool-secret' });
+});
 
 it('does not accept credentials injected into a stored revision', () => {
   const current = scenario('Current');
@@ -114,7 +158,7 @@ it('strips materialized account and dial fields from restored reusable templates
   expect(restored.nodes[1].data).toEqual({ command: 'MakeCall' });
 });
 
-it('refuses to send a current credential to a historical PBX', () => {
+it('restores a historical PBX without restoring current phone credentials', () => {
   function bound(host: string) {
     const item = scenario('Front desk');
     const parsed = JSON.parse(item.flow_data);
@@ -123,6 +167,8 @@ it('refuses to send a current credential to a historical PBX', () => {
   }
   const current = bound('new.test');
   recordScenarioSave(id, bound('old.test'), current.flow_data);
-  const view = readScenarioHistory(id, current);
-  expect(() => prepareRestore(view, 1, current)).toThrow('inputs');
+
+  const restored = JSON.parse(prepareRestore(readScenarioHistory(id, current), 1, current));
+  expect(restored.nodes[0].data.pbxHost).toBe('old.test');
+  expect(restored.nodes[0].data).not.toHaveProperty('authPassword');
 });

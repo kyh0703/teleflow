@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useIsMutating, useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
+import type { Node } from '@xyflow/react';
 import {
   BadgeCheck,
   BookOpen,
@@ -28,6 +29,9 @@ import { ConfigurationLibrary, useConfigurations } from './configuration-library
 import { packQuick, type Configuration, type FlowSetup } from './configurations';
 import { DeskPreflight } from './preflight';
 import { Input } from '@/components/ui/input';
+import { formatRegisterProfileError, useRegisterProfiles } from '@/features/register-profiles/api';
+import { ProfileChip } from '@/features/register-profiles/components/profile-chip';
+import { DESK_SCENARIO_ID } from '@/features/register-profiles/overlay-store';
 import { RouteSummary } from '@/features/scenario/components/scenario-inspector';
 import { workspaceQuery } from '@/features/workspaces/initialize';
 import { usePbxInstances } from '@/features/settings/store/app-settings-store';
@@ -42,7 +46,10 @@ import { testWorkKey, useTestSchedule } from '@/features/execution/hooks/use-tes
 import { useScenarioApi } from '@/features/scenario/hooks/use-scenario-api';
 import { prepareScenario } from '@/features/scenario/builder/lib/prepare-scenario';
 import { defaultCallExpectations } from '@/features/scenario/builder/lib/call-expectations';
-import { getPoolRole, isPoolNodeType, isRoleTemplate, isStartSourceNodeType, type StartPoolNodeData } from '@/features/scenario/builder/types/scenario';
+import {
+  getPoolRole, isPhoneNodeType, isPhonePoolNodeType, isPoolNodeType, isRoleTemplate, isStartSourceNodeType, isWebSocketServer,
+  type StartPoolNodeData,
+} from '@/features/scenario/builder/types/scenario';
 import { StoredTemplateSetup, TemplateSetup } from './template-setup';
 import { isolateRole, RoleReview } from './pool-roles';
 import { PoolPerformanceFields } from '@/features/scenario/builder/components/properties/pool-performance-fields';
@@ -51,9 +58,9 @@ import { poolPerformanceIssue } from '@/features/scenario/builder/lib/pool-load-
 import { DeskSetup } from './desk-setup';
 import { LiveDesk } from './live-desk';
 import { SuiteMonitor } from '@/features/scenario/components/suite-monitor';
-import { suiteRunPending, useSuiteRunStore } from '@/features/scenario/store/suite-run-store';
+import { useSuiteRunStore } from '@/features/scenario/store/suite-run-store';
 import { groupError, groupSize } from './group-input';
-import { compose, defaults, loadSetup, usesPeer, setupIssue, recordingTarget, withRecording, type Setup } from './plan';
+import { compose, defaults, usesPeer, setupIssue, recordingTarget, withRecording, type Setup } from './plan';
 import { launch, useDeskSession, type RunSpec } from './session';
 
 const presets = [
@@ -66,7 +73,9 @@ const presets = [
 ] as const;
 type Mode = (typeof presets)[number][0] | 'saved';
 const frame = 'mx-auto w-full max-w-[1360px] px-4 @min-[60rem]/desk:px-7';
-const empty = { authPassword: '' };
+const registers = ({ type, data }: Node) =>
+  (isPhoneNodeType(type) || isPhonePoolNodeType(type)) && data.register !== false && !isWebSocketServer(data) &&
+  !data.loopbackPeerId;
 
 export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: string }) {
   const { locale, messages } = useI18n();
@@ -87,6 +96,9 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
   const activeSoak = useSoakActive();
   const [mode, setMode] = useState<Mode>('saved');
   const [search, setSearch] = useState('');
+  const hasProfiles = !!useRegisterProfiles().data?.length;
+  const [registerChoice, setRegisterChoice] = useState<boolean>();
+  const registerAuth = registerChoice ?? hasProfiles;
   const [plan, setPlan] = useState(() => ({
     ...defaults('load'),
     profileId: profiles.find((p) => p.host.trim() && isSingleRegistration(p.registrationPolicy))?.id ?? '',
@@ -146,16 +158,14 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
       return;
     }
   }, [query.data, chosen, profiles, messages, edits, locale]);
+  const scenarioAuth = useMemo(() => {
+    const registering = selected?.flow.nodes.filter(registers);
+    return registering?.length ? registering.some((node) => node.data.registerAuth === true) : undefined;
+  }, [selected]);
   const profile = plan.profileId || library.current
     ? profiles.find((p) => p.id === plan.profileId)
     : profiles.find((p) => p.host.trim() && isSingleRegistration(p.registrationPolicy));
   const endpoint = useMemo(() => JSON.stringify(profile), [profile]);
-  const [previousEndpoint, setPreviousEndpoint] = useState(endpoint);
-  if (previousEndpoint !== endpoint) {
-    setPreviousEndpoint(endpoint);
-    const clear = ({ startDn, endDn }: Setup['caller']) => ({ startDn, endDn, ...empty });
-    setPlan(previous => ({ ...previous, caller: clear(previous.caller), receiver: clear(previous.receiver) }));
-  }
   const single = mode === 'basic';
   const registration = mode === 'register';
   const saved = mode === 'saved';
@@ -197,7 +207,10 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
   useEffect(() => {
     if (activeSoak) setMode('soak');
   }, [activeSoak]);
-  const start = useMutation({ mutationFn: (spec: RunSpec) => launch(spec, locale), onError: (e) => toast.error(String(e)) });
+  const start = useMutation({
+    mutationFn: (spec: RunSpec) => launch(spec, locale),
+    onError: (e) => toast.error(formatRegisterProfileError(e, messages.registerProfiles.errors)),
+  });
   function selectScenario(id: string) {
     setChosen(id);
     setRestored(undefined);
@@ -208,14 +221,13 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
   function selectConfig(item: Configuration) {
     selectScenario('');
     library.setCurrent(item.name);
+    setRegisterChoice(item.registerAuth);
     if (item.kind === 'flow') {
       setRestored(item);
       setMode('saved');
     } else {
-      const data = loadSetup(item.plan);
-      if (!data) return;
-      setMode(data.mode);
-      setPlan(data);
+      setMode(item.plan.mode);
+      setPlan(item.plan);
     }
   }
   function switchTo(next: Mode) {
@@ -232,13 +244,7 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
         audio: plan.audio,
         measure: plan.measure,
         ...(plan.mode !== 'basic' && next !== 'basic'
-          ? {
-              caller: plan.caller,
-              receiver: plan.receiver,
-              match: plan.match,
-              requireCaller: plan.requireCaller,
-              requireReceiver: plan.requireReceiver,
-            }
+          ? { caller: plan.caller, receiver: plan.receiver, match: plan.match }
           : {}),
       });
     }
@@ -252,7 +258,7 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
   }
   function save() {
     const title = library.current || `${name} · ${listen ? plan.receiver.startDn : plan.caller.startDn}`;
-    return library.save(packQuick(title, { ...plan, profileId: profile?.id ?? '' }), library.current);
+    return library.save(packQuick(title, { ...plan, profileId: profile?.id ?? '' }, registerAuth), library.current);
   }
   function reviewTemplate(spec: RunSpec) {
     if (issue) return;
@@ -272,14 +278,15 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
           : defaultCallExpectations(selected.flow.nodes));
       const nodes = selected.flow.nodes.map(node => node.data.poolRole === 'uac' && node.data.startPaused === undefined
         ? { ...node, data: { ...node.data, startPaused: true } } : node);
-      setReview({ name, flow: { ...selected.flow, nodes }, checks: checks.split('\n') });
+      setReview({ name, flow: { ...selected.flow, nodes }, checks: checks.split('\n'), registerScenarioId: chosen });
     } else if (profile) {
       setReview({
         name: library.current || (listen
           ? `UAS · ${profile.name || profile.host} · ${plan.receiver.startDn}–${plan.receiver.endDn}`
           : `${name} · ${profile.name || profile.host} · ${plan.caller.startDn}–${plan.caller.endDn}`),
-        flow: compose(plan, profile),
+        flow: compose(plan, profile, registerAuth),
         checks: registration ? ['REGISTER=200'] : listen ? ['REGISTER=200', 'CALL RX INVITE -> TX INVITE=200 -> RX ACK'] : ['REGISTER=200', 'INVITE=200', 'BYE=200'],
+        registerScenarioId: DESK_SCENARIO_ID,
       });
     }
   }
@@ -331,6 +338,9 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
             {current?.name}
           </span>
           <div className="flex-1" />
+          {!soak && !dr && (saved && !template
+            ? scenarioAuth !== undefined && <ProfileChip scenarioId={chosen} enabled={scenarioAuth} />
+            : <ProfileChip scenarioId={DESK_SCENARIO_ID} enabled={registerAuth} onEnabledChange={setRegisterChoice} />)}
           {!activeSoak && (
             <>
               <div role="group" aria-label={ko ? '시험 방식' : 'Test method'} className="flex rounded-lg bg-muted p-0.5">
@@ -422,7 +432,7 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
                   <div className="min-w-0 space-y-4">
                     {restored ? (
                       <StoredTemplateSetup key={`${restored.name}:${profileKey}`} setup={restored} testName={name}
-                        profiles={profiles} scenarios={catalog.data ?? []} onReview={reviewTemplate}
+                        profiles={profiles} scenarios={catalog.data ?? []} registerAuth={registerAuth} onReview={reviewTemplate}
                         onSave={item => void library.save(item, library.current)} />
                     ) : !source ? (
                       <section className="operator-panel grid min-h-64 place-content-center justify-items-center gap-3 p-6 text-center">
@@ -437,6 +447,7 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
                         source={{ id: source.id, name: source.name, flow: selected.flow, legs: selected.legs }}
                         profiles={profiles}
                         scenarios={catalog.data ?? []}
+                        registerAuth={registerAuth}
                         testName={name}
                         onSave={item => void library.save(item, library.current)}
                         onReview={reviewTemplate}
@@ -512,7 +523,7 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
                           : `${count.toLocaleString()} phones to register`)}
                   </p>
                   {!issue && template && <p className="text-xs text-muted-foreground">
-                    {ko ? '시작 DN만 입력하면 한 대로 시험합니다. 배정한 번호와 인증 정보는 원본에 저장되지 않습니다.' : 'Leave End DN blank for one line. Assignments and credentials are not saved to the scenario.'}
+                    {ko ? '시작 DN만 입력하면 한 대로 시험합니다. 배정한 번호는 원본에 저장되지 않습니다.' : 'Leave End DN blank for one line. Assignments are not saved to the scenario.'}
                   </p>}
                   {!issue && !saved && (
                     <p className="text-xs text-muted-foreground">
@@ -553,19 +564,12 @@ export function TestDesk({ initialScenarioId = '' }: { initialScenarioId?: strin
         <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
           <DialogTitle>{ko ? '실행 전 점검' : 'Preflight'}</DialogTitle>
           <DialogDescription>{review?.name}</DialogDescription>
-          {review && preflight && <DeskPreflight flow={review.flow} onReady={setVerified} />}
+          {review && preflight && <DeskPreflight flow={review.flow} scenarioId={review.registerScenarioId} onReady={setVerified} />}
           <form id="desk-review" className="grid gap-2" onSubmit={event => {
             event.preventDefault();
             if (!review || issue || start.isPending || (preflight && !verified)) return;
-            const fields = new FormData(event.currentTarget);
-            const nodes = review.flow.nodes.map(node => {
-              if (!getPoolRole(node.type, node.data) && !node.data.dispatch) return node;
-              const password = fields.get(`secret-${node.id}`);
-              if (!password || typeof password !== 'string') return node;
-              return { ...node, data: { ...node.data, registerAuth: true, authPassword: password } };
-            });
             setReview(undefined);
-            start.mutate({ ...review, flow: withRecording({ ...review.flow, nodes }, record ? target : undefined) });
+            start.mutate({ ...review, flow: withRecording(review.flow, record ? target : undefined) });
           }}>
             {roots.map((n) => (getPoolRole(n.type, n.data) || !!n.data.dispatch) && review ? (
               <RoleReview key={n.id} node={n} bound={template}

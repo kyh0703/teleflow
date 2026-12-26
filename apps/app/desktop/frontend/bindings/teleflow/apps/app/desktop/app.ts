@@ -24,6 +24,9 @@ import * as testhistory$0 from "../../../internal/app/execution/testhistory/mode
 import * as pcapimport$0 from "../../../internal/app/pcapimport/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as registerprofile$0 from "../../../internal/app/registerprofile/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as templates$0 from "../../../internal/app/scenario/templates/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -49,6 +52,10 @@ export function CreateWorkspace(name: string, production: boolean): $Cancellable
     });
 }
 
+export function DeleteRegisterProfile(workspaceID: string, id: string, revision: string): $CancellablePromise<void> {
+    return $Call.ByID(217097060, workspaceID, id, revision);
+}
+
 export function GetLicenseStatus(): $CancellablePromise<entitlement$0.Status> {
     return $Call.ByID(1373140024).then(($result: any) => {
         return $$createType0($result);
@@ -63,9 +70,21 @@ export function GetPBXProfiles(workspaceID: string): $CancellablePromise<string>
     return $Call.ByID(3457107673, workspaceID);
 }
 
+export function GetRegisterProfile(workspaceID: string, id: string): $CancellablePromise<registerprofile$0.Detail> {
+    return $Call.ByID(3513388959, workspaceID, id).then(($result: any) => {
+        return $$createType2($result);
+    });
+}
+
+export function GetRegisterSelection(workspaceID: string): $CancellablePromise<registerprofile$0.Selection> {
+    return $Call.ByID(1463865684, workspaceID).then(($result: any) => {
+        return $$createType3($result);
+    });
+}
+
 export function GetTestDashboard(hours: number): $CancellablePromise<testhistory$0.Dashboard> {
     return $Call.ByID(2478615301, hours).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType4($result);
     });
 }
 
@@ -88,19 +107,25 @@ export function InstallLicense(contents: string): $CancellablePromise<void> {
 
 export function ListBuiltInChecks(): $CancellablePromise<templates$0.BuiltInCheck[]> {
     return $Call.ByID(122190293).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType6($result);
     });
 }
 
 export function ListRecentTestRuns(): $CancellablePromise<testhistory$0.RecentRun[]> {
     return $Call.ByID(3881110688).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType8($result);
+    });
+}
+
+export function ListRegisterProfiles(workspaceID: string): $CancellablePromise<registerprofile$0.Profile[]> {
+    return $Call.ByID(1089984742, workspaceID).then(($result: any) => {
+        return $$createType10($result);
     });
 }
 
 export function LocalPCAPStatus(): $CancellablePromise<pcap$0.CaptureStatus> {
     return $Call.ByID(677009994).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType11($result);
     });
 }
 
@@ -110,13 +135,17 @@ export function OpenLocalPCAPFolder(): $CancellablePromise<void> {
 
 export function PCAPAudio(token: string, index: number): $CancellablePromise<pcapimport$0.Playback> {
     return $Call.ByID(3489092729, token, index).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType12($result);
     });
+}
+
+export function PinRegisterProfile(workspaceID: string, scenarioID: string, profileID: string): $CancellablePromise<void> {
+    return $Call.ByID(3477092302, workspaceID, scenarioID, profileID);
 }
 
 export function PreviewSavedPCAP(): $CancellablePromise<pcapimport$0.Preview | null> {
     return $Call.ByID(2485722198).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType14($result);
     });
 }
 
@@ -128,9 +157,15 @@ export function SavePBXProfiles(workspaceID: string, previous: string, profiles:
     return $Call.ByID(3992491500, workspaceID, previous, profiles);
 }
 
+export function SaveRegisterProfile(workspaceID: string, input: registerprofile$0.Input): $CancellablePromise<registerprofile$0.Profile> {
+    return $Call.ByID(4095535498, workspaceID, input).then(($result: any) => {
+        return $$createType9($result);
+    });
+}
+
 export function SelectPCAP(): $CancellablePromise<pcapimport$0.Preview | null> {
     return $Call.ByID(4098832733).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType14($result);
     });
 }
 
@@ -144,19 +179,23 @@ export function SetLogDirectory(directory: string): $CancellablePromise<string> 
     return $Call.ByID(140025002, directory);
 }
 
+export function SetRegisterDefault(workspaceID: string, profileID: string): $CancellablePromise<void> {
+    return $Call.ByID(3985828387, workspaceID, profileID);
+}
+
 export function SetScenarioTestBaseline(scenarioID: string, runID: number): $CancellablePromise<void> {
     return $Call.ByID(3423562710, scenarioID, runID);
 }
 
 export function StartLocalPCAP(seconds: number, approved: boolean): $CancellablePromise<pcap$0.CaptureStatus> {
     return $Call.ByID(2471638850, seconds, approved).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType11($result);
     });
 }
 
 export function StopLocalPCAP(): $CancellablePromise<pcap$0.CaptureStatus> {
     return $Call.ByID(3907032632).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType11($result);
     });
 }
 
@@ -169,12 +208,16 @@ export function UpdateWorkspace(id: string, name: string, production: boolean): 
 // Private type creation functions
 const $$createType0 = entitlement$0.Status.createFrom;
 const $$createType1 = config$0.WorkspaceState.createFrom;
-const $$createType2 = testhistory$0.Dashboard.createFrom;
-const $$createType3 = templates$0.BuiltInCheck.createFrom;
-const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = testhistory$0.RecentRun.createFrom;
+const $$createType2 = registerprofile$0.Detail.createFrom;
+const $$createType3 = registerprofile$0.Selection.createFrom;
+const $$createType4 = testhistory$0.Dashboard.createFrom;
+const $$createType5 = templates$0.BuiltInCheck.createFrom;
 const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = pcap$0.CaptureStatus.createFrom;
-const $$createType8 = pcapimport$0.Playback.createFrom;
-const $$createType9 = pcapimport$0.Preview.createFrom;
-const $$createType10 = $Create.Nullable($$createType9);
+const $$createType7 = testhistory$0.RecentRun.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = registerprofile$0.Profile.createFrom;
+const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = pcap$0.CaptureStatus.createFrom;
+const $$createType12 = pcapimport$0.Playback.createFrom;
+const $$createType13 = pcapimport$0.Preview.createFrom;
+const $$createType14 = $Create.Nullable($$createType13);

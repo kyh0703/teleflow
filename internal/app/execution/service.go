@@ -104,24 +104,24 @@ func (s *Service) SetLoggerFactory(fn func(context.Context, string) *slog.Logger
 	s.runner.SetLoggerFactory(fn)
 }
 
-func (s *Service) StartScenario(scenarioID string) error {
-	return s.start(scenarioID, nil, nil, nil, nil)
+func (s *Service) StartScenario(scenarioID string, approval *ports.RegisterApproval) error {
+	return s.start(scenarioID, nil, nil, nil, nil, approval)
 }
 
 func (s *Service) RunTest(scenarioID string, values []string, gate string) (sipcheck.Result, error) {
-	outcome, err := s.runTest(scenarioID, values, gate, "", "")
+	outcome, err := s.runTest(scenarioID, values, gate, "", "", nil)
 	return outcome.Result, err
 }
 
-func (s *Service) RunMonitoredTest(scenarioID string, values []string, gate, runID string) (testhistory.Outcome, error) {
-	return s.runTest(scenarioID, values, gate, runID, "")
+func (s *Service) RunMonitoredTest(scenarioID string, values []string, gate, runID string, approval *ports.RegisterApproval) (testhistory.Outcome, error) {
+	return s.runTest(scenarioID, values, gate, runID, "", approval)
 }
 
-func (s *Service) RunScheduledTest(scenarioID string, values []string, gate, runID, approvedFlowSHA256 string) (testhistory.Outcome, error) {
+func (s *Service) RunScheduledTest(scenarioID string, values []string, gate, runID, approvedFlowSHA256 string, approval *ports.RegisterApproval) (testhistory.Outcome, error) {
 	if len(approvedFlowSHA256) != 64 || runID == "" {
 		return testhistory.Outcome{}, ports.ErrScheduledFlowChanged
 	}
-	return s.runTest(scenarioID, values, gate, runID, approvedFlowSHA256)
+	return s.runTest(scenarioID, values, gate, runID, approvedFlowSHA256, approval)
 }
 
 func (s *Service) SendLiveDTMF(instanceID, sipCallID, digits, mode string) error {
@@ -173,14 +173,14 @@ func (s *Service) ControlPool(runID, poolID, action string, value int) error {
 	return control(action, value)
 }
 
-func (s *Service) runTest(scenarioID string, values []string, gate, runID, approvedFlow string) (testhistory.Outcome, error) {
+func (s *Service) runTest(scenarioID string, values []string, gate, runID, approvedFlow string, approval *ports.RegisterApproval) (testhistory.Outcome, error) {
 	checks, err := parseChecks(values, gate)
 	if err != nil {
 		return testhistory.Outcome{}, err
 	}
 	test := checks.newTest(scenarioID, runID)
 	test.approvedFlow = approvedFlow
-	if err := s.start(scenarioID, test, nil, nil, nil); err != nil {
+	if err := s.start(scenarioID, test, nil, nil, nil, approval); err != nil {
 		return testhistory.Outcome{}, err
 	}
 	return <-test.done, nil
@@ -235,11 +235,11 @@ type emitFunc func(string, map[string]any)
 
 func (emit emitFunc) Emit(name string, data map[string]any) { emit(name, data) }
 
-func (s *Service) start(scenarioID string, test *activeTest, suite *activeSuite, onStart func(), phones *phoneSet) error {
-	return s.startRun(scenarioID, test, suite, onStart, phones, nil)
+func (s *Service) start(scenarioID string, test *activeTest, suite *activeSuite, onStart func(), phones *phoneSet, approval *ports.RegisterApproval) error {
+	return s.startRun(scenarioID, test, suite, onStart, phones, nil, approval)
 }
 
-func (s *Service) startRun(scenarioID string, test *activeTest, suite *activeSuite, onStart func(), phones *phoneSet, soak *soakRun) error {
+func (s *Service) startRun(scenarioID string, test *activeTest, suite *activeSuite, onStart func(), phones *phoneSet, soak *soakRun, approval *ports.RegisterApproval) error {
 	s.mu.Lock()
 	if suite != nil && suite.stopped {
 		s.mu.Unlock()
@@ -281,6 +281,9 @@ func (s *Service) startRun(scenarioID string, test *activeTest, suite *activeSui
 		if test.localOnly {
 			runCtx = ports.WithLocalOnly(runCtx)
 		}
+	}
+	if approval != nil {
+		runCtx = ports.WithRegisterApproval(runCtx, approval)
 	}
 	s.mu.Unlock()
 
@@ -398,6 +401,14 @@ func (s *Service) emit(name string, data map[string]any) {
 				}
 			}
 		}
+		sink := s.emitter
+		s.mu.Unlock()
+		if sink != nil {
+			sink.Emit(name, data)
+		}
+		return
+	}
+	if name == ports.EventRegistration {
 		sink := s.emitter
 		s.mu.Unlock()
 		if sink != nil {

@@ -990,6 +990,22 @@ describe('validatePbxRequirements', () => {
     expect(errors).toContainEqual(expect.objectContaining({ nodeId: 'phone', message: expect.stringMatching(/path/i) }));
   });
 
+  it('requires registerAuth for AcceptRefer without depending on an inline password', () => {
+    const command = { id: 'accept', type: 'command', position: { x: 200, y: 0 }, data: { command: 'AcceptRefer' } };
+    const edges = [{ id: 'phone-accept', source: 'phone', target: 'accept' }];
+    const unapproved = validatePbxRequirements([
+      { ...phone, data: { ...phone.data, registerAuth: false, authPassword: 'legacy-secret' } },
+      command,
+    ], edges);
+    expect(unapproved).toContainEqual(expect.objectContaining({ nodeId: 'accept', message: expect.stringContaining('AcceptRefer') }));
+
+    const approved = validatePbxRequirements([
+      { ...phone, data: { ...phone.data, registerAuth: true } },
+      command,
+    ], edges);
+    expect(approved.some(issue => issue.nodeId === 'accept')).toBe(false);
+  });
+
   it('flags a deleted backup on the phone before saving or running the scenario', () => {
     const primary = {
       id: 'main', name: 'Main', host: 'main.test', port: '5060', transport: 'UDP' as const, registerInterval: '300',

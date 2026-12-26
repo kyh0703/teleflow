@@ -9,10 +9,11 @@ import (
 
 	"teleflow/internal/app/execution/testhistory"
 	"teleflow/internal/config"
+	"teleflow/internal/core/execution/ports"
 	"teleflow/internal/core/scenario/domain"
 )
 
-func (s *Service) RunDeskTest(name, flow string, expectations []string, runID string) (testhistory.Outcome, error) {
+func (s *Service) RunDeskTest(name, flow string, expectations []string, runID string, approval *ports.RegisterApproval) (testhistory.Outcome, error) {
 	if config.ProductionWorkspace() {
 		return testhistory.Outcome{}, errors.New("test desk is disabled in production workspaces")
 	}
@@ -26,7 +27,7 @@ func (s *Service) RunDeskTest(name, flow string, expectations []string, runID st
 	id := "desk-" + runID
 	test := checks.newTest(id, runID)
 	test.draft = &domain.Scenario{ID: id, Name: name, FlowData: flow}
-	err = s.start(id, test, nil, nil, nil)
+	err = s.start(id, test, nil, nil, nil, approval)
 	test.draft.FlowData = ""
 	if test.cancel != nil {
 		defer test.cancel()

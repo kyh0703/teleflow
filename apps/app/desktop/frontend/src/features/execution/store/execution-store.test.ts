@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const runtimeListeners = new Map<string, (payload: any) => void>();
@@ -15,7 +15,7 @@ vi.mock('@wailsio/runtime', () => ({
 }));
 
 import { EXECUTION_EVENTS } from '../types/execution';
-import { useExecutionStore, useExecutionInstanceStates, useExecutionNodeState, useExecutionNodeStates } from './execution-store';
+import { useExecutionStore, useExecutionInstanceStates, useExecutionNodeState, useExecutionNodeStates, useRegistrations } from './execution-store';
 
 describe('execution-store', () => {
   beforeEach(() => {
@@ -34,6 +34,8 @@ describe('execution-store', () => {
       edgeAnimations: [],
       scenarioError: null,
       lastRunResult: null,
+      registrations: {},
+      registrationScenarioId: undefined,
     }));
   });
 
@@ -1024,6 +1026,205 @@ describe('execution-store', () => {
       messageType: 'response',
       method: 'INVITE',
       responseCode: 200,
+    });
+  });
+
+  describe('registrations', () => {
+    const registrar = 'udp://10.0.0.5:5060';
+    const forbidden = { status: 'failed', code: 403, reason: 'Forbidden', registrar, expires: 0 };
+
+    function registered(dn: string, authUser = dn, expires = 300) {
+      return { dn, status: 'registered', code: 200, reason: 'OK', authUser, registrar, expires };
+    }
+
+    function emitRegistration(payload: unknown) {
+      runtimeListeners.get(EXECUTION_EVENTS.REGISTRATION)?.(payload);
+    }
+
+    function emitLifecycle(event: string, scenarioId: string) {
+      runtimeListeners.get(event)?.({ scenarioId, timestamp: 1 });
+    }
+
+    function instanceIds() {
+      return Object.keys(useExecutionStore.getState().registrations);
+    }
+
+    beforeEach(() => useExecutionStore.getState().actions.startListening());
+
+    it('merges batched registration events per instance and trusts the newest counts', () => {
+      emitRegistration({
+        data: {
+          scenarioId: 's', instanceId: 'pool', total: 4, registered: 2, failed: 0, done: false,
+          items: [registered('0200'), registered('0201')],
+        },
+      });
+      emitRegistration({
+        scenarioId: 's', instanceId: 'phone', total: 1, registered: 1, failed: 0, done: true,
+        items: [registered('0300', 'alice', 120)],
+      });
+      emitRegistration({
+        data: {
+          scenarioId: 's', instanceId: 'pool', total: 4, registered: 3, failed: 1, done: true,
+          items: [registered('0202'), { dn: '0203', authUser: '0203', ...forbidden }],
+        },
+      });
+
+      const { pool, phone } = useExecutionStore.getState().registrations;
+      expect(pool).toMatchObject({ instanceId: 'pool', total: 4, registered: 3, failed: 1, done: true });
+      expect(Object.keys(pool.items)).toEqual(['0200', '0201', '0202', '0203']);
+      expect(pool.items['0201']).toEqual({
+        dn: '0201', status: 'registered', code: 200, reason: 'OK', authUser: '0201', registrar, expires: 300,
+      });
+      expect(pool.items['0203']).toEqual({
+        dn: '0203', status: 'failed', code: 403, reason: 'Forbidden', authUser: '0203', registrar, expires: 0,
+      });
+      expect(phone).toEqual({
+        instanceId: 'phone', total: 1, registered: 1, failed: 0, done: true,
+        items: {
+          '0300': { dn: '0300', status: 'registered', code: 200, reason: 'OK', authUser: 'alice', registrar, expires: 120 },
+        },
+      });
+    });
+
+    it('replaces the earlier result of a DN that is reported again', () => {
+      emitRegistration({
+        scenarioId: 's', instanceId: 'pool', total: 1, registered: 0, failed: 1, done: false,
+        items: [{ dn: '0200', authUser: '0200', ...forbidden }],
+      });
+      emitRegistration({
+        scenarioId: 's', instanceId: 'pool', total: 1, registered: 1, failed: 0, done: true,
+        items: [registered('0200')],
+      });
+
+      expect(useExecutionStore.getState().registrations.pool).toEqual({
+        instanceId: 'pool', total: 1, registered: 1, failed: 0, done: true,
+        items: { '0200': { dn: '0200', status: 'registered', code: 200, reason: 'OK', authUser: '0200', registrar, expires: 300 } },
+      });
+    });
+
+    it('keeps the failure when two registrars report the same DN in one event', () => {
+      emitRegistration({
+        scenarioId: 's', instanceId: 'phone', total: 1, registered: 0, failed: 1, done: true,
+        items: [
+          { dn: '0300', authUser: 'alice', ...forbidden, registrar: '10.0.0.5:5060' },
+          { ...registered('0300', 'alice'), registrar: '10.0.0.6:5060' },
+        ],
+      });
+
+      expect(useExecutionStore.getState().registrations.phone.items).toEqual({
+        '0300': { dn: '0300', status: 'failed', code: 403, reason: 'Forbidden', authUser: 'alice', registrar: '10.0.0.5:5060', expires: 0 },
+      });
+    });
+
+    it('takes the final counts from a closing event that carries no new items', () => {
+      emitRegistration({ scenarioId: 's', instanceId: 'pool', total: 2, registered: 1, failed: 0, done: false, items: [registered('0200')] });
+      emitRegistration({ scenarioId: 's', instanceId: 'pool', total: 2, registered: 1, failed: 0, done: true, items: [] });
+
+      expect(useExecutionStore.getState().registrations.pool).toEqual({
+        instanceId: 'pool', total: 2, registered: 1, failed: 0, done: true,
+        items: { '0200': { dn: '0200', status: 'registered', code: 200, reason: 'OK', authUser: '0200', registrar, expires: 300 } },
+      });
+    });
+
+    it.each([
+      ['an empty payload', null],
+      ['a text payload', 'registered'],
+      ['a missing scenario', { instanceId: 'pool', total: 9, registered: 9, failed: 0, done: true, items: [] }],
+      ['a missing instance', { scenarioId: 's', total: 9, registered: 9, failed: 0, done: true, items: [] }],
+      ['an empty instance ID', { scenarioId: 's', instanceId: '', total: 9, registered: 9, failed: 0, done: true, items: [] }],
+      ['a count that is not a number', { scenarioId: 's', instanceId: 'pool', total: '9', registered: 9, failed: 0, done: true, items: [] }],
+      ['a missing count', { scenarioId: 's', instanceId: 'pool', total: 9, registered: 9, done: true, items: [] }],
+      ['a missing completion flag', { scenarioId: 's', instanceId: 'pool', total: 9, registered: 9, failed: 0, items: [] }],
+      ['items that are not a list', { scenarioId: 's', instanceId: 'pool', total: 9, registered: 9, failed: 0, done: true, items: 'none' }],
+      ['a missing item list', { scenarioId: 's', instanceId: 'pool', total: 9, registered: 9, failed: 0, done: true, items: null }],
+      ['an item without a response code', { scenarioId: 's', instanceId: 'pool', total: 9, registered: 9, failed: 0, done: true, items: [{ dn: '0201', status: 'failed', reason: '', authUser: '', registrar: '', expires: 0 }] }],
+      ['an unknown item status', { scenarioId: 's', instanceId: 'pool', total: 9, registered: 9, failed: 0, done: true, items: [{ dn: '0201', status: 'pending' }] }],
+      ['an item without a DN', { scenarioId: 's', instanceId: 'pool', total: 9, registered: 9, failed: 0, done: true, items: [{ status: 'failed' }] }],
+    ])('ignores %s', (_name, payload) => {
+      emitRegistration({ scenarioId: 's', instanceId: 'pool', total: 2, registered: 1, failed: 0, done: false, items: [registered('0200')] });
+      const before = useExecutionStore.getState().registrations;
+
+      emitRegistration(payload);
+      emitRegistration({ data: payload });
+
+      expect(useExecutionStore.getState().registrations).toBe(before);
+      expect(before.pool).toMatchObject({ total: 2, registered: 1, failed: 0, done: false });
+      expect(Object.keys(before.pool.items)).toEqual(['0200']);
+    });
+
+    it('keeps the results that arrive before the scenario started event until the run is over', () => {
+      const { reset, syncEngineRunningState } = useExecutionStore.getState().actions;
+      reset({ clearInspection: false });
+      syncEngineRunningState(true, 's');
+      emitRegistration({ scenarioId: 's', instanceId: 'pool', total: 2, registered: 1, failed: 0, done: false, items: [registered('0200')] });
+      emitRegistration({ scenarioId: 's', instanceId: 'pool', total: 2, registered: 2, failed: 0, done: true, items: [registered('0201')] });
+
+      emitLifecycle(EXECUTION_EVENTS.STARTED, 's');
+      expect(useExecutionStore.getState().registrations.pool).toMatchObject({ total: 2, registered: 2, done: true });
+
+      emitLifecycle(EXECUTION_EVENTS.COMPLETED, 's');
+      expect(Object.keys(useExecutionStore.getState().registrations.pool.items)).toEqual(['0200', '0201']);
+    });
+
+    it('clears the previous registrations when the next run is prepared', () => {
+      emitRegistration({ scenarioId: 's', instanceId: 'pool', total: 1, registered: 1, failed: 0, done: true, items: [registered('0200')] });
+      emitLifecycle(EXECUTION_EVENTS.STARTED, 's');
+      emitLifecycle(EXECUTION_EVENTS.COMPLETED, 's');
+
+      useExecutionStore.getState().actions.reset({ clearInspection: false });
+
+      expect(useExecutionStore.getState().registrations).toEqual({});
+    });
+
+    it('starts over when the same scenario runs again', () => {
+      emitLifecycle(EXECUTION_EVENTS.STARTED, 's');
+      emitRegistration({ scenarioId: 's', instanceId: 'pool', total: 1, registered: 1, failed: 0, done: true, items: [registered('0200')] });
+      emitLifecycle(EXECUTION_EVENTS.COMPLETED, 's');
+      expect(instanceIds()).toEqual(['pool']);
+
+      emitRegistration({ scenarioId: 's', instanceId: 'phone', total: 1, registered: 0, failed: 1, done: true, items: [{ dn: '0300', authUser: 'alice', ...forbidden }] });
+
+      expect(instanceIds()).toEqual(['phone']);
+    });
+
+    it('starts over after a failed run', () => {
+      emitRegistration({ scenarioId: 's', instanceId: 'pool', total: 1, registered: 1, failed: 0, done: true, items: [registered('0200')] });
+      emitLifecycle(EXECUTION_EVENTS.STARTED, 's');
+      runtimeListeners.get(EXECUTION_EVENTS.FAILED)?.({ error: 'call rejected', timestamp: 2 });
+      expect(instanceIds()).toEqual(['pool']);
+
+      emitRegistration({ scenarioId: 's', instanceId: 'phone', total: 1, registered: 1, failed: 0, done: true, items: [registered('0300')] });
+
+      expect(instanceIds()).toEqual(['phone']);
+    });
+
+    it('starts over for another scenario when the previous run never started', () => {
+      emitRegistration({ scenarioId: 'first', instanceId: 'pool', total: 1, registered: 0, failed: 1, done: true, items: [{ dn: '0200', authUser: '0200', ...forbidden }] });
+
+      emitRegistration({ scenarioId: 'second', instanceId: 'phone', total: 1, registered: 1, failed: 0, done: true, items: [registered('0300')] });
+      expect(instanceIds()).toEqual(['phone']);
+
+      emitLifecycle(EXECUTION_EVENTS.STARTED, 'third');
+      expect(instanceIds()).toEqual([]);
+    });
+
+    it('shows no registrations for a new run that registers nothing', () => {
+      emitRegistration({ scenarioId: 's', instanceId: 'pool', total: 1, registered: 1, failed: 0, done: true, items: [registered('0200')] });
+      emitLifecycle(EXECUTION_EVENTS.STARTED, 's');
+      emitLifecycle(EXECUTION_EVENTS.COMPLETED, 's');
+
+      emitLifecycle(EXECUTION_EVENTS.STARTED, 's');
+
+      expect(useExecutionStore.getState().registrations).toEqual({});
+    });
+
+    it('exposes the registrations to components', () => {
+      const { result } = renderHook(() => useRegistrations());
+      expect(result.current).toEqual({});
+
+      act(() => emitRegistration({ scenarioId: 's', instanceId: 'phone', total: 1, registered: 1, failed: 0, done: true, items: [registered('0300')] }));
+
+      expect(result.current.phone).toMatchObject({ instanceId: 'phone', total: 1, registered: 1, done: true });
     });
   });
 });

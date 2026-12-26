@@ -117,10 +117,10 @@ export class DeviceStatus {
      * Creates a new DeviceStatus instance from a string or object.
      */
     static createFrom($$source: any = {}): DeviceStatus {
-        const $$createField4_0 = $$createType2;
+        const $$createField5_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("logs" in $$parsedSource) {
-            $$parsedSource["logs"] = $$createField4_0($$parsedSource["logs"]);
+            $$parsedSource["logs"] = $$createField5_0($$parsedSource["logs"]);
         }
         return new DeviceStatus($$parsedSource as Partial<DeviceStatus>);
     }

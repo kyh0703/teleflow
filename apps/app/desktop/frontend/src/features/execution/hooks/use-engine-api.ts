@@ -8,6 +8,9 @@ import {
   IsRunning,
 } from '../../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding';
 import { LoadScenario } from '../../../../bindings/teleflow/internal/adapters/wails/binding/scenariobinding';
+import { formatRegisterProfileError, registerProfileErrorKey } from '@/features/register-profiles/api';
+import { registerApprovalFor } from '@/features/register-profiles/approval';
+import type { RegisterApproval, RegisterProfileErrorKey } from '@/features/register-profiles/types';
 import { getPbxMonitorPreference } from '@/features/settings/hooks/use-pbx-monitoring';
 import { getPbxRegistrationPreference, isDeviceActive, isPbxRegistrationRequired } from '@/features/settings/hooks/use-device-registrations';
 import { getLinkedPbxProfileId } from '@/features/scenario/builder/lib/pbx-snapshot';
@@ -40,13 +43,11 @@ function selectedPbxProfileIds(flowData: string, profiles: readonly PbxInstanceS
 }
 
 async function verifySelectedPbxProfiles(
-  scenarioId: string,
+  flowData: string,
   profiles: readonly PbxInstanceSettings[],
   copy: PbxConnectionCopy,
 ) {
-  const scenario = await LoadScenario(scenarioId);
-  if (!scenario) throw new Error(copy.scenarioPbxStateUnavailable);
-  const selectedIds = selectedPbxProfileIds(scenario.flow_data, profiles);
+  const selectedIds = selectedPbxProfileIds(flowData, profiles);
   if (!selectedIds.length) return;
 
   const registrations = await DeviceRegistrations().catch(error => {
@@ -84,6 +85,11 @@ async function verifySelectedPbxProfiles(
   }
 }
 
+function mappedRegisterProfileError(error: unknown, copy: Record<RegisterProfileErrorKey, string>) {
+  const message = formatRegisterProfileError(error, copy);
+  return error instanceof Error && error.message === message ? error : new Error(message, { cause: error });
+}
+
 /**
  * Hook providing typed wrappers around Wails EngineBinding calls
  */
@@ -91,23 +97,46 @@ export function useEngineApi() {
   const profiles = usePbxInstances();
   const { messages } = useI18n();
   const copy = messages.pbxConnection;
-  const startScenario = async (scenarioId: string): Promise<void> => {
-    try {
-      await verifySelectedPbxProfiles(scenarioId, profiles, copy);
-      await StartScenario(scenarioId);
-    } catch (error) {
-      console.error('Failed to start scenario:', error);
-      throw error;
+  const profileErrors = messages.registerProfiles.errors;
+  const launch = async <T>(
+    scenarioId: string,
+    start: (approval: RegisterApproval | null) => Promise<T>,
+  ): Promise<T> => {
+    const scenario = await LoadScenario(scenarioId);
+    if (!scenario) throw new Error(copy.scenarioPbxStateUnavailable);
+    await verifySelectedPbxProfiles(scenario.flow_data, profiles, copy);
+    for (let retried = false; ; retried = true) {
+      const approval = await registerApprovalFor({ scenarioId, flowSha256: scenario.flow_sha256 ?? '' });
+      try {
+        return await start(approval);
+      } catch (error) {
+        if (retried || registerProfileErrorKey(error) !== 'changed') throw error;
+      }
     }
   };
 
-  const runScenarioTest = async (...args: Parameters<typeof RunScenarioTest>) => {
+  const startScenario = async (scenarioId: string): Promise<void> => {
     try {
-      await verifySelectedPbxProfiles(args[0], profiles, copy);
-      return await RunScenarioTest(...args);
+      await launch(scenarioId, (approval) => StartScenario(scenarioId, approval));
     } catch (error) {
-      console.error('Failed to run scenario test:', error);
-      throw error;
+      const mapped = mappedRegisterProfileError(error, profileErrors);
+      console.error('Failed to start scenario:', mapped);
+      throw mapped;
+    }
+  };
+
+  const runScenarioTest = async (
+    scenarioId: string,
+    expectations: string[],
+    gate: string,
+    runId: string,
+  ) => {
+    try {
+      return await launch(scenarioId, (approval) => RunScenarioTest(scenarioId, expectations, gate, runId, approval));
+    } catch (error) {
+      const mapped = mappedRegisterProfileError(error, profileErrors);
+      console.error('Failed to run scenario test:', mapped);
+      throw mapped;
     }
   };
 

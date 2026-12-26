@@ -5,8 +5,10 @@ import {
   type PoolLoadSample,
 } from '@/features/execution/components/pool-load-monitor';
 import { trafficKey, type TrafficTrack } from '@/features/execution/lib/rtp-traffic';
-import type { ActionLog, ActionLogEvent, InstanceStateEvent } from '@/features/execution/types/execution';
-import { observeCalls, observeRegistrations, type Binding, type ObservedCall } from './call-board-signals';
+import type {
+  ActionLog, ActionLogEvent, InstanceStateEvent, RegistrationItem, RegistrationSummary,
+} from '@/features/execution/types/execution';
+import { observeCalls, observeRegistrations, type ObservedCall } from './call-board-signals';
 
 export type DeskGroup = {
   id: string;
@@ -27,15 +29,30 @@ export type ShowTrace = (callId: string, quality?: boolean, leg?: TraceLeg) => v
 export type DeskEvent = { runId: string; logRunId?: string; timestamp?: number };
 export type DeskLog = ActionLogEvent & DeskEvent & { scenarioCleanup?: boolean; sipCallId?: string };
 export type DeskCall = Omit<ObservedCall, 'invite' | 'answer'>;
+type LineRegistration = {
+  status: 'registered' | 'failed' | 'removed';
+  endpoint: string;
+  code?: number;
+  callId?: string;
+  expiresAt?: number;
+};
 export type DeskLine = {
   key: string;
   instanceId: string;
   dn: string;
   confirmed: boolean;
-  registration?: Binding;
+  registration?: LineRegistration;
   call?: DeskCall;
 };
-export type GroupRegistrations = { total: number; confirmed: number; failed: number; rejection?: Binding };
+type Rejection = Pick<RegistrationItem, 'dn' | 'code' | 'reason'> & { callId?: string };
+export type GroupRegistrations = {
+  total: number;
+  confirmed: number;
+  failed: number;
+  done: boolean;
+  rejection?: Rejection;
+};
+type RegistrationResults = Readonly<Record<string, RegistrationSummary>>;
 export const traceLimit = 500;
 
 export function recordingTarget(calls: ActionLog[], tracks: Record<string, TrafficTrack>, runId?: string) {
@@ -74,13 +91,16 @@ class Trace {
 
 export class DeskRun {
   private readonly lines = new Map<string, DeskLine>();
-  private readonly pendingRegistrations = new Map<string, ActionLog>();
+  private readonly registerRequests = new Map<string, ActionLog>();
+  private readonly registerCalls = new Map<string, string>();
+  private readonly rejections = new Map<string, Rejection>();
   private readonly lineByCall = new Map<string, string>();
   private readonly registers = new Trace();
   private readonly calls = new Trace();
   private readonly logs = new Trace();
   private readonly issues = new Trace();
-  private readonly configured = new Set<string>();
+  private readonly configured = new Map<string, number>();
+  private results: RegistrationResults = {};
   private dirtyCalls = 0;
   private observed = new Map<string, ObservedCall>();
   private publishedLines?: DeskLine[];
@@ -88,9 +108,12 @@ export class DeskRun {
   private history = new Map<string, PoolLoadSample[]>();
   private registrationStates = new Map<string, InstanceStateEvent>();
   private confirmed = 0;
+  private settled = 0;
+  private inboundConfirmed = 0;
+  private inboundSettled = 0;
   private sent = 0;
   private received = 0;
-  private registrations = 0;
+  private allRegistered = true;
   private logSequence = 0;
   logRunId?: string;
   firstAt?: number;
@@ -113,7 +136,7 @@ export class DeskRun {
         end - start >= 10000
       )
         continue;
-      this.configured.add(id);
+      this.configured.set(id, end - start + 1);
       for (let value = start; value <= end; value++) {
         const dn = String(value).padStart(startDn.length, '0');
         const key = trafficKey(id, dn);
@@ -137,20 +160,57 @@ export class DeskRun {
     return true;
   }
 
-  registrationFailure(reason: string) {
-    const match = /\binstance (\S+) register (?:failed|loop):.*?\b(?:register|qualify) failed for DN (\d+)\b/.exec(reason);
-    if (!match) return;
-    const [, instanceId, dn] = match;
-    const line = this.lines.get(trafficKey(instanceId, dn));
-    const reg = line?.registration;
-    if (!line || reg?.status !== 'pending' || (reg.code !== 401 && reg.code !== 407)) return;
-    const challenge = this.registers.read().findLast((log) =>
-      log.instanceId === instanceId && log.sipMessage?.responseCode === reg.code && getEffectiveCallId(log) === reg.callId,
-    );
-    if (challenge && challenge.level === 'info') this.issues.append(challenge);
-    this.lines.set(line.key, { ...line, registration: { ...reg, status: 'failed' } });
-    this.publishedLines = undefined;
+  register(results: RegistrationResults, at: number) {
+    if (results === this.results) return false;
+    let confirmed = 0;
+    let settled = 0;
+    let complete = true;
+    for (const id in results) {
+      const summary = results[id];
+      confirmed += summary.registered;
+      settled += summary.registered + summary.failed;
+      complete &&= summary.done && !summary.failed && summary.registered === summary.total;
+      const previous = this.results[id]?.items;
+      if (summary.items === previous) continue;
+      for (const dn in summary.items) {
+        const item = summary.items[dn];
+        if (previous?.[dn] !== item) this.settle(id, item, at);
+      }
+    }
+    this.results = results;
+    this.confirmed = confirmed;
+    this.settled = settled;
+    this.allRegistered = complete;
     this.publishedRegistrations = undefined;
+    return true;
+  }
+
+  private settle(instanceId: string, item: RegistrationItem, at: number) {
+    const line = this.line(instanceId, item.dn);
+    if (!line) return;
+    const registered = item.status === 'registered';
+    const callId = line.registration?.callId ?? this.registerCalls.get(line.key);
+    this.registerCalls.delete(line.key);
+    this.lines.set(line.key, {
+      ...line,
+      confirmed: line.confirmed || registered,
+      registration: {
+        status: item.status,
+        endpoint: item.registrar,
+        ...(item.code > 0 && { code: item.code }),
+        ...(callId && { callId }),
+        ...(registered && item.expires > 0 && { expiresAt: at + item.expires * 1000 }),
+      },
+    });
+    this.publishedLines = undefined;
+    if (registered) return;
+    this.rejections.set(instanceId, { dn: item.dn, code: item.code, reason: item.reason, callId });
+    if (item.code !== 401 && item.code !== 407) return;
+    const challenge = this.registers.read().findLast((log) =>
+      log.instanceId === instanceId && log.sipMessage?.responseCode === item.code &&
+      (log.sipMessage.to || log.sipMessage.from) === item.dn,
+    );
+    if (challenge?.level === 'info') this.issues.append(challenge);
   }
 
   sample(event: PoolLoadEvent & DeskEvent) {
@@ -214,54 +274,66 @@ export class DeskRun {
     const line = this.line(log.instanceId, dn);
     if (!line) return;
     const key = trafficKey(log.instanceId, callId);
-    let registration: Binding | undefined;
     if (!sip.responseCode) {
-      if (!line.registration) this.registrations++;
-      this.pendingRegistrations.set(key, log);
-      if (this.pendingRegistrations.size > traceLimit)
-        this.pendingRegistrations.delete(this.pendingRegistrations.keys().next().value!);
-      [registration] = observeRegistrations([log]);
-    } else {
-      const request = this.pendingRegistrations.get(key);
-      const sent = request?.sipMessage;
-      if (
-        !request ||
-        !sent ||
-        sip.responseCode < 200 ||
-        sent.direction === sip.direction ||
-        sent.cseq !== sip.cseq ||
-        sent.branch !== sip.branch ||
-        (sent.to || sent.from) !== dn
-      )
-        return;
-      this.pendingRegistrations.delete(key);
-      registration = observeRegistrations([request, log]).find((item) => item.code === sip.responseCode);
-      const contacts = sent.registrationContacts;
-      const remove = contacts?.length
-        ? contacts.every((contact) => (contact.expires ?? sent.registrationExpires) === 0)
-        : sent.registrationExpires === 0;
-      if (registration?.status === 'registered' && (remove || cleanup)) registration.status = 'removed';
+      if (!line.registration) this.registerCalls.set(line.key, callId);
+      this.registerRequests.set(key, log);
+      if (this.registerRequests.size > traceLimit)
+        this.registerRequests.delete(this.registerRequests.keys().next().value!);
+      return;
     }
-    if (!registration) return;
-    const confirmed = line.confirmed || registration.status === 'registered';
-    if (confirmed && !line.confirmed) this.confirmed++;
-    this.lines.set(line.key, { ...line, confirmed, registration });
+    const request = this.registerRequests.get(key);
+    const sent = request?.sipMessage;
+    if (
+      !request ||
+      !sent ||
+      sip.responseCode < 200 ||
+      sent.direction === sip.direction ||
+      sent.cseq !== sip.cseq ||
+      sent.branch !== sip.branch ||
+      (sent.to || sent.from) !== dn
+    )
+      return;
+    this.registerRequests.delete(key);
+    const current = line.registration;
+    const inbound = sent.direction === 'received';
+    if (sip.responseCode === 401 || sip.responseCode === 407 || !(current || inbound)) return;
+    const observed = observeRegistrations([request, log]).find((item) => item.code === sip.responseCode);
+    if (!observed || observed.status === 'pending' || observed.status === 'expired') return;
+    const contacts = sent.registrationContacts;
+    const removed =
+      observed.status === 'registered' &&
+      (cleanup ||
+        (contacts?.length
+          ? contacts.every((contact) => (contact.expires ?? sent.registrationExpires) === 0)
+          : sent.registrationExpires === 0));
+    const status = removed ? 'removed' : observed.status;
+    const confirmed = line.confirmed || (inbound && status === 'registered');
+    if (inbound) {
+      if (!current) this.inboundSettled++;
+      if (confirmed && !line.confirmed) this.inboundConfirmed++;
+    }
+    this.lines.set(line.key, {
+      ...line,
+      confirmed,
+      registration: {
+        status,
+        endpoint: current?.endpoint || observed.endpoint,
+        callId,
+        ...(observed.code && { code: observed.code }),
+        ...(status === 'registered' && observed.expiresAt != null && { expiresAt: observed.expiresAt }),
+      },
+    });
     this.publishedLines = undefined;
-    this.publishedRegistrations = undefined;
   }
 
   private registrationSummary() {
     const byId = new Map<string, GroupRegistrations>();
-    if (!this.configured.size) return byId;
-    for (const line of this.lines.values()) {
-      let entry = byId.get(line.instanceId);
-      if (!entry) byId.set(line.instanceId, (entry = { confirmed: 0, total: 0, failed: 0 }));
-      entry.total++;
-      if (line.confirmed) entry.confirmed++;
-      if (line.registration?.status === 'failed') {
-        entry.failed++;
-        if (!entry.rejection || line.registration.at > entry.rejection.at) entry.rejection = line.registration;
-      }
+    for (const [id, total] of this.configured) byId.set(id, { total, confirmed: 0, failed: 0, done: false });
+    for (const id in this.results) {
+      const { total, registered, failed, done } = this.results[id];
+      byId.set(id, {
+        total, confirmed: registered, failed, done, ...(failed > 0 && { rejection: this.rejections.get(id) }),
+      });
     }
     return byId;
   }
@@ -311,8 +383,9 @@ export class DeskRun {
       issues: this.issues.read(),
       sent: this.sent,
       received: this.received,
-      confirmed: this.confirmed,
-      registrations: this.registrations,
+      confirmed: this.confirmed + this.inboundConfirmed,
+      registrations: this.settled + this.inboundSettled,
+      allRegistered: this.allRegistered,
       logRunId: this.logRunId,
       firstAt: this.firstAt,
       finishedAt: this.finishedAt,
@@ -335,6 +408,7 @@ export interface DeskSnapshot {
   received: number;
   confirmed: number;
   registrations: number;
+  allRegistered: boolean;
   logRunId?: string;
   firstAt?: number;
   finishedAt?: number;

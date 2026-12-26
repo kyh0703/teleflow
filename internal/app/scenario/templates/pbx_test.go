@@ -31,7 +31,7 @@ func TestPBXRegisteredTemplates(t *testing.T) {
 			if kind == "pbx-outgoing" {
 				if err := json.Unmarshal([]byte(`{
 					"targetNumber":" *42# ", "transport":"WSS", "registerIntervalSeconds":720,
-					"authId":" alice@office ", "authPassword":" test pass ", "srtp":true,
+					"registerAuth":true, "srtp":true,
 					"tlsServerName":"edge.example.test", "tlsCertFile":"cert.pem", "tlsKeyFile":"key.pem", "tlsCaFile":"ca.pem"
 				}`), &request); err != nil {
 					t.Fatal(err)
@@ -77,8 +77,8 @@ func TestPBXRegisteredTemplates(t *testing.T) {
 				if cfg.PBXTransport != "WSS" || cfg.PBXPort != "443" || !cfg.SRTP || cfg.TLSCertFile != "cert.pem" || cfg.TLSKeyFile != "key.pem" || cfg.TLSCAFile != "ca.pem" || cfg.TLSServerName != "edge.example.test" {
 					t.Fatal("lost secure SIP settings")
 				}
-				if !cfg.RegisterAuth || cfg.AuthID != "alice@office" || cfg.AuthPassword != " test pass " || cfg.RegisterIntervalSeconds != 720 {
-					t.Fatal("lost registration settings or modified Digest password")
+				if cfg.RegisterAuth || !cfg.RequiresRegisterProfile || cfg.AuthID != "" || cfg.AuthPassword != "" || cfg.RegisterIntervalSeconds != 720 {
+					t.Fatal("saved registration profile requirement or interval was not preserved without credentials")
 				}
 				steps = requireChain(t, chain, "MakeCall", "Connected", "Timeout", "Release")
 				if steps[0].Number != "*42#" || steps[0].TargetURI != "" || steps[0].Timeout != 30*time.Second || steps[1].Timeout != 30*time.Second {
@@ -241,6 +241,19 @@ func TestOtherTemplatesRejectPBXCallSettings(t *testing.T) {
 				t.Errorf("%s accepted PBX setting %s", req.Kind, setting)
 			}
 		}
+	}
+}
+
+func TestRegisterProfilePBXTemplateStripsCredentialKeys(t *testing.T) {
+	built, err := templates.Build(templates.Request{
+		Kind: templates.PBXOutgoing, Name: "Call", PBXInstanceID: "lab", PBXHost: "pbx.test",
+		Extension: "100", TargetNumber: "200", RegisterAuth: true,
+	}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(built.FlowData, `"authId"`) || strings.Contains(built.FlowData, `"authPassword"`) || !strings.Contains(built.FlowData, `"registerAuth":true`) {
+		t.Fatalf("unexpected saved registration data: %s", built.FlowData)
 	}
 }
 

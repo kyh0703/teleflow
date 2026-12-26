@@ -27,7 +27,6 @@ export type RoleBinding = {
   target: string;
   registerCps: string;
   startPaused: boolean;
-  requireAuth?: boolean;
   load: Partial<StartPoolNodeData>;
 };
 
@@ -36,10 +35,7 @@ type Entry = { node: Node; incoming: number; outgoing: Edge[] };
 type Fail = (message: string) => never;
 
 const profileSchema = createPbxSettingsSchema();
-const groupSchema = z.object({
-  startDn: z.string(), endDn: z.string(), authPassword: z.string(),
-  dnAccounts: z.array(z.object({ dn: z.string(), authId: z.string(), password: z.string() })).optional(),
-});
+const groupSchema = z.object({ startDn: z.string(), endDn: z.string() });
 const text = z.string().optional();
 const flag = z.boolean().optional();
 const numeric = z.number().optional();
@@ -149,6 +145,7 @@ function copyStep(node: Node, ids: ReadonlyMap<string, string>, rootId: string, 
 
 export function materialize(
   bindings: RoleBinding[], sources: ReadonlyMap<string, Flow>, profiles: PbxInstanceSettings[], locale: AppLocale,
+  registerAuth: boolean,
 ): Flow {
   const ko = locale === 'ko';
   if (!bindings.length) throw new Error(ko ? 'UAC 또는 UAS 그룹을 추가하세요.' : 'Add a UAC or UAS group.');
@@ -188,13 +185,10 @@ export function materialize(
       fail(ko ? '설정이 유효한 단일 등록 PBX를 선택하세요.' : 'Choose a valid PBX profile with a single registrar.');
     }
     const { data: group } = groupSchema.safeParse(binding.group);
-    if (!group) fail(ko ? '그룹 DN과 인증 정보를 확인하세요.' : 'Check the group DNs and credentials.');
+    if (!group) fail(ko ? '그룹 DN을 확인하세요.' : 'Check the group DNs.');
     const issue = inputError(group, ko);
     if (issue) fail(issue);
-    const { startDn, endDn, authPassword, dnAccounts } = group;
-    if (binding.requireAuth && !authPassword && !dnAccounts?.length) {
-      fail(ko ? '공통 비밀번호 또는 DN별 계정 CSV를 다시 입력하세요.' : 'Re-enter the shared password or per-DN accounts CSV.');
-    }
+    const { startDn, endDn } = group;
     for (let i = 0; i < index; i++) {
       const other = bindings[i].group;
       const last = Math.min(Number(endDn), Number(other.endDn));
@@ -211,8 +205,7 @@ export function materialize(
     const outbound = poolRole === 'uac';
     const pool = {
       ...pbxProfileFields(profile, {}), poolRole, label, color, ...(codecs && { codecs }), startDn, endDn,
-      register: true, registerCps: Number(registerCps), startPaused, registerAuth: !!(authPassword || dnAccounts),
-      ...(dnAccounts ? { dnAccounts } : authPassword && { authPassword }),
+      register: true, registerCps: Number(registerCps), startPaused, registerAuth,
       ...(outbound && outboundSettings(binding, groupSize(group), locale, fail)),
     };
     const ids = new Map<string, string>();

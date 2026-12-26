@@ -31,6 +31,9 @@ import * as monitoralerts$0 from "../../../app/monitoralerts/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as templates$0 from "../../../app/scenario/templates/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as ports$0 from "../../../core/execution/ports/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -133,14 +136,14 @@ export function PreflightDesk(): $CancellablePromise<$models.DeskResources> {
     });
 }
 
-export function RunDeskTest(name: string, flow: string, expectations: string[], runID: string): $CancellablePromise<testhistory$0.Outcome> {
-    return $Call.ByID(2174534696, name, flow, expectations, runID).then(($result: any) => {
+export function RunDeskTest(name: string, flow: string, expectations: string[], runID: string, approval: ports$0.RegisterApproval | null): $CancellablePromise<testhistory$0.Outcome> {
+    return $Call.ByID(2174534696, name, flow, expectations, runID, approval).then(($result: any) => {
         return $$createType9($result);
     });
 }
 
-export function RunScenarioTest(scenarioID: string, expectations: string[], gate: string, runID: string): $CancellablePromise<testhistory$0.Outcome> {
-    return $Call.ByID(4228883039, scenarioID, expectations, gate, runID).then(($result: any) => {
+export function RunScenarioTest(scenarioID: string, expectations: string[], gate: string, runID: string, approval: ports$0.RegisterApproval | null): $CancellablePromise<testhistory$0.Outcome> {
+    return $Call.ByID(4228883039, scenarioID, expectations, gate, runID, approval).then(($result: any) => {
         return $$createType9($result);
     });
 }
@@ -151,8 +154,8 @@ export function RunScenarioTestSuite(suiteID: string, items: testsuite$0.Item[])
     });
 }
 
-export function RunScheduledScenarioTest(scenarioID: string, expectations: string[], gate: string, runID: string, approvedFlowSHA256: string): $CancellablePromise<testhistory$0.Outcome> {
-    return $Call.ByID(362939550, scenarioID, expectations, gate, runID, approvedFlowSHA256).then(($result: any) => {
+export function RunScheduledScenarioTest(scenarioID: string, expectations: string[], gate: string, runID: string, approvedFlowSHA256: string, approval: ports$0.RegisterApproval | null): $CancellablePromise<testhistory$0.Outcome> {
+    return $Call.ByID(362939550, scenarioID, expectations, gate, runID, approvedFlowSHA256, approval).then(($result: any) => {
         return $$createType9($result);
     });
 }
@@ -202,8 +205,8 @@ export function StartPhone(lines: templates$0.Request[]): $CancellablePromise<vo
 /**
  * StartScenario starts a scenario execution
  */
-export function StartScenario(scenarioID: string): $CancellablePromise<void> {
-    return $Call.ByID(2114979194, scenarioID);
+export function StartScenario(scenarioID: string, approval: ports$0.RegisterApproval | null): $CancellablePromise<void> {
+    return $Call.ByID(2114979194, scenarioID, approval);
 }
 
 export function StartSoak(request: templates$0.SoakRequest): $CancellablePromise<execution$0.SoakStatus> {

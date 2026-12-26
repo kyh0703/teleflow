@@ -9,26 +9,23 @@ import { usePersistFlowSession } from '../hooks/use-persist-flow-session';
 import { useScenarioApi, type ScenarioListItem } from '../hooks/use-scenario-api';
 import { ScenarioTestSuiteDialog } from './scenario-test-suite-dialog';
 
-interface ScenarioSuiteActionsProps {
-  scenarios: readonly ScenarioListItem[];
-  builtInChecks: ReadonlyMap<string, string> | null | undefined;
-  loading: boolean;
-  engineRunning: boolean;
-  onFinished?: () => void;
+interface VerifiedSuiteScenario {
+  expectations: string;
+  flowSha256: string;
 }
 
-export function ScenarioSuiteActions(props: ScenarioSuiteActionsProps) {
-  const { messages } = useI18n();
+export function useVerifySuiteEndpoints() {
   const { loadScenario } = useScenarioApi();
   const pbxInstances = usePbxInstances();
-  const persistFlowSession = usePersistFlowSession();
+  const { messages } = useI18n();
 
-  async function verifySuiteEndpoints(selected: readonly Pick<ScenarioListItem, 'id' | 'name'>[]) {
-    const defaults = new Map<string, string>();
+  return async function verifySuiteEndpoints(
+    selected: readonly Pick<ScenarioListItem, 'id' | 'name'>[],
+  ): Promise<ReadonlyMap<string, VerifiedSuiteScenario>> {
+    const verified = new Map<string, VerifiedSuiteScenario>();
     for (const scenario of selected) {
       const saved = await loadScenario(scenario.id);
       const flow = JSON.parse(saved.flow_data) as { nodes?: Node[] };
-      defaults.set(scenario.id, defaultCallExpectations(flow.nodes ?? []));
       for (const node of flow.nodes ?? []) {
         if (!isStartSourceNodeType(node.type)) continue;
         const data = node.data ?? {};
@@ -39,9 +36,26 @@ export function ScenarioSuiteActions(props: ScenarioSuiteActionsProps) {
           throw new Error(formatMessage(messages.scenarioTree.suite.stalePbx, { name: scenario.name }));
         }
       }
+      verified.set(scenario.id, {
+        expectations: defaultCallExpectations(flow.nodes ?? []),
+        flowSha256: saved.flow_sha256 ?? '',
+      });
     }
-    return defaults;
-  }
+    return verified;
+  };
+}
 
-  return <ScenarioTestSuiteDialog {...props} persistFlowSession={persistFlowSession} verifyStoredEndpoints={verifySuiteEndpoints} />;
+interface ScenarioSuiteActionsProps {
+  scenarios: readonly ScenarioListItem[];
+  builtInChecks: ReadonlyMap<string, string> | null | undefined;
+  loading: boolean;
+  engineRunning: boolean;
+  onFinished?: () => void;
+}
+
+export function ScenarioSuiteActions(props: ScenarioSuiteActionsProps) {
+  const persistFlowSession = usePersistFlowSession();
+  const verifyStoredEndpoints = useVerifySuiteEndpoints();
+
+  return <ScenarioTestSuiteDialog {...props} persistFlowSession={persistFlowSession} verifyStoredEndpoints={verifyStoredEndpoints} />;
 }

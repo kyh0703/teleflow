@@ -10,13 +10,14 @@ import { SelectField, SelectOption } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { ScenarioTestRuleHint } from '@/features/execution/components/scenario-test-rules';
+import { formatRegisterProfileError } from '@/features/register-profiles/api';
 import { useI18n } from '@/lib/i18n/provider';
 import { formatMessage } from '@/lib/i18n/messages';
 import { cn } from '@/lib/utils';
 import { SaveScenarioCISuite } from '../../../../bindings/teleflow/internal/adapters/wails/binding/scenariobinding';
 import type { Item } from '../../../../bindings/teleflow/internal/app/execution/testsuite/models';
 import type { ScenarioListItem } from '../hooks/use-scenario-api';
-import { suiteRunPending, useSuiteRunStore } from '../store/suite-run-store';
+import { approveSuiteItems, suiteRunPending, useSuiteRunStore } from '../store/suite-run-store';
 import { OrderedScenarioName, SuiteResults } from './suite-results';
 import { SuiteRunComparison } from './suite-run-comparison';
 import { loadSavedSuites, loadSuiteRuns, storeSavedSuites, type SavedSuite, type Selection, type SuiteRunSnapshot } from './suite-storage';
@@ -30,7 +31,7 @@ export function ScenarioTestSuiteDialog({ scenarios, builtInChecks, loading, eng
   loading: boolean;
   engineRunning: boolean;
   persistFlowSession: () => Promise<boolean>;
-  verifyStoredEndpoints: (selection: readonly SavedScenario[]) => Promise<ReadonlyMap<string, string>>;
+  verifyStoredEndpoints: (selection: readonly SavedScenario[]) => Promise<ReadonlyMap<string, { expectations: string; flowSha256: string }>>;
   onFinished?: () => void;
 }) {
   const { messages } = useI18n();
@@ -74,9 +75,10 @@ export function ScenarioTestSuiteDialog({ scenarios, builtInChecks, loading, eng
   const canRun = canSave && enabled.length > 0 && !engineRunning;
   const notice = hasUnavailable ? copy.removeUnavailable : missingChecks ? copy.missingChecks
     : selection.length && !enabled.length ? copy.noneEnabled : engineRunning ? copy.engineBusy : '';
+  const profileErrors = messages.registerProfiles.errors;
   const error = run?.stopError ? formatMessage(copy.stopFailed, { error: run.stopError })
     : run?.comparisonFailed ? copy.storeComparisonFailed
-      : runError ? formatMessage(copy.runFailed, { error: runError })
+      : runError ? formatMessage(copy.runFailed, { error: formatRegisterProfileError(runError, profileErrors) })
         : setupError;
 
   useEffect(() => {
@@ -170,15 +172,16 @@ export function ScenarioTestSuiteDialog({ scenarios, builtInChecks, loading, eng
     return enabled.map(({ id, name }) => ({ id, name: scenarioNames.get(id) ?? name }));
   }
 
-  async function prepareSuite(scenarios: readonly SavedScenario[]): Promise<Item[]> {
+  async function prepareSuite(scenarios: readonly SavedScenario[]) {
     if (!(await persistFlowSession())) throw new Error(copy.saveFailed);
-    const defaults = await verifyStoredEndpoints(scenarios);
-    return enabled.map(({ id, expectations, autoExpectations, gate, localOnly }) => ({
+    const stored = await verifyStoredEndpoints(scenarios);
+    const items: Item[] = enabled.map(({ id, expectations, autoExpectations, gate, localOnly }) => ({
       scenarioId: id,
-      expectations: (autoExpectations ? defaults.get(id)! : expectations).split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+      expectations: (autoExpectations ? stored.get(id)?.expectations ?? '' : expectations).split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
       gate: gate.trim(),
       ...(localOnly ? { localOnly: true } : {}),
     }));
+    return { items, stored };
   }
 
   async function exportSuite() {
@@ -187,10 +190,12 @@ export function ScenarioTestSuiteDialog({ scenarios, builtInChecks, loading, eng
     setExportPath('');
     setSetupError('');
     try {
-      const items = await prepareSuite(selectedScenarios());
+      const { items } = await prepareSuite(selectedScenarios());
       setExportPath(await SaveScenarioCISuite(items));
     } catch (cause) {
-      setSetupError(formatMessage(copy.exportFailed, { error: cause instanceof Error ? cause.message : String(cause) }));
+      setSetupError(formatMessage(copy.exportFailed, {
+        error: formatRegisterProfileError(cause, profileErrors),
+      }));
     } finally {
       setExporting(false);
     }
@@ -205,7 +210,10 @@ export function ScenarioTestSuiteDialog({ scenarios, builtInChecks, loading, eng
     await startRun({
       savedSuiteId: suiteId,
       scenarios,
-      prepare: () => prepareSuite(scenarios),
+      prepare: async () => {
+        const { items, stored } = await prepareSuite(scenarios);
+        return approveSuiteItems(items, stored);
+      },
       onFinished,
     });
   }
@@ -296,7 +304,7 @@ export function ScenarioTestSuiteDialog({ scenarios, builtInChecks, loading, eng
                   {saveStatus && <p role="status" className="text-xs text-muted-foreground sm:col-span-full">{saveStatus}</p>}
                 </div>
                 <SuiteSetup scenarios={scenarios} scenarioNames={scenarioNames} loading={loading || builtInChecks === undefined}
-                  selection={selection} enabledCount={enabled.length} onToggle={toggleScenario} onChange={changeSelection} />
+                  disabled={busy} selection={selection} enabledCount={enabled.length} onToggle={toggleScenario} onChange={changeSelection} />
                 </fieldset>
               </TabsContent>
               <TabsContent value="log" className="flex-1 overflow-y-auto overscroll-contain">
@@ -355,10 +363,11 @@ export function ScenarioTestSuiteDialog({ scenarios, builtInChecks, loading, eng
   );
 }
 
-function SuiteSetup({ scenarios, scenarioNames, loading, selection, enabledCount, onToggle, onChange }: {
+function SuiteSetup({ scenarios, scenarioNames, loading, disabled, selection, enabledCount, onToggle, onChange }: {
   scenarios: readonly SavedScenario[];
   scenarioNames: ReadonlyMap<string, string>;
   loading: boolean;
+  disabled: boolean;
   selection: readonly Selection[];
   enabledCount: number;
   onToggle: (scenario: SavedScenario) => void;
@@ -426,7 +435,7 @@ function SuiteSetup({ scenarios, scenarioNames, loading, selection, enabledCount
                     <OrderedScenarioName index={index} name={name} />
                     {scenario.localOnly && <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{copy.localOnly}</span>}
                     <Switch className="ml-auto" aria-label={formatMessage(copy.enableScenario, { name })} checked={scenario.enabled}
-                      onCheckedChange={(enabled) => update({ ...scenario, enabled })} />
+                      disabled={disabled} onCheckedChange={(enabled) => update({ ...scenario, enabled })} />
                     <Button type="button" size="icon-xs" variant="ghost" aria-label={formatMessage(copy.remove, { name })}
                       onClick={() => onToggle(scenario)}><X aria-hidden="true" /></Button>
                   </div>

@@ -7,11 +7,20 @@ import { useExecutionStore } from '@/features/execution/store/execution-store';
 import { getPoolRole, isPhonePoolNodeType } from '@/features/scenario/builder/types/scenario';
 import type { DeskGroup } from './live-desk-model';
 import { redactSip } from '@/features/execution/lib/redact-sip';
+import { formatRegisterProfileError, registerProfileErrorKey } from '@/features/register-profiles/api';
+import { registerApprovalFor, sha256Hex } from '@/features/register-profiles/approval';
+import { getTranslations } from '@/lib/i18n/messages';
 import type { AppLocale } from '@/lib/i18n/types';
 import { RunDeskTest } from '../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding';
 import type { Outcome } from '../../../bindings/teleflow/internal/app/execution/testhistory/models';
 
-export type RunSpec = { name: string; flow: { nodes: Node[]; edges: Edge[] }; checks: string[] };
+export type RunSpec = {
+  name: string;
+  flow: { nodes: Node[]; edges: Edge[] };
+  checks: string[];
+  registerScenarioId: string;
+  registerProfileId?: string;
+};
 type Session = {
   runId: string;
   name: string;
@@ -24,7 +33,8 @@ type Session = {
 export const useDeskSession = create<{ run?: Session; error?: string }>(() => ({}));
 
 export async function launch(spec: RunSpec, locale: AppLocale) {
-  if (useDeskSession.getState().run || useExecutionStore.getState().status === 'running')
+  const previous = useDeskSession.getState().run;
+  if ((previous && !previous.outcome && !previous.startError) || useExecutionStore.getState().status === 'running')
     throw new Error(locale === 'ko' ? '다른 시험이 실행 중입니다.' : 'Another run is active.');
   const runId = crypto.randomUUID();
   const nodes = new Map(spec.flow.nodes.map(node => [node.id, node]));
@@ -64,14 +74,27 @@ export async function launch(spec: RunSpec, locale: AppLocale) {
   const run = { name: spec.name, runId, scenarioId: `desk-${runId}`, groups, registrationOnly };
   useExecutionStore.getState().actions.reset({ clearInspection: false });
   flushSync(() => useDeskSession.setState({ run, error: undefined }));
+  const flowJson = JSON.stringify(spec.flow);
+  async function start() {
+    const approval = await registerApprovalFor({
+      scenarioId: spec.registerScenarioId,
+      flowSha256: await sha256Hex(flowJson),
+      profileId: spec.registerProfileId,
+    });
+    return RunDeskTest(spec.name, flowJson, spec.checks, runId, approval);
+  }
   try {
     const outcome = await executeTestRun('manual', run.scenarioId, () =>
-      RunDeskTest(spec.name, JSON.stringify(spec.flow), spec.checks, runId),
+      start().catch((error: unknown) => {
+        if (registerProfileErrorKey(error) !== 'changed') throw error;
+        return start();
+      }),
     );
     useDeskSession.setState({ run: { ...run, outcome } });
     notifyCompletion(outcome, run.name, locale);
   } catch (error) {
-    useDeskSession.setState({ run: { ...run, startError: redactSip(String(error)) } });
+    const message = formatRegisterProfileError(error, getTranslations(locale).registerProfiles.errors);
+    useDeskSession.setState({ run: { ...run, startError: redactSip(message) } });
   }
 }
 

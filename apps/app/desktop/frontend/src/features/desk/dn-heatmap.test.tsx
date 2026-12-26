@@ -10,17 +10,7 @@ const line: DeskLine = {
   instanceId: 'caller',
   dn: '0042',
   confirmed: true,
-  registration: {
-    status: 'registered',
-    instanceId: 'caller',
-    dn: '0042',
-    label: '0042',
-    registrar: false,
-    endpoint: 'localhost',
-    at: 1,
-    callId: 'registration',
-    expiresAt: 9000,
-  },
+  registration: { status: 'registered', endpoint: 'localhost', callId: 'registration', expiresAt: 9000 },
   call: { instanceId: 'caller', callId: 'dialog', at: 20, peer: '5000', phase: 'connected' },
 };
 const sample = {

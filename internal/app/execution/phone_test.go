@@ -64,7 +64,7 @@ func TestPhoneSessionScope(t *testing.T) {
 	if err := s.StartPhone([]templates.Request{a, b}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.StartScenario("other"); err == nil {
+	if err := s.StartScenario("other", nil); err == nil {
 		t.Fatal("concurrent start accepted")
 	}
 	before := s.logSequence.Load()
@@ -79,7 +79,7 @@ func TestPhoneSessionScope(t *testing.T) {
 		}
 		return nil
 	}
-	if err := s.StartScenario("other"); err != nil {
+	if err := s.StartScenario("other", nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.StopPhone(); err == nil {

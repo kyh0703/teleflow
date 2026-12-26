@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"teleflow/internal/app/execution/testsuite"
+	"teleflow/internal/core/execution/ports"
 )
 
 var errSuiteStopped = errors.New("suite stopped")
@@ -79,20 +80,20 @@ func (s *Service) runSuite(suite *activeSuite, items []testsuite.Item) (testsuit
 	for i := range results {
 		step := &results[i]
 		if !stopped {
-			stopped = s.runSuiteStep(suite, i, step, checks[i], runPrefix+strconv.Itoa(i), items[i].LocalOnly)
+			stopped = s.runSuiteStep(suite, i, step, checks[i], runPrefix+strconv.Itoa(i), items[i].LocalOnly, items[i].RegisterApproval)
 		}
 		s.emitSuiteStep(suite.id, i, *step)
 	}
 	return testsuite.Summary{SuiteID: suite.id, Results: results}, nil
 }
 
-func (s *Service) runSuiteStep(suite *activeSuite, index int, step *testsuite.Step, checks testChecks, runID string, localOnly bool) bool {
+func (s *Service) runSuiteStep(suite *activeSuite, index int, step *testsuite.Step, checks testChecks, runID string, localOnly bool, approval *ports.RegisterApproval) bool {
 	test := checks.newTest(step.ScenarioID, runID)
 	test.localOnly = localOnly
 	err := s.start(step.ScenarioID, test, suite, func() {
 		step.State = "running"
 		s.emitSuiteStep(suite.id, index, *step)
-	}, nil)
+	}, nil, approval)
 	if errors.Is(err, errSuiteStopped) {
 		if step.State == "running" {
 			step.State = "stopped"

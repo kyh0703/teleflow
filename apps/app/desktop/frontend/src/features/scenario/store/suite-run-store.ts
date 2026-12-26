@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { Events } from '@wailsio/runtime';
+import { registerApprovalFor } from '@/features/register-profiles/approval';
 import { RunScenarioTestSuite, StopScenarioTestSuite } from '../../../../bindings/teleflow/internal/adapters/wails/binding/enginebinding';
 import type { Item, Step, Summary } from '../../../../bindings/teleflow/internal/app/execution/testsuite/models';
 import type { ScenarioListItem } from '../hooks/use-scenario-api';
@@ -19,6 +20,20 @@ export type SuiteRun = {
 };
 
 type SuiteStepEvent = { suiteId: string; index: number; step: Step };
+
+export function approveSuiteItems(
+  items: readonly Item[],
+  stored: ReadonlyMap<string, { flowSha256: string }>,
+): Promise<Item[]> {
+  return Promise.all(items.map(async ({ registerApproval: _previous, ...item }) => {
+    if (item.localOnly) return item;
+    const registerApproval = await registerApprovalFor({
+      scenarioId: item.scenarioId,
+      flowSha256: stored.get(item.scenarioId)?.flowSha256 ?? '',
+    });
+    return registerApproval ? { ...item, registerApproval } : item;
+  }));
+}
 
 type SuiteRunState = {
   run: SuiteRun | null;

@@ -3,6 +3,7 @@ package diago
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -41,7 +42,7 @@ func TestPoolRegistrationPacing(t *testing.T) {
 		start := time.Now()
 		ctx, cancel := context.WithTimeout(t.Context(), 1100*time.Millisecond)
 		defer cancel()
-		_, err = engine.startPoolRegistrations(ctx, "pool", chain, false)
+		_, err = engine.startPoolRegistrations(ctx, "pool", chain, false, new(atomic.Int64))
 		if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) != 1100*time.Millisecond {
 			t.Fatalf("registration did not stop at cancellation: %v after %s", err, time.Since(start))
 		}

@@ -3,7 +3,6 @@ import { Pause, Play, Square } from 'lucide-react';
 import type { Node } from '@xyflow/react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { getPoolRole } from '@/features/scenario/builder/types/scenario';
 import { defaultCallExpectations } from '@/features/scenario/builder/lib/call-expectations';
@@ -29,6 +28,7 @@ export function isolateRole(spec: RunSpec, id: string): RunSpec {
   for (const source of ids) for (const target of children.get(source) ?? []) ids.add(target);
   const selected = nodes.filter(n => ids.has(n.id));
   return {
+    ...spec,
     name: `${spec.name} · ${root.data.poolRole} ${root.data.startDn}–${root.data.endDn}`,
     flow: { nodes: selected, edges: edges.filter(e => ids.has(e.source)) },
     checks: ['REGISTER=200', ...defaultCallExpectations(selected).split('\n')],
@@ -53,7 +53,7 @@ export function RoleReview({ node, onChange, onSolo, bound, destination }: {
       {onSolo && <Button type="button" size="sm" variant="outline" className="ml-auto text-xs" onClick={onSolo}>{ko ? '이 그룹만 선택' : 'Select only this group'}</Button>}
     </div>
     <div className="min-w-0 space-y-1">
-      {bound && <p className="break-words text-[13px] font-medium">{String(data.label)} · {data.dnAccounts ? 'CSV' : data.authPassword ? (ko ? '공통 인증' : 'Shared credentials') : (ko ? '인증 없음' : 'No credentials')}</p>}
+      {bound && <p className="break-words text-[13px] font-medium">{String(data.label)}</p>}
       <p className="break-all font-mono text-xs text-muted-foreground">{String(data.pbxHost)}:{getPbxPort(String(data.pbxPort ?? ''), String(data.pbxTransport ?? 'UDP'))} · {String(data.pbxTransport ?? 'UDP')}</p>
     </div>
     <Select value={data.startPaused ? 'manual' : 'auto'} onValueChange={v => onChange(v === 'manual')}>
@@ -63,7 +63,6 @@ export function RoleReview({ node, onChange, onSolo, bound, destination }: {
         <SelectItem value="manual">{ko ? '등록 후 수동 시작' : 'Register and wait for start'}</SelectItem>
       </SelectContent>
     </Select>
-    {!bound && !data.dnAccounts && !data.authPassword && <Input name={`secret-${node.id}`} type="password" autoComplete="new-password" aria-label={`${label} · ${ko ? '공통 비밀번호' : 'Shared password'}`} placeholder={ko ? '공통 비밀번호 · 인증 시에만 입력' : 'Shared password if required'} />}
     <p className="text-xs leading-5 text-muted-foreground sm:col-span-full">{incoming
       ? ko ? '발신 종료 후에도 수신 대기' : 'Keeps listening after dialing ends'
       : `${data.cps} CPS · ${ko ? '동시' : 'Concurrent'} ${data.concurrencyCall} · ${ko ? '최대' : 'Max'} ${data.maxCall}`}</p>

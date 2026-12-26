@@ -199,6 +199,12 @@ describe('SettingsPanel', () => {
     expect(screen.queryByLabelText('최대 크기(GB)')).not.toBeInTheDocument()
   })
 
+  it('leaves REGISTER profiles to their own page', () => {
+    render(<SettingsPanel />)
+    expect(screen.getByRole('button', { name: '추가' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: getTranslations('ko').registerProfiles.nav })).not.toBeInTheDocument()
+  })
+
   it('opens a PBX modal without immediately adding an instance', async () => {
     mocks.showPbxSettingsModal.mockResolvedValue(null)
 

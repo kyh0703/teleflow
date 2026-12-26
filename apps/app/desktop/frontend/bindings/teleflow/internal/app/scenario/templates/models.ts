@@ -56,9 +56,8 @@ export class Request {
     "dtmfMode"?: string;
     "authId"?: string;
     "authPassword"?: string;
+    "registerAuth"?: boolean;
     "primaryExtension"?: string;
-    "primaryAuthId"?: string;
-    "primaryAuthPassword"?: string;
     "ringSeconds"?: number | null;
     "cps"?: number;
     "concurrency"?: number;

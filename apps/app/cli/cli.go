@@ -68,7 +68,7 @@ type scenarioRepository interface {
 type scenarioRunner interface {
 	SetContext(context.Context)
 	SetEventEmitter(appexecution.EventEmitter)
-	StartScenario(scenarioID string) error
+	StartScenario(scenarioID string, approval *executionports.RegisterApproval) error
 	StopScenario() error
 }
 
@@ -221,6 +221,17 @@ func (c *cli) executeRun(parent context.Context, dbPath string, cfg commandConfi
 		cfg.scenarioID, err = scenarioByName(ctx, repo, cfg.scenarioName)
 		if err != nil {
 			fmt.Fprintln(c.errOut, err)
+			return exitFailure
+		}
+	}
+	if stored, loadErr := repo.LoadScenario(ctx, cfg.scenarioID); loadErr == nil {
+		cleanFlow, _, err := scenariodomain.SplitRegisterAuth(stored.FlowData)
+		if err != nil {
+			fmt.Fprintln(c.errOut, err)
+			return exitFailure
+		}
+		if cleanFlow != stored.FlowData {
+			fmt.Fprintln(c.errOut, "register_profile_migration_required")
 			return exitFailure
 		}
 	}
@@ -625,7 +636,7 @@ func (e *runEmitter) Emit(eventName string, data map[string]interface{}) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
-	if e.closed {
+	if e.closed || eventName == executionports.EventRegistration {
 		return
 	}
 	if sequence, ok := data["sequence"].(int64); ok && sequence > e.sequence {
@@ -868,7 +879,7 @@ func executeScenario(ctx context.Context, runner scenarioRunner, opts runOptions
 		return cancelled()
 	}
 
-	if err := runner.StartScenario(opts.scenarioID); err != nil {
+	if err := runner.StartScenario(opts.scenarioID, nil); err != nil {
 		if ctx.Err() != nil {
 			return cancelled()
 		}

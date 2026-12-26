@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useIsMutating, useMutation } from '@tanstack/react-query';
 import queryClient from '@/lib/query-client';
 import { ArrowLeft, Download, Play, Square, Volume2, VolumeX } from 'lucide-react';
@@ -24,6 +24,7 @@ import { useExecutionStore } from '../store/execution-store';
 import { useBuiltInChecks } from '../hooks/use-built-in-checks';
 import { executeTestRun, parseExpectationLines, stopSchedule, testWorkKey, useTestSchedule, type ScheduleLoadProfile } from '../hooks/use-test-schedule';
 import { SipTimeline } from './execution-timeline';
+import { RegistrationBoard } from './registration-board';
 import { getEffectiveCallId } from './execution-timeline-model';
 import { FailureDiagnosis } from './failure-diagnosis';
 import { ScenarioTestHistory } from './scenario-test-history';
@@ -46,6 +47,7 @@ interface ScenarioTestWorkspaceProps {
   onUpdatePool?: UpdatePool;
   engineRunning: boolean;
   canStop: boolean;
+  registerChoice?: ReactNode;
   onRun: (expectations: string[], gate: string, runId: string) => Promise<Outcome | undefined>;
   onPrepareSchedule?: () => Promise<string | undefined>;
   onStop: () => Promise<void>;
@@ -57,7 +59,7 @@ interface ScenarioTestWorkspaceProps {
 const views = ['setup', 'monitor', 'result', 'history'] as const;
 const LivePoolMonitor = memo(PoolLoadMonitor);
 
-export function ScenarioTestWorkspace({ open, scenarioId, initialRunId, defaultExpectations, listRuns, scenarioName, loadProfile, roleGroups, onUpdatePool, engineRunning, canStop, onRun, onPrepareSchedule, onStop, onExport, onExportBundle, onBack }: ScenarioTestWorkspaceProps) {
+export function ScenarioTestWorkspace({ open, scenarioId, initialRunId, defaultExpectations, listRuns, scenarioName, loadProfile, roleGroups, onUpdatePool, engineRunning, canStop, registerChoice, onRun, onPrepareSchedule, onStop, onExport, onExportBundle, onBack }: ScenarioTestWorkspaceProps) {
   const { messages, locale } = useI18n();
   const copy = messages.scenarioTest;
   const inputId = useId();
@@ -306,6 +308,7 @@ export function ScenarioTestWorkspace({ open, scenarioId, initialRunId, defaultE
         {view === 'monitor' && (
           <div className="flex min-h-full min-w-0 flex-col">
             {roleGroups?.map(group => <RoleControl key={group.id} group={group} sample={loadHistory.get(group.id)?.at(-1)} active={pending} onControl={controlLoad} />)}
+            <RegistrationBoard className="border-b bg-muted/20 p-4" />
             {runPools.length > 0 && <div className="min-w-0 border-b bg-muted/20 p-4">
               <LivePoolMonitor key={runId} pools={runPools} history={loadHistory} running={pending}
                 onApply={applyLoad} onControl={controlLoad} onShowCall={showFailedCall} />
@@ -375,6 +378,7 @@ export function ScenarioTestWorkspace({ open, scenarioId, initialRunId, defaultE
           />
           <p className="text-xs text-muted-foreground">{copy.ciBundleHint}</p>
           <div className="flex flex-wrap items-center justify-end gap-2">
+            {registerChoice}
             <Button type="button" variant="outline" size="sm" disabled={!canRun} onClick={() => void exportBundle()}>
               <Download aria-hidden="true" /> {copy.exportCIBundle}
             </Button>

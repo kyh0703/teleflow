@@ -13,6 +13,7 @@ export const EXECUTION_EVENTS = {
   RTP_TREND: 'scenario:rtp-trend',
   RTP_TRAFFIC: 'scenario:rtp-traffic',
   RTP_QUALITY: 'scenario:rtp-quality',
+  REGISTRATION: 'scenario:registration',
   STARTED: 'scenario:started',
   COMPLETED: 'scenario:completed',
   FAILED: 'scenario:failed',
@@ -152,6 +153,25 @@ export interface InstanceExecutionState {
   startedAt?: number;
   completedAt?: number;
 }
+
+export type RegistrationItem = {
+  dn: string;
+  status: 'registered' | 'failed';
+  code: number;
+  reason: string;
+  authUser: string;
+  registrar: string;
+  expires: number;
+};
+
+export type RegistrationSummary = {
+  instanceId: string;
+  total: number;
+  registered: number;
+  failed: number;
+  done: boolean;
+  items: Record<string, RegistrationItem>;
+};
 
 export interface ActionLog {
   id: string;

@@ -53,7 +53,6 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
     ? pbxPairLabel(profile, pairing.settings)
     : getPbxStartEndpoint(data, sipInstances);
   const registerEnabled = !isTrunk;
-  const registerAuthEnabled = registerEnabled && Boolean(data.registerAuth);
   const localEndpointMode = getLocalEndpointMode(data);
   const localEndpointEnabled = localEndpointMode === 'manual';
   const updateNodeData = (patch: Partial<SipInstanceNode['data']>) => {
@@ -96,61 +95,6 @@ export function SipInstanceProperties({ node, onUpdate }: SipInstancePropertiesP
               placeholder={panel.enterDn}
             />
           </div>
-
-          {registerEnabled ? (
-            <div className="space-y-3 rounded-lg border border-border px-3 py-3">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <Label htmlFor="register-auth-enabled">
-                    {pairing.settings?.secondaryHost && !pairing.issue ? messages.pbxConnection.sharedCredentials : copy.registerAuthLabel}
-                  </Label>
-                </div>
-                <Switch
-                  id="register-auth-enabled"
-                  checked={registerAuthEnabled}
-                  onCheckedChange={(checked) =>
-                    updateNodeData(
-                      checked
-                        ? {
-                            registerAuth: true,
-                            ...(profile && pairing.settings?.secondaryHost && pbxProfileFields(profile, pairing.settings)),
-                          }
-                        : {
-                            registerAuth: false,
-                            authId: '',
-                            authPassword: '',
-                          }
-                    )
-                  }
-                />
-              </div>
-
-              {registerAuthEnabled ? (
-                <div className="space-y-3">
-                  <div className="space-y-2">
-                    <Label htmlFor="authId">{messages.pbxConnection.authId}</Label>
-                    <Input
-                      id="authId"
-                      value={data.authId || ''}
-                      onChange={(e) => updateNodeData({ authId: e.target.value })}
-                      autoComplete="off"
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="authPassword">{messages.pbxConnection.password}</Label>
-                    <Input
-                      id="authPassword"
-                      type="password"
-                      value={data.authPassword || ''}
-                      onChange={(e) => updateNodeData({ authPassword: e.target.value })}
-                      autoComplete="off"
-                    />
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
         </section>
       )}
 

@@ -90,6 +90,24 @@ func TestSaveAndLoadScenario(t *testing.T) {
 	}
 }
 
+func TestReplaceRegisterFlowUsesCompareAndSwap(t *testing.T) {
+	repo, err := NewRepository(filepath.Join(t.TempDir(), "cas.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	ctx := context.Background()
+	item, err := repo.CreateScenarioWithFlowData(ctx, "default", "Legacy", `{"nodes":[]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.ReplaceRegisterFlow(ctx, item.ID, item.FlowData, `{"nodes":[{"id":"p"}]}`); err != nil {
+		t.Fatalf("ReplaceRegisterFlow() error = %v", err)
+	}
+	if err := repo.ReplaceRegisterFlow(ctx, item.ID, item.FlowData, `{}`); err == nil || err.Error() != "register_profile_changed" {
+		t.Fatalf("stale ReplaceRegisterFlow() error = %v", err)
+	}
+}
 func TestSaveScenarioNotFoundReturnsExplicitError(t *testing.T) {
 	tmpDir := t.TempDir()
 	dbPath := filepath.Join(tmpDir, "test.db")

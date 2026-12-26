@@ -11,6 +11,7 @@ import { pbxConnectionEn } from '@/features/settings/pbx-connection-messages';
 
 const mocks = vi.hoisted(() => ({
   profiles: [] as PbxInstanceSettings[],
+  registerProfiles: [] as { id: string }[],
   selectAudio: vi.fn(),
   createScenario: vi.fn(),
 }));
@@ -19,6 +20,9 @@ vi.mock('@/features/settings/store/app-settings-store', () => ({
   usePbxInstances: () => mocks.profiles,
   useAppLocale: () => 'en',
   useAppSettingsActions: () => ({ setLocale: () => {} }),
+}));
+vi.mock('@/features/register-profiles/api', () => ({
+  useRegisterProfiles: () => ({ data: mocks.registerProfiles }),
 }));
 vi.mock('../../../../bindings/teleflow/internal/adapters/wails/binding/mediabinding', () => ({
   SelectWAVFile: mocks.selectAudio,
@@ -40,6 +44,7 @@ afterEach(() => {
   mocks.selectAudio.mockReset();
   mocks.createScenario.mockReset();
   mocks.profiles = [];
+  mocks.registerProfiles = [];
 });
 
 const defaultProfile: PbxInstanceSettings = {
@@ -85,15 +90,16 @@ async function chooseTemplate(dialog: ReturnType<typeof within>, kind: string) {
 }
 
 describe('PBX call scenario templates', () => {
-  it('creates an outbound call from a saved PBX profile with credentials, timing and audio', async () => {
+  it('creates an outbound call from a saved PBX profile with timing and audio, authenticated when a REGISTER profile exists', async () => {
     mocks.profiles = [defaultProfile];
+    mocks.registerProfiles = [{ id: 'lab' }];
     mocks.selectAudio.mockResolvedValueOnce('/tmp/test.MP3');
     const { dialog } = await openCreateModal();
     fireEvent.change(dialog.getByLabelText('Scenario name'), { target: { value: 'Branch out' } });
     await chooseTemplate(dialog, 'Call through a saved PBX');
     fireEvent.change(dialog.getByLabelText('My extension (DN)'), { target: { value: '0100' } });
     fireEvent.change(dialog.getByLabelText('Destination'), { target: { value: '200' } });
-    fireEvent.change(dialog.getByLabelText('Auth password'), { target: { value: 'test-secret' } });
+    expect(dialog.queryByRole('switch')).toBeNull();
     fireEvent.click(dialog.getByLabelText('Record call'));
     fireEvent.click(dialog.getByLabelText('Loop audio during the call'));
     fireEvent.click(dialog.getByRole('button', { name: 'Select File' }));
@@ -104,8 +110,7 @@ describe('PBX call scenario templates', () => {
       pbxInstanceId: 'branch', pbxHost: 'sip.example.test', pbxPort: 8443, transport: 'WSS', wsPath: '/sip',
       tlsCertFile: '/test.pem', tlsKeyFile: '/test.key', natSipIp: '192.0.2.15', natSipPort: '5090', natSymmetricRtp: true,
       registrationPolicy: 'single', registerIntervalSeconds: 600, callDurationSeconds: 30,
-      measureRtp: true, warnRtp: true, recordAudio: true, audioPath: '/tmp/test.MP3',
-      authId: '0100', authPassword: 'test-secret',
+      measureRtp: true, warnRtp: true, recordAudio: true, audioPath: '/tmp/test.MP3', registerAuth: true,
     })));
   });
 
@@ -125,6 +130,7 @@ describe('PBX call scenario templates', () => {
     })));
     expect(mocks.createScenario.mock.calls[0][0]).not.toHaveProperty('targetNumber');
     expect(mocks.createScenario.mock.calls[0][0]).not.toHaveProperty('callDurationSeconds');
+    expect(mocks.createScenario.mock.calls[0][0]).toHaveProperty('registerAuth', false);
     cleanup();
     mocks.createScenario.mockReset();
     const { dialog: second } = await openCreateModal();
@@ -139,6 +145,34 @@ describe('PBX call scenario templates', () => {
     }
     fireEvent.change(seconds, { target: { value: '95' } });
     expect(second.getByRole('button', { name: 'Create' })).toBeEnabled();
+  });
+
+  it.each([
+    { workspace: 'has a REGISTER profile', profiles: [{ id: 'lab' }], registerAuth: true },
+    { workspace: 'has no REGISTER profile', profiles: [], registerAuth: false },
+  ])('registers both failover phones the same way when the workspace $workspace', async ({ profiles, registerAuth }) => {
+    mocks.registerProfiles = profiles;
+    const { dialog } = await openCreateModal();
+    fireEvent.change(dialog.getByLabelText('Scenario name'), { target: { value: 'Split registration' } });
+    await chooseTemplate(dialog, getTranslations('en').scenarioTree.createModal.kinds['busy-failover']);
+    fireEvent.change(dialog.getByLabelText('PBX host'), { target: { value: 'pbx.example.test' } });
+    fireEvent.change(dialog.getByLabelText('Target number'), { target: { value: '3000' } });
+    fireEvent.change(dialog.getByLabelText('Caller number'), { target: { value: '1000' } });
+    fireEvent.change(dialog.getByLabelText('Primary extension'), { target: { value: '1001' } });
+    fireEvent.change(dialog.getByLabelText('Backup extension'), { target: { value: '1002' } });
+
+    expect(dialog.queryByRole('switch')).toBeNull();
+    fireEvent.click(dialog.getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => expect(mocks.createScenario).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'busy-failover',
+      registerAuth,
+    })));
+    expect(mocks.createScenario.mock.calls[0][0]).not.toHaveProperty('primaryRegisterAuth');
+    expect(mocks.createScenario.mock.calls[0][0]).not.toHaveProperty('authId');
+    expect(mocks.createScenario.mock.calls[0][0]).not.toHaveProperty('authPassword');
+    expect(mocks.createScenario.mock.calls[0][0]).not.toHaveProperty('primaryAuthId');
+    expect(mocks.createScenario.mock.calls[0][0]).not.toHaveProperty('primaryAuthPassword');
   });
 
   it('requires a saved PBX profile before creating a PBX call scenario', async () => {
@@ -157,7 +191,6 @@ describe('PBX call scenario templates', () => {
     await chooseTemplate(dialog, 'Call through a saved PBX');
     fireEvent.change(dialog.getByLabelText('My extension (DN)'), { target: { value: '0100' } });
     fireEvent.change(dialog.getByLabelText('Destination'), { target: { value: '200' } });
-    fireEvent.change(dialog.getByLabelText('Auth password'), { target: { value: 'test-secret' } });
     expect(dialog.getByRole('button', { name: 'Create' })).toBeEnabled();
     mocks.profiles = [other];
     rerender(
@@ -171,28 +204,26 @@ describe('PBX call scenario templates', () => {
     expect(dialog.getByRole('button', { name: 'Create' })).toBeDisabled();
     fireEvent.click(dialog.getByRole('button', { name: 'Create' }));
     expect(mocks.createScenario).not.toHaveBeenCalled();
-    fireEvent.change(dialog.getByLabelText('Auth password'), { target: { value: 'still-secret' } });
     await chooseOption(dialog.getByRole('combobox', { name: 'PBX profile' }), /Other/);
-    expect(dialog.getByLabelText('Auth password')).toHaveValue('');
     expect(dialog.queryByRole('alert')).toBeNull();
-    fireEvent.change(dialog.getByLabelText('Auth password'), { target: { value: 'other-secret' } });
     expect(dialog.getByRole('button', { name: 'Create' })).toBeEnabled();
     fireEvent.click(dialog.getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(mocks.createScenario).toHaveBeenCalledWith(expect.objectContaining({
       kind: 'pbx-outgoing', pbxInstanceId: 'other', pbxHost: 'other.example.test', pbxPort: 5060, transport: 'UDP',
-      authPassword: 'other-secret',
+      registerAuth: false,
     })));
+    expect(mocks.createScenario.mock.calls[0][0]).not.toHaveProperty('authId');
+    expect(mocks.createScenario.mock.calls[0][0]).not.toHaveProperty('authPassword');
     expect(mocks.createScenario.mock.calls[0][0]).not.toHaveProperty('wsPath');
   });
 
-  it('blocks creation when the selected endpoint changes under the same profile id and clears credentials on reselection', async () => {
+  it('blocks creation when the selected endpoint changes under the same profile id until explicit reselection', async () => {
     mocks.profiles = [defaultProfile];
     const { dialog, rerender } = await openCreateModal();
     fireEvent.change(dialog.getByLabelText('Scenario name'), { target: { value: 'Moved profile' } });
     await chooseTemplate(dialog, 'Call through a saved PBX');
     fireEvent.change(dialog.getByLabelText('My extension (DN)'), { target: { value: '4000' } });
     fireEvent.change(dialog.getByLabelText('Destination'), { target: { value: '5000' } });
-    fireEvent.change(dialog.getByLabelText('Auth password'), { target: { value: 'test-secret' } });
     mocks.profiles = [{ ...defaultProfile, host: 'changed.example.test' }];
     rerender(
       <I18nProvider>
@@ -205,12 +236,12 @@ describe('PBX call scenario templates', () => {
     expect(dialog.getByRole('button', { name: 'Create' })).toBeDisabled();
     expect(mocks.createScenario).not.toHaveBeenCalled();
     await chooseOption(dialog.getByRole('combobox', { name: 'PBX profile' }), /Branch/);
-    expect(dialog.getByLabelText('Auth password')).toHaveValue('');
     expect(dialog.getByRole('button', { name: 'Create' })).toBeEnabled();
     fireEvent.click(dialog.getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(mocks.createScenario).toHaveBeenCalledTimes(1));
     const request = mocks.createScenario.mock.calls[0][0];
     expect(request.pbxHost).toBe('changed.example.test');
+    expect(request).toHaveProperty('registerAuth', false);
     expect(request).not.toHaveProperty('authPassword');
     expect(request).not.toHaveProperty('authId');
   });

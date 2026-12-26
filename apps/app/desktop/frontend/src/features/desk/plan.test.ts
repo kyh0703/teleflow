@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 import type { PbxInstanceSettings } from '@/features/settings/store/app-settings-store';
-import { compose, defaults, loadSetup, publicSetup, setupIssue, recordingTarget, withRecording } from './plan';
+import {
+  compose, composeRegistration, defaults, setupIssue, setupSchema, recordingTarget, withRecording,
+} from './plan';
 
 const profile = {
   id: 'lab',
@@ -15,7 +17,7 @@ it.each(['sequential', 'random', 'roundRobin', 'pilot', 'csv', 'external'] as co
   (mode) => {
     const config = defaults('load');
     config.match = { mode, target: '700', pairs: [{ from: '4000', to: '5000' }] };
-    const flow = compose(config, profile);
+    const flow = compose(config, profile, false);
     const caller = flow.nodes.find((node) => node.id === 'caller')!.data;
     const receiver = flow.nodes.find((node) => node.id === 'receiver');
     expect(caller.dispatch).toMatchObject({ mode });
@@ -40,7 +42,7 @@ it('sends queue traffic without reserving an agent or tying concurrency to agent
   config.match.target = '8000';
   config.receiver.endDn = '5001';
   expect(setupIssue(config, 'en')).toBeUndefined();
-  const { nodes } = compose(config, profile);
+  const { nodes } = compose(config, profile, false);
   const sender = nodes.find(n => n.id === 'caller')!.data;
   const agent = nodes.find(n => n.id === 'receiver')!.data;
   expect(sender).toMatchObject({ poolRole: 'uac', dispatch: { mode: 'external', target: '8000', cooldownMs: 5000 } });
@@ -51,7 +53,7 @@ it('sends queue traffic without reserving an agent or tying concurrency to agent
 });
 
 it('records one stereo leg per pair only on request without changing playback or RX monitoring', () => {
-  const flow = compose(defaults('load'), profile);
+  const flow = compose(defaults('load'), profile, false);
   const target = recordingTarget(flow.nodes);
   expect(target).toBe('MakeCall');
   const capture = withRecording(flow, target);
@@ -64,9 +66,9 @@ it('records one stereo leg per pair only on request without changing playback or
 });
 
 it('records incoming-only scenarios at Answer and never offers registration recording', () => {
-  const { nodes } = compose(defaults('basic'), profile);
+  const { nodes } = compose(defaults('basic'), profile, false);
   expect(recordingTarget(nodes.filter((n) => n.data.command !== 'MakeCall'))).toBe('Answer');
-  expect(recordingTarget(compose(defaults('register'), profile).nodes)).toBeUndefined();
+  expect(recordingTarget(compose(defaults('register'), profile, false).nodes)).toBeUndefined();
 });
 
 it('does not register a range accidentally for a single test call', () => {
@@ -79,10 +81,9 @@ it('listens without registering or dialing any caller even with an invalid unuse
   const config = defaults('load');
   config.match = { mode: 'listen', target: '' };
   config.caller.startDn = '';
-  config.requireCaller = true;
   config.load.maxCall = 0;
   expect(setupIssue(config, 'en')).toBeUndefined();
-  const { nodes } = compose(config, profile);
+  const { nodes } = compose(config, profile, false);
   expect(nodes.filter(n => n.type === 'phonePool').map(n => n.data.startDn)).toEqual(['5000']);
   expect(nodes.some(n => n.data.command === 'MakeCall')).toBe(false);
   expect(nodes.find(n => n.data.event === 'Incoming')?.data.matchMode).toBe('any_caller');
@@ -92,21 +93,76 @@ it('listens without registering or dialing any caller even with an invalid unuse
 it('holds all registrations and never places a call in a registration-only plan', () => {
   const plan = defaults('register');
   plan.hold = '7200';
-  const { nodes } = compose(plan, profile);
+  const { nodes } = compose(plan, profile, false);
   expect(nodes.map((n) => n.type)).toEqual(['phonePool', 'event']);
   expect(nodes[1].data).toMatchObject({ event: 'Timeout', timeout: 7200000 });
   expect(nodes[0].data).not.toHaveProperty('dispatch');
 });
 
-it('does not save group credentials, including account rows, and requires re-entry before reuse', () => {
-  const plan = defaults('load');
-  plan.caller.dnAccounts = [{ dn: '4000', authId: 'sensitive-id', password: 'private' }];
-  plan.receiver.authPassword = 'shared-secret';
-  const json = JSON.stringify(publicSetup(plan));
-  expect(json).not.toMatch(/private|shared-secret|sensitive-id/);
-  const restored = loadSetup(JSON.parse(json));
-  expect(restored?.caller.startDn).toBe('4000');
-  expect(setupIssue(restored!, 'en')).toMatch(/credentials/i);
+it.each([true, false])('applies the one desk REGISTER setting (%s) to every group that registers', (registerAuth) => {
+  const paired = defaults('load');
+  paired.match = { mode: 'sequential', target: '' };
+  const listen = defaults('load');
+  listen.match = { mode: 'listen', target: '' };
+  for (const plan of [paired, listen, defaults('load'), defaults('basic'), defaults('register')]) {
+    const pools = compose(plan, profile, registerAuth).nodes.filter((node) => node.type === 'phonePool');
+    expect(pools.length).toBeGreaterThan(0);
+    for (const pool of pools) {
+      expect(pool.data).toMatchObject({ register: true, registerAuth });
+      expect(pool.data).not.toHaveProperty('authPassword');
+      expect(pool.data).not.toHaveProperty('dnAccounts');
+    }
+  }
+});
+
+it('stores a plan with DN ranges only and reads one saved with per-group auth flags', () => {
+  const saved = setupSchema.parse(defaults('load'));
+  expect(saved.caller).toEqual({ startDn: '4000', endDn: '4099' });
+  expect(JSON.stringify(saved)).not.toMatch(/auth/i);
+  const legacy = setupSchema.parse({ ...saved, requireCaller: true, requireReceiver: false });
+  expect(legacy).toEqual(saved);
+  expect(setupIssue(legacy, 'en')).toBeUndefined();
+  expect(setupSchema.safeParse({ ...saved, caller: undefined }).success).toBe(false);
+});
+
+it('registers each DN block as its own pool that holds the registration and never dials', () => {
+  const { nodes, edges } = composeRegistration(
+    [
+      { startDn: '1000', endDn: '1099' },
+      { startDn: '0200', endDn: '0200' },
+    ],
+    { registerCps: '20', codec: 'both', hold: '1', registerAuth: true },
+    profile,
+  );
+  const pools = nodes.filter((node) => node.type === 'phonePool');
+  expect(pools.map((node) => [node.data.startDn, node.data.endDn])).toEqual([
+    ['1000', '1099'],
+    ['0200', '0200'],
+  ]);
+  expect(new Set(nodes.map((node) => node.id)).size).toBe(4);
+  for (const pool of pools) {
+    expect(pool.data).toMatchObject({
+      pbxHost: '127.0.0.1', register: true, registerAuth: true, registerCps: 20, maxCall: 1,
+    });
+    expect(pool.data).not.toHaveProperty('dispatch');
+    const next = edges.filter((edge) => edge.source === pool.id).map((edge) => nodes.find((node) => node.id === edge.target));
+    expect(next.map((node) => [node?.type, node?.data.event, node?.data.timeout])).toEqual([['event', 'Timeout', 1000]]);
+  }
+  expect(nodes.some((node) => node.type === 'command')).toBe(false);
+  expect(() =>
+    composeRegistration([], { registerCps: '20', codec: 'both', hold: '1', registerAuth: true }, { ...profile, registrationPolicy: 'dual' }),
+  ).toThrow();
+});
+
+it('lets a registration test go on after failures only when the limit is above one', () => {
+  const group = { startDn: '1000', endDn: '1003' };
+  const plan = { registerCps: '20', codec: 'both', hold: '1', registerAuth: true } as const;
+  const [unset, one, three] = [undefined, 1, 3].map(
+    (failureLimit) => composeRegistration([group], { ...plan, failureLimit }, profile).nodes[0].data,
+  );
+  expect(unset).not.toHaveProperty('registerFailureLimit');
+  expect(one).not.toHaveProperty('registerFailureLimit');
+  expect(three.registerFailureLimit).toBe(3);
 });
 
 it('blocks loads larger than the free DN budget and handles repeat stages', () => {

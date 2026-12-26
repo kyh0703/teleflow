@@ -109,12 +109,28 @@ describe('redundant phone registration', () => {
     expect(snapshotPbxStartNode(saved, [{ ...profile, name: 'Renamed' }]).data.pbxHost).toBe(profile.host);
   });
 
-  it('does not silently retarget saved credentials when a backup is added or replaced', () => {
+  it('removes inline credentials and profile references from every phone snapshot', () => {
+    const node = {
+      ...phone,
+      data: {
+        ...phone.data, registerAuth: true, authId: 'alice', authPassword: 'secret',
+        registerProfileId: 'profile-secret', registerProfileRevision: 'revision-secret',
+      },
+    };
+    const saved = snapshotPbxStartNode(node, [profile]);
+    expect(saved.data).toMatchObject({ registerAuth: true, dn: '0100' });
+    expect(saved.data).not.toHaveProperty('authId');
+    expect(saved.data).not.toHaveProperty('authPassword');
+    expect(saved.data).not.toHaveProperty('registerProfileId');
+    expect(saved.data).not.toHaveProperty('registerProfileRevision');
+  });
+
+  it('does not silently retarget saved registration consent when a backup is added or replaced', () => {
     const authenticated = { ...phone, data: { ...phone.data, registerAuth: true, authId: 'alice', authPassword: 'secret' } };
     const single = snapshotPbxStartNode(authenticated, [profile]);
     expect(() => snapshotPbxStartNode(single, [primary, backup])).toThrow(/credentials/i);
     const approved = { ...single, data: { ...single.data, ...pair } };
-    expect(snapshotPbxStartNode(approved, [primary, backup]).data).toMatchObject({ ...pair, authId: 'alice' });
+    expect(snapshotPbxStartNode(approved, [primary, backup]).data).toMatchObject(pair);
     expect(() => snapshotPbxStartNode(approved, [primary, { ...backup, host: 'other.test' }])).toThrow(/credentials/i);
     const malformed = { ...approved, data: { ...approved.data, registrationPolicy: 'invalid' } };
     expect(() => snapshotPbxStartNode(malformed, [primary, backup])).toThrow(/credentials/i);

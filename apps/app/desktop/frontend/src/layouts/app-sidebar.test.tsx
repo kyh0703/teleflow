@@ -126,6 +126,37 @@ describe('AppSidebar', () => {
     useSettingsModal.setState({ open: false })
   })
 
+  it('opens the REGISTER profile page from the item right under PBX settings', async () => {
+    mocks.navigationCollapsed = false
+    render(<AppSidebar />)
+
+    const labels = within(screen.getByRole('navigation')).getAllByRole('button').map((button) => button.getAttribute('aria-label'))
+    expect(labels.indexOf('REGISTER profiles')).toBe(labels.indexOf('PBX settings') + 1)
+    expect(screen.getByRole('button', { name: 'REGISTER profiles' })).not.toHaveAttribute('aria-current')
+
+    fireEvent.click(screen.getByRole('button', { name: 'REGISTER profiles' }))
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: '/settings/register' }))
+    expect(mocks.navigate).toHaveBeenCalledTimes(1)
+  })
+
+  it('marks the REGISTER profile page as the current page and captions it when collapsed', () => {
+    mocks.pathname = '/settings/register'
+    render(<AppSidebar />)
+
+    const item = screen.getByRole('button', { name: 'REGISTER profiles' })
+    expect(item).toHaveAttribute('aria-current', 'page')
+    expect(item).toHaveTextContent('Register')
+    expect(screen.getByRole('button', { name: 'PBX settings' })).not.toHaveAttribute('aria-current')
+
+    fireEvent.click(item)
+    expect(mocks.navigate).not.toHaveBeenCalled()
+
+    mocks.locale = 'ko'
+    cleanup()
+    render(<AppSidebar />)
+    expect(screen.getByRole('button', { name: 'REGISTER 프로파일' })).toHaveTextContent('등록')
+  })
+
   it('does not expose a separate live monitor destination', () => {
     render(<AppSidebar />)
     expect(screen.queryByRole('button', { name: 'Live monitor' })).not.toBeInTheDocument()

@@ -7,6 +7,7 @@ const (
 	EventRTPTraffic     = "scenario:rtp-traffic"
 	EventPoolLoad       = "scenario:pool-load"
 	EventDialogSelected = "scenario:dialog-selected"
+	EventRegistration   = "scenario:registration"
 )
 
 type PoolLoadSetter func(cps, concurrency int) error

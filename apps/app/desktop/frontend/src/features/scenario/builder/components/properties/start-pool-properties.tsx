@@ -180,7 +180,6 @@ export function StartPoolProperties({ node, onUpdate }: StartPoolPropertiesProps
         {role && !endpoint && !sipInstances.length && (
           <p className="text-xs text-muted-foreground">{messages.sipInstanceProperties.noSipInstanceHint}</p>
         )}
-        {role && <p className="text-xs leading-5 text-muted-foreground">{copy.credentials}</p>}
         {profile && registration.issue === 'singleConsentRequired' && (
           <>
             <p role="alert" className="text-xs text-destructive">{messages.pbxConnection.singleConsentRequired}</p>

@@ -31,7 +31,7 @@ func TestUnlicensedRunDoesNotPersistLogs(t *testing.T) {
 	}}
 	service := NewService(runner)
 	service.SetLogSink(store)
-	err = service.StartScenario("lab")
+	err = service.StartScenario("lab", nil)
 	if err == nil || !strings.Contains(err.Error(), "TeleFlow Pro license") {
 		t.Errorf("start returned %v, want a Pro license error", err)
 	}
@@ -85,7 +85,7 @@ func TestMonitoredTestOutcomeLinksItsLogRun(t *testing.T) {
 		runner.emitter.Emit(EventCompleted, map[string]any{"scenarioId": id})
 		return nil
 	}
-	outcome, err := service.RunMonitoredTest("s", []string{"INVITE=200"}, "", "")
+	outcome, err := service.RunMonitoredTest("s", []string{"INVITE=200"}, "", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestRecordingSurvivesRunAndReopen(t *testing.T) {
 		runner.emitter.Emit(EventCompleted, map[string]any{"scenarioId": id})
 		return nil
 	}
-	if err := service.StartScenario("saved"); err != nil {
+	if err := service.StartScenario("saved", nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Close(); err != nil {
@@ -178,7 +178,7 @@ func TestInspectorStoresFinalMediaWithoutAddingSIPMessages(t *testing.T) {
 		runner.emitter.Emit(EventCompleted, map[string]any{"scenarioId": id})
 		return nil
 	}
-	if err := service.StartScenario("diagnostic"); err != nil {
+	if err := service.StartScenario("diagnostic", nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Flush(t.Context()); err != nil {

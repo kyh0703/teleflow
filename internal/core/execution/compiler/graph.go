@@ -170,6 +170,13 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 				}
 			}
 
+			_, hasAuthID := node.Data["authId"]
+			_, hasAuthPassword := node.Data["authPassword"]
+			if config.Kind == "phone" && config.Register && !server && config.LoopbackPeerID == "" && !isPoolNodeType(canonicalType) && config.RegisterAuth && !hasAuthID && !hasAuthPassword {
+				config.RequiresRegisterProfile = true
+				config.RegisterAuth = false
+			}
+
 			var poolConfig *StartPoolConfig
 			if isPoolNodeType(canonicalType) {
 				poolConfig = &StartPoolConfig{Kind: canonicalType}
@@ -476,7 +483,7 @@ func ParseScenario(flowData string) (*ExecutionGraph, error) {
 				if !dialString.MatchString(node.ReferRecipient) {
 					return nil, fmt.Errorf("node %s ReferCall requires dial strings for the REFER recipient and destination", node.ID)
 				}
-			} else if chain.Config.Kind != "phone" || !chain.Config.RegisterAuth || strings.TrimSpace(chain.Config.AuthPassword) == "" {
+			} else if chain.Config.Kind != "phone" || !chain.Config.RequiresRegisterProfile && (!chain.Config.RegisterAuth || strings.TrimSpace(chain.Config.AuthPassword) == "") {
 				return nil, fmt.Errorf("node %s AcceptRefer requires a phone with SIP Digest credentials", node.ID)
 			}
 			if node.Timeout <= 0 {

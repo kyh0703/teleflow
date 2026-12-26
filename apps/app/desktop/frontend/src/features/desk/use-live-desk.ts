@@ -55,6 +55,7 @@ class DeskFeed {
 
   private captureExecution() {
     const state = useExecutionStore.getState();
+    if (state.registrationScenarioId === this.scenarioId) this.run.register(state.registrations, Date.now());
     if ((state.activeScenarioId ?? state.lastRunResult?.scenarioId) === this.scenarioId)
       this.progress = state.nodeProgress;
     if (
@@ -97,7 +98,7 @@ class DeskFeed {
       ),
       useExecutionStore.subscribe((state, previous) => {
         if (state.rtpTraffic === previous.rtpTraffic && state.rtpByCall === previous.rtpByCall &&
-          state.nodeProgress === previous.nodeProgress) return;
+          state.nodeProgress === previous.nodeProgress && state.registrations === previous.registrations) return;
         this.captureExecution();
         this.changed();
       }),
@@ -120,20 +121,13 @@ class DeskFeed {
     if (retained === this && useDeskSession.getState().run?.runId !== this.runId) retained = undefined;
   }
 
-  attach(
-    pending: boolean,
-    outcome: Outcome | undefined,
-    startError: string | undefined,
-    publish: (snapshot: LiveSnapshot) => void,
-  ) {
+  attach(pending: boolean, outcome: Outcome | undefined, publish: (snapshot: LiveSnapshot) => void) {
     if (!pending) this.close();
     else if (!this.release.length && this.run.finishedAt == null) this.listen();
     if (outcome) {
       this.run.logRunId ??= outcome.logRunId;
       for (const sample of outcome.result.metrics?.pools ?? []) this.run.sample({ runId: this.runId, sample });
     }
-    const reason = startError || outcome?.result.error;
-    if (reason) this.run.registrationFailure(reason);
     this.captureExecution();
     this.publish = publish;
     publish(this.snapshot());
@@ -146,13 +140,13 @@ class DeskFeed {
 
 let retained: DeskFeed | undefined;
 
-export function useLiveDesk({ scenarioId, runId, groups, pending, outcome, startError }: DeskRunProps) {
+export function useLiveDesk({ scenarioId, runId, groups, pending, outcome }: DeskRunProps) {
   const [feed] = useState(() => (retained?.runId === runId ? retained : new DeskFeed(runId, scenarioId, groups)));
   const [state, setState] = useState(() => feed.snapshot());
   useLayoutEffect(() => {
     if (retained !== feed) retained?.close();
     retained = feed;
-    return feed.attach(pending, outcome, startError, setState);
-  }, [feed, pending, outcome, startError]);
+    return feed.attach(pending, outcome, setState);
+  }, [feed, pending, outcome]);
   return state;
 }

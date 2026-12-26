@@ -27,7 +27,6 @@ const labels = {
   ready: ['등록됨 · 대기', 'Registered · idle'],
   setup: ['발착신 중', 'Setting up'],
   held: ['보류', 'Held'],
-  pending: ['등록 중', 'Registering'],
   removed: ['등록 해제', 'Unregistered'],
   unknown: ['미확인', 'Unobserved'],
   ended: ['종료', 'Ended'],
@@ -45,7 +44,6 @@ const colors: Record<Status, string> = {
   ready: 'text-blue-700 dark:text-blue-300',
   setup: 'text-yellow-700 dark:text-yellow-300',
   held: 'text-violet-700 dark:text-violet-300',
-  pending: 'text-yellow-700 dark:text-yellow-300',
   removed: 'text-muted-foreground',
   unknown: 'text-muted-foreground',
   ended: 'text-muted-foreground',
@@ -54,8 +52,7 @@ const colors: Record<Status, string> = {
 export function classify(line: DeskLine, track: TrafficTrack | undefined, running: boolean, now: number): Status {
   const { registration: reg, call } = line;
   if (reg?.status === 'failed') return 'rejected';
-  if (reg?.status === 'expired' || (reg?.status === 'registered' && reg.expiresAt != null && reg.expiresAt <= now))
-    return 'expired';
+  if (reg?.status === 'registered' && reg.expiresAt != null && reg.expiresAt <= now) return 'expired';
   if (call?.phase === 'failed') return 'failed';
   if (running && call?.phase === 'held') return 'held';
   if (
@@ -73,7 +70,6 @@ export function classify(line: DeskLine, track: TrafficTrack | undefined, runnin
     if (['incoming', 'dialing', 'ringing', 'answered'].includes(call.phase)) return 'setup';
   }
   if (reg?.status === 'removed') return 'removed';
-  if (running && reg?.status === 'pending') return 'pending';
   if (running && reg?.status === 'registered') return 'ready';
   return call ? 'ended' : 'unknown';
 }

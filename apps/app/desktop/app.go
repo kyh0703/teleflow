@@ -10,8 +10,10 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	registerkeyring "teleflow/internal/adapters/keyring"
 	"teleflow/internal/adapters/pcap"
 	"teleflow/internal/adapters/sip/diago"
+	registerprofilesqlite "teleflow/internal/adapters/sqlite/registerprofile"
 	logsqlite "teleflow/internal/adapters/sqlite/runlog"
 	scenariosqlite "teleflow/internal/adapters/sqlite/scenario"
 	updatesqlite "teleflow/internal/adapters/sqlite/update"
@@ -23,6 +25,7 @@ import (
 	appexecution "teleflow/internal/app/execution"
 	"teleflow/internal/app/execution/testhistory"
 	"teleflow/internal/app/livecapture"
+	"teleflow/internal/app/registerprofile"
 	"teleflow/internal/app/runlog"
 	appscenario "teleflow/internal/app/scenario"
 	"teleflow/internal/app/scenario/templates"
@@ -43,6 +46,10 @@ type App struct {
 	captureBinding   *binding.CaptureBinding
 	logStore         *logsqlite.Store
 	scenarioRepo     *scenariosqlite.Repository
+	registerProfiles *registerprofile.Catalog
+	registerStore    *registerprofilesqlite.Repository
+	registerKeys     registerprofile.KeyStore
+	registerLegacy   registerprofile.LegacyVault
 	updateRepo       *updatesqlite.Repository
 	captureSelection captureSelection
 	localPackets     *pcap.Recorder
@@ -69,6 +76,10 @@ func NewApp() *App {
 }
 
 func openWorkspace(dbPath, logPath string, recordings *wailsevents.Recordings) (*App, error) {
+	return openWorkspaceWithRegisterKeys(dbPath, logPath, recordings, registerkeyring.NewRegisterKeyStore(), registerkeyring.NewRegisterVault())
+}
+
+func openWorkspaceWithRegisterKeys(dbPath, logPath string, recordings *wailsevents.Recordings, keys registerprofile.KeyStore, legacy registerprofile.LegacyVault) (*App, error) {
 	repo, err := scenariosqlite.NewRepository(dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("initialize scenario repository: %w", err)
@@ -85,8 +96,27 @@ func openWorkspace(dbPath, logPath string, recordings *wailsevents.Recordings) (
 	}
 	updateService := update.NewService(updateRepo, appupdate.New(), version.Version)
 
-	scenarioService := appscenario.NewService(repo, appscenario.DefaultProjectID)
-	engine := diago.NewEngine(appexecution.WithRunScenarios(repo))
+	registerPath, err := config.RegisterProfileDBPathFor(dbPath)
+	if err != nil {
+		_ = errors.Join(repo.Close(), updateRepo.Close())
+		return nil, fmt.Errorf("locate register profile storage: %w", err)
+	}
+	registerStore, err := registerprofilesqlite.NewRepository(registerPath)
+	if err != nil {
+		_ = errors.Join(repo.Close(), updateRepo.Close())
+		return nil, fmt.Errorf("initialize register profile storage: %w", err)
+	}
+	registerProfiles := registerprofile.New(registerStore, keys, legacy, func() (string, error) {
+		state, err := config.GetWorkspaces()
+		if err != nil {
+			return "", err
+		}
+		return state.ActiveID, nil
+	})
+	profiledRepo := appscenario.NewProfiledRepository(repo, registerProfiles)
+	scenarioService := appscenario.NewService(profiledRepo, appscenario.DefaultProjectID)
+	engine := diago.NewEngine(appexecution.WithRunScenarios(profiledRepo))
+	engine.SetRegisterProfileResolver(registerProfiles.Resolve)
 	executionService := appexecution.NewServiceWithHistory(engine, repo)
 	var logStore *logsqlite.Store
 	var logPort runlog.Store
@@ -105,19 +135,23 @@ func openWorkspace(dbPath, logPath string, recordings *wailsevents.Recordings) (
 
 	remote := livecapture.New(sshcapture.Source{})
 	app := &App{
-		execution:       executionService,
-		engineBinding:   binding.NewEngineBinding(executionService),
-		scenarioBinding: binding.NewScenarioBinding(scenarioService),
-		mediaBinding:    binding.NewMediaBinding(),
-		updateBinding:   binding.NewUpdateBinding(updateService),
-		recordings:      recordings,
-		logBinding:      binding.NewLogBinding(runlog.NewService(logPort), recordings),
-		captureBinding:  binding.NewCaptureBinding(remote),
-		remotePackets:   remote,
-		localPackets:    &pcap.Recorder{},
-		logStore:        logStore,
-		scenarioRepo:    repo,
-		updateRepo:      updateRepo,
+		execution:        executionService,
+		engineBinding:    binding.NewEngineBinding(executionService),
+		scenarioBinding:  binding.NewScenarioBinding(scenarioService),
+		mediaBinding:     binding.NewMediaBinding(),
+		updateBinding:    binding.NewUpdateBinding(updateService),
+		recordings:       recordings,
+		logBinding:       binding.NewLogBinding(runlog.NewService(logPort), recordings),
+		captureBinding:   binding.NewCaptureBinding(remote),
+		remotePackets:    remote,
+		localPackets:     &pcap.Recorder{},
+		logStore:         logStore,
+		scenarioRepo:     repo,
+		registerProfiles: registerProfiles,
+		registerStore:    registerStore,
+		registerKeys:     keys,
+		registerLegacy:   legacy,
+		updateRepo:       updateRepo,
 	}
 	engine.GetInstanceManager().SetPacketObserver(app.localPackets)
 	return app, nil
@@ -162,7 +196,7 @@ func (a *App) closeWorkspace() error {
 		}
 	}
 
-	return errors.Join(a.scenarioRepo.Close(), a.updateRepo.Close())
+	return errors.Join(a.scenarioRepo.Close(), a.updateRepo.Close(), a.registerStore.Close())
 }
 
 func (a *App) ListBuiltInChecks() []templates.BuiltInCheck {

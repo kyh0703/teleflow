@@ -49,6 +49,7 @@ type registrarPair struct {
 	legs       [2]registrarLeg
 	selected   int
 	manual     bool
+	initial    [2]*registrationOutcome
 	routeMu    sync.Mutex
 	next       int
 	rotate     bool
@@ -74,7 +75,7 @@ type registrarResult struct {
 	err     error
 }
 
-func (im *InstanceManager) startRegistrarPair(ctx context.Context, inst *ManagedInstance) error {
+func (im *InstanceManager) startRegistrarPair(ctx context.Context, inst *ManagedInstance) ([]registrationOutcome, error) {
 	pair := &registrarPair{
 		config: &inst.Config, emit: im.registrarEvent, monitor: im.monitorEvent, next: -1, selected: -1,
 		results: make(chan registrarResult, 2), selections: make(chan registrarSelection),
@@ -97,7 +98,7 @@ func (im *InstanceManager) startRegistrarPair(ctx context.Context, inst *Managed
 			if i != 0 {
 				_ = pair.legs[0].tx.Close()
 			}
-			return fmt.Errorf("prepare registration for %s: %w", cfg.PBXHost, err)
+			return nil, fmt.Errorf("prepare registration for %s: %w", cfg.PBXHost, err)
 		}
 	}
 	pair.ctx, pair.cancel = context.WithCancel(ctx)
@@ -105,7 +106,24 @@ func (im *InstanceManager) startRegistrarPair(ctx context.Context, inst *Managed
 	inst.registrars = pair
 	im.mu.Unlock()
 	go pair.run()
-	return <-pair.ready
+	err := <-pair.ready
+	outcomes := make([]registrationOutcome, 0, len(pair.initial))
+	for _, outcome := range pair.initial {
+		if outcome != nil {
+			outcomes = append(outcomes, *outcome)
+		}
+	}
+	return outcomes, err
+}
+
+func (p *registrarPair) observeInitial(result registrarResult) {
+	if result.op != registerBinding || result.err != nil && registrationCanceled(p.ctx, result.err) {
+		return
+	}
+	leg := &p.legs[result.index]
+	outcome := newRegistrationOutcome(p.config.DN, leg.tx.origin.Recipient, leg.tx, result.err)
+	outcome.expires = int(result.expires / time.Second)
+	p.initial[result.index] = &outcome
 }
 
 func (e *Engine) SelectPhoneRegistrar(instanceID string, secondary bool) error {
@@ -187,6 +205,9 @@ func (p *registrarPair) run() {
 			p.publish(true)
 			selection.result <- nil
 		case result := <-p.results:
+			if starting {
+				p.observeInitial(result)
+			}
 			if !p.complete(result) || p.ctx.Err() != nil {
 				continue
 			}

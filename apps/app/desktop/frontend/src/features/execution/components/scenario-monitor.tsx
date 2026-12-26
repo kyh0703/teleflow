@@ -4,6 +4,7 @@ import { Activity, ArrowLeft, CircleCheck, CircleDashed, CircleStop, CircleX, Li
 import { Button } from '@/components/ui/button';
 import { SipTimeline } from './execution-timeline';
 import { formatTime } from './execution-timeline-model';
+import { RegistrationBoard } from './registration-board';
 import { SignalDistribution, TrafficSummary } from './sip-traffic';
 import { summarizeSteps, summarizeTraffic, type Progress } from './sip-traffic-model';
 import { openRunLog } from '@/features/logs/store/run-log-store';
@@ -208,6 +209,7 @@ export function ScenarioMonitor({
               </div>
             </div>
           )}
+          <RegistrationBoard className="operator-panel p-4" />
           {!empty && <>
             <section aria-label={copy.ladder} className="operator-panel min-w-0 overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5">

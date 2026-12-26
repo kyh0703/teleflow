@@ -47,7 +47,7 @@ func TestPoolControlScopedToActiveTest(t *testing.T) {
 		runner.emitter.Emit(EventStopped, nil)
 		return nil
 	}
-	if _, err := service.RunMonitoredTest("lab", nil, "p95<=100", "active"); err != nil {
+	if _, err := service.RunMonitoredTest("lab", nil, "p95<=100", "active", nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := service.ControlPool("active", "pool", "total", 60); err == nil || planned != 30 {
@@ -77,7 +77,7 @@ func TestSetPoolLoadCannotRetargetAnotherRun(t *testing.T) {
 		runner.emitter.Emit(EventCompleted, nil)
 		return nil
 	}
-	if _, err := service.RunMonitoredTest("lab", nil, "p95<=100", "old"); err != nil {
+	if _, err := service.RunMonitoredTest("lab", nil, "p95<=100", "old", nil); err != nil {
 		t.Fatal(err)
 	}
 	var applied [][2]int
@@ -101,7 +101,7 @@ func TestSetPoolLoadCannotRetargetAnotherRun(t *testing.T) {
 		runner.emitter.Emit(EventStopped, nil)
 		return nil
 	}
-	if _, err := service.RunMonitoredTest("lab", nil, "p95<=100", "new"); err != nil {
+	if _, err := service.RunMonitoredTest("lab", nil, "p95<=100", "new", nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := service.SetPoolLoad("new", "pool", 8, 2); err == nil {
@@ -126,10 +126,10 @@ func TestPoolProgressIsTaggedAndOnlySentToMonitoredRuns(t *testing.T) {
 		runner.emitter.Emit(EventCompleted, map[string]any{"scenarioId": id})
 		return nil
 	}
-	if _, err := service.RunMonitoredTest("lab", nil, "p95<=100", "desktop-123"); err != nil {
+	if _, err := service.RunMonitoredTest("lab", nil, "p95<=100", "desktop-123", nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.StartScenario("lab"); err != nil {
+	if err := service.StartScenario("lab", nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(received) != 1 || received[0]["runId"] != "desktop-123" {

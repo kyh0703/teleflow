@@ -51,7 +51,7 @@ function RegistrationMeter({ row, onTrace, compact }: { row: Row; onTrace: ShowT
       {rejection && (
         <div className="flex flex-wrap items-center gap-1 text-destructive">
           <TriangleAlert className="size-3.5" aria-hidden />
-          {locale === 'ko' ? '등록 실패' : 'Registration failed'} {counts.failed} · {rejection.dn} · {rejection.code}
+          {locale === 'ko' ? '등록 실패' : 'Registration failed'} {counts.failed} · {redactSip(rejection.dn)} · {rejection.code || redactSip(rejection.reason)}
           {rejection.callId && <EvidenceLinks instanceId={id} callId={rejection.callId} registration onTrace={onTrace} />}
         </div>
       )}
